@@ -8,7 +8,7 @@ export type Sfx =
   | 'push' | 'wave' | 'hook' | 'pull' | 'toss' | 'hit' | 'block' | 'bat' | 'snow'
   | 'cast' | 'bite' | 'catch' | 'junk' | 'miss' | 'swing' | 'bug'
   | 'chop' | 'wood' | 'mine' | 'gold' | 'coin' | 'portal' | 'door' | 'ui' | 'on'
-  | 'card' | 'chip' | 'spin' | 'win' | 'lose' | 'horn' | 'alarm' | 'stab'
+  | 'card' | 'chip' | 'spin' | 'win' | 'lose' | 'horn' | 'alarm' | 'tick' | 'stab'
   | 'hoof' | 'derbyBell' | 'gate' | 'fanfare' | 'cheer'; // 경마공원: 말발굽 · 기승 종 · 게이트 소리 · 팡파르 · 결승 함성
 // 배경음악이 달라지는 상황. main 은 여러 곡이 돌아가며 나오고 밤에는 밤 곡이 나온다
 export type Scene = 'main' | 'home' | 'mine' | 'winter' | 'race' | 'slots' | 'poker' | 'mafia' | 'club';
@@ -256,6 +256,7 @@ export class Synth {
       case 'lose': T('triangle', 260, 130, 0, 0.4, 0.34); break;
       case 'horn': arp([67, 72, 76, 79], 0, 0.11, 0.16, 0.2, 'sawtooth'); T('sawtooth', midi(84), midi(84), 0.44, 0.45, 0.2); break;
       case 'alarm': for (let i = 0; i < 4; i++) T('square', i % 2 ? 880 : 660, i % 2 ? 880 : 660, i * 0.18, 0.16, 0.2); break;
+      case 'tick': if (k >= 1) { T('square', 1320, 1320, 0, 0.07, 0.2); T('square', 1320, 1320, 0.13, 0.07, 0.2); } else T('square', 880, 880, 0, 0.08, 0.2); break; // 마피아 투표 마감 초읽기: 회의 경보와 같은 음색의 짧은 삑 (k 1 = 마지막 3초: 높게 두 번)
       case 'stab': T('sawtooth', 140, 50, 0, 0.35, 0.4); Nz(0, 0.2, 0.5, 'lowpass', 600); break;
       case 'hoof': Nz(0, 0.09, 0.5, 'lowpass', 300); T('sine', 120, 60, 0, 0.09, 0.4); break; // 말발굽 한 걸음 (경주 중에 world.ts 가 간격으로 낸다)
       case 'derbyBell': T('sine', 1568, 1568, 0, 0.5, 0.3); T('sine', 1568, 1568, 0.35, 0.6, 0.3); break; // 기승 종

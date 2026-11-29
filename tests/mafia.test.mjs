@@ -247,3 +247,24 @@ test('화면: 살아 있는 사람 수를 보여 주지 않고, 참가자는 �
   assert.ok(render.includes('if (e.faint) ctx.globalAlpha = FAINT_ALPHA;'));
   assert.ok(render.includes('const fade = e.faint || ents.some('));
 });
+
+test('회의: 투표 마감 10초 전에는 초읽기가 드러난다 (붉은 글자·깜빡임·삑 소리. 아래의 단추는 밀리지 않는다)', () => {
+  assert.equal(M.MEET_HURRY_MS, 10000);
+  assert.ok(M.MEET_HURRY_MS < M.MEET_VOTE_MS, '초읽기는 투표 시간 안에서만');
+  const read = (f) => readFileSync(new URL(f, import.meta.url), 'utf8');
+  const ui = read('../src/game/mafiaui.ts'), css = read('../src/styles.css'), audio = read('../src/game/audio.ts');
+  assert.ok(ui.includes("const hurry = mp.phase === 'vote' && mp.leftMs > 0 && mp.leftMs <= MEET_HURRY_MS;"), '투표 단계의 마지막 10초만 (토론 중·결과가 나온 뒤에는 아니다)');
+  assert.ok(ui.includes("if (hurry && sec !== this.hurrySec) sfx('tick', { k: sec <= 3 ? 1 : 0 });"), '1초에 한 번, 마지막 3초는 높게');
+  assert.ok(ui.includes('const unvoted = hurry && me.alive && !myVote;'), '아직 안 찍은 산 사람에게만 따로 알린다');
+  assert.ok(audio.includes("case 'tick':"));
+  // 글자는 transform 으로만 키운다: 글자 크기·여백을 바꾸면 줄 높이가 달라져 아래의 지목·기권 단추가 밀린다 (누르려던 단추가 움직인다)
+  // 키우는 것은 글자 너비만 한 span 이다: 줄 전체를 키우면 판이 옆으로 넘쳐 가로 스크롤이 생긴다
+  const line = /#mafia-meet \.phase\.hurry \{([^}]*)\}/.exec(css)[1], word = /#mafia-meet \.phase\.hurry span \{([^}]*)\}/.exec(css)[1];
+  assert.ok(word.includes('display: inline-block') && word.includes('transform: scale(') && !line.includes('transform'));
+  assert.ok(!/font-size|margin|padding|height/.test(line + word), line + word);
+  assert.ok(ui.includes("const ph = el('div', { class: 'phase hurry' }); ph.append(el('span', {"));
+  // 화면 가운데의 큰 숫자는 자리를 차지하지 않고 눌리지 않는다 (그 아래의 지목 단추를 가로막으면 안 된다)
+  const count = /#mafia-meet \.count \{([^}]*)\}/.exec(css)[1];
+  assert.ok(count.includes('position: fixed') && count.includes('pointer-events: none'), count);
+  assert.ok(ui.includes("if (hurry) box.prepend(el('div', { class: 'count', text: String(sec) }));"), '맨 앞에 넣어야 카드 뒤에 깔린다');
+});

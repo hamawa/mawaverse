@@ -9,6 +9,7 @@ export const KILL_RANGE = 1;             // 킬: 바로 옆(대각선 포함)
 export const KILL_CD_MS = 30000;
 export const MEET_DISCUSS_MS = 90000;    // 회의: 토론
 export const MEET_VOTE_MS = 30000;       // 회의: 투표 (토론 중에도 투표할 수 있고, 투표 시간이 끝나거나 모두 투표하면 집계)
+export const MEET_HURRY_MS = 10000;      // 투표 마감 초읽기: 마지막 10초는 붉은 글자·깜빡임·삑 소리 (2026-11-29 요청. 화면만 쓴다)
 export const MEET_RESULT_MS = 6000;      // 결과 표시
 export const GAME_MAX_MS = 15 * 60 * 1000; // 15분 넘으면 시민 승
 export const END_SHOW_MS = 12000;        // 종료 화면 뒤 게임 노드 정리

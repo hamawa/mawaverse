@@ -3,7 +3,7 @@ import { el } from '../shared/util';
 import { modal, withCloseX, confirmModal } from './ui';
 import { getThumb, FRAME_W, FRAME_H } from './sprites';
 import { spriteTop } from './render';
-import { MAFIA_MIN, MAFIA_MAX, TASKS_PER_PLAYER, taskProgress, type MafiaGame } from '../shared/mafia';
+import { MAFIA_MIN, MAFIA_MAX, TASKS_PER_PLAYER, MEET_HURRY_MS, taskProgress, type MafiaGame } from '../shared/mafia';
 import type { MafiaMgr } from './mafia';
 import { sfx } from './audio';
 
@@ -172,7 +172,7 @@ export class MafiaHud {
     if (this.bar) this.bar.style.display = mp && g.meet ? 'none' : ''; // 회의 판이 떠 있는 동안 상단 바는 숨긴다 (겹침)
     if (!mp || !g.meet) { if (this.meet) { this.meet.remove(); this.meet = null; this.bubbles.clear(); document.body.classList.remove('mafia-meeting'); } return; }
     // 회의 판은 #app 안에 붙인다: 그래야 채팅창·위쪽 표시(#hud, z 23)가 판(z 22) 위에 온다. body 에 붙였더니 판이 채팅창을 덮어 폰에서 입력창을 누를 수 없었다 (2026-11-20 제보)
-    if (!this.meet) { this.meet = el('div', { id: 'mafia-meet' }); (document.getElementById('app') || document.body).append(this.meet); document.body.classList.add('mafia-meeting'); this.meetSig = ''; sfx('alarm'); } // 회의가 열리는 순간 경보
+    if (!this.meet) { this.meet = el('div', { id: 'mafia-meet' }); (document.getElementById('app') || document.body).append(this.meet); document.body.classList.add('mafia-meeting'); this.meetSig = ''; this.hurrySec = 0; sfx('alarm'); } // 회의가 열리는 순간 경보
     const votes = g.meet.votes || {};
     const myVote = votes[this.h.uid];
     const me = this.h.mafia.me;
@@ -184,7 +184,17 @@ export class MafiaHud {
     const title = g.meet.kind === 'report' ? `🩸 ${who} 님이 ${g.meet.body ? (g.players[g.meet.body]?.n || '?') + ' 님의 시체를' : '시체를'} 발견!` : `🚨 ${who} 님이 긴급 소집!`;
     box.append(el('div', { class: 'title', text: title }));
     const r = mp.phase === 'result' ? g.meet.result : null;
+    // 투표 마감 10초 전 (2026-11-29 요청: 눈으로도 소리로도 딱 드러나게): 화면 가운데에 큰 숫자, 남은 시간 글자를 크고 붉게, 판 가장자리를 붉게 깜빡이고, 1초마다 삑 (마지막 3초는 높게 두 번).
+    // 아직 안 찍은 사람에게는 그렇게 적고 단추를 붉게 두른다. 글자는 transform 으로 키운다: 줄 높이가 그대로라 아래의 카드·단추가 밀리지 않는다 (누르려던 단추가 움직이면 안 된다)
+    const sec = Math.ceil(mp.leftMs / 1000);
+    const hurry = mp.phase === 'vote' && mp.leftMs > 0 && mp.leftMs <= MEET_HURRY_MS;
+    const unvoted = hurry && me.alive && !myVote;
+    box.classList.toggle('hurry', hurry); box.classList.toggle('unvoted', unvoted);
+    if (hurry) box.prepend(el('div', { class: 'count', text: String(sec) })); // 화면 가운데의 큰 숫자: 맨 앞에 넣어 카드 뒤에 깔리고(카드는 position 이 있어 그 위에 그려진다) 누르는 것을 막지 않는다
+    if (hurry && sec !== this.hurrySec) sfx('tick', { k: sec <= 3 ? 1 : 0 });
+    this.hurrySec = hurry ? sec : 0;
     if (r) box.append(el('div', { class: 'phase', text: r.out ? `${g.players[r.out]?.n || '?'} 님이 추방됐습니다.` : r.tie ? '동률이라 아무도 추방되지 않았습니다.' : '과반이 안 되어 아무도 추방되지 않았습니다.' }));
+    else if (hurry) { const ph = el('div', { class: 'phase hurry' }); ph.append(el('span', { text: unvoted ? `⏰ ${sec}초 남음 · 아직 투표 안 했어요!` : `⏰ 투표 마감 ${sec}초 전` })); box.append(ph); } // 키우는 것은 글자 너비만 한 span: 줄 전체를 키우면 판이 옆으로 넘친다
     else box.append(el('div', { class: 'phase', text: mp.phase === 'discuss' ? `토론 ${Math.ceil(mp.leftMs / 1000)}초 · 채팅으로 이야기하세요 (투표는 지금도 가능)` : `투표 ${Math.ceil(mp.leftMs / 1000)}초` }));
     const canVote = me.alive && !myVote && !r;
     // 투표한 사람 → 찍은 대상 (결과 때 공개)
@@ -236,6 +246,7 @@ export class MafiaHud {
     this.renderBubbles();
   }
   private meetSig = '';
+  private hurrySec = 0; // 초읽기 소리를 낸 마지막 초 (같은 초에 두 번 내지 않게)
   clear(): void { this.bar?.remove(); this.bar = null; this.meet?.remove(); this.meet = null; this.lastSig = ''; this.meetSig = ''; this.bubbles.clear(); document.body.classList.remove('mafia-meeting'); }
 }
 const MEET_BUBBLE_MS = 6000;
