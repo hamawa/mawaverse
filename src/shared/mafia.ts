@@ -13,9 +13,11 @@ export const MEET_RESULT_MS = 6000;      // 결과 표시
 export const GAME_MAX_MS = 15 * 60 * 1000; // 15분 넘으면 시민 승
 export const END_SHOW_MS = 12000;        // 종료 화면 뒤 게임 노드 정리
 export const WIN_COINS = 50;
-// 게임 중의 살아 있는 참가자에게 거는 시야 한도 (2026-11-28 건의: 브라우저 배율을 줄이면 맵 전체가 보였다). 보이는 칸 수: 긴 변 30 · 짧은 변 17
-// (보통 모니터의 100% 배율에서 보이는 범위와 같다. 세로로 든 폰은 긴 변이 세로라 걸리지 않는다). 계산은 game/engine.ts viewScale
-export const MAFIA_VIEW = { long: 30, short: 17 } as const;
+// 게임 중의 살아 있는 참가자에게 거는 시야 한도. 보이는 칸 수: 가로로 긴 화면(PC)은 가로 20 · 세로 12, 세로로 긴 화면(폰)은 가로 12 · 세로 24.
+// 2026-11-28 건의(브라우저 배율을 줄이면 맵 전체가 보였다)로 30 · 17 을 걸었고, 2026-11-29 에 좁혔다 (저장소 주인: PC 는 시야가 넓어 마피아가 너무 어렵다.
+// FHD 100% 가 30×15칸, 세로로 든 폰이 10×18칸이라 PC 가 2.5배 넓게 봤다). 지금은 PC 가 20×10칸 안팎이라 폰과 넓이가 비슷하다.
+// 폰은 걸리지 않게 세로 한도를 따로 둔다 (키 큰 폰 화면은 세로로 22칸까지 본다). 계산은 game/engine.ts viewScale
+export const MAFIA_VIEW = { long: 20, short: 12, tall: 24 } as const;
 export const GHOST_CHAT_KEEP = 60;
 
 export const mafiaCountFor = (players: number): number => (players >= 7 ? 2 : 1);

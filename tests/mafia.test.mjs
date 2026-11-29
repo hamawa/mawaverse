@@ -203,27 +203,35 @@ test('같은 걸음·시야 한도: 게임 중의 살아 있는 참가자에게�
   assert.ok(world.includes('this.engine.setViewCap(this.mafia.inPlay() ? MAFIA_VIEW : null);'));
 });
 
-test('시야 한도: 화면이 아무리 넓어도(브라우저 배율을 줄여도) 긴 변 30칸 · 짧은 변 17칸 넘게 보이지 않는다', () => {
+test('시야 한도: 화면이 아무리 넓어도(브라우저 배율을 줄여도) 가로 화면은 20×12칸 · 세로 화면은 12×24칸 넘게 보이지 않는다', () => {
   const cap = M.MAFIA_VIEW;
-  assert.deepEqual([cap.long, cap.short], [30, 17]);
+  assert.deepEqual([cap.long, cap.short, cap.tall], [20, 12, 24]);
   // 한도가 없으면 전과 같다
   assert.deepEqual([[1920, 950], [800, 600], [402, 714]].map(([w, h]) => viewScale(w, h, null)), [2, 1.5, 1.25]);
-  // 보통 화면은 한도가 걸려도 그대로다: FHD 100% · 노트북 · 세로로 든 폰 (아이폰 17 프로 사파리 402×714, 홈 화면 앱 402×874)
-  assert.equal(viewScale(1920, 950, cap, 1), 2);
-  assert.equal(viewScale(1280, 650, cap, 1.5), 2);
-  assert.equal(viewScale(402, 714, cap, 3), 1.25);
-  assert.equal(viewScale(402, 874, cap, 3), 1.25);
+  // PC 는 좁아진다 (2026-11-29, 저장소 주인: PC 는 시야가 넓어 마피아가 너무 어렵다): FHD 100% 는 30×15칸 → 20×10칸
+  assert.equal(viewScale(1920, 950, cap, 1), 3);
+  assert.equal(viewScale(1280, 650, cap, 1.5), 2);   // 노트북(가로 1280)은 원래 20칸이라 그대로
+  // 세로로 든 폰은 그대로다: 아이폰 17 프로 사파리 402×714 · 홈 화면 앱 402×874 · 큰 폰 440×932 · 작은 폰 360×780
+  for (const [w, h] of [[402, 714], [402, 874], [440, 932], [360, 780]]) assert.equal(viewScale(w, h, cap, 3), 1.25, `${w}×${h}`);
+  // PC 와 폰이 보는 넓이가 비슷하다 (전에는 PC 가 2.5배였다)
+  const area = (w, h) => (w / viewScale(w, h, cap) / TILE) * (h / viewScale(w, h, cap) / TILE);
+  const ratio = area(1920, 950) / area(402, 714);
+  assert.ok(ratio > 0.8 && ratio < 1.25, `PC ${area(1920, 950).toFixed(0)}칸 · 폰 ${area(402, 714).toFixed(0)}칸`);
   // 브라우저 배율 25%: 화면이 네 배로 넓어진 것과 같다 → 보이는 칸 수는 100% 때와 같다
-  assert.equal(viewScale(7680, 3800, cap, 0.25), 8);
+  assert.equal(viewScale(7680, 3800, cap, 0.25), 12);
   // 어떤 크기·기기 배율에서도 한도 안이고, 키운 배율은 타일 한 칸이 기기 픽셀의 정수다
-  for (const [w, h] of [[2560, 1300], [3440, 1300], [3840, 2000], [5120, 2700], [1000, 1000], [800, 2000], [1500, 3000], [9600, 4750]]) {
+  for (const [w, h] of [[2560, 1300], [3440, 1300], [3840, 2000], [5120, 2700], [1000, 1000], [800, 2000], [1500, 3000], [9600, 4750], [900, 1300], [768, 1024]]) {
     for (const dpr of [0.25, 0.5, 1, 1.25, 1.5, 2, 3]) {
-      const s = viewScale(w, h, cap, dpr), long = Math.max(w, h) / s / TILE, short = Math.min(w, h) / s / TILE;
-      assert.ok(long <= cap.long + 1e-9 && short <= cap.short + 1e-9, `${w}×${h} @${dpr}: ${long.toFixed(1)}×${short.toFixed(1)}칸`);
+      const s = viewScale(w, h, cap, dpr), cols = w / s / TILE, rows = h / s / TILE;
+      const [mc, mr] = w >= h ? [cap.long, cap.short] : [cap.short, cap.tall];
+      assert.ok(cols <= mc + 1e-9 && rows <= mr + 1e-9, `${w}×${h} @${dpr}: ${cols.toFixed(1)}×${rows.toFixed(1)}칸`);
       assert.ok(s >= viewScale(w, h, null), '한도는 넓히지 않는다 (좁히기만)');
       if (s > viewScale(w, h, null)) assert.ok(Math.abs(s * TILE * dpr - Math.round(s * TILE * dpr)) < 1e-6, `${w}×${h} @${dpr}: 타일 ${s * TILE * dpr}px`);
     }
   }
+  // 세로 한도(tall)를 따로 주지 않으면 긴 변 한도를 쓴다
+  const plain = { long: 30, short: 17 };
+  assert.ok(2000 / viewScale(800, 2000, plain) / TILE <= 30 + 1e-9);
 });
 
 test('화면: 살아 있는 사람 수를 보여 주지 않고, 참가자는 🕵 · 구경꾼은 흐리게', () => {

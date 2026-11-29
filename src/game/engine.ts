@@ -1,14 +1,15 @@
 import { TILE } from '../shared/config';
 import { clamp } from '../shared/util';
 
-// 보이는 칸 수의 한도 (긴 변·짧은 변). 마피아 게임 중의 살아 있는 참가자에게 건다 (shared/mafia.ts MAFIA_VIEW)
-export interface ViewCap { long: number; short: number }
+// 보이는 칸 수의 한도. 가로로 긴 화면은 가로 long · 세로 short, 세로로 긴 화면은 가로 short · 세로 tall(없으면 long).
+// 마피아 게임 중의 살아 있는 참가자에게 건다 (shared/mafia.ts MAFIA_VIEW)
+export interface ViewCap { long: number; short: number; tall?: number }
 // 화면 크기(CSS px)에 맞는 확대 배율. 한도가 있으면 그보다 넓게 보이지 않을 만큼 키운다: 브라우저 배율을 줄이거나 큰 모니터를 써도 보이는 범위가 같다.
 // 키운 배율은 타일 한 칸이 기기 픽셀의 정수가 되게 올림한다 (어중간한 배율이면 타일 사이에 실금이 보인다)
 export function viewScale(w: number, h: number, cap: ViewCap | null, dpr = 1): number {
   const base = w >= 1000 ? 2 : w >= 600 ? 1.5 : 1.25;
   if (!cap) return base;
-  const [cw, ch] = w >= h ? [cap.long, cap.short] : [cap.short, cap.long];
+  const [cw, ch] = w >= h ? [cap.long, cap.short] : [cap.short, cap.tall ?? cap.long];
   const need = Math.max(w / (cw * TILE), h / (ch * TILE));
   if (need <= base) return base;
   return Math.ceil(need * TILE * dpr - 1e-9) / (TILE * dpr);
