@@ -65,7 +65,7 @@ import { fmtLeft } from '../shared/contest';
 import { openShop } from './shopui';
 import { MAWAPHONE_ID, batResultText, BAT_CHECK_MS, type BatKind, PET_NAME_FEE, PET_NAME_MAX, cleanPetName, rodTierOf, ROD_GOODS, fmtCoins, AVATAR_FEE, NICK_FEE, AVATAR_TICKET, NICK_TICKET, priceOf, PUSH_COOLDOWN_BY_TIER, pushTierOf, itemById, PET_IDS, petLevel, petRiding, petGuard, guardedOf, guardBrokenOf, assignBats, GUARD_BREAK_MS, SKI_GLOVES_ID, SKI_GLOVES_EQ, CUSTOM_TITLE_ID, TITLE_NAME_FEE, TITLE_NAME_MAX, cleanTitleName, titleNameError } from '../shared/shop';
 import { SnowfightState, snowGateAt, snowfightAction, SNOW_PACK_HINT, SNOW_THROW_HINT, type SnowGate } from './snowfight';
-import { TASK_FOOTPRINT, FOG_RADIUS } from '../shared/mafia';
+import { TASK_FOOTPRINT, FOG_RADIUS, MAFIA_VIEW } from '../shared/mafia';
 import { dirVec, frontTiles } from './area';
 import { openRoulette, watchRouletteFeed } from './rouletteui';
 import { WinterPlay } from './winterplay';
@@ -393,7 +393,7 @@ export class World implements WorldCtx {
     this.events.on('mafiaLobby', (e) => banner('🕵 마피아 방이 열렸습니다', `${e.nick} 님이 모집 중 · 내 메뉴 → 🕵 마피아`, 2000));
     this.events.on('mafiaSab', (e) => {
       if (e.kind === 2) { banner('🔥 불이야!', '60초 안에 두 곳의 불을 꺼야 해요. 화살표를 따라가 불 옆에서 F 3초', 3500); sfx('alarm'); }
-      else { banner('🌫 안개가 꼈습니다', e.mafia ? '시민은 30초 동안 자기 둘레만 봐요' : '30초 동안 내 둘레만 보여요', 2500); sfx('horn'); }
+      else { banner('🌫 안개가 꼈습니다', e.mafia ? `시민은 ${this.mafia.fogSeconds()}초 동안 자기 둘레만 봐요` : `${this.mafia.fogSeconds()}초 동안 내 둘레만 보여요`, 2500); sfx('horn'); }
     });
     this.mafia.onInvite = (nick) => this.showMafiaInvite(nick);
     this.input.onAction = (a) => {
@@ -483,6 +483,7 @@ export class World implements WorldCtx {
     this.casino.tick();
     this.syncCasinoPanel();
     this.mafia.tick(now);
+    this.engine.setViewCap(this.mafia.inPlay() ? MAFIA_VIEW : null); // 마피아 게임 중의 살아 있는 참가자: 보이는 범위에 한도 (브라우저 배율을 줄여 맵 전체를 보지 못하게. 2026-11-28 건의)
     if (this.winter.active && now - this.lastSnowSync > 5000) { this.lastSnowSync = now; this.syncSnowmen(); }
     if (now - this.lastMafiaHud > 250) { this.lastMafiaHud = now; this.mafiaHud.update(); }
     if (now - this.lastUiSync > 1000) { this.lastUiSync = now; this.board?.tick(); this.hud.setScoreBtn(!!this.contest.active()); } // 🏁 버튼은 대회 중에만 보인다
@@ -541,6 +542,8 @@ export class World implements WorldCtx {
     this.inviteEl = box; sfx('ui');
     window.setTimeout(close, 20000);
   }
+  // 마피아 이름표 표시 (2026-11-28 건의: 참가자와 구경꾼을 구별): 게임 중에 살아 있는 참가자는 🕵, 유령은 👻 (유령은 유령에게만 보인다). 모두의 화면에 뜬다
+  private mafiaMark(uid: string, ghost: boolean): string { return ghost ? '👻 ' : this.mafia.playing && this.mafia.isAlive(uid) ? '🕵 ' : ''; }
   // 마피아 시체 (모두에게 보임)
   private bodyViews(): import('./render').BodyView[] {
     const g = this.mafia.game;
@@ -550,12 +553,13 @@ export class World implements WorldCtx {
   private entities(now: number): Entity[] {
     const me = this.me;
     const iGhost = this.mafia.isGhost(this.uid);
+    const watching = this.mafia.playing && this.mafia.isParticipant(this.uid); // 게임 중인 참가자의 화면 (살았든 유령이든)
     const loose = isHomeMapId(this.mapId); // 집 안: 데리고 온 펫은 풀려나 돌아다닌다 (roamers). 따라다니지도 타지도 않는다
     const mySeat = this.sitAt;
     const myDance = this.danceOf(me.emoteId, me.poseAt, now);
     const list: Entity[] = [{
       // 이름표: 닉네임과 그 앞뒤의 표시를 따로 넘긴다 (이름표 효과는 닉네임에만 입힌다. render.ts drawLabel 의 side)
-      uid: this.uid, nickPre: (iGhost ? '👻 ' : '') + this.nickMarks(this.uid), nick: this.profile.nick, nickPost: (this.home.sleeping ? ' 😴' : '') + (this.home.shield > 0 ? ` 🐟${this.home.shield}` : '') + (this.guardBroken() ? ' 💥' : ''), avatar: this.profile.avatar, x: me.dispX, y: me.dispY, dir: mySeat ? this.seatFace(mySeat) : me.dir, moving: me.moving, sit: !!mySeat && !me.moving,
+      uid: this.uid, nickPre: this.mafiaMark(this.uid, iGhost) + this.nickMarks(this.uid), nick: this.profile.nick, nickPost: (this.home.sleeping ? ' 😴' : '') + (this.home.shield > 0 ? ` 🐟${this.home.shield}` : '') + (this.guardBroken() ? ' 💥' : ''), avatar: this.profile.avatar, x: me.dispX, y: me.dispY, dir: mySeat ? this.seatFace(mySeat) : me.dir, moving: me.moving, sit: !!mySeat && !me.moving,
       moveT: me.moving ? Math.min(1, (now - me.moveStart) / me.moveDur) : 0, pose: myDance ? 'dance' : me.pose, poseAt: myDance ? now : me.poseAt, emoteId: myDance ? 0 : me.emoteId, dance: myDance || undefined, bubble: me.bubble,
       isMe: true, pushAt: me.pushAt, pushDir: me.pushDir, hitAt: me.hitAt, blockAt: me.blockAt,
       fishing: this.fishing.view(), hat: this.profile.eq?.h || null, pin: this.wearing('hp'), wing: this.wearing('wg'), hand: this.wearing('bl'), nameColor: this.profile.eq?.nc || null, fx: this.myFx(now), title: this.profile.eq?.tt && this.profile.own?.[this.profile.eq.tt] ? this.profile.eq.tt : null, titleText: this.profile.eq?.tt === CUSTOM_TITLE_ID ? this.wallet.titleName() || null : null, bubbleSkin: this.profile.eq?.bb && this.profile.own?.[this.profile.eq.bb] ? this.profile.eq.bb : null,
@@ -573,13 +577,14 @@ export class World implements WorldCtx {
       const seat = !rp.st.si ? null : onSeat ? { x: rp.toX, y: rp.toY } : this.seatOf(rp.toX, rp.toY, rp.st.d ?? 0); // 앉아 있는 사람: 바라보는 쪽 옆 칸의 가구 위에 그린다
       const dance = this.danceOf(rp.emoteId, rp.poseAt, now);
       list.push({
-        uid: rp.uid, nickPre: (ghost ? '👻 ' : '') + this.nickMarks(rp.uid), nick: rp.st.n, nickPost: (this.mafia.isMate(rp.uid) ? ' 🔪' : '') + (rp.st.z ? ' 💤' : '') + (rp.st.hz ? ' 😴' : '') + (rp.st.sd ? ` 🐟${rp.st.sd}` : '') + (guardBrokenOf(rp.st, sNow) || snowActive(rp.st.sn, sNow) ? ' 💥' : ''), avatar: rp.st.a, x: seat && !onSeat ? seat.x : rp.x, y: seat && !onSeat ? seat.y : rp.y, dir: seat ? this.seatFace(seat) : rp.st.d ?? 0, sit: !!seat && !(onSeat && rp.moveStart > 0), moving: rp.moveStart > 0, moveT: rp.moveStart ? Math.min(1, (now - rp.moveStart) / rp.moveDur) : 0,
+        uid: rp.uid, nickPre: this.mafiaMark(rp.uid, ghost) + this.nickMarks(rp.uid), nick: rp.st.n, nickPost: (this.mafia.isMate(rp.uid) ? ' 🔪' : '') + (rp.st.z ? ' 💤' : '') + (rp.st.hz ? ' 😴' : '') + (rp.st.sd ? ` 🐟${rp.st.sd}` : '') + (guardBrokenOf(rp.st, sNow) || snowActive(rp.st.sn, sNow) ? ' 💥' : ''), avatar: rp.st.a, x: seat && !onSeat ? seat.x : rp.x, y: seat && !onSeat ? seat.y : rp.y, dir: seat ? this.seatFace(seat) : rp.st.d ?? 0, sit: !!seat && !(onSeat && rp.moveStart > 0), moving: rp.moveStart > 0, moveT: rp.moveStart ? Math.min(1, (now - rp.moveStart) / rp.moveDur) : 0,
         pose: dance ? 'dance' : rp.pose, poseAt: dance ? now : rp.poseAt, emoteId: dance ? 0 : rp.emoteId, dance: dance || undefined, bubble: rp.bubble, isMe: false,
         pushAt: rp.pushAt, pushDir: rp.pushDir, hitAt: rp.hitAt, blockAt: rp.blockAt,
         fishing: rp.st.f && bobberNear(rp.toX, rp.toY, rp.st.f.x, rp.st.f.y) ? { x: rp.st.f.x, y: rp.st.f.y, bite: false, since: rp.fishAt, auto: !!rp.st.f.a, rod: rp.st.f.r || 0, stars: rp.st.f.s || 0 } : null,
         hat: rp.st.h || null, pin: rp.st.hp || null, wing: rp.st.wg || null, hand: rp.st.bl || null, nameColor: rp.st.nc || null, fx: rp.st.fx || null, title: rp.st.tt || null, titleText: rp.st.tt === CUSTOM_TITLE_ID ? this.titleTextOf(rp.st.ttn) : null, bubbleSkin: rp.st.bb || null,
         pet: this.pets.view(rp.uid, loose ? null : rp.st.pt, { x: rp.toX, y: rp.toY, fromX: rp.prevX, fromY: rp.prevY, moveStart: rp.moveStart, moveDur: rp.moveDur, moving: rp.moveStart > 0, dir: rp.st.d ?? 0 }, now, rp.st.pl || 0, !!rp.st.nr),
         ghost, mining: !!rp.st.mn, snowBrokenAt: rp.st.sn || 0,
+        faint: watching && !this.mafia.isParticipant(rp.uid), // 내가 마피아 게임에 끼어 있는 동안 구경꾼은 흐리게 그린다 (2026-11-28 건의)
       });
     }
     for (const e of list) {
@@ -657,7 +662,7 @@ export class World implements WorldCtx {
     if (pushedDir !== undefined || opts) this.winter.resetSlide(); // 밀림·끌림·갈고리 같은 바깥 걸음은 관성을 끊는다 (방향키 걸음만 tick 이 다시 건다)
     me.fromX = me.x; me.fromY = me.y; me.x = nx; me.y = ny; me.moveStart = performance.now(); me.moving = true;
     // Shift 를 누른 채 이동하면 2배 속도. 펫 탑승 중 걷기는 25% 빠름 (2026-11-10). 밀려난 경우는 보통 속도. 갈고리처럼 여러 칸이면 dur 로 받는다
-    me.moveDur = opts?.dur ?? (pushedDir === undefined ? (this.input.running ? STEP_MS / 2 : this.petRide.walkMs()) : STEP_MS); // 펫 레벨마다 걷기 2.5% 빠름 (Lv10 128ms)
+    me.moveDur = opts?.dur ?? (pushedDir === undefined ? (this.mafia.inPlay() ? STEP_MS : this.input.running ? STEP_MS / 2 : this.petRide.walkMs()) : STEP_MS); // 펫 레벨마다 걷기 2.5% 빠름 (Lv10 128ms). 마피아 게임 중의 살아 있는 참가자는 모두 같은 걸음이다 (달리기·펫 속도 없음. 2026-11-28 건의)
     this.net.step(nx, ny, me.dir, ox, oy).then((ok) => {
       if (!ok && me.x === nx && me.y === ny) {
         // 점유 실패: 되돌리기

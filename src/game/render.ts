@@ -21,6 +21,7 @@ import { drawHat, hatAbove, nameStyle, titleStyle, isLabelFlow, labelFlow, spawn
 export type BubbleKind = 'near' | 'all' | 'w';
 export interface Bubble { text: string; kind: BubbleKind; at: number }
 
+const FAINT_ALPHA = 0.38; // 마피아 게임 중 참가자 화면의 구경꾼 (Entity.faint)
 export interface Entity {
   uid: string;
   nick: string;
@@ -55,6 +56,7 @@ export interface Entity {
   dance?: number;              // 클럽에서 추는 춤 (1~9: 이모트 번호마다 다른 춤)
   pet: PetView | null;         // 데리고 다니는 펫 (한 칸 뒤)
   ghost?: boolean;             // 마피아 유령: 반투명 (유령에게만 보임. 산 사람 화면에는 아예 안 들어온다)
+  faint?: boolean;             // 마피아 게임 중 참가자의 화면에 보이는 구경꾼: 흐리게 (2026-11-28 건의. 다가와도 참가자로 헷갈리지 않게)
   mining?: boolean;            // 금광에서 곡괭이질 중 (곡괭이를 휘두르는 모습)
   snowReady?: boolean;         // 스키 장갑으로 눈을 뭉쳐 손에 들고 있다 (내 캐릭터에만. 이 브라우저에만 있는 상태라 남에게는 안 보인다)
   progress?: { p: number; parts: number }; // 머리 위 진행 막대 (나무 캐는 중. p: 0~1, parts: 눈금 칸 수)
@@ -291,11 +293,12 @@ export function render(eng: Engine, st: RenderState): void {
         const headY = Math.round(py) + sink + spriteTop(spr) - above, hcx = Math.round(px + ox) + FRAME_W / 2;
         p.drawX = hcx; p.drawTop = headY + 3 - Math.round(10 * p.scale);
         items.push({ sortY: e.y + (sitBack ? 0.86 : 1.01), order: 1, draw: () => drawPet(ctx, p.id, (hcx - TILE / 2) / TILE, (headY + 6 - TILE) / TILE, TILE, st.now, false, 0, p.hopAt, e.dir, p.scale, false, !!st.club, p.look) });
-      } else items.push({ sortY: p.y + 0.95, order: 1, draw: () => drawPet(ctx, p.id, p.x, p.y, TILE, st.now, p.moving, p.moveT, p.hopAt, p.dir, p.scale, false, !!st.club, p.look) });
+      } else items.push({ sortY: p.y + 0.95, order: 1, draw: () => { if (e.faint) ctx.globalAlpha = FAINT_ALPHA; drawPet(ctx, p.id, p.x, p.y, TILE, st.now, p.moving, p.moveT, p.hopAt, p.dir, p.scale, false, !!st.club, p.look); ctx.globalAlpha = 1; } }); // 구경꾼의 펫도 같이 흐리게
     }
     items.push({
       sortY: e.y + (sitBack ? 0.85 : 1), order: 1, draw: () => { // 뒤를 보는 가구에 앉았으면 그 가구(y + 0.9)보다 먼저 그린다
         const cx = e.x * TILE + TILE / 2;
+        if (e.faint) ctx.globalAlpha = FAINT_ALPHA; // 구경꾼: 그림자·탈것·몸·모자를 통째로 흐리게 (끝에서 1 로 되돌린다)
         if (depth < 1 && !e.sit) { // 앉아 있을 때는 바닥 그림자를 그리지 않는다 (가구 밑에 깔린다)
           ctx.fillStyle = `rgba(0,0,0,${0.22 * (1 - depth)})`;
           ctx.beginPath(); ctx.ellipse(cx, e.y * TILE + TILE - 2, rideShown ? 13 : 9, rideShown ? 4.5 : 3.5, 0, 0, Math.PI * 2); ctx.fill();
@@ -472,7 +475,7 @@ export function render(eng: Engine, st: RenderState): void {
     const name = e.nick;
     let under = syFeet + 2 + 18; // drawLabel 은 라벨의 아래쪽 y 를 받는다 (높이 = 글자 크기 + 6)
     // 바로 아래 칸에 누가 서 있으면 내 이름표 묶음이 그 사람 머리를 덮는다: 비치게 그린다 (2026-11-20 사용자 제보. shared/overlap.ts)
-    const fade = ents.some((o) => o !== e && standsBelow(e.x, e.y, o.x, o.y)) ? LABEL_FADE : undefined;
+    const fade = e.faint || ents.some((o) => o !== e && standsBelow(e.x, e.y, o.x, o.y)) ? LABEL_FADE : undefined; // 구경꾼(faint)의 이름표도 비치게
     // 눈사람을 부순 벌칙 칭호: 닉네임 바로 위에 딱 붙인다 (2026-11-18 사용자 요청. 전에는 머리 위였다). 칭호가 이름표 자리에 오고 이름표는 그만큼 내려간다 (캐릭터를 가리지 않게)
     if (snowActive(e.snowBrokenAt, st.serverNow)) { drawLabel(ctx, SNOW_PENALTY_TITLE, sx, under - 1, '#ffffff', 'rgba(185, 28, 28, 0.92)', 11, '#fecaca', fade); under += 17; }
     // 칭호 (상점): 닉네임 바로 위. 눈사람 칭호가 있으면 그 아래

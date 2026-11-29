@@ -13,6 +13,9 @@ export const MEET_RESULT_MS = 6000;      // 결과 표시
 export const GAME_MAX_MS = 15 * 60 * 1000; // 15분 넘으면 시민 승
 export const END_SHOW_MS = 12000;        // 종료 화면 뒤 게임 노드 정리
 export const WIN_COINS = 50;
+// 게임 중의 살아 있는 참가자에게 거는 시야 한도 (2026-11-28 건의: 브라우저 배율을 줄이면 맵 전체가 보였다). 보이는 칸 수: 긴 변 30 · 짧은 변 17
+// (보통 모니터의 100% 배율에서 보이는 범위와 같다. 세로로 든 폰은 긴 변이 세로라 걸리지 않는다). 계산은 game/engine.ts viewScale
+export const MAFIA_VIEW = { long: 30, short: 17 } as const;
 export const GHOST_CHAT_KEEP = 60;
 
 export const mafiaCountFor = (players: number): number => (players >= 7 ? 2 : 1);
@@ -80,15 +83,31 @@ export function tallyVotes(votes: Record<string, string>, aliveN: number): { out
   if (!best || tie || bestN * 2 <= aliveN) return { out: null, tie, counts };
   return { out: best, tie: false, counts };
 }
+// 회의를 지금 집계해도 되나 (시간이 끝난 것은 부르는 쪽이 본다): 산 사람이 모두 투표했거나, 한 사람에게 과반이 모였다.
+// 과반이면 남은 표와 남은 시간을 기다리지 않는다 (2026-11-28 건의. 표는 바꿀 수 없어서 기다려도 결과가 같다)
+export function meetDecided(votes: Record<string, string>, alive: string[]): boolean {
+  return alive.every((u) => votes[u] !== undefined) || tallyVotes(votes, alive.length).out !== null;
+}
+// 미션·불 자리 옆에 서 있나 (대각선 포함 한 칸). 여러 칸을 차지하는 오브젝트(분수 2×2)는 그 둘레 어디서든 된다.
+// 전에는 왼쪽 위 칸에서만 재서 분수 둘레 12칸 가운데 5칸에서만 F 가 먹었다 (2026-11-28 제보: "F 가 안 눌린다")
+export function nearTaskSpot(px: number, py: number, x: number, y: number, obj: number): boolean {
+  const [fw, fh] = TASK_FOOTPRINT[obj] || [1, 1];
+  const dx = px < x ? x - px : px > x + fw - 1 ? px - (x + fw - 1) : 0;
+  const dy = py < y ? y - py : py > y + fh - 1 ? py - (y + fh - 1) : 0;
+  return Math.max(dx, dy) === 1;
+}
 
 // ---- 사보타지 (2026-11-20, 건의 + 사용자 결정). mafia/sab = { k, at, a?, b?, x? } 한 줄 ----
-// k 1 안개: 마피아가 걸면 FOG_MS 동안 살아 있는 시민의 화면이 캐릭터 둘레만 보인다 (야외라 "정전"이 아니라 안개).
+// k 1 안개: 마피아가 걸면 fogMs(참가 인원) 동안 살아 있는 시민의 화면이 캐릭터 둘레만 보인다 (야외라 "정전"이 아니라 안개).
 // k 2 불: 맵에서 멀리 떨어진 두 곳(firePair)에 불이 난다. 살아 있는 사람이 각 자리 옆에서 F 를 FIRE_HOLD_MS 동안 누르면 꺼지고(a·b),
 //         FIRE_MS 안에 두 곳을 다 끄지 못하면 마피아가 이긴다 (방장 화면이 판정). 불이 난 동안에는 긴급 소집을 못 한다.
 // 회의가 열리면 풀린다(x: 회의를 여는 쓰기가 같이 적는다). 지우지 않고 표시만 하는 것은 다시 쓰기까지의 대기(at 기준)를 남기려는 것이다.
 // 다시 쓰기: 안개 뒤 FOG_CD_MS, 불 뒤 FIRE_CD_MS (걸린 시각부터). 불은 게임 시작 FIRE_AFTER_MS 뒤부터. 규칙(mafia/sab)에 같은 숫자가 글자로 들어 있다.
 // 누가 걸었는지는 적지 않는다 (적으면 화면을 고친 시민이 마피아를 알아낸다).
-export const FOG_MS = 30000;
+// 안개 시간 = 참가 인원 × 3초 (2026-11-28 건의 + 저장소 주인 결정: 인원에 비해 길다. 5명 15초 … 10명 30초. 전에는 인원과 상관없이 30초였다).
+// 참가 인원은 죽은 사람도 센다 (게임 동안 바뀌지 않아 모든 화면이 같은 값을 낸다). 규칙에는 이 시간이 없다 (다시 쓰기까지의 대기만 있다)
+export const FOG_MS_PER_PLAYER = 3000;
+export const fogMs = (players: number): number => Math.min(MAFIA_MAX, Math.max(MAFIA_MIN, Math.floor(players) || MAFIA_MIN)) * FOG_MS_PER_PLAYER;
 export const FOG_CD_MS = 60000;
 export const FOG_RADIUS = 2.6;           // 안개 속에서 보이는 반지름 (칸)
 export const FIRE_MS = 60000;
@@ -102,9 +121,9 @@ export const FIRE_PAIRS: readonly (readonly [string, string])[] = [['vending', '
 export function firePair(at: number): readonly [string, string] { return FIRE_PAIRS[Math.abs(Math.floor(at)) % FIRE_PAIRS.length]; }
 export const sabCooldownMs = (k: number): number => (k === 2 ? FIRE_CD_MS : FOG_CD_MS);
 // 지금 걸려 있는 사보타지: 'lost' = 불을 제때 못 껐다 (방장이 마피아 승리로 끝낸다)
-export function sabState(s: MafiaSab | null | undefined, now: number): 'none' | 'fog' | 'fire' | 'lost' {
+export function sabState(s: MafiaSab | null | undefined, now: number, players: number = MAFIA_MAX): 'none' | 'fog' | 'fire' | 'lost' {
   if (!s || s.x) return 'none';
-  if (s.k === 1) return now - s.at < FOG_MS ? 'fog' : 'none';
+  if (s.k === 1) return now - s.at < fogMs(players) ? 'fog' : 'none';
   if (s.k !== 2 || (s.a && s.b)) return 'none';
   return now - s.at < FIRE_MS ? 'fire' : 'lost';
 }

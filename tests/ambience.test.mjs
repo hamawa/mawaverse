@@ -406,7 +406,7 @@ test('이름표: 닉네임 앞뒤의 표시는 따로 넘기고, 이름표 효�
   const world = read('../src/game/world.ts'), render = read('../src/game/render.ts');
   // 표시(🏆 · 🐟3 · 💥 …)를 닉네임 글자열에 붙이지 않는다
   assert.ok(world.includes('nick: this.profile.nick, nickPost:') && world.includes('nick: rp.st.n, nickPost:'), '닉네임만 nick 에');
-  assert.ok(world.includes("nickPre: (iGhost ? '👻 ' : '') + this.nickMarks(this.uid)") && world.includes("nickPre: (ghost ? '👻 ' : '') + this.nickMarks(rp.uid)"), '앞 표시');
+  assert.ok(world.includes('nickPre: this.mafiaMark(this.uid, iGhost) + this.nickMarks(this.uid)') && world.includes('nickPre: this.mafiaMark(rp.uid, ghost) + this.nickMarks(rp.uid)'), '앞 표시 (마피아 👻 · 🕵 도 앞 칸이다: 2026-11-28)');
   // 그리는 쪽: 흐르는 빛깔의 폭은 닉네임만큼, 표시는 기본 빛깔
   assert.ok(render.includes('side?: { pre: string; post: string; color: string }'), 'drawLabel 의 side');
   assert.ok(render.includes('labelFlow(ctx, color, tx - 4, tx + wText + 4, performance.now())'), '흐르는 빛깔은 닉네임 폭');
@@ -483,8 +483,8 @@ test('마피아 사보타지: 안개·불의 상태와 시간, 불이 나는 자
   const M = await import('../src/shared/mafia.ts');
   const t = 1_000_000_000_000;
   assert.equal(M.sabState(null, t), 'none');
-  assert.equal(M.sabState({ k: 1, at: t }, t + M.FOG_MS - 1), 'fog');
-  assert.equal(M.sabState({ k: 1, at: t }, t + M.FOG_MS), 'none');
+  assert.equal(M.sabState({ k: 1, at: t }, t + M.fogMs(10) - 1, 10), 'fog'); // 안개 시간은 참가 인원 × 3초 (2026-11-28. 자세한 것은 tests/mafia.test.mjs)
+  assert.equal(M.sabState({ k: 1, at: t }, t + M.fogMs(10), 10), 'none');
   assert.equal(M.sabState({ k: 2, at: t }, t + M.FIRE_MS - 1), 'fire');
   assert.equal(M.sabState({ k: 2, at: t }, t + M.FIRE_MS), 'lost', '제때 못 끄면 마피아 승리');
   assert.equal(M.sabState({ k: 2, at: t, a: true }, t + 1000), 'fire', '한 곳만 꺼서는 안 끝난다');
@@ -496,7 +496,7 @@ test('마피아 사보타지: 안개·불의 상태와 시간, 불이 나는 자
     assert.ok(ids.has(a) && ids.has(b) && a !== b);
     assert.ok(Math.abs(at(a)[0] - at(b)[0]) + Math.abs(at(a)[1] - at(b)[1]) >= 25, `${a}·${b} 는 서로 멀다`);
   }
-  assert.ok(M.FIRE_CD_MS > M.FIRE_MS && M.FOG_CD_MS > M.FOG_MS, '걸려 있는 동안에는 또 못 건다');
+  assert.ok(M.FIRE_CD_MS > M.FIRE_MS && M.FOG_CD_MS > M.fogMs(M.MAFIA_MAX), '걸려 있는 동안에는 또 못 건다');
   const w = RULES43.mafia.sab['.write'];
   assert.ok(w.includes(`(data.child('k').val() == 2 ? ${M.FIRE_CD_MS} : ${M.FOG_CD_MS})`) && w.includes(`root.child('mafia/game/at').val() + ${M.FIRE_AFTER_MS} <= now`));
   assert.ok(RULES43.mafia.roles.$uid['.read'].includes("root.child('mafia/roles/' + auth.uid).val() == 'm'"), '마피아는 동료를 알아볼 수 있다');
@@ -802,7 +802,7 @@ test('글자 자리 판정: 바로 아래 칸에 선 캐릭터, 아래 줄의 �
 test('그리는 쪽이 그 판정을 쓴다: 펫 이름·이름표·자동 표시·안내 글자', () => {
   const src = readFileSync(new URL('../src/game/render.ts', import.meta.url), 'utf8');
   assert.ok(src.includes('if (st.entities.some((e) => standsBelow(p.x, p.y, e.x, e.y))) {'), '펫 아래 칸에 누가 있으면 이름을 펫 위에');
-  assert.ok(src.includes('const fade = ents.some((o) => o !== e && standsBelow(e.x, e.y, o.x, o.y)) ? LABEL_FADE : undefined;'), '아래 칸에 누가 있으면 이름표를 비치게');
+  assert.ok(src.includes('const fade = e.faint || ents.some((o) => o !== e && standsBelow(e.x, e.y, o.x, o.y)) ? LABEL_FADE : undefined;'), '아래 칸에 누가 있으면 이름표를 비치게 (마피아 구경꾼도: 2026-11-28)');
   assert.equal((src.match(/, fade(, side)?\);/g) || []).length, 3, '벌칙 칭호·칭호·이름 셋 다'); // 이름은 앞뒤 표시(side)를 같이 넘긴다 (2026-11-23)
   assert.ok(src.includes("if (autoBelow(e)) drawLabel(ctx, txt, sx, under + 17,"), '남쪽으로 던진 찌의 자동 표시는 이름표 아래에');
   assert.ok(src.includes('if (me && inRowBelow(me.x, me.y, st.hint.x, st.hint.y)) {') && src.includes('Math.max(tileBottom - 4, stackBottom(me) + 22)'), '아래 줄을 가리키는 안내는 내 이름표 아래로');

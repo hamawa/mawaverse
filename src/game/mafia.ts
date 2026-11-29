@@ -7,7 +7,7 @@ import { serverNow } from '../firebase/db';
 import {
   MAFIA_MIN, MAFIA_MAX, TASKS_PER_PLAYER, TASK_HOLD_MS, KILL_CD_MS, MEET_DISCUSS_MS, MEET_VOTE_MS, MEET_RESULT_MS, GAME_MAX_MS, END_SHOW_MS, WIN_COINS,
   TASK_DEFS, mafiaCountFor, taskProgress, aliveCount, tallyVotes, type MafiaGame, type Role, type TaskDef,
-  FOG_MS, FIRE_MS, FIRE_HOLD_MS, FIRE_AFTER_MS, FIRE_GRACE_MS, firePair, sabCooldownMs, sabState, type MafiaSab,
+  fogMs, nearTaskSpot, meetDecided, FIRE_MS, FIRE_HOLD_MS, FIRE_AFTER_MS, FIRE_GRACE_MS, firePair, sabCooldownMs, sabState, type MafiaSab,
 } from '../shared/mafia';
 import { nearZone, type Zone } from './map';
 import type { WorldCtx } from './state';
@@ -32,6 +32,7 @@ export class MafiaMgr {
   private holdStart = 0;                    // 미션 F 누르기 시작 (performance.now)
   private holdSpot: TaskSpot | null = null;
   private holdFake = false;
+  private holdStep = -1;                    // 버티기를 시작할 때 하고 있던 걸음 (me.moveStart. 서서 시작했으면 -1). 그 걸음이 끝나는 것은 "움직였다"로 치지 않는다
   private holdFire = -1;                    // 불 끄는 중인 자리 (0·1. 아니면 -1)
   sab: MafiaSab | null = null;              // 걸려 있는 사보타지 (mafia/sab)
   private sabSeen = 0;                      // 알린 사보타지의 시각 (내가 건 것은 추정값 → 서버 값으로 두 번 온다: 가까운 시각은 같은 것으로 본다)
@@ -90,6 +91,10 @@ export class MafiaMgr {
     return { in: this.isParticipant(uid), alive: this.isAlive(uid), ghost: this.isGhost(uid), mafia: this.role === 'm' };
   }
   isHost(): boolean { return !!this.game && this.game.host === this.w.uid; }
+  // 게임 중의 살아 있는 참가자인가: 모두 같은 걸음으로 걷고(달리기·펫 속도 없음) 보이는 범위에 한도가 걸린다 (2026-11-28 건의. world 가 본다). 유령은 풀린다
+  inPlay(): boolean { return this.playing && this.isAlive(this.w.uid); }
+  private headcount(): number { return Object.keys(this.game?.players || {}).length; } // 참가 인원 (죽은 사람 포함. 안개 시간이 여기서 나온다)
+  fogSeconds(): number { return Math.round(fogMs(this.headcount()) / 1000); }          // 이 판의 안개 시간 (알림 글에 쓴다)
   // 내가 진행을 맡아야 하나: 방장이거나, 방장이 접속에 없고 내가 참가자 중 uid 가 가장 앞선 사람
   private acting(): boolean {
     const g = this.game; if (!g) return false;
@@ -116,7 +121,7 @@ export class MafiaMgr {
     return Object.entries(t).map(([id, done]) => ({ spot: this.spots.find((s) => s.def.id === id)!, done })).filter((x) => x.spot);
   }
   private holdMs(): number { return this.holdFire >= 0 ? FIRE_HOLD_MS : TASK_HOLD_MS; }
-  holdProgress(): number { return this.holdStart ? Math.min(1, (performance.now() - this.holdStart) / this.holdMs()) : 0; }
+  holdProgress(): number { return this.holdStart ? Math.max(0, Math.min(1, (performance.now() - this.holdStart) / this.holdMs())) : 0; }
   holdingFire(): boolean { return !!this.holdStart && this.holdFire >= 0; }
   holding(): TaskSpot | null { return this.holdStart ? this.holdSpot : null; }
   killCooldownLeft(): number { return Math.max(0, KILL_CD_MS - (performance.now() - this.lastKill)); }
@@ -131,7 +136,7 @@ export class MafiaMgr {
       for (const [uid, b] of Object.entries(g.bodies || {})) if (near(b.x, b.y)) return { kind: 'report', uid, nick: b.n };
       // 불 끄기 (사보타지): 시민은 신고 다음으로 먼저. 마피아는 옆에 처치할 사람이 없을 때만 (끄는 척도 할 수 있다)
       const fires = this.fireSpots();
-      const fire = fires.findIndex((f) => !f.out && near(f.spot.x, f.spot.y));
+      const fire = fires.findIndex((f) => !f.out && nearTaskSpot(me.x, me.y, f.spot.x, f.spot.y, f.spot.def.obj));
       if (fire >= 0 && this.role !== 'm') return { kind: 'fire', spot: fires[fire].spot, i: fire };
       // 긴급 소집 (게시판 옆, 1인 1회). 2026-11-10 분수 → 게시판 (분수는 미션 자리라 소집이 먼저 잡혀 미션을 못 했다). 불이 난 동안에는 못 한다
       if (this.board && !g.used?.[w.uid] && !fires.length && nearZone(this.board, me.x, me.y, 1)) return { kind: 'button' };
@@ -147,7 +152,7 @@ export class MafiaMgr {
     // 미션 (유령도 가능). 마피아는 가짜 미션(동작만)
     const mine = g.tasks?.[w.uid] || {};
     for (const s of this.spots) {
-      if (!near(s.x, s.y)) continue;
+      if (!nearTaskSpot(me.x, me.y, s.x, s.y, s.def.obj)) continue;
       if (this.role === 'm') return { kind: 'task', spot: s, fake: true };
       if (s.def.id in mine && !mine[s.def.id]) return { kind: 'task', spot: s, fake: false };
     }
@@ -224,21 +229,25 @@ export class MafiaMgr {
     } catch (e) { console.warn('kill failed', e); return false; }
   }
   // 미션: F 를 누르고 있는 동안 tick 이 진행도를 올린다. 움직이면 취소
-  beginTask(spot: TaskSpot, fake: boolean): void {
+  // 자리에 닿기 직전(마지막 걸음이 끝나기 전)에 누른 F 도 받는다 (2026-11-28 제보: "F 가 안 눌린다").
+  // 전에는 그 걸음이 아직 "움직이는 중"이라 시작하자마자 조용히 취소됐다 (안내는 도착할 칸을 기준으로 미리 뜬다. 한 번 톡 누르는 폰에서 특히).
+  // 그 걸음이 끝나는 때부터 재고(holdStart 가 조금 뒤다), 그 걸음 말고 새로 움직이면 취소한다 (holdStep)
+  private startHold(spot: TaskSpot, fake: boolean, fire: number): void {
     if (this.holdStart) return;
-    this.holdStart = performance.now(); this.holdSpot = spot; this.holdFake = fake; this.holdFire = -1;
+    const me = this.w.me, now = performance.now();
+    this.holdStep = me.moving ? me.moveStart : -1;
+    this.holdStart = me.moving ? Math.max(now, me.moveStart + me.moveDur) : now;
+    this.holdSpot = spot; this.holdFake = fake; this.holdFire = fire;
   }
-  beginFire(spot: TaskSpot, i: number): void {
-    if (this.holdStart) return;
-    this.holdStart = performance.now(); this.holdSpot = spot; this.holdFake = false; this.holdFire = i;
-  }
+  beginTask(spot: TaskSpot, fake: boolean): void { this.startHold(spot, fake, -1); }
+  beginFire(spot: TaskSpot, i: number): void { this.startHold(spot, false, i); }
   cancelTask(): void { if (this.holdStart) { this.holdStart = 0; this.holdSpot = null; this.holdFire = -1; } }
   // 회의를 여는 쓰기에 같이 싣는다: 걸려 있던 사보타지는 회의가 열리면 풀린다 (지우지 않고 x 표시: 다시 쓰기까지의 대기는 남는다)
   private sabOff(): Record<string, unknown> { return this.sab && !this.sab.x ? { 'mafia/sab/x': true } : {}; }
 
   // ---- 사보타지 (shared/mafia.ts 머리말) ----
-  sabNow(): 'none' | 'fog' | 'fire' | 'lost' { const g = this.game; return g && g.st === 'play' && !g.meet ? sabState(this.sab, serverNow()) : 'none'; }
-  sabLeftMs(): number { const s = this.sab, st = this.sabNow(); return s && st === 'fog' ? Math.max(0, FOG_MS - (serverNow() - s.at)) : s && st === 'fire' ? Math.max(0, FIRE_MS - (serverNow() - s.at)) : 0; }
+  sabNow(): 'none' | 'fog' | 'fire' | 'lost' { const g = this.game; return g && g.st === 'play' && !g.meet ? sabState(this.sab, serverNow(), this.headcount()) : 'none'; }
+  sabLeftMs(): number { const s = this.sab, st = this.sabNow(); return s && st === 'fog' ? Math.max(0, fogMs(this.headcount()) - (serverNow() - s.at)) : s && st === 'fire' ? Math.max(0, FIRE_MS - (serverNow() - s.at)) : 0; }
   // 안개가 내 화면을 가리나: 살아 있는 시민 참가자만 (마피아·유령·구경꾼은 그대로 본다)
   fogged(): boolean { const w = this.w; return this.sabNow() === 'fog' && this.isAlive(w.uid) && this.role !== 'm' && w.mapId === MAIN_MAP_ID; }
   // 불이 난 두 자리 (불이 난 동안만. 미션 자리가 맵에 없으면 앞·뒤에서 대신 고른다)
@@ -317,7 +326,9 @@ export class MafiaMgr {
     const g = this.game, w = this.w;
     // 미션 버티기
     if (this.holdStart) {
-      if (w.me.moving || !g || g.st !== 'play' || g.meet) this.cancelTask();
+      const hs = this.holdSpot;
+      if ((w.me.moving && w.me.moveStart !== this.holdStep) || !g || g.st !== 'play' || g.meet) this.cancelTask(); // 시작할 때 하던 걸음이 끝나는 것은 봐준다 (startHold)
+      else if (!w.me.moving && hs && !nearTaskSpot(w.me.x, w.me.y, hs.x, hs.y, hs.def.obj)) this.cancelTask(); // 그 걸음이 거부돼 되돌아갔다 (자리 옆이 아니다)
       else if (this.holdFire >= 0 && !this.fireSpots().some((f, i) => i === this.holdFire && !f.out)) this.cancelTask(); // 끄던 불이 이미 꺼졌거나 사보타지가 끝났다
       else if (now - this.holdStart >= this.holdMs()) {
         const spot = this.holdSpot!; const fake = this.holdFake; const fire = this.holdFire;
@@ -352,9 +363,9 @@ export class MafiaMgr {
     if (g.meet && !g.meet.result && !this.tallying) {
       const alive = Object.entries(g.players).filter(([, p]) => p.alive).map(([u]) => u);
       const votes = g.meet.votes || {};
-      const allVoted = alive.every((u) => votes[u] !== undefined);
       const timeUp = now - g.meet.at >= MEET_DISCUSS_MS + MEET_VOTE_MS;
-      if (allVoted || timeUp) {
+      // 모두 투표했거나, 한 사람에게 과반이 모였거나(남은 표·남은 시간을 기다리지 않는다: 2026-11-28 건의), 시간이 끝났다
+      if (meetDecided(votes, alive) || timeUp) {
         this.tallying = true;
         const r = tallyVotes(votes, alive.length);
         const upd: Record<string, unknown> = { 'mafia/game/meet/result': { out: r.out, tie: r.tie, counts: r.counts, at: serverTimestamp() } };

@@ -1,6 +1,19 @@
 import { TILE } from '../shared/config';
 import { clamp } from '../shared/util';
 
+// 보이는 칸 수의 한도 (긴 변·짧은 변). 마피아 게임 중의 살아 있는 참가자에게 건다 (shared/mafia.ts MAFIA_VIEW)
+export interface ViewCap { long: number; short: number }
+// 화면 크기(CSS px)에 맞는 확대 배율. 한도가 있으면 그보다 넓게 보이지 않을 만큼 키운다: 브라우저 배율을 줄이거나 큰 모니터를 써도 보이는 범위가 같다.
+// 키운 배율은 타일 한 칸이 기기 픽셀의 정수가 되게 올림한다 (어중간한 배율이면 타일 사이에 실금이 보인다)
+export function viewScale(w: number, h: number, cap: ViewCap | null, dpr = 1): number {
+  const base = w >= 1000 ? 2 : w >= 600 ? 1.5 : 1.25;
+  if (!cap) return base;
+  const [cw, ch] = w >= h ? [cap.long, cap.short] : [cap.short, cap.long];
+  const need = Math.max(w / (cw * TILE), h / (ch * TILE));
+  if (need <= base) return base;
+  return Math.ceil(need * TILE * dpr - 1e-9) / (TILE * dpr);
+}
+
 // 캔버스, 스케일, 카메라, 메인 루프
 export class Engine {
   ctx: CanvasRenderingContext2D;
@@ -13,6 +26,13 @@ export class Engine {
   private last = 0;
   private running = false;
   onResize: (() => void) | null = null;
+  private viewCap: ViewCap | null = null;
+  // 시야 한도를 걸거나 푼다 (같은 값이면 아무 일도 하지 않는다: 매 프레임 불러도 된다)
+  setViewCap(cap: ViewCap | null): void {
+    if (cap === this.viewCap) return;
+    this.viewCap = cap;
+    this.resize();
+  }
 
   constructor(public canvas: HTMLCanvasElement) {
     this.ctx = canvas.getContext('2d', { alpha: false })!;
@@ -25,7 +45,7 @@ export class Engine {
     this.w = Math.max(1, Math.floor(rect?.width || window.innerWidth));
     this.h = Math.max(1, Math.floor(rect?.height || window.innerHeight));
     this.dpr = Math.min(window.devicePixelRatio || 1, 3);
-    this.scale = this.w >= 1000 ? 2 : this.w >= 600 ? 1.5 : 1.25;
+    this.scale = viewScale(this.w, this.h, this.viewCap, this.dpr);
     this.canvas.width = Math.floor(this.w * this.dpr);
     this.canvas.height = Math.floor(this.h * this.dpr);
     this.canvas.style.width = this.w + 'px';
