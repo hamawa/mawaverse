@@ -111,7 +111,13 @@ export class Chat {
     const logKey = push(ref(db, 'logs/chat')).key!;
     const upd: Record<string, unknown> = {};
 
-    if (channel === 'near' && this.isGhost()) {
+    // 그림방 안: 일반 채팅은 방 채팅(= 정답 입력)으로 간다. 방 사람에게만 보인다 (draw.ts chatUpdate. 글이면 못 보내는 까닭이다)
+    const room = channel === 'near' ? this.roomChat(text, logKey) : null;
+    if (typeof room === 'string') { w.toast(room, true); return; }
+    if (room) {
+      Object.assign(upd, room);
+      this.whisperTo = null;
+    } else if (channel === 'near' && this.isGhost()) {
       // 마피아 유령: 유령끼리만 보이는 채팅 (mafia/chat, 규칙이 죽은 참가자만 쓰게 한다)
       const key = push(ref(db, 'mafia/chat')).key!;
       upd[`mafia/chat/${key}`] = { ...base, t: text };
@@ -144,12 +150,16 @@ export class Chat {
       await update(ref(db), upd);
     } catch (e) {
       console.warn('chat send failed', e);
+      if (room) this.roomChatFailed();
       w.toast('메시지를 보내지 못했습니다.', true);
     }
   }
 
   // 마피아 유령 채팅: 유령일 때만 구독한다 (world 가 켜고 끈다)
   isGhost: () => boolean = () => false;
+  // 그림방 채팅 (world 가 잇는다): 방 안이 아니면 null, 보낼 수 있으면 한 번에 쓸 칸들, 못 보내면 그 까닭
+  roomChat: (text: string, logKey: string) => Record<string, unknown> | string | null = () => null;
+  roomChatFailed: () => void = () => {};
   private ghostUnsub: (() => void) | null = null;
   watchGhostChat(on: boolean): void {
     if (!on) { this.ghostUnsub?.(); this.ghostUnsub = null; return; }

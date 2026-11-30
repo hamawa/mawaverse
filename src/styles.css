@@ -100,6 +100,56 @@ body.mobile #casino .horse { padding: 8px; }
 body.mobile #casino .horse .ic { font-size: 20px; }
 body.mobile #casino .amts .btn { padding: 8px 10px; }
 body.mobile.in-casino #mobile { display: none; }
+/* 그림방 판 (2026-11-30, drawui.ts): 포커·슬롯 판과 같은 뿌리. 그림판이 들어가게 PC 에서는 더 넓다 (왼쪽 아래 채팅창을 가리지 않는 만큼만).
+   폰에서는 화면 전체이고 아래 216px 은 채팅 자리다: 제목 줄·막대·제시어 줄·그림판(4:3)·도구 두 줄이 402×714 에서 그 위에 다 들어가야 한다 */
+#casino.draw { width: clamp(330px, calc(100vw - 420px), 560px); }
+#casino.draw .ch b { color: #ff8ad8; }
+#casino.draw .ch .turn { color: #e6d6f0; font-size: 12px; }
+#casino.draw .ch .sp { flex: 1; }
+#casino.draw .ch .time { color: #ffd84d; font-weight: bold; font-variant-numeric: tabular-nums; }
+#casino.draw .ch .time.hurry { color: #ff6b6b; }
+#casino.draw .dbar { height: 5px; border-radius: 3px; background: rgba(255, 255, 255, 0.12); margin: 6px 0; overflow: hidden; }
+#casino.draw .dbar i { display: block; height: 100%; width: 0; background: #ffd84d; transition: width 0.25s linear; }
+#casino.draw .dword { display: flex; align-items: center; gap: 8px; min-height: 26px; margin: 2px 0 6px; font-size: 13px; }
+#casino.draw .dword .sp { flex: 1; }
+#casino.draw .dword .w { font-size: 18px; color: #ffe27a; letter-spacing: 2px; }
+#casino.draw .dword .slots { display: flex; gap: 5px; }
+#casino.draw .dword .slots i { display: block; width: 18px; height: 20px; border-bottom: 3px solid #ffe27a; }
+#casino.draw .dpadbox { position: relative; }
+#casino.draw .dpad { display: block; width: 100%; aspect-ratio: 4 / 3; background: #fdfdf8; border-radius: 8px; box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.25); touch-action: none; }
+#casino.draw.mine .dpad { cursor: crosshair; box-shadow: 0 0 0 2px #ffd84d; }
+#casino.draw .dbanner { position: absolute; left: 0; right: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; text-align: center; border-radius: 8px; padding: 10px; }
+#casino.draw .dbanner.off { display: none; }
+#casino.draw .dbanner.full { top: 0; bottom: 0; background: rgba(20, 14, 30, 0.9); }
+#casino.draw .dbanner.strip { bottom: 0; background: rgba(20, 14, 30, 0.88); border-radius: 0 0 8px 8px; pointer-events: none; }
+#casino.draw .dbanner .big { font-size: 18px; font-weight: bold; color: #ffe27a; }
+#casino.draw .dbanner .sub { color: #e6d6f0; }
+#casino.draw .dbanner .names { color: #cfd8d2; font-size: 12px; word-break: keep-all; }
+#casino.draw .dbanner .row { display: flex; gap: 8px; margin-top: 6px; }
+#casino.draw .dbanner .row .btn { white-space: nowrap; }
+#casino.draw .dbanner .rank { display: flex; flex-direction: column; gap: 3px; font-size: 13px; }
+#casino.draw .dbanner .rank .top { color: #ffd84d; font-weight: bold; }
+#casino.draw .dtools .row { display: flex; align-items: center; gap: 6px; margin-top: 8px; }
+#casino.draw .dtools .sp { flex: 1; }
+#casino.draw .dtools .sw { width: 24px; height: 24px; border-radius: 50%; border: 2px solid rgba(255, 255, 255, 0.35); padding: 0; flex: none; }
+#casino.draw .dtools .sw.on { border-color: #ffd84d; box-shadow: 0 0 0 2px #ffd84d; }
+#casino.draw .dtools .wd { width: 28px; height: 28px; border-radius: 6px; background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.18); display: flex; align-items: center; justify-content: center; padding: 0; flex: none; }
+#casino.draw .dtools .wd i { display: block; border-radius: 50%; background: #fff; }
+#casino.draw .dtools .wd.on { border-color: #ffd84d; }
+#casino.draw .dtools .btn.on { border-color: var(--accent); background: #3a2f12; color: #ffe9a8; }
+#casino.draw .dtools .btn { white-space: nowrap; }
+#casino.draw .dscores { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 8px; }
+#casino.draw .dscores span { background: rgba(255, 255, 255, 0.07); border: 1px solid rgba(255, 255, 255, 0.16); border-radius: 999px; padding: 3px 9px; font-size: 12px; }
+#casino.draw .dscores span b { color: #ffd84d; margin-left: 4px; }
+#casino.draw .dscores span.d { border-color: #ff8ad8; }
+#casino.draw .dscores span.me { border-color: rgba(255, 216, 77, 0.7); }
+#casino.draw .dhint { margin-top: 8px; color: #cfc3da; font-size: 12px; min-height: 16px; }
+body.mobile #casino.draw .dword { font-size: 14px; }
+body.mobile #casino.draw .dtools .sw { width: 27px; height: 27px; }
+body.mobile #casino.draw .dtools .row { margin-top: 6px; }
+body.mobile #casino.draw .dtools .btn { padding: 5px 8px; font-size: 13px; }
+/* 폰에서 그리는 동안에는 점수 줄과 안내 줄을 접는다: 도구 두 줄이 채팅 자리(아래 216px) 위에 들어가야 한다 (402×714 에서 도구 끝이 약 490px, 한도 498px) */
+body.mobile #casino.draw.mine .dscores, body.mobile #casino.draw.mine .dhint { display: none !important; }
 /* 포커 방 판 (#casino.poker): 테이블 두 개 */
 /* 테이블 상자는 높이를 붙박는다 (2026-11-23 제보: 1번 테이블에서 판이 돌면 2번 테이블의 단추가 오르내렸다). 224px = 가장 큰 보통 상태(지난 판 결과: 카드 줄 + 두 줄까지의 결과 글 + 판 열기 줄).
    내 차례의 단추 줄처럼 이보다 커지는 경우는 pokerui.ts 가 한 번 커진 높이를 --pt-min 으로 넘겨 그대로 지킨다 (둘 중 큰 쪽). 숫자는 임시 시험 페이지에서 상태마다 재서 정했다 (CLAUDE.md) */

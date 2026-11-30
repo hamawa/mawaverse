@@ -105,7 +105,7 @@ test('옛 커피 내기 방 구역(kind room)이 저장된 맵에 남아 있어�
 test('도박장 세 채: 포커 방·경마장·슬롯 방이 겹치지 않고, 문과 나가는 칸이 제대로 놓였다', () => {
   const map = buildDefaultMap();
   const rooms = map.zones.filter((z) => z.kind === 'casino');
-  assert.deepEqual(rooms.map((z) => z.id).sort(), ['casino', 'poker', 'slots']);
+  assert.deepEqual(rooms.map((z) => z.id).sort(), ['casino', 'draw', 'poker', 'slots']);
   for (const z of rooms) {
     assert.equal(z.cap, 10);
     assert.equal(roomAt(map, z.door.x, z.door.y), z, `${z.id}: 문 칸은 방 안`);

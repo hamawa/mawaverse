@@ -352,6 +352,44 @@
       },
       "$other": { ".validate": false }
     },
+    "draw": {
+      "o": {
+        ".read": "auth != null",
+        "p": {
+          "$uid": {
+            ".write": "auth != null && (root.child('admins/' + auth.uid).val() === true || ($uid === auth.uid && (!newData.exists() || root.child('rooms/draw/members/' + auth.uid).exists())) || (!newData.exists() && !root.child('players/' + $uid).exists()))",
+            ".validate": "newData.hasChildren(['n', 'a', 's', 'j']) && newData.child('n').isString() && newData.child('n').val().length <= 16 && newData.child('a').isString() && newData.child('a').val().length <= 8 && newData.child('j').isNumber()",
+            "s": {
+              ".write": "auth != null && (root.child('draw/o/g/d').val() === auth.uid || (newData.val() === 0 && !root.child('draw/o/g').exists() && root.child('draw/o/p/' + auth.uid).exists()))",
+              ".validate": "newData.isNumber() && (newData.val() === 0 || (data.isNumber() && !root.child('draw/o/g/win').exists() && newData.parent().parent().parent().child('g/win').child('u').val() === $uid && newData.val() === data.val() + 2) || (data.isNumber() && !root.child('draw/o/g/win').exists() && $uid === auth.uid && newData.parent().parent().parent().child('g/win').exists() && newData.parent().parent().parent().child('g/win').child('u').val() !== '-' && newData.val() === data.val() + 1))"
+            }
+          }
+        },
+        "g": {
+          ".write": "auth != null && (root.child('admins/' + auth.uid).val() === true || (root.child('draw/o/p/' + auth.uid).exists() && (newData.exists() || (data.child('st').val() === 'end' && now >= data.child('end').val() + 8000) || (!data.child('win').exists() && now >= data.child('at').val() + 80000 + 30000) || (data.child('win').exists() && now >= data.child('win/at').val() + 30000))))",
+          ".validate": "(!data.exists() && newData.hasChildren(['id', 'st', 'n', 'tot', 'd', 'at', 'ord']) && newData.child('id').isString() && newData.child('id').val().length <= 30 && newData.child('st').val() === 'play' && newData.child('n').val() === 1 && newData.child('at').val() === now && newData.child('tot').isNumber() && newData.child('tot').val() >= 3 && newData.child('tot').val() <= 8 && newData.child('d').val() === newData.child('ord/0').val() && root.child('draw/o/p/' + newData.child('d').val()).exists() && !newData.child('win').exists() && !newData.child('len').exists() && !newData.parent().parent().child('sec').exists()) || (data.child('st').val() === 'play' && !data.child('win').exists() && newData.child('win').exists() && newData.child('win/at').val() === now && newData.child('st').val() === 'play' && newData.child('n').val() === data.child('n').val() && newData.child('d').val() === data.child('d').val() && newData.child('at').val() === data.child('at').val() && newData.child('id').val() === data.child('id').val() && newData.child('tot').val() === data.child('tot').val() && ((newData.child('win/u').val() === '-' && (data.child('d').val() === auth.uid || now >= data.child('at').val() + 80000 || !root.child('draw/o/p/' + data.child('d').val()).exists())) || (data.child('d').val() === auth.uid && newData.child('win/u').val() !== auth.uid && root.child('draw/o/c/' + newData.child('win/k').val() + '/u').val() === newData.child('win/u').val() && root.child('draw/o/c/' + newData.child('win/k').val() + '/ts').val() >= data.child('at').val()))) || (data.child('st').val() === 'play' && !data.child('win').exists() && !newData.child('win').exists() && newData.child('st').val() === 'play' && newData.child('n').val() === data.child('n').val() && newData.child('d').val() === data.child('d').val() && newData.child('at').val() === data.child('at').val() && newData.child('id').val() === data.child('id').val() && newData.child('tot').val() === data.child('tot').val() && data.child('d').val() === auth.uid && newData.child('len').isNumber() && newData.child('len').val() >= 1 && newData.child('len').val() <= 8) || (data.child('st').val() === 'play' && data.child('win').exists() && now >= data.child('win/at').val() + 3000 && newData.child('st').val() === 'play' && !newData.child('win').exists() && !newData.child('len').exists() && newData.child('n').val() > data.child('n').val() && newData.child('n').val() <= data.child('tot').val() && newData.child('at').val() === now && root.child('draw/o/p/' + newData.child('d').val()).exists() && newData.child('id').val() === data.child('id').val() && newData.child('tot').val() === data.child('tot').val() && !newData.parent().parent().child('sec').exists()) || (data.child('st').val() === 'play' && data.child('win').exists() && now >= data.child('win/at').val() + 3000 && newData.child('st').val() === 'end' && newData.child('end').val() === now && newData.child('n').val() === data.child('n').val() && newData.child('id').val() === data.child('id').val() && newData.child('tot').val() === data.child('tot').val())"
+        },
+        "s": {
+          ".write": "auth != null && ((newData.exists() && root.child('draw/o/g/d').val() === auth.uid && root.child('draw/o/g/st').val() === 'play' && !root.child('draw/o/g/win').exists()) || (!newData.exists() && root.child('draw/o/p/' + auth.uid).exists() && (root.child('draw/o/g/win').exists() || !root.child('draw/o/g').exists())))",
+          "$k": {
+            ".validate": "newData.isString() && newData.val().length <= 400"
+          }
+        },
+        "c": {
+          ".indexOn": [
+            "ts"
+          ],
+          ".write": "auth != null && ((!newData.exists() && root.child('draw/o/p/' + auth.uid).exists() && (root.child('draw/o/g/win').exists() || !root.child('draw/o/g').exists())) || (newData.exists() && root.child('rooms/draw/members/' + auth.uid).exists() && (root.child('draw/o/g/d').val() !== auth.uid || root.child('draw/o/g/win').exists()) && (!root.child('users/' + auth.uid + '/lastMsg').exists() || root.child('users/' + auth.uid + '/lastMsg').val() < now - 1500)))",
+          "$k": {
+            ".validate": "!data.exists() && newData.hasChildren(['u', 'n', 't', 'i', 'ts']) && newData.child('u').val() === auth.uid && newData.child('n').isString() && newData.child('n').val().length <= 16 && newData.child('t').isString() && newData.child('t').val().length <= 60 && newData.child('i').isNumber() && newData.child('ts').val() === now && newData.parent().parent().parent().parent().child('users/' + auth.uid + '/lastMsg').val() === now"
+          }
+        }
+      },
+      "sec": {
+        ".read": "auth != null && (root.child('draw/o/g/win').exists() || root.child('draw/o/g/d').val() === auth.uid)",
+        ".write": "auth != null && ((newData.exists() && !data.exists() && newData.val() === now && root.child('draw/o/g/d').val() === auth.uid && root.child('draw/o/g/st').val() === 'play' && !root.child('draw/o/g/win').exists()) || (!newData.exists() && root.child('draw/o/p/' + auth.uid).exists() && (root.child('draw/o/g/win').exists() || !root.child('draw/o/g').exists())))"
+      }
+    },
     "club": {
       ".read": "auth != null",
       "dj": {

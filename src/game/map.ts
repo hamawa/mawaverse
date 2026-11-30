@@ -237,8 +237,8 @@ export function emptyMap(id: string, name: string, w: number, h: number): MapDat
 }
 
 // 커피 거리의 건물과 장식. 기본 맵 생성과, 관리자 편집본 맵에 같은 거리를 덧씌우는 데(tools) 같이 쓴다.
-// 건물은 y 5~9(문은 9번 줄 매트), 길은 y 10~11. 포커 방 x 17~24, 경마장 x 34~41, 슬롯 방 x 44~51 (2026-11-12). 포커 방 자리에는 커피 내기 10인실이 있었다(같은 날 없앰)
-// 도박장은 모두 kind 'casino' 이고 zone id 로 어떤 판을 띄울지 정한다 (world.ts syncCasinoPanel): casino 경마 · slots 슬롯·홀짝 · poker 인디언 포커. id 'casino' 는 경마 코드와 rooms/casino 가 쓰니 바꾸지 말 것
+// 건물은 y 5~9(문은 9번 줄 매트), 길은 y 10~11. 그림방 x 7~14 (2026-11-30), 포커 방 x 17~24, 경마장 x 34~41, 슬롯 방 x 44~51 (2026-11-12). 포커 방 자리에는 커피 내기 10인실이 있었다(같은 날 없앰)
+// 방은 모두 kind 'casino' 이고 zone id 로 어떤 판을 띄울지 정한다 (world.ts syncCasinoPanel): casino 경마 · slots 슬롯·홀짝 · poker 인디언 포커 · draw 그림 퀴즈. id 'casino' 는 경마 코드와 rooms/casino 가 쓰니 바꾸지 말 것
 export const COFFEE_STREET_ROWS: [number, number] = [3, 11]; // 덧씌울 때 다시 그리는 줄 범위 (포함)
 export function buildCoffeeStreet(m: MapData, setO: (x: number, y: number, id: number) => void, building: (x: number, y: number, w: number, h: number, doorX: number, floor: number) => void): void {
   {
@@ -256,12 +256,19 @@ export function buildCoffeeStreet(m: MapData, setO: (x: number, y: number, id: n
     building(cx, top, bw, bh, doorX, G.DARK_FLOOR);
     m.zones.push({ id: 'slots', kind: 'casino', x: cx + 1, y: top + 1, w: cw, h: ch + 1, cap: 10, door: { x: doorX, y: 9 }, exit: { x: doorX, y: 10 }, label: '🎰 슬롯 방' });
   }
-  // 거리 장식 (건물 x 17~24 · 34~41 · 44~51 은 피한다)
-  for (const x of [3, 11, 27, 55]) setO(x, 9, O.LAMP);
-  for (const x of [6, 14, 30, 53]) setO(x, 9, O.BENCH);
-  for (const x of [8, 16, 25, 32, 43, 57]) setO(x, 9, O.POT);
-  for (const x of [5, 13, 54]) setO(x, 7, O.TREE);
-  for (const x of [9, 28]) setO(x, 6, O.BUSH);
+  {
+    // 그림방 (2026-11-30, 그림 퀴즈: shared/draw.ts). 포커 방 왼쪽 x 7~14. 광장에서 올라오는 길 위(x 26~33)에 두려 했지만 그 자리의 벤치 (30,9) 가 마피아 미션 자리라 옮기지 않았다.
+    // zone id 'draw' 는 world.ts syncCasinoPanel 과 규칙의 rooms/draw 가 쓴다
+    const cw = 6, ch = 3, bw = cw + 2, bh = ch + 2, cx = 7, top = 10 - bh, doorX = cx + Math.floor(bw / 2);
+    building(cx, top, bw, bh, doorX, G.TILE_FLOOR);
+    m.zones.push({ id: 'draw', kind: 'casino', x: cx + 1, y: top + 1, w: cw, h: ch + 1, cap: 10, door: { x: doorX, y: 9 }, exit: { x: doorX, y: 10 }, label: '🎨 그림방' });
+  }
+  // 거리 장식 (건물 x 7~14 · 17~24 · 34~41 · 44~51 은 피한다. 그림방 자리에 있던 가로등 11 · 벤치 14 · 화분 8 · 나무 13 · 덤불 9 는 뺐다)
+  for (const x of [3, 27, 55]) setO(x, 9, O.LAMP);
+  for (const x of [6, 30, 53]) setO(x, 9, O.BENCH);
+  for (const x of [16, 25, 32, 43, 57]) setO(x, 9, O.POT);
+  for (const x of [5, 54]) setO(x, 7, O.TREE);
+  for (const x of [28]) setO(x, 6, O.BUSH);
 }
 
 export function buildDefaultMap(): MapData {

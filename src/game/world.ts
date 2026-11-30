@@ -31,6 +31,9 @@ import { SlotPanel } from './slotui';
 import { DuelMgr } from './duel';
 import { PokerMgr } from './poker';
 import { PokerPanel } from './pokerui';
+import { DrawMgr } from './draw';
+import { DrawPanel } from './drawui';
+import { DRAW_ROOM } from '../shared/draw';
 import { MafiaMgr } from './mafia';
 import { MafiaHud, openMafiaLobby } from './mafiaui';
 import { openBoard } from './boardui';
@@ -159,6 +162,8 @@ export class World implements WorldCtx {
   poker = new PokerMgr(this);                               // 인디언 포커 (포커 방)
   slotPanel = new SlotPanel(this);     // 슬롯 방 판 (슬롯·홀짝)
   pokerPanel = new PokerPanel(this);   // 포커 방 판 (인디언 포커)
+  draw = new DrawMgr(this);            // 그림 퀴즈 (그림방. 판이 열려 있는 동안만 구독한다)
+  drawPanel = new DrawPanel(this);     // 그림방 판
   mafia = new MafiaMgr(this);
   mafiaHud = new MafiaHud(this); // uid·nick(getter)·mafia·toast
   toss = new TossMgr(this, this.net, { cancelFishing: () => this.fishing.cancel() });
@@ -328,6 +333,8 @@ export class World implements WorldCtx {
     void this.poker.recover(); // 지난번에 정산하지 못한 포커 판이 있으면 마무리한다
     this.mafia.start();
     this.chat.isGhost = () => this.mafia.isGhost(this.uid);
+    this.chat.roomChat = (text, logKey) => (this.me.roomId === DRAW_ROOM && this.draw.active ? this.draw.chatUpdate(text, logKey) : null); // 그림방 안의 채팅은 방 채팅(정답 입력)으로
+    this.chat.roomChatFailed = () => this.draw.chatFailed();
     // 리스너 등록 전에 들어온 초기 상태 반영
     this.hud.setOnline(this.players.size + 1);
     this.hud.setAnnouncement(this.config.announcement?.text || null, this.config.announcement?.ts || 0);
@@ -1489,7 +1496,7 @@ export class World implements WorldCtx {
       const rs = this.rooms[me.roomId];
       const z = this.roomMgr.zoneOf(me.roomId);
       const n = rs?.members ? Object.keys(rs.members).length : 1;
-      hint = this.hud.mobile ? null : `${z?.label || '방'} ${n}/${z?.cap || '?'} · 오른쪽 판에서 배팅 · 나가려면 판의 나가기${me.roomId === 'poker' ? '' : ' (F 로 판 열기/닫기)'}`; // 모바일은 판이 화면을 덮는다
+      hint = this.hud.mobile ? null : `${z?.label || '방'} ${n}/${z?.cap || '?'} · 오른쪽 판에서 ${me.roomId === DRAW_ROOM ? '진행 · 정답은 채팅으로' : '배팅'} · 나가려면 판의 나가기${me.roomId === 'poker' || me.roomId === DRAW_ROOM ? '' : ' (F 로 판 열기/닫기)'}`; // 모바일은 판이 화면을 덮는다
     } else { const ch = this.canvasHint(); if (ch && ch.text) hint = ch.text; }
     if (hint !== this.lastHint) { this.lastHint = hint; this.hud.setHint(hint); }
   }
@@ -1498,8 +1505,9 @@ export class World implements WorldCtx {
   private syncCasinoPanel(): void {
     const room = this.me.roomId;
     // 포커 방은 F 로 접지 않는다: 판을 닫으면 진행 중인 판이 다이 처리되기 때문이다
-    const want = !room ? null : room === 'poker' ? this.pokerPanel : this.casinoHidden ? null : room === 'slots' ? this.slotPanel : null;
-    for (const p of [this.slotPanel, this.pokerPanel]) if (p !== want && p.open) p.hide();
+    // 그림방도 접지 않는다: 판을 닫으면 참가가 풀리고 그림이 안 보인다
+    const want = !room ? null : room === 'poker' ? this.pokerPanel : room === DRAW_ROOM ? this.drawPanel : this.casinoHidden ? null : room === 'slots' ? this.slotPanel : null;
+    for (const p of [this.slotPanel, this.pokerPanel, this.drawPanel]) if (p !== want && p.open) p.hide();
     if (want && !want.open) want.show();
     // 경마분점: 판·발매 연결은 방에 있는 동안 derbyTick 이 쥐고, 여기서는 판을 열고 닫기만 한다
     if (this.derbyPlace() === 'branch') {
@@ -2032,7 +2040,7 @@ export class World implements WorldCtx {
     clearInterval(this.hoursTimer); this.hoursUnsub?.(); this.hoursUnsub = null;
     this.derbyLeave();
     this.engine.stop();
-    this.chat.stop(); this.roomMgr.stop(); this.fishing.stop(); this.home.stop(); this.trees.stop(); this.campfire?.stop(); this.snowmen?.stop(); this.wallet.stop(); this.stock.stop(); this.dj.stop(); this.djPanel?.close(); this.board?.dispose(); this.contest.stop(); this.weekTop.stop(); this.snowPenalty.stop(); this.bugs.stop(); this.dig.stop(); this.casino.stop(); this.duel.stop(); this.slotPanel.hide(); this.pokerPanel.hide(); this.mafia.stop(); this.mafiaHud.clear(); this.rouletteUnsub?.();
+    this.chat.stop(); this.roomMgr.stop(); this.fishing.stop(); this.home.stop(); this.trees.stop(); this.campfire?.stop(); this.snowmen?.stop(); this.wallet.stop(); this.stock.stop(); this.dj.stop(); this.djPanel?.close(); this.board?.dispose(); this.contest.stop(); this.weekTop.stop(); this.snowPenalty.stop(); this.bugs.stop(); this.dig.stop(); this.casino.stop(); this.duel.stop(); this.slotPanel.hide(); this.pokerPanel.hide(); this.drawPanel.hide(); this.mafia.stop(); this.mafiaHud.clear(); this.rouletteUnsub?.();
     if (this.me.roomId && !replaced) await this.roomMgr.leave(this.me.roomId).catch(() => {});
     await this.net.leave(replaced);
     document.body.classList.remove('mobile');

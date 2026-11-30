@@ -1543,6 +1543,139 @@ await expect('게시판: 일반 사용자가 패치 노트 알림 칸 읽기', '
   await root.ref().update({ users: null, wallet: null, 'approved/OTHER': null, 'players/OK/tt': null });
 }
 
+// ---------- 그림 퀴즈 (draw. 2026-11-30. 설계는 src/shared/draw.ts) ----------
+// 시간이 걸린 조건(결과 뒤 3초·차례 80초·끝난 뒤 8초·멈춘 판)은 시각 칸을 관리자 권한으로 옛 시각으로 바꿔 놓고 본다 (규칙의 now 는 진짜 서버 시각이다)
+{
+  const SV = { '.sv': 'timestamp' };
+  await setNow('2026-11-14 12:00:00');
+  const member = { n: '닉', ready: false, losses: 0, at: 1 };
+  const P = (extra = {}) => ({ n: '닉', a: 'm-1', s: 0, j: SV, ...extra });
+  await root.ref().update({
+    draw: null, 'approved/OTHER': true, 'rooms/draw': { cap: 10, round: 1, state: 'open', members: { OK: member } },
+    'users/OK': profile('ok', '승인됨'), 'users/OTHER': profile('other', '다른이'), 'players/OTHER': presence,
+  });
+  const game = (d = 'OK', extra = {}) => ({ id: 'G1', st: 'play', n: 1, tot: 3, d, at: SV, ord: [d, 'OTHER', 'THIRD'], ...extra });
+  const begin = (g) => ({ 'draw/o/g': g, 'draw/o/s': null, 'draw/o/c': null, 'draw/sec': null, 'draw/o/p/OK/s': 0, 'draw/o/p/OTHER/s': 0 });
+  const chat = (db, uid, key, extra = {}) => db.ref().update({ [`draw/o/c/${key}`]: { u: uid, n: '닉', t: '붕어빵', i: 5, ts: SV, ...extra }, [`users/${uid}/lastMsg`]: SV });
+  const win = (u, k) => ({ 'draw/o/g/win': { u, at: SV, ...(k ? { k } : {}) } });
+  const next = (n, d) => ({ 'draw/o/g/n': n, 'draw/o/g/d': d, 'draw/o/g/at': SV, 'draw/o/g/win': null, 'draw/o/g/len': null, 'draw/o/s': null, 'draw/sec': null });
+  const ago = (ms) => Date.now() - ms;
+
+  // 읽기·참가
+  await expect('그림방: 승인된 사용자가 읽기', 'allow', () => other.ref('draw/o').get());
+  await expect('그림방: 대기 중인 사용자가 읽기', 'deny', () => pend.ref('draw/o').get());
+  await expect('그림방: 방에 들어가지 않은 사람이 참가', 'deny', () => other.ref('draw/o/p/OTHER').set(P()));
+  await root.ref('rooms/draw/members/OTHER').set(member);
+  await expect('그림방: 참가', 'allow', () => ok.ref('draw/o/p/OK').set(P()));
+  await expect('그림방: 남의 이름으로 참가', 'deny', () => ok.ref('draw/o/p/OTHER').set(P()));
+  await expect('그림방: 점수를 들고 참가', 'deny', () => other.ref('draw/o/p/OTHER').set(P({ s: 9 })));
+  await expect('그림방: 참가하지 않은 사람이 시작', 'deny', () => other.ref().update({ 'draw/o/g': game('OTHER') }));
+  await expect('그림방: 둘째 사람 참가', 'allow', () => other.ref('draw/o/p/OTHER').set(P()));
+  await root.ref('draw/o/p/THIRD').set({ n: '셋째', a: 'm-1', s: 0, j: 3 });
+
+  // 시작
+  await expect('그림방: 두 명짜리 판 시작', 'deny', () => ok.ref().update(begin(game('OK', { tot: 2 }))));
+  await expect('그림방: 참가하지 않은 사람을 첫 차례로', 'deny', () => ok.ref().update(begin(game('NOBODY'))));
+  await expect('그림방: 둘째 차례부터 시작', 'deny', () => ok.ref().update(begin(game('OK', { n: 2 }))));
+  await expect('그림방: 시작 시각을 마음대로', 'deny', () => ok.ref().update(begin(game('OK', { at: 12345 }))));
+  await root.ref('draw/sec').set(1);
+  await expect('그림방: 지난 숨은 칸을 남긴 채 시작', 'deny', () => ok.ref().update({ 'draw/o/g': game() }));
+  await root.ref('draw/o/p/OK/s').set(4);
+  await expect('그림방: 시작 (점수·획·채팅·숨은 칸을 같이 비운다)', 'allow', () => ok.ref().update(begin(game())));
+  await expect('그림방: 도는 판 위에 또 시작', 'deny', () => other.ref().update({ 'draw/o/g': game('OTHER', { id: 'G2' }) }));
+
+  // 숨은 칸: 그리는 사람만 적고 읽는다
+  await expect('그림방: 남이 숨은 칸 적기', 'deny', () => other.ref('draw/sec').set(SV));
+  await expect('그림방: 그리는 사람이 숨은 칸에 고른 값 적기', 'deny', () => ok.ref('draw/sec').set(1800000000000));
+  await expect('그림방: 그리는 사람이 숨은 칸에 서버 시각 적기', 'allow', () => ok.ref('draw/sec').set(SV));
+  await expect('그림방: 숨은 칸을 다시 적기 (제시어 다시 뽑기)', 'deny', () => ok.ref('draw/sec').set(SV));
+  await expect('그림방: 그리는 사람이 숨은 칸 읽기', 'allow', () => ok.ref('draw/sec').get());
+  await expect('그림방: 맞히는 사람이 숨은 칸 읽기', 'deny', () => other.ref('draw/sec').get());
+  await expect('그림방: 맞히는 사람이 draw 를 통째로 읽기', 'deny', () => other.ref('draw').get());
+  await expect('그림방: 차례 중에 숨은 칸 지우기', 'deny', () => other.ref('draw/sec').remove());
+  await expect('그림방: 글자 수 힌트를 그리는 사람이', 'allow', () => ok.ref('draw/o/g/len').set(3));
+  await expect('그림방: 글자 수 힌트를 남이', 'deny', () => other.ref('draw/o/g/len').set(2));
+  await expect('그림방: 그리는 사람이 차례 번호를 바꾸기', 'deny', () => ok.ref('draw/o/g/n').set(3));
+
+  // 획: 그리는 사람만
+  await expect('그림방: 그리는 사람의 획', 'allow', () => ok.ref('draw/o/s/k1').set('p01000a0a'));
+  await expect('그림방: 남의 획', 'deny', () => other.ref('draw/o/s/k2').set('x'));
+  await expect('그림방: 너무 긴 획', 'deny', () => ok.ref('draw/o/s/k3').set('p'.repeat(401)));
+  await expect('그림방: 글자가 아닌 획', 'deny', () => ok.ref('draw/o/s/k3').set({ a: 1 }));
+  await expect('그림방: 차례 중에 남이 그림판 비우기', 'deny', () => other.ref('draw/o/s').remove());
+
+  // 방 채팅 = 정답 입력
+  await expect('그림방: 그리는 사람이 제 차례에 채팅', 'deny', () => chat(ok, 'OK', 'c0'));
+  await expect('그림방: 방에 없는 사람의 채팅', 'deny', () => admin.ref().update({ 'draw/o/c/cA': { u: 'ADMIN', n: '닉', t: 'x', i: -1, ts: SV } }));
+  await expect('그림방: 채팅 간격 칸을 고치지 않고 보내기', 'deny', () => other.ref('draw/o/c/c1').set({ u: 'OTHER', n: '닉', t: 'x', i: -1, ts: SV }));
+  await expect('그림방: 남의 이름으로 채팅', 'deny', () => other.ref().update({ 'draw/o/c/c1': { u: 'OK', n: '닉', t: 'x', i: -1, ts: SV }, 'users/OTHER/lastMsg': SV }));
+  await expect('그림방: 너무 긴 채팅', 'deny', () => chat(other, 'OTHER', 'c1', { t: '가'.repeat(61) }));
+  await expect('그림방: 보낸 시각을 마음대로', 'deny', () => chat(other, 'OTHER', 'c1', { ts: 5 }));
+  await expect('그림방: 맞히는 사람의 채팅', 'allow', () => chat(other, 'OTHER', 'c1'));
+  await expect('그림방: 1.5초 안에 또 채팅', 'deny', () => chat(other, 'OTHER', 'c2'));
+  await expect('그림방: 보낸 채팅 고치기', 'deny', () => other.ref().update({ 'draw/o/c/c1/t': '고침', 'users/OTHER/lastMsg': SV }));
+
+  // 차례 결과: 그리는 사람이, 실제로 채팅을 친 사람을, 정해진 점수로, 한 번만
+  await expect('그림방: 맞히는 사람이 스스로 이겼다고 적기', 'deny', () => other.ref().update({ ...win('OTHER', 'c1'), 'draw/o/p/OTHER/s': 2 }));
+  await expect('그림방: 시간이 남았는데 남이 "맞힌 사람 없음"', 'deny', () => other.ref().update(win('-')));
+  await expect('그림방: 채팅을 치지 않은 사람을 이긴 사람으로', 'deny', () => ok.ref().update({ ...win('THIRD', 'c1'), 'draw/o/p/THIRD/s': 2, 'draw/o/p/OK/s': 1 }));
+  await expect('그림방: 없는 채팅으로 이긴 사람 적기', 'deny', () => ok.ref().update({ ...win('OTHER', 'nope'), 'draw/o/p/OTHER/s': 2, 'draw/o/p/OK/s': 1 }));
+  await expect('그림방: 그리는 사람이 자기를 이긴 사람으로', 'deny', () => ok.ref().update({ ...win('OK', 'c1'), 'draw/o/p/OK/s': 2 }));
+  await expect('그림방: 맞힌 사람에게 점수를 더 많이', 'deny', () => ok.ref().update({ ...win('OTHER', 'c1'), 'draw/o/p/OTHER/s': 5, 'draw/o/p/OK/s': 1 }));
+  await expect('그림방: 그린 사람이 점수를 더 많이', 'deny', () => ok.ref().update({ ...win('OTHER', 'c1'), 'draw/o/p/OTHER/s': 2, 'draw/o/p/OK/s': 3 }));
+  await expect('그림방: 결과 없이 점수만 올리기', 'deny', () => ok.ref('draw/o/p/OK/s').set(1));
+  await expect('그림방: 맞힌 사람 없음인데 점수 올리기', 'deny', () => ok.ref().update({ ...win('-'), 'draw/o/p/OK/s': 1 }));
+  await expect('그림방: 결과 시각을 마음대로', 'deny', () => ok.ref().update({ 'draw/o/g/win': { u: 'OTHER', k: 'c1', at: 5 }, 'draw/o/p/OTHER/s': 2, 'draw/o/p/OK/s': 1 }));
+  await expect('그림방: 그리는 사람의 판정과 점수', 'allow', () => ok.ref().update({ ...win('OTHER', 'c1'), 'draw/o/p/OTHER/s': 2, 'draw/o/p/OK/s': 1 }));
+  await expect('그림방: 결과를 또 적기', 'deny', () => ok.ref('draw/o/g/win').set({ u: '-', at: SV }));
+  await expect('그림방: 결과 뒤에 점수를 또 올리기', 'deny', () => ok.ref('draw/o/p/OK/s').set(2));
+  await expect('그림방: 차례가 끝나면 누구나 숨은 칸을 읽는다', 'allow', () => other.ref('draw/sec').get());
+  await expect('그림방: 결과 뒤에는 획을 못 보낸다', 'deny', () => ok.ref('draw/o/s/k9').set('x'));
+  await expect('그림방: 결과 뒤에는 그린 사람도 채팅을 친다', 'allow', () => chat(ok, 'OK', 'c5'));
+
+  // 다음 차례
+  await expect('그림방: 결과가 나오자마자 다음 차례', 'deny', () => other.ref().update(next(2, 'OTHER')));
+  await root.ref('draw/o/g/win/at').set(ago(5000));
+  await expect('그림방: 숨은 칸을 비우지 않고 다음 차례', 'deny', () => other.ref().update({ 'draw/o/g/n': 2, 'draw/o/g/d': 'OTHER', 'draw/o/g/at': SV, 'draw/o/g/win': null, 'draw/o/g/len': null }));
+  await expect('그림방: 차례를 되돌리기', 'deny', () => other.ref().update(next(1, 'OTHER')));
+  await expect('그림방: 전체 차례 수를 넘는 차례', 'deny', () => other.ref().update(next(4, 'OTHER')));
+  await expect('그림방: 참가하지 않은 사람을 그리는 사람으로', 'deny', () => other.ref().update(next(2, 'NOBODY')));
+  await expect('그림방: 전체 차례 수를 바꾸며 다음 차례', 'deny', () => other.ref().update({ ...next(2, 'OTHER'), 'draw/o/g/tot': 8 }));
+  await expect('그림방: 다음 차례', 'allow', () => other.ref().update(next(2, 'OTHER')));
+  await expect('그림방: 앞 차례의 그리는 사람은 이제 숨은 칸을 못 읽는다', 'deny', () => ok.ref('draw/sec').get());
+  await expect('그림방: 새 그리는 사람이 숨은 칸을 적는다', 'allow', () => other.ref('draw/sec').set(SV));
+
+  // 시간 끝·그리는 사람이 나감
+  await expect('그림방: 시간이 남았는데 끝내기', 'deny', () => ok.ref().update(win('-')));
+  await expect('그림방: 그리는 사람은 언제든 넘긴다', 'allow', () => other.ref().update(win('-')));
+  await root.ref().update({ 'draw/o/g/win': null, 'draw/o/g/at': ago(81000) });
+  await expect('그림방: 시간이 끝나면 누구든 "맞힌 사람 없음"', 'allow', () => ok.ref().update(win('-')));
+  await root.ref().update({ 'draw/o/g/win': null, 'draw/o/g/at': ago(1000), 'draw/o/p/OTHER': null });
+  await expect('그림방: 그리는 사람이 나가면 누구든 끝낸다', 'allow', () => ok.ref().update(win('-')));
+  await root.ref('draw/o/p/OTHER').set({ n: '닉', a: 'm-1', s: 2, j: 2 });
+
+  // 끝·정리
+  await expect('그림방: 결과가 나오자마자 끝', 'deny', () => ok.ref().update({ 'draw/o/g/st': 'end', 'draw/o/g/end': SV }));
+  await root.ref('draw/o/g/win/at').set(ago(5000));
+  await expect('그림방: 끝', 'allow', () => ok.ref().update({ 'draw/o/g/st': 'end', 'draw/o/g/end': SV, 'draw/o/s': null }));
+  await expect('그림방: 끝난 판을 다시 돌리기', 'deny', () => ok.ref().update(next(3, 'OK')));
+  await expect('그림방: 끝나자마자 정리', 'deny', () => ok.ref().update({ 'draw/o/g': null }));
+  await root.ref('draw/o/g/end').set(ago(9000));
+  await expect('그림방: 순위를 보여 준 뒤 정리', 'allow', () => ok.ref().update({ 'draw/o/g': null, 'draw/o/s': null, 'draw/o/c': null, 'draw/sec': null }));
+
+  // 멈춘 판
+  await root.ref('draw/o/g').set({ id: 'G3', st: 'play', n: 1, tot: 3, d: 'THIRD', at: ago(60000), ord: ['THIRD', 'OK', 'OTHER'] });
+  await expect('그림방: 도는 판을 지우기', 'deny', () => ok.ref('draw/o/g').remove());
+  await root.ref('draw/o/g/at').set(ago(120000));
+  await expect('그림방: 멈춘 판을 참가자가 정리', 'allow', () => ok.ref('draw/o/g').remove());
+
+  // 나가기
+  await expect('그림방: 접속해 있는 남의 참가 지우기', 'deny', () => ok.ref('draw/o/p/OTHER').remove());
+  await expect('그림방: 접속이 끊긴 사람의 참가 지우기', 'allow', () => ok.ref('draw/o/p/THIRD').remove());
+  await expect('그림방: 내 참가 지우기', 'allow', () => ok.ref('draw/o/p/OK').remove());
+  await root.ref().update({ draw: null, 'rooms/draw': null, 'users/OK': null, 'users/OTHER': null, 'players/OTHER': null, 'approved/OTHER': null });
+}
+
 const { derbyEmulatorCases } = await import('./derby-rules.test.mjs');
 await derbyEmulatorCases({ root, as, expect });
 
