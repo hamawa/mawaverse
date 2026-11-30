@@ -27,7 +27,8 @@ export type MafiaPhase = 'lobby' | 'play' | 'end';
 export type Role = 'm' | 'c';
 export interface MafiaPlayer { n: string; a: string; alive: boolean; j: number }
 export interface MafiaBody { x: number; y: number; a: string; n: string; at: number }
-export interface MafiaMeet { by: string; kind: 'report' | 'button'; body?: string | null; at: number; votes?: Record<string, string>; result?: { out: string | null; tie: boolean; at: number; counts?: Record<string, number> } | null }
+// result.r: 추방된 사람의 직업 (2026-11-30 건의: 투표로 죽으면 직업 공개. 방장이 결과와 같이 적는다. 옛 화면이 방장이면 없다)
+export interface MafiaMeet { by: string; kind: 'report' | 'button'; body?: string | null; at: number; votes?: Record<string, string>; result?: { out: string | null; tie: boolean; at: number; counts?: Record<string, number>; r?: Role | null } | null }
 export interface MafiaGame {
   st: MafiaPhase;
   host: string;
@@ -38,8 +39,15 @@ export interface MafiaGame {
   bodies?: Record<string, MafiaBody> | null;   // 시체 (피해자 uid)
   meet?: MafiaMeet | null;
   used?: Record<string, true> | null;          // 긴급 소집 사용
-  end?: { win: Role; reason: string; at: number } | null;
+  end?: { win: Role; reason: string; at: number; m?: Record<string, true> | null } | null; // m: 마피아였던 사람들 (2026-11-30 건의: 끝나면 공개. 방장이 끝내는 쓰기에 같이 적는다)
 }
+// 직업을 아는 범위 (2026-11-30 건의 넷. 화면은 game/mafia.ts knowsMafia 하나로 판정한다):
+//  · 살아 있는 시민·구경꾼: 아무도 모른다 (추방된 사람의 직업만 회의 결과에서 본다: meet.result.r)
+//  · 마피아: 동료를 안다 (규칙: 마피아는 mafia/roles/{남} 을 읽는다. 2026-11-20)
+//  · 유령: 전원의 직업을 본다 (규칙: 죽은 참가자는 mafia/roles 를 읽는다). 그 대신 게임 중에는 살아 있는 참가자에게 귓속말을 못 보낸다 (화면이 막는다)
+//  · 끝난 판: 모두에게 공개 (game.end.m)
+// 게임이 시작되면 내 직업(마피아면 동료도)을 화면 가운데에 알린다. 시작한 지 이 시간이 넘은 판에 들어온 화면에는 알리지 않는다
+export const START_NOTE_MS = 20000;
 
 // 미션 자리 (2026-11-10 개편): 라이브 맵(maps/custom1, 60×40)의 좌표 at 에 그 오브젝트가 있으면 거기, 아니면(맵이 바뀜) 그 오브젝트가 처음 나오는 칸. 옆에서 F 5초.
 // 오브젝트 id 는 game/map.ts 의 O 와 같다. 예전엔 "처음 나오는 칸"만 써서 10개 중 5개가 라운지 한 줄에 몰렸다 → 라운지 2 · 광장 2 · 공원 3 · 커피 거리 3 · 정원 2 로 흩뿌림.

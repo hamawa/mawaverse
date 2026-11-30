@@ -72,6 +72,7 @@ export type WorldEvents = {
   ghost: [boolean];                 // 마피아: 내가 유령이 됐다/풀렸다 (유령 채팅 구독 전환)
   mafiaLobby: [{ nick: string }];   // 마피아 모집이 열렸다 (화면 가운데 알림)
   mafiaSab: [{ kind: number; mafia: boolean }]; // 마피아 사보타지가 걸렸다 (1 안개 · 2 불)
+  mafiaRole: [{ mafia: boolean; mates: string[] }]; // 마피아 게임이 시작됐다: 내 직업 (마피아면 동료의 닉네임도. 화면 가운데 알림)
 };
 
 // 모듈 간 공유되는 월드 컨텍스트 (world.ts 의 World 클래스가 구현)

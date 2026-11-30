@@ -63,6 +63,9 @@ export const settled = (p: StockPrice | null | undefined): boolean => !!p && p.s
 export const stockFee = (n: number): number => (n + STOCK_FEE_DIV - 1 - ((n + STOCK_FEE_DIV - 1) % STOCK_FEE_DIV)) / STOCK_FEE_DIV;
 export const buyCost = (q: number, price: number): number => q * price + stockFee(q * price);   // 사는 데 드는 코인
 export const sellNet = (q: number, price: number): number => q * price - stockFee(q * price);   // 팔아서 받는 코인
+// 산 값의 합(수수료 포함)에서 살 때의 수수료를 뺀 값: 평단 표시용 (2026-11-30 건의: 평단을 수수료 뺀 값으로. 지금 가격과 바로 견줄 수 있게).
+// 한 번에 낸 돈은 P + 올림(P / 50) 이라 내림(낸 돈 × 50 / 51) 이 P 로 딱 떨어진다. 여러 번 나눠 샀거나 일부를 판 뒤에는 한 번에 1코인 안쪽으로 어긋날 수 있다 (표시용이라 감수)
+export const paidPrice = (paid: number): number => Math.floor((paid * STOCK_FEE_DIV) / (STOCK_FEE_DIV + 1));
 // 사고팔기 확인창 (2026-11-26, v62, 저장소 주인 요청). 확인창을 띄워 둔 사이에 가격이 바뀌었으면(굴림·반영) 거래하지 않는다:
 // 창에 적힌 값과 다른 값에 사고팔게 된다. a: 물을 때의 가격, b: 지금 가격
 export const sameQuote = (a: StockPrice | null | undefined, b: StockPrice | null | undefined): boolean => !!a && !!b && a.v === b.v && a.at === b.at && settled(b);
@@ -73,6 +76,17 @@ export const sellGain = (q: number, value: number, have: number, paid: number): 
   return sellNet(q, value) - (paid - keep);
 };
 export const histIndex = (at: number): number => Math.floor(at / TICK_MS);
+// 내가 든 것을 지금 다 팔면 남는 돈 (받는 돈 − 산 값. 보통·하락 상품을 다 더한다). 든 것이 없으면 null. 시세 창의 한 줄에 쓴다
+export function holdGain(holds: Partial<Record<StockSym, StockHold>> | null | undefined, price: (sym: StockSym) => number): number | null {
+  let gain = 0, any = false;
+  for (const s of STOCKS) {
+    const h = holds?.[s.sym], v = price(s.sym);
+    if (!h || !(v > 0)) continue;
+    if ((h.q || 0) > 0) { gain += sellNet(h.q!, v) - (h.a || 0); any = true; }
+    if ((h.iq || 0) > 0) { gain += sellNet(h.iq!, invPrice(v)) - (h.ia || 0); any = true; }
+  }
+  return any ? gain : null;
+}
 // 하락 상품의 값: 종목 가격이 내리면 오른다. 규칙의 (1000000 / v - 1000000 / v % 1) 과 같다
 export const invPrice = (v: number): number => Math.floor(STOCK_INV_NUM / v);
 

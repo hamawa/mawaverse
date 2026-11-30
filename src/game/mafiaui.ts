@@ -78,6 +78,7 @@ export function openMafiaLobby(h: MafiaHost): void {
     // 진행 중 / 종료
     const { done, total } = taskProgress(g);
     body.append(el('p', { text: g.st === 'end' ? `게임 종료: ${g.end?.win === 'm' ? '마피아 승리' : '시민 승리'} (${g.end?.reason || ''})` : `게임 진행 중 · 참가 ${ids.length}명 · 미션 ${done}/${total}` }));
+    if (g.st === 'end' && h.mafia.whoLine()) body.append(el('p', { text: h.mafia.whoLine() })); // 끝나면 마피아였던 사람을 공개한다 (2026-11-30 건의)
     if (!mine) body.append(el('p', { class: 'muted', text: '진행 중인 게임에는 들어갈 수 없어요. 끝나면 새로 모집할 수 있습니다.' }));
   };
   off = h.mafia.listen(render);
@@ -101,8 +102,10 @@ export class MafiaHud {
     // 살아 있는 사람 수는 보여 주지 않는다 (2026-11-28 건의: 숫자가 줄면 방금 누가 죽었는지 바로 안다)
     const role = me.mafia ? '🔪 마피아' : '👤 시민';
     const mf = this.h.mafia;
-    const mates = me.mafia ? Object.entries(g.players).filter(([u]) => mf.isMate(u)).map(([, p]) => p.n) : [];
-    const status = (me.ghost ? '👻 유령 (미션은 계속 할 수 있어요)' : me.mafia ? `처치 ${mf.killCooldownLeft() > 0 ? Math.ceil(mf.killCooldownLeft() / 1000) + '초 뒤' : '가능 (옆에서 F)'}` : '오브젝트 옆에서 F 5초') + (mates.length ? ` · 동료 🔪 ${mates.join(', ')}` : '');
+    // 아는 마피아는 따로 한 줄로 적는다 (2026-11-30 건의 "마피아끼리 서로 몰라요": 상태 글 끝에 붙여 두었더니 폰에서는 좁은 칸에 끼어 눈에 안 띄었다).
+    // 마피아에게는 동료, 유령에게는 마피아 전원, 끝난 판에서는 모두에게 마피아 전원 (MafiaMgr.whoLine)
+    const who = mf.whoLine();
+    const status = me.ghost ? '👻 유령 (미션은 계속 할 수 있어요)' : me.mafia ? `처치 ${mf.killCooldownLeft() > 0 ? Math.ceil(mf.killCooldownLeft() / 1000) + '초 뒤' : '가능 (옆에서 F)'}` : '오브젝트 옆에서 F 5초';
     // 사보타지 (2026-11-20): 걸려 있으면 모두에게 한 줄, 살아 있는 마피아에게는 거는 버튼
     const sabSt = mf.sabNow(), sabSec = Math.ceil(mf.sabLeftMs() / 1000);
     const sabTxt = sabSt === 'fire' ? `🔥 불이야! ${sabSec}초 안에 두 곳을 꺼야 해요 · 꺼진 곳 ${mf.fireSpots().filter((f) => f.out).length}/2 (불 옆에서 F 3초)` : sabSt === 'fog' ? `🌫 안개 ${sabSec}초` : '';
@@ -111,7 +114,7 @@ export class MafiaHud {
     const taskTxt = me.mafia ? '' : ' · 내 미션 ' + myTasks.map((t) => `${t.done ? '✅' : '⬜'} ${t.spot.def.verb}`).join(' ');
     const hold = this.h.mafia.holdProgress();
     const left = Math.max(0, 15 * 60 * 1000 - (Date.now() - g.at));
-    const sig = `${g.st}|${role}|${status}|${done}/${total}|${taskTxt}|${Math.round(hold * 20)}|${Math.floor(left / 1000)}|${g.end?.win || ''}|${sabTxt}|${canSab ? cdFog + '/' + cdFire : ''}`;
+    const sig = `${g.st}|${role}|${status}|${done}/${total}|${taskTxt}|${Math.round(hold * 20)}|${Math.floor(left / 1000)}|${g.end?.win || ''}|${sabTxt}|${canSab ? cdFog + '/' + cdFire : ''}|${who}`;
     if (sig !== this.lastSig) {
       this.lastSig = sig;
       this.bar.innerHTML = '';
@@ -120,6 +123,7 @@ export class MafiaHud {
       top.append(el('b', { text: `🕵 ${role}` }), el('span', { text: ` · ${status}` }), el('span', { class: 'sp' }), el('span', { text: `미션 ${done}/${total} · ${Math.floor(left / 60000)}:${String(Math.floor((left % 60000) / 1000)).padStart(2, '0')}` }));
       this.bar.append(top);
       const prog = el('div', { class: 'prog' }); prog.append(el('div', { class: 'fill', style: `width:${total ? (done / total) * 100 : 0}%` })); this.bar.append(prog);
+      if (who) this.bar.append(el('div', { class: 'who', text: who }));
       if (taskTxt) this.bar.append(el('div', { class: 'tasks', text: taskTxt.slice(3) }));
       if (sabTxt) this.bar.append(el('div', { class: 'sabline' + (sabSt === 'fire' ? ' fire' : ''), text: sabTxt }));
       if (canSab && g.st === 'play') {
@@ -176,7 +180,7 @@ export class MafiaHud {
     const votes = g.meet.votes || {};
     const myVote = votes[this.h.uid];
     const me = this.h.mafia.me;
-    const sig = `${mp.phase}|${Math.ceil(mp.leftMs / 1000)}|${JSON.stringify(votes)}|${g.meet.result ? 'r' + (g.meet.result.out || '') : ''}|${Object.values(g.players).map((p) => (p.alive ? 1 : 0)).join('')}`;
+    const sig = `${mp.phase}|${Math.ceil(mp.leftMs / 1000)}|${JSON.stringify(votes)}|${g.meet.result ? 'r' + (g.meet.result.out || '') + (g.meet.result.r || '') : ''}|${Object.values(g.players).map((p) => (p.alive ? 1 : 0)).join('')}|${this.h.mafia.knownSig()}`;
     if (sig === this.meetSig) { this.renderBubbles(); return; }
     this.meetSig = sig;
     const box = this.meet; box.innerHTML = '';
@@ -193,7 +197,11 @@ export class MafiaHud {
     if (hurry) box.prepend(el('div', { class: 'count', text: String(sec) })); // 화면 가운데의 큰 숫자: 맨 앞에 넣어 카드 뒤에 깔리고(카드는 position 이 있어 그 위에 그려진다) 누르는 것을 막지 않는다
     if (hurry && sec !== this.hurrySec) sfx('tick', { k: sec <= 3 ? 1 : 0 });
     this.hurrySec = hurry ? sec : 0;
-    if (r) box.append(el('div', { class: 'phase', text: r.out ? `${g.players[r.out]?.n || '?'} 님이 추방됐습니다.` : r.tie ? '동률이라 아무도 추방되지 않았습니다.' : '과반이 안 되어 아무도 추방되지 않았습니다.' }));
+    if (r) {
+      box.append(el('div', { class: 'phase', text: r.out ? `${g.players[r.out]?.n || '?'} 님이 추방됐습니다.` : r.tie ? '동률이라 아무도 추방되지 않았습니다.' : '과반이 안 되어 아무도 추방되지 않았습니다.' }));
+      // 추방된 사람의 직업 (2026-11-30 건의: 투표로 죽으면 직업 공개). 방장이 결과와 같이 적은 값이다 (없으면 줄을 넣지 않는다)
+      if (r.out && r.r) box.append(el('div', { class: 'outrole ' + (r.r === 'm' ? 'm' : 'c'), text: r.r === 'm' ? '🔪 마피아였습니다!' : '👤 시민이었습니다…' }));
+    }
     else if (hurry) { const ph = el('div', { class: 'phase hurry' }); ph.append(el('span', { text: unvoted ? `⏰ ${sec}초 남음 · 아직 투표 안 했어요!` : `⏰ 투표 마감 ${sec}초 전` })); box.append(ph); } // 키우는 것은 글자 너비만 한 span: 줄 전체를 키우면 판이 옆으로 넘친다
     else box.append(el('div', { class: 'phase', text: mp.phase === 'discuss' ? `토론 ${Math.ceil(mp.leftMs / 1000)}초 · 채팅으로 이야기하세요 (투표는 지금도 가능)` : `투표 ${Math.ceil(mp.leftMs / 1000)}초` }));
     const canVote = me.alive && !myVote && !r;
@@ -210,7 +218,7 @@ export class MafiaHud {
       if (dead) faceBox.append(el('div', { class: 'x', text: '✖' }));
       if (!dead && votes[uid] !== undefined && !r) faceBox.append(el('div', { class: 'tick', text: '✓' }));
       card.append(faceBox);
-      card.append(el('div', { class: 'nm', text: p.n + (uid === this.h.uid ? ' (나)' : '') + (this.h.mafia.isMate(uid) ? ' 🔪' : '') + (uid === g.meet.by ? ' 📣' : '') }));
+      card.append(el('div', { class: 'nm', text: p.n + (uid === this.h.uid ? ' (나)' : '') + (this.h.mafia.knowsMafia(uid) ? ' 🔪' : '') + (uid === g.meet.by ? ' 📣' : '') }));
       card.append(el('div', { class: 'bubble' }));
       if (r) {
         // 결과: 받은 표 수 + 누가 찍었는지 (작은 얼굴)
@@ -239,7 +247,7 @@ export class MafiaHud {
       skip.disabled = !canVote;
       skip.onclick = () => { void this.h.mafia.vote('skip'); };
       foot.append(skip);
-      if (!me.alive) foot.append(el('span', { class: 'muted', text: '유령은 투표할 수 없어요. 유령 채팅은 유령끼리만 보입니다.' }));
+      if (!me.alive) foot.append(el('span', { class: 'muted', text: '유령은 투표할 수 없어요. 유령 채팅은 유령끼리만 보입니다. 🔪 는 마피아예요 (유령에게만 보여요).' }));
       else if (myVote) foot.append(el('span', { class: 'muted', text: '투표했어요. 한 사람에게 과반이 모이거나, 모두 투표하거나, 시간이 끝나면 결과가 나옵니다.' }));
     }
     box.append(foot);

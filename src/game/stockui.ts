@@ -4,11 +4,12 @@
 import { el } from '../shared/util';
 import { modal, withCloseX, confirmModal } from './ui';
 import { fmtCoins } from '../shared/shop';
-import { STOCKS, STOCK_CAP, STOCK_INV_CAP, TICK_MS, buyCost, sellNet, sellGain, sameQuote, settled, invPrice, stockOf, type StockDef, type StockSym, type StockRankRow } from '../shared/stock';
+import { STOCKS, STOCK_CAP, STOCK_INV_CAP, TICK_MS, buyCost, sellNet, sellGain, sameQuote, settled, invPrice, paidPrice, stockOf, type StockDef, type StockSym, type StockRankRow } from '../shared/stock';
 import type { StockMgr, HistPoint, TradeResult } from './stock';
 
 // nickOf: 순위에 나온 사람의 닉네임 (접속해 있지 않은 사람은 한 번 읽는다. 못 읽으면 null)
-export interface StockHost { stock: StockMgr; uid: string; balance(): number; toast(msg: string, err?: boolean): void; onWallet(fn: () => void): () => void; nickOf(uid: string): Promise<string | null> }
+// mini: 시세 창 (stockmini.ts. 마와폰이 있으면 판 아래의 단추로 켜고 끈다)
+export interface StockHost { stock: StockMgr; uid: string; balance(): number; toast(msg: string, err?: boolean): void; onWallet(fn: () => void): () => void; nickOf(uid: string): Promise<string | null>; mini?: { owns(): boolean; on(): boolean; toggle(): void } }
 
 type View = 'base' | 'inv' | 'rank';
 const TABS: { id: View; label: string }[] = [{ id: 'base', label: '📈 종목' }, { id: 'inv', label: '📉 하락 상품' }, { id: 'rank', label: '📊 손익 순위' }];
@@ -83,6 +84,18 @@ export function openStock(h: StockHost): void {
     body.append(el('div', { class: 'muted', style: 'font-size:12px;line-height:1.5;margin-top:8px', text: inv
       ? `하락 상품은 그 종목의 가격이 내리면 값이 오르고, 가격이 오르면 값이 내려요 (값 = 1,000,000 ÷ 가격). ${common} 한 종목에 ${STOCK_INV_CAP}주까지 가질 수 있어요. 종목이 오르면 산 돈을 잃을 수 있어요.`
       : `${common} 한 종목은 ${STOCK_CAP}주까지 가질 수 있어요. 값이 떨어지면 산 돈을 잃을 수 있어요. 내릴 것 같으면 📉 하락 상품 탭을 보세요.` }));
+    // 시세 창 (2026-11-30 건의): 마와폰이 있으면 시세를 화면에 작게 띄워 둔다. 없는 사람에게는 안내만
+    const mini = h.mini;
+    if (mini) {
+      const line = el('div', { class: 'row', style: 'gap:8px;align-items:center;flex-wrap:wrap;margin-top:8px' });
+      if (mini.owns()) {
+        const b = el('button', { class: 'btn small' + (mini.on() ? ' primary' : ''), text: mini.on() ? '📱 시세 창 끄기' : '📱 시세 창 켜기' });
+        b.dataset.mini = '1';
+        b.onclick = () => { mini.toggle(); render(); };
+        line.append(b, el('span', { class: 'muted', style: 'font-size:12px', text: '거래소를 닫아도 시세가 화면에 작게 떠 있어요.' }));
+      } else line.append(el('span', { class: 'muted', style: 'font-size:12px', text: '📱 마와폰(상점)이 있으면 시세를 화면에 작게 띄워 둘 수 있어요.' }));
+      body.append(line);
+    }
   };
   // 종목 한 칸. inv: 그 종목의 하락 상품 (값 = invPrice(가격). 그래프도 그 값으로 그린다)
   const card = (s: StockDef, inv: boolean, qty: number): HTMLElement | null => {
@@ -105,7 +118,8 @@ export function openStock(h: StockHost): void {
         el('b', { text: num(now) }),
         el('span', { class: diff > 0 ? 'up' : diff < 0 ? 'down' : 'flat', text: diff === 0 ? ' 그대로' : ` ${diff > 0 ? '▲' : '▼'} ${num(Math.abs(diff))} (${pct > 0 ? '+' : ''}${pct.toFixed(1)}%)` }),
       ]),
-      el('div', { class: 'ds', text: q > 0 ? `보유 ${q}주 · 평균 ${num(Math.round(paid / q))}에 삼 · 지금 팔면 ${signed(sellNet(q, now) - paid)}` : '보유 없음' }),
+      // 평균은 수수료를 뺀 1주 값이다 (2026-11-30 건의: 지금 가격과 바로 견줄 수 있게). "지금 팔면"은 살 때·팔 때 수수료를 다 넣은 실제 손익 그대로다
+      el('div', { class: 'ds', text: q > 0 ? `보유 ${q}주 · 평균 ${num(Math.round(paidPrice(paid) / q))}에 삼 · 지금 팔면 ${signed(sellNet(q, now) - paid)}` : '보유 없음' }),
     ]);
     const canBuy = Math.min(qty, cap - q), canSell = Math.min(qty, q);
     const buy = el('button', { class: 'btn small primary', text: canBuy > 0 ? `${canBuy}주 사기 ${fmtCoins(buyCost(canBuy, now))}` : `${cap}주 한도` });

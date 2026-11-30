@@ -269,7 +269,7 @@
         "used": { "$uid": { ".write": "auth != null && auth.uid == $uid", ".validate": "newData.val() === true" } }
       },
       "roles": {
-        ".read": "auth != null && root.child('mafia/game/host').val() == auth.uid",
+        ".read": "auth != null && (root.child('mafia/game/host').val() == auth.uid || root.child('mafia/game/players/' + auth.uid + '/alive').val() === false)",
         ".write": "auth != null && (root.child('mafia/game/host').val() == auth.uid || !root.child('mafia/game').exists())",
         "$uid": { ".read": "auth != null && (auth.uid == $uid || root.child('admins/' + auth.uid).val() === true || root.child('mafia/roles/' + auth.uid).val() == 'm')", ".validate": "newData.val() == 'm' || newData.val() == 'c'" }
       },

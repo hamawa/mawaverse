@@ -111,3 +111,17 @@ test('귓속말을 보낸 뒤에는 그 상대에게 이어 보내는 명령을 
   await first;
   assert.equal(chat.stickyPrefix(), '/w 상대 ');
 });
+
+test('마피아 유령은 게임 중에 살아 있는 참가자에게 귓속말을 보낼 수 없다 (2026-11-30)', async () => {
+  const { chat, toasts } = setup();
+  chat.ghostMute = (uid) => uid === 'u2';
+  await chat.send('/w 상대 범인은 그 사람이야');
+  assert.deepEqual(whisperWrites(), [], '보내지 않는다');
+  assert.deepEqual(publicWrites(), [], '공개 채팅으로도 새지 않는다');
+  assert.ok(toasts.some((t) => t.includes('유령')));
+  // 막히지 않는 상대에게는 전처럼 간다
+  const ok = setup();
+  ok.chat.ghostMute = () => false;
+  await ok.chat.send('/w 상대 안녕');
+  assert.equal(whisperWrites().length, 1);
+});

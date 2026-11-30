@@ -8,14 +8,14 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 globalThis.window = globalThis;
-globalThis.__fb = { updates: [], sets: [], now: 1_800_000_000_000, roles: null };
+globalThis.__fb = { updates: [], sets: [], gets: [], now: 1_800_000_000_000, roles: null };
 const stub = (src) => ({ url: `data:text/javascript,${encodeURIComponent(src)}`, shortCircuit: true });
 const STUBS = {
   'firebase/database': `
     export const ref = (_db, path) => ({ path: path ?? '' });
     export const update = async (_r, v) => { globalThis.__fb.updates.push(v); };
     export const set = async (r, v) => { globalThis.__fb.sets.push([r.path, v]); };
-    export const get = async () => ({ val: () => globalThis.__fb.roles });
+    export const get = async (r) => ({ val: () => { const all = globalThis.__fb.roles, m = /^mafia\\/roles\\/(.+)$/.exec(r.path); globalThis.__fb.gets.push(r.path); return m ? (all?.[m[1]] ?? null) : all; } });
     export const onValue = () => () => {};
     export const serverTimestamp = () => '__ts';`,
   '../firebase/app': 'export const db = {};',
@@ -52,19 +52,20 @@ const LAMP = { def: DEF('lamp'), x: 20, y: 20 };         // 1×1
 // 참가자 다섯(me·a·b·c·d), 게임 중. host: 진행을 맡는 사람 (me 가 아니면 접속해 있는 것으로 둔다: 내 화면은 진행 일을 하지 않는다)
 function setup({ host = 'a', role = 'c', alive = true, st = 'play', players = ['me', 'a', 'b', 'c', 'd'], tasks = { fountain: false, lamp: false } } = {}) {
   T += 100_000;
-  FB.updates.length = 0; FB.sets.length = 0; FB.roles = Object.fromEntries(players.map((u) => [u, u === 'a' ? 'm' : 'c']));
-  const toasts = [];
+  FB.updates.length = 0; FB.sets.length = 0; FB.gets.length = 0; FB.roles = Object.fromEntries(players.map((u) => [u, u === 'a' ? 'm' : 'c']));
+  const toasts = [], events = [];
   const w = {
     uid: 'me', mapId: 'main', me: { x: 9, y: 10, moving: false, moveStart: 0, moveDur: 160 },
     players: new Map(players.filter((u) => u !== 'me').map((u) => [u, { uid: u, x: 50, y: 30, st: { n: u } }])),
-    onMyMap: () => true, toast: (m) => toasts.push(m), wallet: { earn: async () => {} }, events: { emit: () => {} },
+    onMyMap: () => true, toast: (m) => toasts.push(m), wallet: { earn: async () => {} }, events: { emit: (name, e) => events.push([name, e]) },
   };
   const mgr = new MafiaMgr(w);
   mgr.spots = [FOUNTAIN, LAMP];
   mgr.role = role;
   mgr.game = { st, host, at: FB.now - 60_000, players: Object.fromEntries(players.map((u, j) => [u, { n: u, a: 'm01', alive: u === 'me' ? alive : true, j }])), tasks: { me: { ...tasks } } };
-  return { mgr, w, toasts };
+  return { mgr, w, toasts, events };
 }
+const flush = () => new Promise((r) => setTimeout(r, 0)); // 가짜 get 의 답이 처리될 때까지
 const taskDone = (id) => FB.sets.some(([p, v]) => p === `mafia/game/tasks/me/${id}` && v === true);
 
 test('미션 F: 자리에 닿기 직전(걸음이 끝나기 전)에 누른 F 도 받는다. 그 걸음이 끝난 때부터 5초를 잰다', () => {
@@ -267,4 +268,139 @@ test('회의: 투표 마감 10초 전에는 초읽기가 드러난다 (붉은 �
   const count = /#mafia-meet \.count \{([^}]*)\}/.exec(css)[1];
   assert.ok(count.includes('position: fixed') && count.includes('pointer-events: none'), count);
   assert.ok(ui.includes("if (hurry) box.prepend(el('div', { class: 'count', text: String(sec) }));"), '맨 앞에 넣어야 카드 뒤에 깔린다');
+});
+
+// ---- 2026-11-30 건의 넷: 직업을 아는 범위 (shared/mafia.ts "직업을 아는 범위") ----
+// setup 의 역할: a 만 마피아. 일곱 명 판은 a·b 가 마피아
+const SEVEN = ['me', 'a', 'b', 'c', 'd', 'e', 'f'];
+const two = (o = {}) => { const s = setup({ players: SEVEN, ...o }); FB.roles.b = 'm'; return s; };
+
+test('직업 공개: 살아 있는 시민은 아무도 모른다. 방장이 승패를 가리려고 읽은 역할은 방장 화면에 보이지 않는다', async () => {
+  const { mgr } = two({ host: 'me', role: 'c' });
+  mgr.tick(T); // 방장 일: 역할을 미리 읽어 둔다
+  await flush();
+  assert.ok(FB.gets.includes('mafia/roles'), '방장은 역할을 읽어 둔다');
+  assert.deepEqual(SEVEN.filter((u) => mgr.knowsMafia(u)), [], '그래도 방장 화면에는 아무도 마피아로 보이지 않는다');
+  assert.equal(mgr.whoLine(), '');
+  assert.equal(mgr.knownSig(), '');
+});
+
+test('직업 공개: 마피아는 동료를 알고, 게임이 시작되면 내 직업과 동료를 한 번 알린다', async () => {
+  const { mgr, events } = two({ role: 'c' });
+  FB.roles.me = 'm'; FB.roles.a = 'c'; // 마피아는 나와 b
+  const roleEv = () => events.filter(([n]) => n === 'mafiaRole').map(([, e]) => e);
+  mgr.role = 'm';
+  mgr.game.at = FB.now; // 막 시작한 판
+  mgr.onGame(); // 게임 노드가 왔다 (내 역할은 이미 왔다)
+  assert.deepEqual(roleEv(), [], '동료를 다 읽기 전에는 알리지 않는다');
+  await flush(); await flush();
+  assert.deepEqual(roleEv(), [{ mafia: true, mates: ['b'] }]);
+  assert.equal(mgr.isMate('b'), true);
+  assert.deepEqual(SEVEN.filter((u) => mgr.knowsMafia(u)), ['b']);
+  assert.equal(mgr.whoLine(), '🔪 동료 마피아: b');
+  mgr.onGame(); mgr.onGame();
+  await flush();
+  assert.equal(roleEv().length, 1, '한 판에 한 번만 (게임 노드는 걸음·미션마다 다시 온다)');
+  // 다음 판: 대기실을 거치면 다시 알린다. 시민에게는 동료 없이
+  mgr.game.st = 'lobby'; mgr.onGame();
+  mgr.role = 'c'; mgr.game.st = 'play'; mgr.game.at = FB.now; mgr.onGame();
+  assert.deepEqual(roleEv()[1], { mafia: false, mates: [] });
+  // 시작한 지 오래된 판에 들어온 화면(새로고침)에는 알리지 않는다
+  const late = setup({ role: 'c' });
+  late.mgr.game.at = FB.now - M.START_NOTE_MS - 1;
+  late.mgr.onGame();
+  assert.equal(late.events.filter(([n]) => n === 'mafiaRole').length, 0);
+});
+
+test('직업 공개: 유령은 전원의 직업을 보고, 게임 중에는 살아 있는 참가자에게 귓속말을 못 보낸다', async () => {
+  const { mgr } = two({ role: 'c', alive: false });
+  assert.deepEqual(SEVEN.filter((u) => mgr.knowsMafia(u)), [], '읽기 전에는 모른다');
+  mgr.onGame();
+  await flush();
+  assert.deepEqual(SEVEN.filter((u) => mgr.knowsMafia(u)), ['a', 'b']);
+  assert.equal(mgr.whoLine(), '🔪 마피아: a, b');
+  assert.equal(FB.gets.filter((p) => p === 'mafia/roles').length, 1);
+  mgr.onGame(); mgr.onGame();
+  await flush();
+  assert.equal(FB.gets.filter((p) => p === 'mafia/roles').length, 1, '한 번만 읽는다');
+  assert.equal(mgr.ghostMuted('c'), true, '살아 있는 참가자에게는 못 보낸다');
+  mgr.game.players.c.alive = false;
+  assert.equal(mgr.ghostMuted('c'), false, '유령끼리는 된다');
+  assert.equal(mgr.ghostMuted('nobody'), false, '구경꾼에게도 된다');
+  mgr.game.st = 'end';
+  assert.equal(mgr.ghostMuted('a'), false, '게임이 끝나면 풀린다');
+  // 살아 있는 사람은 유령이 아니다: 읽지도 막히지도 않는다
+  const live = two({ role: 'c' });
+  live.mgr.onGame();
+  await flush();
+  assert.equal(FB.gets.includes('mafia/roles'), false);
+  assert.equal(live.mgr.ghostMuted('c'), false);
+});
+
+test('직업 공개: 추방된 사람의 직업은 결과에, 끝난 판의 마피아는 끝내는 쓰기에 같이 적는다', async () => {
+  const result = () => FB.updates.find((u) => 'mafia/game/meet/result' in u)?.['mafia/game/meet/result'];
+  const vote = (mgr, out) => { mgr.game.meet = { by: 'c', kind: 'button', at: FB.now - 5000, votes: { me: out, c: out, d: out, e: out } }; };
+  // 마피아가 추방됐다
+  let s = two({ host: 'me' });
+  s.mgr.tick(T); await flush(); // 역할을 읽어 둔다
+  vote(s.mgr, 'a'); T += 1100; s.mgr.tick(T);
+  assert.equal(result().out, 'a');
+  assert.equal(result().r, 'm');
+  // 시민이 추방됐다
+  s = two({ host: 'me' });
+  s.mgr.tick(T); await flush();
+  vote(s.mgr, 'd'); T += 1100; s.mgr.tick(T);
+  assert.equal(result().r, 'c');
+  // 아무도 추방되지 않으면 직업도 없다
+  s = two({ host: 'me' });
+  s.mgr.tick(T); await flush();
+  s.mgr.game.meet = { by: 'c', kind: 'button', at: FB.now - 5000, votes: Object.fromEntries(SEVEN.map((u) => [u, 'skip'])) };
+  T += 1100; s.mgr.tick(T);
+  assert.equal(result().out, null);
+  assert.equal('r' in result(), false);
+  // 끝: 미션을 다 했다 → 마피아였던 사람들이 같이 적힌다
+  s = two({ host: 'me', tasks: { fountain: true, lamp: true } });
+  s.mgr.tick(T);
+  await flush(); await flush();
+  const end = FB.updates.find((u) => 'mafia/game/end' in u);
+  assert.ok(end, '끝났다');
+  assert.equal(end['mafia/game/end'].win, 'c');
+  assert.deepEqual(end['mafia/game/end'].m, { a: true, b: true });
+  // 끝난 판은 모두에게 공개: 살아 있던 시민의 화면도 안다
+  const seen = two({ role: 'c', st: 'end' });
+  seen.mgr.game.end = { win: 'c', reason: '', at: FB.now, m: { a: true, b: true } };
+  assert.deepEqual(SEVEN.filter((u) => seen.mgr.knowsMafia(u)), ['a', 'b']);
+  assert.equal(seen.mgr.whoLine(), '🔪 마피아: a, b');
+});
+
+test('직업 공개: 화면과 규칙', () => {
+  const read = (f) => readFileSync(new URL(f, import.meta.url), 'utf8');
+  const ui = read('../src/game/mafiaui.ts'), world = read('../src/game/world.ts'), chat = read('../src/game/chat.ts');
+  assert.ok(ui.includes("if (r.out && r.r) box.append(el('div', { class: 'outrole '"), '추방된 사람의 직업은 결과에만');
+  assert.ok(ui.includes("if (who) this.bar.append(el('div', { class: 'who', text: who }));"), '아는 마피아는 따로 한 줄');
+  assert.ok(ui.includes("(this.h.mafia.knowsMafia(uid) ? ' 🔪' : '')") && !ui.includes('isMate('), '회의 카드의 🔪 는 내 화면이 아는 마피아 전부');
+  assert.ok(world.includes("nickPost: (this.mafia.knowsMafia(rp.uid) ? ' 🔪' : '')"));
+  assert.ok(world.includes("this.events.on('mafiaRole'"));
+  assert.ok(chat.includes('if (this.ghostMute(toUid)) {'));
+  const rules = JSON.parse(read('../database.rules.json')).rules.mafia.roles;
+  assert.equal(rules['.read'], "auth != null && (root.child('mafia/game/host').val() == auth.uid || root.child('mafia/game/players/' + auth.uid + '/alive').val() === false)", '방장과 죽은 참가자만 전체 역할을 읽는다');
+  assert.ok(rules.$uid['.read'].includes("root.child('mafia/roles/' + auth.uid).val() == 'm'"));
+});
+
+test('직업 공개: 추방으로 판이 끝나도 회의 결과를 6초 다 보여 준 뒤에 끝낸다', async () => {
+  // 다섯 명 판의 하나뿐인 마피아(a)가 추방됐다: 결과가 막 나왔다
+  const { mgr } = setup({ host: 'me' });
+  const ended = () => FB.updates.some((u) => 'mafia/game/end' in u);
+  mgr.game.players.a.alive = false;
+  mgr.game.meet = { by: 'c', kind: 'button', at: FB.now - 20000, votes: { me: 'a', b: 'a', c: 'a' }, result: { out: 'a', tie: false, at: FB.now - 1000, r: 'm' } };
+  mgr.tick(T);
+  await flush(); await flush();
+  assert.equal(ended(), false, '결과가 나온 지 1초: 아직 끝내지 않는다 (전에는 여기서 끝나 결과 화면이 닫혔다)');
+  mgr.game.meet.result.at = FB.now - M.MEET_RESULT_MS - 1;
+  T += 1100; mgr.tick(T);
+  await flush(); await flush();
+  assert.equal(ended(), true, '결과 표시가 끝나면 끝낸다');
+  const end = FB.updates.find((u) => 'mafia/game/end' in u)['mafia/game/end'];
+  assert.equal(end.win, 'c');
+  assert.deepEqual(end.m, { a: true });
 });

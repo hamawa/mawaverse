@@ -137,6 +137,8 @@ export class Chat {
       if (!toUid) { w.toast(`'${targetNick}' 닉네임을 찾을 수 없습니다.`, true); return; }
       if (toUid === w.uid) { w.toast('자기 자신에게는 귓속말을 보낼 수 없습니다.', true); return; }
       if (!w.players.has(toUid)) { w.toast(`'${targetNick}' 님은 지금 접속 중이 아닙니다.`, true); return; }
+      // 마피아 유령은 게임이 끝날 때까지 살아 있는 참가자에게 귓속말을 못 보낸다 (2026-11-30: 유령에게 모두의 직업을 보여 주게 되면서. 화면이 막는다: 규칙은 그대로)
+      if (this.ghostMute(toUid)) { w.toast('👻 유령은 게임이 끝날 때까지 살아 있는 참가자에게 귓속말을 보낼 수 없어요.', true); return; }
       const toNick = w.nickOf(toUid);
       const key = push(ref(db, `chat/whisper/${toUid}`)).key!;
       upd[`chat/whisper/${toUid}/${key}`] = { f: w.uid, fn: w.profile.nick, t: text, ts: serverTimestamp(), x: w.me.x, y: w.me.y };
@@ -157,6 +159,7 @@ export class Chat {
 
   // 마피아 유령 채팅: 유령일 때만 구독한다 (world 가 켜고 끈다)
   isGhost: () => boolean = () => false;
+  ghostMute: (toUid: string) => boolean = () => false; // 유령이 그 사람에게 귓속말을 보낼 수 없나 (world 가 잇는다: MafiaMgr.ghostMuted)
   // 그림방 채팅 (world 가 잇는다): 방 안이 아니면 null, 보낼 수 있으면 한 번에 쓸 칸들, 못 보내면 그 까닭
   roomChat: (text: string, logKey: string) => Record<string, unknown> | string | null = () => null;
   roomChatFailed: () => void = () => {};

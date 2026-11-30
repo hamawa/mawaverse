@@ -7,7 +7,7 @@ import { serverNow } from '../firebase/db';
 import {
   MAFIA_MIN, MAFIA_MAX, TASKS_PER_PLAYER, TASK_HOLD_MS, KILL_CD_MS, MEET_DISCUSS_MS, MEET_VOTE_MS, MEET_RESULT_MS, GAME_MAX_MS, END_SHOW_MS, WIN_COINS,
   TASK_DEFS, mafiaCountFor, taskProgress, aliveCount, tallyVotes, type MafiaGame, type Role, type TaskDef,
-  fogMs, nearTaskSpot, meetDecided, FIRE_MS, FIRE_HOLD_MS, FIRE_AFTER_MS, FIRE_GRACE_MS, firePair, sabCooldownMs, sabState, type MafiaSab,
+  fogMs, nearTaskSpot, meetDecided, FIRE_MS, FIRE_HOLD_MS, FIRE_AFTER_MS, FIRE_GRACE_MS, firePair, sabCooldownMs, sabState, type MafiaSab, START_NOTE_MS,
 } from '../shared/mafia';
 import { nearZone, type Zone } from './map';
 import type { WorldCtx } from './state';
@@ -39,6 +39,10 @@ export class MafiaMgr {
   private fireDoneSeen = 0;
   mates = new Set<string>();                // 같은 편 마피아 (내가 마피아일 때만 채운다)
   private matesFor = '';
+  private matesDone = '';                   // 동료를 다 읽은 판 (matesFor 와 같아지면 끝난 것. 시작 알림이 기다린다)
+  private startShown = false;               // 이 판의 시작 알림(내 직업)을 띄웠다
+  ghostRoles: Record<string, Role> | null = null; // 유령이 된 뒤 읽은 전원의 직업 (유령에게만 보여 준다)
+  private ghostTries = 0;
   onInvite: ((nick: string) => void) | null = null; // 초대를 받았다 (world 가 알림을 띄운다)
   private invSeen = 0;
   private tallying = false;
@@ -63,7 +67,7 @@ export class MafiaMgr {
     }
     this.board = m.zones.find((z) => z.kind === 'board');
     this.unsubs.push(onValue(ref(db, 'mafia/game'), (s) => { this.game = (s.val() as MafiaGame | null) || null; this.onGame(); }));
-    this.unsubs.push(onValue(ref(db, `mafia/roles/${w.uid}`), (s) => { const v = s.val(); this.role = v === 'm' || v === 'c' ? v : null; this.loadMates(); this.emit(); }));
+    this.unsubs.push(onValue(ref(db, `mafia/roles/${w.uid}`), (s) => { const v = s.val(); this.role = v === 'm' || v === 'c' ? v : null; this.loadMates(); this.announce(); this.emit(); }));
     this.unsubs.push(onValue(ref(db, 'mafia/sab'), (s) => { const v = s.val() as MafiaSab | null; this.sab = v && typeof v.at === 'number' ? v : null; this.onSab(); this.emit(); }));
     // 초대 (2026-11-20): 로비에 있는 사람이 mafia/inv/{내 uid} 에 적는다. 받으면 알리고 바로 지운다
     this.unsubs.push(onValue(ref(db, `mafia/inv/${w.uid}`), (s) => {
@@ -280,16 +284,65 @@ export class MafiaMgr {
   // 같은 편 마피아 (2026-11-20 건의): 마피아는 다른 참가자의 역할을 읽을 수 있다(규칙). 게임마다 한 번 읽는다
   private loadMates(): void {
     const g = this.game, w = this.w;
-    if (!g || g.st === 'lobby' || this.role !== 'm') { if (!g || g.st === 'lobby') { this.mates.clear(); this.matesFor = ''; } return; }
+    if (!g || g.st === 'lobby' || this.role !== 'm') { if (!g || g.st === 'lobby') { this.mates.clear(); this.matesFor = ''; this.matesDone = ''; } return; }
     const key = String(g.host) + '|' + Object.keys(g.players || {}).sort().join(',');
     if (this.matesFor === key) return;
     this.matesFor = key;
-    for (const uid of Object.keys(g.players || {})) {
-      if (uid === w.uid) continue;
-      get(ref(db, `mafia/roles/${uid}`)).then((s) => { if (s.val() === 'm' && this.matesFor === key) { this.mates.add(uid); this.emit(); } }).catch(() => {});
-    }
+    const others = Object.keys(g.players || {}).filter((uid) => uid !== w.uid);
+    void Promise.all(others.map((uid) => get(ref(db, `mafia/roles/${uid}`)).then((s) => { if (s.val() === 'm' && this.matesFor === key) { this.mates.add(uid); this.emit(); } }).catch(() => {})))
+      .then(() => { if (this.matesFor === key) { this.matesDone = key; this.announce(); } });
   }
   isMate(uid: string): boolean { return this.role === 'm' && this.mates.has(uid) && !!this.game && this.game.st !== 'lobby'; }
+  // 게임이 시작되면 내 직업을 화면 가운데에 알린다 (2026-11-30 건의 "마피아끼리 서로 몰라요": 동료 표시는 전부터 있었지만 위쪽 바의 작은 글씨뿐이었다).
+  // 내 직업과 (마피아면) 동료를 다 읽은 뒤에 한 번. 시작한 지 START_NOTE_MS 가 넘은 판(게임 중에 새로 들어온 화면)에는 알리지 않는다.
+  // "한 번만"의 열쇠로 시작 시각(g.at)을 쓰지 않는다: 방장 화면에는 어림한 값 → 서버 값으로 두 번 온다
+  private announce(): void {
+    const g = this.game, w = this.w;
+    if (!g || g.st !== 'play') { if (!g || g.st === 'lobby') this.startShown = false; return; }
+    if (this.startShown || !this.role || !this.isParticipant(w.uid)) return;
+    if (this.role === 'm' && this.matesDone !== this.matesFor) return;
+    this.startShown = true;
+    if (serverNow() - g.at > START_NOTE_MS) return;
+    w.events.emit('mafiaRole', { mafia: this.role === 'm', mates: this.namesOf((u) => this.isMate(u)) });
+  }
+  // 유령은 모든 참가자의 직업을 본다 (2026-11-30 건의. 규칙: 죽은 참가자는 mafia/roles 를 읽을 수 있다). 유령이 된 뒤 한 번 읽는다 (못 읽으면 판이 바뀔 때 다시, 세 번까지)
+  private loadGhostRoles(): void {
+    const g = this.game, w = this.w;
+    if (!g || g.st === 'lobby') { this.ghostRoles = null; this.ghostTries = 0; return; }
+    if (this.ghostRoles || this.ghostTries < 0 || this.ghostTries >= 3 || g.st !== 'play' || !this.isGhost(w.uid)) return;
+    const tries = this.ghostTries + 1;
+    this.ghostTries = -1; // 읽는 중
+    get(ref(db, 'mafia/roles')).then((s) => {
+      const v = s.val() as Record<string, Role> | null;
+      this.ghostTries = tries;
+      if (v && this.game && this.game.st !== 'lobby') { this.ghostRoles = v; this.emit(); }
+    }).catch(() => { this.ghostTries = tries; });
+  }
+  // 이 화면이 그 사람을 마피아로 알고 있나 (shared/mafia.ts "직업을 아는 범위"): 끝난 판은 모두에게 공개, 유령은 전원, 마피아는 동료. 그 밖에는 아무도 모른다.
+  // 방장이 승패를 가리려고 읽어 둔 역할(rolesCache)은 여기 쓰지 않는다: 방장 자신의 화면에 보이면 안 된다
+  knowsMafia(uid: string): boolean {
+    const g = this.game;
+    if (!g || g.st === 'lobby') return false;
+    if (g.st === 'end' && g.end?.m) return !!g.end.m[uid];
+    if (this.ghostRoles && this.isGhost(this.w.uid)) return this.ghostRoles[uid] === 'm';
+    return this.isMate(uid);
+  }
+  private namesOf(f: (uid: string) => boolean): string[] {
+    return Object.entries(this.game?.players || {}).filter(([u]) => f(u)).sort((a, b) => a[1].j - b[1].j).map(([, p]) => p.n);
+  }
+  // 위쪽 바·끝난 판의 안내에 한 줄로 적는 글: 끝난 판은 마피아 전원, 마피아에게는 동료, 유령에게는 마피아 전원. 알릴 것이 없으면 ''
+  whoLine(): string {
+    const g = this.game, w = this.w;
+    if (!g || g.st === 'lobby') return '';
+    if (g.st === 'end' && g.end?.m) { const all = this.namesOf((u) => !!g.end?.m?.[u]); return all.length ? `🔪 마피아: ${all.join(', ')}` : ''; }
+    if (this.role === 'm') { const mates = this.namesOf((u) => this.isMate(u)); return mates.length ? `🔪 동료 마피아: ${mates.join(', ')}` : ''; }
+    if (this.ghostRoles && this.isGhost(w.uid)) { const all = this.namesOf((u) => this.ghostRoles?.[u] === 'm'); return all.length ? `🔪 마피아: ${all.join(', ')}` : ''; }
+    return '';
+  }
+  // 내 화면이 아는 마피아가 바뀌었는지 보는 값 (회의 판을 다시 그릴지 정한다)
+  knownSig(): string { return Object.keys(this.game?.players || {}).filter((u) => this.knowsMafia(u)).join(','); }
+  // 유령은 게임이 끝날 때까지 살아 있는 참가자에게 귓속말을 못 보낸다 (2026-11-30: 유령에게 직업을 보여 주게 되면서. 화면이 막는다)
+  ghostMuted(toUid: string): boolean { return this.playing && this.isGhost(this.w.uid) && this.isAlive(toUid); }
   // 초대 (2026-11-20 건의): 로비에 있는 사람이 접속자를 골라 부른다. 한 사람에게 10초에 한 번(규칙)
   async invite(uids: string[]): Promise<number> {
     const g = this.game, w = this.w;
@@ -359,6 +412,7 @@ export class MafiaMgr {
   }
   private hostPlay(g: MafiaGame): void {
     const now = serverNow();
+    if (!this.rolesCache) void this.hostRoles(); // 집계 때 바로 쓸 수 있게 미리 읽어 둔다
     // 회의 집계
     if (g.meet && !g.meet.result && !this.tallying) {
       const alive = Object.entries(g.players).filter(([, p]) => p.alive).map(([u]) => u);
@@ -368,7 +422,9 @@ export class MafiaMgr {
       if (meetDecided(votes, alive) || timeUp) {
         this.tallying = true;
         const r = tallyVotes(votes, alive.length);
-        const upd: Record<string, unknown> = { 'mafia/game/meet/result': { out: r.out, tie: r.tie, counts: r.counts, at: serverTimestamp() } };
+        // 추방된 사람의 직업을 결과에 같이 적는다 (2026-11-30 건의). 방장이 읽어 둔 역할에서: 아직 못 읽었으면(막 이어받은 화면) 적지 않고, 화면은 직업 없이 보여 준다
+        const role = r.out ? this.rolesCache?.[r.out] ?? null : null;
+        const upd: Record<string, unknown> = { 'mafia/game/meet/result': { out: r.out, tie: r.tie, counts: r.counts, at: serverTimestamp(), ...(role ? { r: role } : {}) } };
         if (r.out) upd[`mafia/game/players/${r.out}/alive`] = false;
         update(ref(db), upd).catch(() => {}).finally(() => { this.tallying = false; });
       }
@@ -379,9 +435,25 @@ export class MafiaMgr {
     // 승패 (방장은 역할을 읽을 수 없으므로 마피아 수는 roles 를 읽어야 한다 → 방장만 읽을 수 있게 하지 않고, 시작 때 기억한 역할로 센다)
     void this.checkEnd(g);
   }
+  // 방장만 읽을 수 있는 전체 역할: 승패 판정 · 추방된 사람의 직업 · 끝난 판의 마피아 공개에 쓴다 (방장 자신의 화면에는 보여 주지 않는다). 게임마다 한 번 읽는다
   private rolesCache: Record<string, Role> | null = null;
+  private rolesAsk: Promise<Record<string, Role> | null> | null = null;
+  private rolesGen = 0; // 판이 바뀌면 올린다: 지난 판에서 보낸 읽기의 답이 새 판에 들어가지 않게
+  private hostRoles(): Promise<Record<string, Role> | null> {
+    if (this.rolesCache) return Promise.resolve(this.rolesCache);
+    if (!this.rolesAsk) {
+      const gen = this.rolesGen;
+      this.rolesAsk = get(ref(db, 'mafia/roles'))
+        .then((s) => { const v = (s.val() as Record<string, Role> | null) || null; if (gen === this.rolesGen) this.rolesCache = v; return gen === this.rolesGen ? v : null; })
+        .catch(() => null)
+        .finally(() => { this.rolesAsk = null; });
+    }
+    return this.rolesAsk;
+  }
   private async checkEnd(g: MafiaGame): Promise<void> {
-    if (g.meet && !g.meet.result) return; // 회의 중에는 결과 뒤에
+    // 회의 중에는 끝내지 않는다. 결과가 나온 뒤에도 그 표시(MEET_RESULT_MS)가 끝날 때까지 기다린다 (2026-11-30, 저장소 주인 결정: 추방으로 판이 끝나는 경우
+    // 결과 화면이 1초쯤만 보이고 닫혀서 추방된 사람의 직업이 스쳐 지나갔다). 표시가 끝나는 방장 일(hostPlay)이 회의를 치우면서 이 함수를 부른다: 그때 넘어오는 g 에는 지난 결과가 그대로 있어 통과한다
+    if (g.meet && (!g.meet.result || serverNow() - g.meet.result.at < MEET_RESULT_MS)) return;
     const now = serverNow();
     const { done, total } = taskProgress(g);
     let win: Role | null = null, reason = '';
@@ -390,24 +462,31 @@ export class MafiaMgr {
     else if (total > 0 && done >= total) { win = 'c'; reason = '미션을 모두 끝냈다!'; }
     else if (now - g.at > GAME_MAX_MS) { win = 'c'; reason = '15분을 버텨냈다!'; }
     else {
-      if (!this.rolesCache) { try { this.rolesCache = (await get(ref(db, 'mafia/roles'))).val() as Record<string, Role> | null; } catch { this.rolesCache = null; } }
-      if (this.rolesCache) {
-        const c = aliveCount(g, this.rolesCache);
+      const roles = await this.hostRoles();
+      if (roles) {
+        const c = aliveCount(g, roles);
         if (c.mafia === 0) { win = 'c'; reason = '마피아를 모두 찾아냈다!'; }
         else if (c.mafia >= c.citizens) { win = 'm'; reason = '마피아가 마을을 장악했다…'; }
       }
     }
-    if (win && this.game?.st === 'play') {
+    if (!win) return;
+    // 끝나면 마피아였던 사람을 공개한다 (2026-11-30 건의): 끝내는 쓰기에 같이 적는다. 역할을 못 읽었으면 공개 없이 끝낸다
+    const all = await this.hostRoles();
+    if (this.game?.st === 'play') {
       this.game.st = 'end'; // 중복 쓰기 방지
-      await update(ref(db), { 'mafia/game/st': 'end', 'mafia/game/end': { win, reason, at: serverTimestamp() }, 'mafia/game/meet': null }).catch(() => {});
+      const m = all ? Object.fromEntries(Object.keys(all).filter((u) => all[u] === 'm').map((u) => [u, true])) : {};
+      await update(ref(db), { 'mafia/game/st': 'end', 'mafia/game/end': { win, reason, at: serverTimestamp(), ...(Object.keys(m).length ? { m } : {}) }, 'mafia/game/meet': null }).catch(() => {});
     }
   }
 
   // ---- 게임 노드가 바뀔 때 ----
   private onGame(): void {
     const g = this.game, w = this.w;
-    if (!g) { this.rolesCache = null; this.endHandled = ''; this.lobbyToastFor = ''; }
+    if (!g || g.st === 'lobby') { this.rolesCache = null; this.rolesGen++; }
+    if (!g) { this.endHandled = ''; this.lobbyToastFor = ''; }
     this.loadMates();
+    this.loadGhostRoles();
+    this.announce();
     // 모집 알림 (내가 연 게 아니면 한 번)
     if (g?.st === 'lobby' && g.host !== w.uid && this.lobbyToastFor !== g.host + g.at) {
       this.lobbyToastFor = g.host + g.at;
@@ -422,7 +501,8 @@ export class MafiaMgr {
       this.endHandled = String(g.at);
       const won = (this.role === 'm') === (g.end.win === 'm');
       if (won) void w.wallet.earn(WIN_COINS);
-      w.events.emit('log', { channel: 'sys', from: '', text: `🕵 마피아 게임 종료: ${g.end.win === 'm' ? '마피아 승리' : '시민 승리'} (${g.end.reason})${won ? ` · 💰+${WIN_COINS}` : ''}`, ts: serverNow() });
+      const who = this.whoLine();
+      w.events.emit('log', { channel: 'sys', from: '', text: `🕵 마피아 게임 종료: ${g.end.win === 'm' ? '마피아 승리' : '시민 승리'} (${g.end.reason})${who ? ` · ${who}` : ''}${won ? ` · 💰+${WIN_COINS}` : ''}`, ts: serverNow() });
     }
     if (g?.st !== 'play') this.cancelTask();
     this.emit();

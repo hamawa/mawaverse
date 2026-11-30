@@ -188,3 +188,38 @@ test('확인창: 거래소 사기·팔기와 상점 소모품 구매는 묻고 �
   const feed = shop.indexOf('h.wallet.feedPet(');
   assert.ok(feed > 0 && !shop.slice(feed - 260, feed).includes('confirmModal('), '펫 먹이는 묻지 않는다 (연달아 누른다)');
 });
+
+test('평단: 수수료를 뺀 1주 값으로 보여 준다 (2026-11-30 건의). "지금 팔면"은 수수료를 다 넣은 실제 손익 그대로', () => {
+  // 한 번에 산 것은 딱 떨어진다: 낸 돈(값 × 수량 + 올림한 수수료)에서 값 × 수량이 그대로 나온다
+  for (let p = S.STOCK_MIN; p <= 3000; p += 7) for (const q of [1, 3, 10, 100, 1000]) assert.equal(S.paidPrice(S.buyCost(q, p)), q * p, `${q}주 × ${p}`);
+  assert.equal(S.paidPrice(1020), 1000);
+  assert.equal(S.paidPrice(1022), 1001); // 1,001 에 한 주: 수수료는 올림해서 21
+  assert.equal(S.paidPrice(0), 0);
+  // 여러 번 나눠 사도 1주 평균은 1코인 안쪽으로만 어긋난다
+  let paid = 0, pure = 0, q = 0;
+  for (const p of [997, 1003, 1011, 989, 1001, 1049, 951]) { paid += S.buyCost(1, p); pure += p; q += 1; }
+  assert.ok(Math.abs(S.paidPrice(paid) / q - pure / q) < 1);
+  const read = (f) => readFileSync(new URL(f, import.meta.url), 'utf8');
+  const ui = read('../src/game/stockui.ts');
+  assert.ok(ui.includes('평균 ${num(Math.round(paidPrice(paid) / q))}에 삼'), '평균은 수수료를 뺀 값');
+  assert.ok(ui.includes('지금 팔면 ${signed(sellNet(q, now) - paid)}'), '지금 팔면은 낸 돈(수수료 포함) 기준 그대로');
+});
+
+test('시세 창: 든 것을 지금 다 팔면 남는 돈은 거래소 판의 "지금 팔면"을 더한 값이고, 마와폰이 있어야 켠다', () => {
+  const price = (sym) => ({ a: 1000, b: 800, c: 500 })[sym];
+  assert.equal(S.holdGain(null, price), null);
+  assert.equal(S.holdGain({ a: { q: 0, a: 0, r: 500 } }, price), null, '든 것이 없으면 줄을 띄우지 않는다 (실현 손익만 있는 사람)');
+  const holds = { a: { q: 10, a: 10200 }, c: { iq: 5, ia: 9000 } };
+  assert.equal(S.holdGain(holds, price), (S.sellNet(10, 1000) - 10200) + (S.sellNet(5, S.invPrice(500)) - 9000));
+  assert.equal(S.holdGain({ a: { q: 10, a: 10200 } }, () => 0), null, '가격을 아직 못 받았으면 계산하지 않는다');
+  // 순위의 평가 손익과 같은 식이다
+  assert.equal(S.holdGain(holds, price), S.stockRank({ me: holds }, price)[0].open);
+  const read = (f) => readFileSync(new URL(f, import.meta.url), 'utf8');
+  const world = read('../src/game/world.ts'), mini = read('../src/game/stockmini.ts'), mgr = read('../src/game/stock.ts');
+  assert.ok(world.includes('usable: () => !this.stopped && this.wallet.owns(MAWAPHONE_ID) && !this.tvBlocked()'), '마와폰이 있어야 뜨고, 마피아 게임에 낀 동안에는 숨긴다');
+  assert.ok(world.includes('this.stockMini?.dispose();'), '게임에서 나가면 창을 걷는다');
+  assert.ok(!/addEventListener\(/.test(mini.replace(/head\.addEventListener\(/g, '')), '리스너는 제목 줄에만 건다 (창·문서에 걸지 않는다)');
+  // 가격은 이미 받고 있는 것을 쓴다: 이 창 때문에 구독을 더 걸지 않는다 (켤 때 바로 앞 가격 한 칸씩만 읽는다)
+  assert.ok(!mini.includes('onValue') && !mini.includes('firebase/database'));
+  assert.ok(mgr.includes('`stock/hist/${sym}/${((i % HIST_SLOTS) + HIST_SLOTS) % HIST_SLOTS}`'));
+});

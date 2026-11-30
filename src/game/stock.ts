@@ -18,6 +18,8 @@ export interface HistPoint { i: number; v: number }
 export class StockMgr {
   prices: Partial<Record<StockSym, StockPrice>> = {};
   holds: Partial<Record<StockSym, StockHold>> = {};
+  prev: Partial<Record<StockSym, number>> = {}; // 바로 앞 가격 (시세 창의 등락 표시용. 접속한 뒤 가격이 한 번 바뀌면 저절로 채워진다. 그 전에는 loadPrev)
+  private prevAsked = false;
   private unsubP: (() => void) | null = null;
   private unsubH: (() => void) | null = null;
   private timer = 0;
@@ -28,7 +30,14 @@ export class StockMgr {
   constructor(private w: WorldCtx) {}
 
   start(): void {
-    this.unsubP = onValue(ref(db, 'stock/p'), (s) => { this.prices = (s.val() as Partial<Record<StockSym, StockPrice>> | null) || {}; this.settleAfter = Math.max(this.settleAfter, performance.now() + 300 + Math.random() * SETTLE_WAIT_MS); this.emit(); }, () => {});
+    this.unsubP = onValue(ref(db, 'stock/p'), (s) => {
+      const old = this.prices;
+      this.prices = (s.val() as Partial<Record<StockSym, StockPrice>> | null) || {};
+      // 바로 앞 가격을 기억한다 (시세 창의 등락 표시용): 새 굴림이 반영될 때마다 그 전 값. 값이 그대로여도(변동 0) 바꾼다
+      for (const { sym } of STOCKS) { const a = old[sym], b = this.prices[sym]; if (a && b && settled(b) && b.sa !== a.sa) this.prev[sym] = a.v; }
+      this.settleAfter = Math.max(this.settleAfter, performance.now() + 300 + Math.random() * SETTLE_WAIT_MS);
+      this.emit();
+    }, () => {});
     this.unsubH = onValue(ref(db, `stock/h/${this.w.uid}`), (s) => { this.holds = (s.val() as Partial<Record<StockSym, StockHold>> | null) || {}; this.emit(); }, () => {});
     this.timer = window.setInterval(() => void this.tick(), CHECK_MS);
   }
@@ -123,6 +132,22 @@ export class StockMgr {
       const all = (await get(ref(db, 'stock/h'))).val() as Record<string, Partial<Record<StockSym, StockHold>>> | null;
       return stockRank(all, (sym) => this.price(sym));
     } catch { return []; }
+  }
+  // 바로 앞 가격을 한 번 읽는다 (시세 창을 켤 때. 접속한 뒤 아직 가격이 바뀐 적이 없으면 등락을 알 수 없어서): 종목마다 기록의 바로 앞 칸 하나만.
+  // 그 칸이 바로 앞 굴림의 것이 아니면(한동안 아무도 없어 굴림이 건너뛰었다) 모르는 채로 둔다: 다음에 가격이 바뀌면 채워진다
+  async loadPrev(): Promise<void> {
+    if (this.prevAsked || !STOCKS.some((s) => settled(this.prices[s.sym]))) return; // 가격을 아직 못 받았으면 받은 뒤에 (시세 창이 가격이 올 때마다 다시 부른다)
+    this.prevAsked = true;
+    await Promise.all(STOCKS.map(async ({ sym }) => {
+      const p = this.prices[sym];
+      if (!p || !settled(p) || this.prev[sym] !== undefined) return;
+      const i = histIndex(p.at) - 1;
+      try {
+        const x = (await get(ref(db, `stock/hist/${sym}/${((i % HIST_SLOTS) + HIST_SLOTS) % HIST_SLOTS}`))).val() as HistPoint | null;
+        if (x && x.i === i && typeof x.v === 'number' && this.prev[sym] === undefined && this.prices[sym]?.sa === p.sa) this.prev[sym] = x.v;
+      } catch { /* 못 읽으면 모르는 채로 */ }
+    }));
+    this.emit();
   }
   // 가격 기록 (그래프용): 판을 열 때 한 번 읽는다. 굴림 번호 순으로, 너무 오래된 것(8시간 넘게 지난 칸)은 뺀다
   async history(sym: StockSym): Promise<HistPoint[]> {

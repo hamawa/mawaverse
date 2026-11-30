@@ -56,6 +56,7 @@ import { StockMgr } from './stock';
 import { DjMgr } from './dj';
 import { DjPanel } from './djui';
 import { ContestBoard } from './contestui';
+import { StockMini } from './stockmini';
 import { DJ_MY_MAX, DJ_Q_MAX, DJ_DEAD_CODES } from '../shared/youtube';
 import { openStock } from './stockui';
 import { TreeMgr } from './trees';
@@ -183,6 +184,7 @@ export class World implements WorldCtx {
   private lastMafiaHud = 0;
   private lastUiSync = 0;
   private board: ContestBoard | null = null; // 낚시 대회 점수판 (TAB · 🏁 버튼)
+  private stockMini: StockMini | null = null; // 거래소 시세 창 (마와폰. 거래소 판의 단추로 켠다)
   // 유튜브 화면을 꺼 두었나 (Y 키 · 📺 버튼 · 창의 닫기. 이 브라우저에 기억한다). 켜 두면 클럽에서, 마와폰이 있으면 어디서나 노래가 나올 때 창이 뜬다
   private tvOff = ((): boolean => { try { return localStorage.getItem('mv-tv-off') === '1'; } catch { return false; } })();
   private tvAsk = false; // 방금 켰다: 나오는 노래가 없으면 한 번 알려 준다 (구독한 뒤 첫 값을 받아야 알 수 있다)
@@ -299,6 +301,11 @@ export class World implements WorldCtx {
     this.board = new ContestBoard({ contest: this.contest, uid: this.uid, mobile: this.hud.mobile, toast: (t, bad) => this.toast(t, bad) });
     this.wallet.listen(() => this.syncTv()); // 마와폰을 샀다
     this.mafia.listen(() => this.syncTv());  // 마피아 게임이 시작됐다 (참가 중에는 못 본다)
+    // 거래소 시세 창 (2026-11-30): 마와폰이 있고 켜 두었으면 뜬다. 마피아 게임에 낀 동안에는 유튜브 화면처럼 숨긴다
+    this.stockMini = new StockMini({ stock: this.stock, mobile: this.hud.mobile, owns: () => this.wallet.owns(MAWAPHONE_ID), usable: () => !this.stopped && this.wallet.owns(MAWAPHONE_ID) && !this.tvBlocked(), open: () => this.openStock() });
+    this.wallet.listen(() => this.stockMini?.sync());
+    this.mafia.listen(() => this.stockMini?.sync());
+    this.stockMini.sync();
     this.wallet.listen(() => this.hud.setCoins(this.coinText()));
     this.wallet.listen(() => this.petRide.sync());
     // 낚싯대 강화 성이 바뀌면 presence 에 싣는다 (남들이 프로필에서 본다. 2026-11-20)
@@ -333,6 +340,7 @@ export class World implements WorldCtx {
     void this.poker.recover(); // 지난번에 정산하지 못한 포커 판이 있으면 마무리한다
     this.mafia.start();
     this.chat.isGhost = () => this.mafia.isGhost(this.uid);
+    this.chat.ghostMute = (toUid) => this.mafia.ghostMuted(toUid); // 유령은 게임 중에 살아 있는 참가자에게 귓속말을 못 보낸다
     this.chat.roomChat = (text, logKey) => (this.me.roomId === DRAW_ROOM && this.draw.active ? this.draw.chatUpdate(text, logKey) : null); // 그림방 안의 채팅은 방 채팅(정답 입력)으로
     this.chat.roomChatFailed = () => this.draw.chatFailed();
     // 리스너 등록 전에 들어온 초기 상태 반영
@@ -401,6 +409,11 @@ export class World implements WorldCtx {
     this.events.on('mafiaSab', (e) => {
       if (e.kind === 2) { banner('🔥 불이야!', '60초 안에 두 곳의 불을 꺼야 해요. 화살표를 따라가 불 옆에서 F 3초', 3500); sfx('alarm'); }
       else { banner('🌫 안개가 꼈습니다', e.mafia ? `시민은 ${this.mafia.fogSeconds()}초 동안 자기 둘레만 봐요` : `${this.mafia.fogSeconds()}초 동안 내 둘레만 보여요`, 2500); sfx('horn'); }
+    });
+    // 게임이 시작되면 내 직업을 화면 가운데에 알린다 (2026-11-30 건의: 마피아에게는 동료도. 전에는 위쪽 바의 작은 글씨뿐이었다)
+    this.events.on('mafiaRole', (e) => {
+      if (e.mafia) banner('🔪 당신은 마피아입니다', e.mates.length ? `동료 마피아: ${e.mates.join(', ')} (이름표에 🔪)` : '이번 판의 마피아는 혼자예요', 4500);
+      else banner('👤 당신은 시민입니다', '미션을 끝내거나 마피아를 찾아내세요', 3000);
     });
     this.mafia.onInvite = (nick) => this.showMafiaInvite(nick);
     this.input.onAction = (a) => {
@@ -566,7 +579,7 @@ export class World implements WorldCtx {
     const myDance = this.danceOf(me.emoteId, me.poseAt, now);
     const list: Entity[] = [{
       // 이름표: 닉네임과 그 앞뒤의 표시를 따로 넘긴다 (이름표 효과는 닉네임에만 입힌다. render.ts drawLabel 의 side)
-      uid: this.uid, nickPre: this.mafiaMark(this.uid, iGhost) + this.nickMarks(this.uid), nick: this.profile.nick, nickPost: (this.home.sleeping ? ' 😴' : '') + (this.home.shield > 0 ? ` 🐟${this.home.shield}` : '') + (this.guardBroken() ? ' 💥' : ''), avatar: this.profile.avatar, x: me.dispX, y: me.dispY, dir: mySeat ? this.seatFace(mySeat) : me.dir, moving: me.moving, sit: !!mySeat && !me.moving,
+      uid: this.uid, nickPre: this.mafiaMark(this.uid, iGhost) + this.nickMarks(this.uid), nick: this.profile.nick, nickPost: (this.mafia.game?.st === 'end' && this.mafia.knowsMafia(this.uid) ? ' 🔪' : '') + (this.home.sleeping ? ' 😴' : '') + (this.home.shield > 0 ? ` 🐟${this.home.shield}` : '') + (this.guardBroken() ? ' 💥' : ''), avatar: this.profile.avatar, x: me.dispX, y: me.dispY, dir: mySeat ? this.seatFace(mySeat) : me.dir, moving: me.moving, sit: !!mySeat && !me.moving,
       moveT: me.moving ? Math.min(1, (now - me.moveStart) / me.moveDur) : 0, pose: myDance ? 'dance' : me.pose, poseAt: myDance ? now : me.poseAt, emoteId: myDance ? 0 : me.emoteId, dance: myDance || undefined, bubble: me.bubble,
       isMe: true, pushAt: me.pushAt, pushDir: me.pushDir, hitAt: me.hitAt, blockAt: me.blockAt,
       fishing: this.fishing.view(), hat: this.profile.eq?.h || null, pin: this.wearing('hp'), wing: this.wearing('wg'), hand: this.wearing('bl'), nameColor: this.profile.eq?.nc || null, fx: this.myFx(now), title: this.profile.eq?.tt && this.profile.own?.[this.profile.eq.tt] ? this.profile.eq.tt : null, titleText: this.profile.eq?.tt === CUSTOM_TITLE_ID ? this.wallet.titleName() || null : null, bubbleSkin: this.profile.eq?.bb && this.profile.own?.[this.profile.eq.bb] ? this.profile.eq.bb : null,
@@ -584,7 +597,7 @@ export class World implements WorldCtx {
       const seat = !rp.st.si ? null : onSeat ? { x: rp.toX, y: rp.toY } : this.seatOf(rp.toX, rp.toY, rp.st.d ?? 0); // 앉아 있는 사람: 바라보는 쪽 옆 칸의 가구 위에 그린다
       const dance = this.danceOf(rp.emoteId, rp.poseAt, now);
       list.push({
-        uid: rp.uid, nickPre: this.mafiaMark(rp.uid, ghost) + this.nickMarks(rp.uid), nick: rp.st.n, nickPost: (this.mafia.isMate(rp.uid) ? ' 🔪' : '') + (rp.st.z ? ' 💤' : '') + (rp.st.hz ? ' 😴' : '') + (rp.st.sd ? ` 🐟${rp.st.sd}` : '') + (guardBrokenOf(rp.st, sNow) || snowActive(rp.st.sn, sNow) ? ' 💥' : ''), avatar: rp.st.a, x: seat && !onSeat ? seat.x : rp.x, y: seat && !onSeat ? seat.y : rp.y, dir: seat ? this.seatFace(seat) : rp.st.d ?? 0, sit: !!seat && !(onSeat && rp.moveStart > 0), moving: rp.moveStart > 0, moveT: rp.moveStart ? Math.min(1, (now - rp.moveStart) / rp.moveDur) : 0,
+        uid: rp.uid, nickPre: this.mafiaMark(rp.uid, ghost) + this.nickMarks(rp.uid), nick: rp.st.n, nickPost: (this.mafia.knowsMafia(rp.uid) ? ' 🔪' : '') + (rp.st.z ? ' 💤' : '') + (rp.st.hz ? ' 😴' : '') + (rp.st.sd ? ` 🐟${rp.st.sd}` : '') + (guardBrokenOf(rp.st, sNow) || snowActive(rp.st.sn, sNow) ? ' 💥' : ''), avatar: rp.st.a, x: seat && !onSeat ? seat.x : rp.x, y: seat && !onSeat ? seat.y : rp.y, dir: seat ? this.seatFace(seat) : rp.st.d ?? 0, sit: !!seat && !(onSeat && rp.moveStart > 0), moving: rp.moveStart > 0, moveT: rp.moveStart ? Math.min(1, (now - rp.moveStart) / rp.moveDur) : 0,
         pose: dance ? 'dance' : rp.pose, poseAt: dance ? now : rp.poseAt, emoteId: dance ? 0 : rp.emoteId, dance: dance || undefined, bubble: rp.bubble, isMe: false,
         pushAt: rp.pushAt, pushDir: rp.pushDir, hitAt: rp.hitAt, blockAt: rp.blockAt,
         fishing: rp.st.f && bobberNear(rp.toX, rp.toY, rp.st.f.x, rp.st.f.y) ? { x: rp.st.f.x, y: rp.st.f.y, bite: false, since: rp.fishAt, auto: !!rp.st.f.a, rod: rp.st.f.r || 0, stars: rp.st.f.s || 0 } : null,
@@ -1902,6 +1915,8 @@ export class World implements WorldCtx {
         const n = (await get(ref(db, `users/${uid}/nick`))).val();
         return typeof n === 'string' ? n : null;
       },
+      // 시세 창 (2026-11-30): 마와폰이 있으면 거래소 판 아래의 단추로 켜고 끈다
+      mini: { owns: () => this.wallet.owns(MAWAPHONE_ID), on: () => !!this.stockMini?.wanted, toggle: () => { this.stockMini?.toggle(); if (this.stockMini?.wanted && this.tvBlocked()) this.toast('🕵 마피아 게임이 끝나면 시세 창이 떠요.'); } },
     });
   }
   openShop(): void {
@@ -2040,7 +2055,7 @@ export class World implements WorldCtx {
     clearInterval(this.hoursTimer); this.hoursUnsub?.(); this.hoursUnsub = null;
     this.derbyLeave();
     this.engine.stop();
-    this.chat.stop(); this.roomMgr.stop(); this.fishing.stop(); this.home.stop(); this.trees.stop(); this.campfire?.stop(); this.snowmen?.stop(); this.wallet.stop(); this.stock.stop(); this.dj.stop(); this.djPanel?.close(); this.board?.dispose(); this.contest.stop(); this.weekTop.stop(); this.snowPenalty.stop(); this.bugs.stop(); this.dig.stop(); this.casino.stop(); this.duel.stop(); this.slotPanel.hide(); this.pokerPanel.hide(); this.drawPanel.hide(); this.mafia.stop(); this.mafiaHud.clear(); this.rouletteUnsub?.();
+    this.chat.stop(); this.roomMgr.stop(); this.fishing.stop(); this.home.stop(); this.trees.stop(); this.campfire?.stop(); this.snowmen?.stop(); this.wallet.stop(); this.stock.stop(); this.dj.stop(); this.djPanel?.close(); this.board?.dispose(); this.stockMini?.dispose(); this.contest.stop(); this.weekTop.stop(); this.snowPenalty.stop(); this.bugs.stop(); this.dig.stop(); this.casino.stop(); this.duel.stop(); this.slotPanel.hide(); this.pokerPanel.hide(); this.drawPanel.hide(); this.mafia.stop(); this.mafiaHud.clear(); this.rouletteUnsub?.();
     if (this.me.roomId && !replaced) await this.roomMgr.leave(this.me.roomId).catch(() => {});
     await this.net.leave(replaced);
     document.body.classList.remove('mobile');

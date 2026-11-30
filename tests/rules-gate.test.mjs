@@ -1357,6 +1357,18 @@ await expect('게시판: 일반 사용자가 패치 노트 알림 칸 읽기', '
     mafia: { game: { st: 'play', host: 'OK', at: Date.now() - 120000, players: { OK: P('a'), OTHER: P('b'), ADMIN: P('c') } }, roles: { OK: 'm', OTHER: 'c', ADMIN: 'm' } } });
   await expect('마피아 동료: 마피아는 다른 참가자의 역할을 읽는다', 'allow', () => ok.ref('mafia/roles/ADMIN').get());
   await expect('마피아 동료: 시민은 남의 역할을 못 읽는다', 'deny', () => other.ref('mafia/roles/OK').get());
+  // 유령에게 직업 공개 (2026-11-30, v69): 죽은 참가자는 전체 역할을 읽는다. 살아 있는 시민·참가자가 아닌 사람은 전처럼 못 읽는다
+  await expect('유령 공개: 방장은 전체 역할을 읽는다 (전부터)', 'allow', () => ok.ref('mafia/roles').get());
+  await expect('유령 공개: 살아 있는 시민은 전체 역할을 못 읽는다', 'deny', () => other.ref('mafia/roles').get());
+  await expect('유령 공개: 참가자가 아닌 사람은 전체 역할을 못 읽는다', 'deny', () => third.ref('mafia/roles').get());
+  await expect('유령 공개: 게임 중에는 제 칸을 죽은 것으로 써 넣을 수 없다', 'deny', () => third.ref('mafia/game/players/THIRD').set({ n: 'x', a: 'm-1', alive: false, j: 1 }));
+  await expect('유령 공개: 살아 있는 시민이 제 칸을 죽은 것으로 바꿀 수 없다', 'deny', () => other.ref('mafia/game/players/OTHER/alive').set(false));
+  await root.ref('mafia/game/players/OTHER/alive').set(false);
+  await expect('유령 공개: 죽은 참가자는 전체 역할을 읽는다', 'allow', () => other.ref('mafia/roles').get());
+  await expect('유령 공개: 죽은 참가자는 한 사람의 역할도 읽는다', 'allow', () => other.ref('mafia/roles/OK').get());
+  await expect('유령 공개: 죽은 참가자도 역할을 고칠 수는 없다', 'deny', () => other.ref('mafia/roles/OTHER').set('m'));
+  await expect('유령 공개: 참가자가 아닌 사람은 여전히 못 읽는다', 'deny', () => third.ref('mafia/roles/OK').get());
+  await root.ref('mafia/game/players/OTHER/alive').set(true);
   await expect('사보타지: 누구나 읽는다', 'allow', () => other.ref('mafia/sab').get());
   await expect('사보타지: 시민이 걸기', 'deny', () => other.ref('mafia/sab').set({ k: 1, at: SV }));
   await expect('사보타지: 참가자가 아닌 사람이 걸기', 'deny', () => third.ref('mafia/sab').set({ k: 1, at: SV }));
