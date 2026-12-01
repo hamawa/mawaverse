@@ -1,6 +1,7 @@
 import { mulberry32 } from '../shared/hash';
 import { MAIN_MAP_ID, GARDEN_MAP_ID, GOLD_MINE_MAP_ID, WINTER_MAP_ID, isMapId, CLUB_MAP_ID, RACE_PARK_MAP_ID } from '../shared/maps';
 import { HOME_TIERS, HOME_MAX_TIER, FLOORS, decoList, type HomeData } from '../shared/home';
+import { plotSpots, YARD_ROWS } from '../shared/farm';
 
 // 바닥 타일
 export const G = {
@@ -43,6 +44,8 @@ export const O_SPEAKER = 51, O_DJ = 52;
 export const O_ARCADE_ZOO = 53;
 // 꼬마 트리 (2026-11-21, 크리스마스 한정 가구. 집 안에만 놓인다: shared/home.ts FURNITURE 의 번호와 같아야 한다). 두 칸 높이. 전구와 별은 render.ts 가 얹는다
 export const O_XMAS_TREE = 54;
+// 앞마당 밭 (shared/farm.ts): 집 안 맵의 앞마당에만 놓인다. 길은 막고, 간 흙·작물은 render.ts 가 얹는다. 편집기 팔레트에는 없다
+export const O_FARM_PLOT = 55;
 export function wallpaperObjects(n: number | null | undefined): { wall: number; side: number; window: number } | null {
   if (!n || n < 1 || n > WALLPAPER_COUNT || n % 1 !== 0) return null;
   const b = WALLPAPER_BASE + (n - 1) * 3;
@@ -689,8 +692,8 @@ export function homeCanPlace(tierNo: number, x: number, y: number): boolean {
 // deco: 그 집의 꾸미기 값(homes/{uid} 의 d·fl). 가구를 하나라도 놓았으면 단계별 기본 가구는 치우고 놓은 것만 보여 준다. 바닥재를 골랐으면 방 전체를 그것으로 깐다
 export function buildHomeMap(id: string, tierNo: number, label: string, deco?: HomeData | null): MapData {
   const t = HOME_TIERS[Math.max(1, Math.min(HOME_MAX_TIER, Math.floor(tierNo) || 1)) - 1];
-  const W = t.iw + 2, H = t.ih + 2;
-  const m = emptyMap(id, label, W, H);
+  const W = t.iw + 2, H = t.ih + 2, YH = H + YARD_ROWS; // 방 아래에 앞마당이 붙는다 (H 줄이 앞마당 첫 줄, 맨 아래 줄이 울타리와 출입구)
+  const m = emptyMap(id, label, W, YH);
   const setG = (x: number, y: number, g: number) => { if (inBounds(m, x, y)) m.ground[y * W + x] = g; };
   const setO = (x: number, y: number, o: number) => { if (inBounds(m, x, y)) m.objects[y * W + x] = o; };
   const floor = FLOORS.some((f) => f.g === deco?.fl) ? deco!.fl! : null;
@@ -701,14 +704,19 @@ export function buildHomeMap(id: string, tierNo: number, label: string, deco?: H
   for (let y = 1; y < H - 1; y++) { setO(0, y, wp.side); setO(W - 1, y, wp.side); }
   const door = Math.floor(W / 2);
   setO(door, H - 1, O.MAT);
+  for (let y = H; y < YH; y++) for (let x = 0; x < W; x++) setG(x, y, x === door ? G.PATH : G.GRASS);
+  for (let y = H; y < YH; y++) { setO(0, y, O.FENCE); setO(W - 1, y, O.FENCE); }
+  for (let x = 0; x < W; x++) setO(x, YH - 1, O.FENCE);
+  setO(door, YH - 1, O.MAT);
+  for (const p of plotSpots(t.tier)) setO(p.x, p.y, O_FARM_PLOT);
   setO(1, 1, O_BED); setO(W - 2, 1, O_CHEST);
   if (t.tier === 3 && floor === null) for (let y = 2; y <= H - 3; y++) for (let x = 3; x <= W - 4; x++) setG(x, y, G.CARPET);
   if (placed.length) for (const p of placed) { setO(p.x, p.y, p.o); if (p.r) (m.dirs ||= {})[p.y * W + p.x] = p.r; }
   else if (t.tier === 2) { setO(4, 2, O.TABLE); setO(5, 2, O.CHAIR); setO(1, H - 2, O.PLANT); }
   else if (t.tier === 3) { setO(4, 1, O.BOOKSHELF); setO(5, 3, O.TABLE_ROUND); setO(4, 3, O.CHAIR); setO(2, H - 2, O.SOFA); setO(W - 2, H - 2, O.PLANT); }
   m.zones.push({ id: 'lbl-home', kind: 'label', x: 1, y: 1, w: W - 2, h: H - 2, label });
-  m.zones.push({ id: HOME_EXIT_ZONE, kind: 'portal', x: door, y: H - 1, w: 1, h: 1, label: '밖으로', targetMap: MAIN_MAP_ID });
-  m.spawn = { x: door, y: H - 2 };
+  m.zones.push({ id: HOME_EXIT_ZONE, kind: 'portal', x: door, y: YH - 1, w: 1, h: 1, label: '밖으로', targetMap: MAIN_MAP_ID });
+  m.spawn = { x: door, y: YH - 2 };
   return m;
 }
 

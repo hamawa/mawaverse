@@ -21,7 +21,7 @@ export interface UserProfile {
   snowBrokenAt?: number;           // 눈사람을 마지막으로 부순 서버 시각 (벌칙 SNOW_PENALTY_MS. 쓰기는 규칙이 now 와 같을 때만 받는다)
 }
 
-export interface PushEvent { f: string; dx: number; dy: number; t: number; n?: number; r?: boolean; b?: number } // n=2: 장풍 (앞 4×4칸 범위, 두 칸 밀림. 규칙이 보유를 확인). r: 거북이 등껍질이 되받아친 것 (다시 되받지 않는다)
+export interface PushEvent { f: string; dx: number; dy: number; t: number; n?: number; r?: boolean; b?: number; k?: 1 | 2; p?: string; i?: string } // k=1: 날라차기로 맞은 사람, k=2: 그 충격파 대상 (p: 맞은 사람 uid). 둘 다 같은 쓰기의 farms/{보낸 사람}/k 와 규칙이 묶는다. n=2: 장풍 (앞 4×4칸 범위, 두 칸 밀림. 규칙이 보유를 확인). r: 거북이 등껍질이 되받아친 것 (다시 되받지 않는다)
 // 말랑이: 던진 사람(f)과 그 위치(fx,fy), 겨냥한 칸(tx,ty). players/{target}/toss 에 잠깐 실린다. r: 등껍질에 튕겨 되돌아온 것
 export interface TossMsg { f: string; fx: number; fy: number; tx: number; ty: number; t: number; r?: boolean; b?: number; s?: 1 }
 // s=1: 스키 장갑 눈덩이 (겨울 눈싸움, shared/shop.ts SKI_GLOVES). 방어 무시 스턴이라 b(빠따)·r(되받아침)과 같이 쓰지 않는다. 규칙이 보낸 사람의 장갑 보유·착용과 겨울 맵을 본다

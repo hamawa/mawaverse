@@ -16,9 +16,10 @@ const STUBS = {
     export const update = async () => {}, set = async () => {};
     export const runTransaction = async () => ({ committed: false, snapshot: { val: () => null } });
     export const serverTimestamp = () => '__ts', increment = (n) => n;
-    export const onValue = () => () => {};`,
+    export const onValue = () => () => {};
+    export const get = async () => ({ val: () => null }), query = () => ({}), orderByChild = () => ({}), limitToLast = () => ({});`,
   '../firebase/app': 'export const db = {};',
-  '../firebase/db': 'export const serverNow = () => 1_800_000_000_000; export const onNewChild = () => () => {}; export const readOwn = async () => null; export const rememberOwn = () => {}; export const forgetOwn = () => {};',
+  '../firebase/db': 'export const serverNow = () => 1_800_000_000_000; export const serverTimeReady = async () => {}; export const onNewChild = () => () => {}; export const readOwn = async () => null; export const rememberOwn = () => {}; export const forgetOwn = () => {};',
 };
 registerHooks({
   resolve(spec, ctx, next) {

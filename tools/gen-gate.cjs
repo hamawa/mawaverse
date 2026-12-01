@@ -15,6 +15,7 @@ const fs = require('fs');
 const path = require('path');
 const ROOT = path.join(__dirname, '..');
 const src = JSON.parse(fs.readFileSync(path.join(ROOT, 'database.rules.json'), 'utf8'));
+src.rules.christmas = require('./gen-christmas-rules.cjs').christmasRules(); // 크리스마스 트리 규칙은 생성기가 원본 (src/shared/christmas.ts)
 const holidays = JSON.parse(fs.readFileSync(path.join(ROOT, 'holidays.json'), 'utf8'));
 // 쉬는 시간(hours.json): 평일 09:00~18:00 차단 중에도 풀어 주는 구간. 화면(src/shared/hours.ts)도 같은 파일을 읽는다
 const breaks = JSON.parse(fs.readFileSync(path.join(ROOT, 'hours.json'), 'utf8')).breaks.map(([a, b]) => {
@@ -103,7 +104,8 @@ function classOf(p, key) {
   return 'FULL';
 }
 
-const stats = { FULL: 0, TIME: 0, NONE: 0, DERBY: 0 };
+const ADMIN_ONLY = "auth != null && root.child('admins/' + auth.uid).val() === true";
+const stats = { FULL: 0, TIME: 0, NONE: 0, DERBY: 0, ADMIN: 0 };
 const noAuth = [];
 function build(node, p, G, count) {
   const out = {};
@@ -112,6 +114,7 @@ function build(node, p, G, count) {
     if ((k === '.read' || k === '.write') && typeof v === 'string') {
       const cls = classOf(p, k);
       if (!v.includes(AUTH)) { if (count) noAuth.push(`${p.join('/')} ${k}: ${v}`); out[k] = v; continue; }
+      if (v === ADMIN_ONLY) { if (count) stats.ADMIN++; out[k] = compact(v); continue; } // 관리자 전용: 관리자는 어느 조건이든 통과하므로 조건을 붙여도 같은 뜻이다 (크기)
       if (count) stats[cls] += v.split(AUTH).length - 1;
       out[k] = compact(race(v, p, G).split(AUTH).join(G[cls]));
       continue;

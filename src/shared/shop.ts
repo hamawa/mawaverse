@@ -235,6 +235,13 @@ export const DARK_BAT: ShopItem = { id: 'darkbat', kind: 'use', name: '어둠의
 export type BatKind = 0 | 1 | 2; // 0 안 씀 · 1 빠따 · 2 어둠의 빠따 (메시지의 b 값)
 // 빠따를 쓴 뒤 이만큼 기다렸다가 상대의 접속 표시(방어 깨짐 gb · 든든함 sd)를 보고 결과를 알린다 (world.batReport. 2026-11-20)
 export const BAT_CHECK_MS = 1500;
+// 날라차기 (상점 장비 칸에서 장착만 한다. 배우는 값 없음): 발동 한 번마다 농사 포인트와 함께 어둠의 빠따 가격(기본 3000코인)을 낸다. 규칙은 config/prices/darkbat 을 본다
+export const KICK_GEAR = { icon: '🦶', name: '날라차기' };
+// 규칙(tools/gen-rules.cjs KICK_PRICE · database.rules.json farms/$uid/k/t)과 같은 판정: 가격표 칸이 1 이상의 정수일 때만 그 값, 아니면(없음·0·음수·소수) 기본 3000
+export function kickCoinPrice(prices?: Record<string, number> | null): number {
+  const p = prices?.[DARK_BAT.id];
+  return typeof p === 'number' && p >= 1 && Number.isInteger(p) ? p : DARK_BAT.price;
+}
 // 빠따 결과 한 줄. n: 쓴 빠따 수, broke: 방어가 깨진 사람, shielded: 든든함으로 버틴 사람 (나머지는 통하지 않음), left: 남은 개수, failed: 쓰기가 받아들여지지 않았다(소모 없음)
 export function batResultText(r: { dark?: boolean; failed?: boolean; n: number; broke?: number; shielded?: number; left: number }): string {
   const icon = r.dark ? '🌑' : '🏏', name = r.dark ? '어둠의 빠따' : '빠따';

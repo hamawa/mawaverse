@@ -1488,6 +1488,243 @@ await expect('게시판: 일반 사용자가 패치 노트 알림 칸 읽기', '
   await root.ref().update({ players: null, users: null, homes: null, homepic: null, fires: null, wallet: null, 'approved/THIRD': null, 'approved/OTHER': null });
 }
 
+// ---- 앞마당 농장 (farms/{uid}, shared/farm.ts): 갈기·심기·물주기·수확·쟁기·포인트 ----
+{
+  const SV = { '.sv': 'timestamp' };
+  const inc = (n) => ServerValue.increment(n);
+  const H = 3600000, third = as('THIRD');
+  await setNow('2026-11-14 12:00:00');
+  await root.ref().update({ 'approved/OK': true, 'approved/OTHER': true, 'approved/THIRD': true, 'config/hoursBlock': null,
+    homes: { OK: { t: 2, w: 0 }, OTHER: { t: 1, w: 0 } }, wallet: { OK: { c: 100000, e: 100000 }, OTHER: { c: 100000, e: 100000 } }, farms: null });
+  const reset = (v) => root.ref('farms/OK').set(v);
+  // 쓰기는 늘 루트에서 칸마다 전체 경로로 (화면과 같다: FarmMgr.write)
+  const farm = (db, upd) => db.ref().update(Object.fromEntries(Object.entries(upd).map(([k, v]) => [`farms/OK/${k}`, v])));
+  const harvest = (plot, coins, points, extra = {}) => ok.ref().update({ [`farms/OK/pl/${plot}/d`]: SV, 'farms/OK/fp': inc(points), 'farms/OK/fh': inc(1), 'wallet/OK/c': inc(coins), 'wallet/OK/e': inc(coins), ...extra });
+  // 갈기·물주기: 30초 일 (farms/{uid}/j). 시작 시각은 서버 시각이어야 하므로 끝난 일은 관리자 쓰기로 옛 시각을 넣어 만든다. 집 단계와 산 확장이 밭 수를 정한다
+  const SEC = 1000;
+  const seedJob = (i, k, ago) => root.ref('farms/OK/j').set({ i: String(i), k, s: Date.now() - ago });
+  const tillDone = (i) => farm(ok, { [`pl/${i}/t`]: SV, j: null });
+  const waterDone = (i) => farm(ok, { [`pl/${i}/w`]: SV, j: null });
+  await expect('농장: 일 시작은 서버 시각으로', 'allow', () => farm(ok, { j: { i: '0', k: 't', s: SV } }));
+  await expect('농장: 일 시작 시각을 과거로', 'deny', () => farm(ok, { j: { i: '0', k: 't', s: Date.now() - 60 * SEC } }));
+  await expect('농장: 일 종류를 마음대로', 'deny', () => farm(ok, { j: { i: '0', k: 'x', s: SV } }));
+  await expect('농장: 일 칸에 다른 값', 'deny', () => farm(ok, { j: { i: '0', k: 't', s: SV, z: 1 } }));
+  await expect('농장: 남의 일 쓰기', 'deny', () => other.ref('farms/OK/j').set({ i: '0', k: 't', s: SV }));
+  await expect('농장: 일 접기', 'allow', () => farm(ok, { j: null }));
+  await expect('농장: 일 없이 밭 갈기', 'deny', () => farm(ok, { 'pl/0/t': SV }));
+  await seedJob(0, 't', 10 * SEC);
+  await expect('농장: 30초가 안 찬 일로 갈기', 'deny', () => tillDone(0));
+  await seedJob(0, 't', 60 * SEC);
+  await expect('농장: 일을 지우지 않고 갈기', 'deny', () => farm(ok, { 'pl/0/t': SV }));
+  await expect('농장: 다른 밭 번호로 끝내기', 'deny', () => tillDone(1));
+  await expect('농장: 물주기 일로 갈기', 'deny', () => { return seedJob(0, 'w', 60 * SEC).then(() => tillDone(0)); });
+  await seedJob(0, 't', 60 * SEC);
+  await expect('농장: 한 일로 두 밭 갈기', 'deny', () => farm(ok, { 'pl/0/t': SV, 'pl/1/t': SV, j: null }));
+  await expect('농장: 30초 일을 마치고 밭 한 칸 갈기', 'allow', () => tillDone(0));
+  await expect('농장: 이미 간 밭을 또 갈기', 'deny', () => seedJob(0, 't', 60 * SEC).then(() => tillDone(0)));
+  await seedJob(0, 't', 400 * SEC);
+  await expect('농장: 버려진 일 (5분 넘음)', 'deny', () => tillDone(0));
+  await seedJob(1, 't', 60 * SEC);
+  await expect('농장: 간 시각을 마음대로', 'deny', () => farm(ok, { 'pl/1/t': 5, j: null }));
+  await seedJob(4, 't', 60 * SEC);
+  await expect('농장: 통나무집은 다섯째 밭이 없다', 'deny', () => tillDone(4));
+  await root.ref('farms/OTHER/j').set({ i: '2', k: 't', s: Date.now() - 60 * SEC });
+  await expect('농장: 초가집은 셋째 밭이 없다', 'deny', () => other.ref().update({ 'farms/OTHER/pl/2/t': SV, 'farms/OTHER/j': null }));
+  await expect('농장: 남의 농장 갈기', 'deny', () => other.ref().update({ 'farms/OK/pl/1/t': SV, 'farms/OK/j': null }));
+  await root.ref('farms/THIRD/j').set({ i: '0', k: 't', s: Date.now() - 60 * SEC });
+  await expect('농장: 집 없는 사람', 'deny', () => third.ref().update({ 'farms/THIRD/pl/0/t': SV, 'farms/THIRD/j': null }));
+  await root.ref('farms/THIRD').remove();
+  await expect('농장: 손님은 읽는다', 'allow', () => other.ref('farms/OK').get());
+  await expect('농장: 대기 중인 사용자는 못 읽는다', 'deny', () => pend.ref('farms/OK').get());
+  await reset({ ps: 30, pa: 4 });
+  await seedJob(0, 't', 60 * SEC);
+  await expect('농장: 옛 쟁기 데이터가 남아도 한 번에 한 밭', 'deny', () => farm(ok, { 'pl/0/t': SV, 'pl/1/t': SV, j: null }));
+  await expect('농장: 옛 쟁기 데이터가 남아도 갈기는 된다', 'allow', () => tillDone(0));
+  await expect('농장: 쟁기 칸은 새로 못 쓴다', 'deny', () => farm(ok, { ps: 31 }));
+  await expect('농장: 쟁기 시도 칸은 새로 못 쓴다', 'deny', () => farm(ok, { pa: 5 }));
+  // 심기
+  await reset({ pl: { 0: { t: Date.now() - H }, 1: { t: Date.now() - H } } });
+  await expect('농장: 상추 심기', 'allow', () => farm(ok, { 'pl/0/c': 3, 'pl/0/at': SV }));
+  await expect('농장: 자라는 밭에 다시 심기', 'deny', () => farm(ok, { 'pl/0/c': 1, 'pl/0/at': SV }));
+  await expect('농장: 심은 시각을 마음대로', 'deny', () => farm(ok, { 'pl/1/c': 1, 'pl/1/at': 5 }));
+  await expect('농장: 안 간 밭에 심기', 'deny', () => farm(ok, { 'pl/2/c': 1, 'pl/2/at': SV }));
+  await expect('농장: 감자를 심으면서 포인트를 올리기', 'deny', () => farm(ok, { 'pl/1/c': 1, 'pl/1/at': SV, fp: 99 }));
+  await expect('농장: 딸기는 숙련 전에 못 심는다', 'deny', () => root.ref('farms/OK').update({ fp: 10, fh: 9 }).then(() => farm(ok, { 'pl/1/c': 2, 'pl/1/at': SV, fp: inc(-4) })));
+  await root.ref('farms/OK/fh').set(10);
+  await expect('농장: 딸기를 포인트 없이 심기', 'deny', () => farm(ok, { 'pl/1/c': 2, 'pl/1/at': SV }));
+  await expect('농장: 딸기를 4P 로 심기', 'allow', () => farm(ok, { 'pl/1/c': 2, 'pl/1/at': SV, fp: inc(-4) }));
+  await reset({ fp: 10, fh: 10, pl: { 0: { t: Date.now() - H }, 1: { t: Date.now() - H } } });
+  await expect('농장: 딸기 두 밭을 4P 한 번으로 심기', 'deny', () => farm(ok, { 'pl/0/c': 2, 'pl/0/at': SV, 'pl/1/c': 2, 'pl/1/at': SV, fp: inc(-4) }));
+  await expect('농장: 감자 두 밭을 한 쓰기에 심기', 'deny', () => farm(ok, { 'pl/0/c': 1, 'pl/0/at': SV, 'pl/1/c': 1, 'pl/1/at': SV }));
+  await expect('농장: 딸기 한 밭을 4P 로 심기 (한 번)', 'allow', () => farm(ok, { 'pl/0/c': 2, 'pl/0/at': SV, fp: inc(-4) }));
+  await reset({ pl: { 0: { t: Date.now() - H }, 1: { t: Date.now() - H } } });
+  // 물주기: 심고 12~36시간 사이 한 번
+  await reset({ pl: { 1: { t: Date.now() - 2 * H, c: 2, at: Date.now() - H } } });
+  await seedJob(1, 'w', 60 * SEC);
+  await expect('농장: 1시간째 물주기', 'deny', () => waterDone(1));
+  await reset({ pl: { 1: { t: Date.now() - 14 * H, c: 2, at: Date.now() - 13 * H } } });
+  await expect('농장: 일 없이 13시간째 물주기', 'deny', () => farm(ok, { 'pl/1/w': SV }));
+  await seedJob(1, 'w', 10 * SEC);
+  await expect('농장: 30초가 안 찬 물주기 일', 'deny', () => waterDone(1));
+  await seedJob(1, 't', 60 * SEC);
+  await expect('농장: 갈기 일로 물주기', 'deny', () => waterDone(1));
+  await seedJob(1, 'w', 60 * SEC);
+  await expect('농장: 일을 지우지 않고 물주기', 'deny', () => farm(ok, { 'pl/1/w': SV }));
+  await expect('농장: 30초 일을 마치고 13시간째 물주기', 'allow', () => waterDone(1));
+  await expect('농장: 한 번 더 물주기', 'deny', () => seedJob(1, 'w', 60 * SEC).then(() => waterDone(1)));
+  await reset({ pl: { 1: { t: Date.now() - 38 * H, c: 2, at: Date.now() - 37 * H } } });
+  await expect('농장: 36시간이 지난 뒤 물주기', 'deny', () => seedJob(1, 'w', 60 * SEC).then(() => waterDone(1)));
+  await reset({ pl: { 0: { t: Date.now() - 14 * H, c: 1, at: Date.now() - 13 * H } } });
+  await expect('농장: 감자는 물을 못 준다', 'deny', () => seedJob(0, 'w', 60 * SEC).then(() => waterDone(0)));
+  // 수확: 시각·보상 숫자·지갑이 는 만큼이 한 번에 맞아야 한다
+  const dup = Date.now();
+  await reset({ fp: 0, fh: 0, pl: { 0: { t: dup - 22 * H, c: 1, at: dup - 21 * H }, 1: { t: dup - 22 * H, c: 1, at: dup - 21 * H } } });
+  await expect('농장: 같은 감자 두 밭을 보상 한 번으로 수확', 'deny', () => harvest(0, 3200, 4, { 'farms/OK/pl/1/d': SV }));
+  await expect('농장: 감자 한 밭 수확 (둘 중 하나만)', 'allow', () => harvest(0, 3200, 4));
+  const now0 = Date.now();
+  await reset({ fp: 0, fh: 0, pl: { 0: { t: now0 - 22 * H, c: 1, at: now0 - 21 * H }, 1: { t: now0 - 20 * H, c: 1, at: now0 - 19 * H }, 2: { t: now0 - 3 * H, c: 3, at: now0 - 2 * H }, 3: { t: now0 - 46 * H, c: 2, at: now0 - 45 * H, w: now0 - 30 * H } } });
+  await expect('농장: 덜 자란 감자 수확', 'deny', () => harvest(1, 3200, 4));
+  await expect('농장: 감자 코인을 더 받기', 'deny', () => harvest(0, 9999, 4));
+  await expect('농장: 감자 포인트를 더 받기', 'deny', () => harvest(0, 3200, 40));
+  await expect('농장: 지갑에 코인을 안 넣고 포인트만', 'deny', () => ok.ref().update({ 'farms/OK/pl/0/d': SV, 'farms/OK/fp': inc(4), 'farms/OK/fh': inc(1) }));
+  await expect('농장: 횟수를 올리지 않고 수확', 'deny', () => ok.ref().update({ 'farms/OK/pl/0/d': SV, 'farms/OK/fp': inc(4), 'wallet/OK/c': inc(3200), 'wallet/OK/e': inc(3200) }));
+  await expect('농장: 감자 수확 (3200코인 + 4P)', 'allow', () => harvest(0, 3200, 4));
+  await expect('농장: 같은 감자를 또 수확', 'deny', () => harvest(0, 3200, 4));
+  await expect('농장: 수확 표시를 지우기', 'deny', () => ok.ref('farms/OK/pl/0/d').remove());
+  await expect('농장: 수확한 밭 통째로 지우기', 'deny', () => ok.ref('farms/OK/pl/0').remove());
+  await expect('농장: 심은 시각을 지우기', 'deny', () => ok.ref('farms/OK/pl/0/at').remove());
+  await expect('농장: 수확한 밭을 갈지 않고 심기', 'deny', () => farm(ok, { 'pl/0/c': 3, 'pl/0/at': SV }));
+  await expect('농장: 수확하며 물 준 시각을 끼워 넣기', 'deny', () => harvest(3, 9000, 8, { 'farms/OK/pl/3/w': SV }));
+  await expect('농장: 상추는 한 시간이면 수확 (800코인 + 2P)', 'allow', () => harvest(2, 800, 2));
+  await expect('농장: 정성 딸기 수확 (9000코인 + 8P)', 'allow', () => harvest(3, 9000, 8));
+  await reset({ fp: 0, fh: 0, pl: { 3: { t: Date.now() - 46 * H, c: 2, at: Date.now() - 45 * H } } });
+  await expect('농장: 물을 안 준 딸기가 정성 보상을 받기', 'deny', () => harvest(3, 9000, 8));
+  await expect('농장: 물을 안 준 딸기 수확 (5500코인 + 2P)', 'allow', () => harvest(3, 5500, 2));
+  await expect('농장: 수확한 밭을 갈지 않고 다시 심기', 'deny', () => farm(ok, { 'pl/3/c': 3, 'pl/3/at': SV }));
+  await expect('농장: 수확한 밭 다시 갈기', 'allow', () => seedJob(3, 't', 60 * SEC).then(() => tillDone(3)));
+  await expect('농장: 갈고 나서 다시 심기', 'allow', () => farm(ok, { 'pl/3/c': 3, 'pl/3/at': SV }));
+  await expect('농장: 포인트만 마음대로 올리기', 'deny', () => ok.ref('farms/OK/fp').set(500));
+  await expect('농장: 횟수만 올리기', 'deny', () => ok.ref('farms/OK/fh').set(50));
+  // 밭 늘리기: 벽돌집만, 지갑 c 가 정확히 값만큼 줄면서 xn 이 한 단계씩 (250k · 500k · 1m)
+  await reset({ xn: null });
+  await root.ref('wallet/OK').update({ c: 5000000, e: 5000000 });
+  const buy = (cost, xn, extra = {}) => ok.ref().update({ 'wallet/OK/c': inc(-cost), 'farms/OK/xn': xn, ...extra });
+  await expect('농장: 통나무집은 밭을 못 늘린다', 'deny', () => buy(250000, 1));
+  await root.ref('homes/OK/t').set(3);
+  await expect('농장: 벽돌집 첫 확장 (250,000코인)', 'allow', () => buy(250000, 1));
+  await expect('농장: 같은 값으로 또 첫 확장', 'deny', () => buy(250000, 1));
+  await expect('농장: 둘째 확장을 첫째 값으로', 'deny', () => buy(250000, 2));
+  await expect('농장: 둘째 확장을 더 내고', 'deny', () => buy(500001, 2));
+  await expect('농장: 코인 없이 늘리기', 'deny', () => ok.ref('farms/OK/xn').set(2));
+  await expect('농장: 코인이 늘면서 늘리기', 'deny', () => buy(-500000, 2));
+  await expect('농장: 두 단계를 한 번에', 'deny', () => buy(1500000, 3));
+  await root.ref('wallet/OK/c').set(100000);
+  await expect('농장: 코인이 모자라 늘리기 (지갑이 음수)', 'deny', () => buy(500000, 2));
+  await root.ref('wallet/OK/c').set(5000000);
+  await expect('농장: 둘째 확장 (500,000코인)', 'allow', () => buy(500000, 2));
+  await expect('농장: 셋째 확장 (1,000,000코인)', 'allow', () => buy(1000000, 3));
+  await expect('농장: 네 번째 확장', 'deny', () => buy(1000000, 4));
+  await expect('농장: 남이 늘리기', 'deny', () => other.ref().update({ 'wallet/OK/c': inc(-1), 'farms/OK/xn': 4 }));
+  // 산 자리만 쓴다: 벽돌집 6칸 + 확장 3번
+  await reset({ xn: 1 });
+  await expect('농장: 확장 한 번이면 일곱째 밭을 쓴다', 'allow', () => seedJob(6, 't', 60 * SEC).then(() => tillDone(6)));
+  await expect('농장: 확장 한 번이면 아홉째 밭은 못 쓴다', 'deny', () => seedJob(8, 't', 60 * SEC).then(() => tillDone(8)));
+  await reset({ xn: 3 });
+  await expect('농장: 열두째 밭', 'allow', () => seedJob(11, 't', 60 * SEC).then(() => tillDone(11)));
+  await expect('농장: 열셋째 밭은 없다', 'deny', () => seedJob(12, 't', 60 * SEC).then(() => tillDone(12)));
+  await reset({});
+  await expect('농장: 확장하지 않은 벽돌집은 일곱째 밭이 없다', 'deny', () => seedJob(6, 't', 60 * SEC).then(() => tillDone(6)));
+  await root.ref('homes/OK/t').set(2);
+  // 킥이 쓰는 포인트: 줄기만 한다
+  await reset({ fp: 12 });
+  await expect('농장: 포인트 5P 쓰기 (킥)', 'allow', () => ok.ref('farms/OK/fp').set(7));
+  await expect('농장: 포인트를 남는 것보다 많이 쓰기', 'deny', () => ok.ref('farms/OK/fp').set(-3));
+  await expect('농장: 포인트 늘리기', 'deny', () => ok.ref('farms/OK/fp').set(20));
+  // 탈퇴·삭제
+  await expect('농장: 남이 지우기', 'deny', () => other.ref('farms/OK').remove());
+  await expect('농장: 내 농장 지우기 (탈퇴)', 'allow', () => ok.ref('farms/OK').remove());
+  await root.ref().update({ farms: null, homes: null, wallet: null, 'approved/THIRD': null, 'approved/OTHER': null });
+}
+
+// ---- 날라차기 (shared/flyingkick.ts kickUpdate): 5P·코인을 같은 쓰기에 낸 발동 하나에 맞힌 한 사람(k=1)과 표식에 적힌 충격파 대상(k=2)의 push 가 묶인다 ----
+{
+  const { kickUpdate, KICK_SPEND_POINTS } = await import('../src/shared/flyingkick.ts');
+  const SV = { '.sv': 'timestamp' };
+  const inc = (n) => ServerValue.increment(n);
+  const PRICE = 3000;
+  await setNow('2026-11-14 12:00:00');
+  await root.ref().update({ 'approved/OK': true, 'approved/OTHER': true, 'approved/THIRD': true, 'config/hoursBlock': null, 'config/prices/darkbat': null,
+    'players/OK': presence, 'players/OTHER': { ...presence, x: 2 }, 'players/THIRD': { ...presence, x: 3 }, farms: { OK: { fp: 12 } }, 'wallet/OK': { c: 20000, e: 20000, sp: 0 } });
+  const hit = (uid) => ({ uid, dx: 1, dy: 0 });
+  const receipt = (target, wave = [], price = PRICE) => kickUpdate('OK', target, SV, inc, price, wave);
+  const ev = { f: 'OK', dx: 1, dy: 0, t: SV, k: 1 };
+  const wev = { ...ev, k: 2, p: 'OTHER', i: '0' };
+  const fpNow = async () => (await root.ref('farms/OK/fp').get()).val();
+  const coinNow = async () => (await root.ref('wallet/OK/c').get()).val();
+  const reset = async (fp = 12, c = 20000) => root.ref().update({ farms: { OK: { fp } }, 'wallet/OK': { c, e: 20000, sp: 0 }, 'players/OTHER/push': null, 'players/THIRD/push': null });
+  const unchanged = async (label, fp, c = 20000) => { if ((await fpNow()) === fp && (await coinNow()) === c && !(await root.ref('players/OTHER/push').get()).exists() && !(await root.ref('players/THIRD/push').get()).exists()) pass++; else { fail++; console.log(`  ✖ ${label}: 거부된 쓰기가 포인트·코인이나 이벤트를 바꿈`); } };
+
+  await expect('날라차기: 5P 와 3000코인을 내고 맞힌 한 사람에게', 'allow', () => ok.ref().update(receipt(hit('OTHER'))));
+  const paid = await fpNow(), coin = await coinNow(), pushed = (await root.ref('players/OTHER/push').get()).val(), mark = (await root.ref('farms/OK/k').get()).val();
+  if (paid === 12 - KICK_SPEND_POINTS && coin === 20000 - PRICE && pushed?.k === 1 && mark?.u === 'OTHER') pass++; else { fail++; console.log(`  ✖ 날라차기: 결과 ${paid} ${coin} ${JSON.stringify(pushed)} ${JSON.stringify(mark)}`); }
+  await root.ref('players/OTHER/push').remove();
+  await expect('날라차기: 지난 발동의 표식으로 이벤트만 다시 (재사용: 시각이 같아도 값을 안 냈으면 거부)', 'deny', () => ok.ref('players/OTHER/push').set(ev));
+  await expect('날라차기: 같은 사람에게 다시 내고 보내면 새 발동', 'allow', () => ok.ref().update(receipt(hit('OTHER'))));
+  if ((await fpNow()) === 12 - 2 * KICK_SPEND_POINTS && (await coinNow()) === 20000 - 2 * PRICE) pass++; else { fail++; console.log('  ✖ 날라차기: 두 번째 발동도 5P + 코인'); }
+
+  await reset();
+  await expect('날라차기: 빗나간 발동도 5P 와 코인을 낸다 (이벤트 없음)', 'allow', () => ok.ref().update(receipt(null)));
+  if ((await fpNow()) === 12 - KICK_SPEND_POINTS && (await coinNow()) === 20000 - PRICE && !(await root.ref('players/OTHER/push').get()).exists()) pass++; else { fail++; console.log('  ✖ 날라차기: 빗나간 발동 결과'); }
+
+  await reset();
+  await expect('날라차기: 충격파 대상 한 명이 표식에 있으면 맞힌 사람과 함께', 'allow', () => ok.ref().update(receipt(hit('OTHER'), ['THIRD'])));
+  const w = (await root.ref('players/THIRD/push').get()).val();
+  if (w?.k === 2 && w?.p === 'OTHER' && w?.i === '0') pass++; else { fail++; console.log(`  ✖ 날라차기: 충격파 이벤트 ${JSON.stringify(w)}`); }
+
+  await reset();
+  await expect('날라차기: 이벤트만', 'deny', () => ok.ref('players/OTHER/push').set(ev));
+  await expect('날라차기: 포인트만 내고 표식 없이 이벤트', 'deny', () => ok.ref().update({ 'farms/OK/fp': inc(-5), 'players/OTHER/push': ev }));
+  await expect('날라차기: 코인 없이 포인트·표식·이벤트만 (표식을 한 칸씩 써서 비켜 가기)', 'deny', () => ok.ref().update({ 'farms/OK/fp': inc(-5), 'farms/OK/k/t': SV, 'farms/OK/k/u': 'OTHER', 'players/OTHER/push': ev }));
+  await expect('날라차기: 코인을 가격보다 적게', 'deny', () => ok.ref().update(receipt(hit('OTHER'), [], PRICE - 1)));
+  await expect('날라차기: 코인을 가격보다 많이', 'deny', () => ok.ref().update(receipt(hit('OTHER'), [], PRICE + 1)));
+  await expect('날라차기: 다른 사람의 표식으로 보내기 (맞힌 사람이 다름)', 'deny', () => ok.ref().update({ ...receipt(hit('THIRD')), 'players/OTHER/push': ev }));
+  await expect('날라차기: 한 번 낸 값으로 두 사람에게 맞힌 사람 이벤트', 'deny', () => ok.ref().update({ ...receipt(hit('OTHER')), 'players/THIRD/push': ev }));
+  await expect('날라차기: 표식에 없는 사람에게 충격파', 'deny', () => ok.ref().update({ ...receipt(hit('OTHER')), 'players/THIRD/push': wev }));
+  await expect('날라차기: 표식의 다른 칸 번호로 충격파', 'deny', () => ok.ref().update({ ...receipt(hit('OTHER'), ['THIRD']), 'players/THIRD/push': { ...wev, i: '1' } }));
+  await expect('날라차기: 5P 보다 적게 내기', 'deny', () => ok.ref().update({ ...receipt(hit('OTHER')), 'farms/OK/fp': inc(-4) }));
+  await expect('날라차기: 5P 보다 많이 내기', 'deny', () => ok.ref().update({ ...receipt(hit('OTHER')), 'farms/OK/fp': inc(-6) }));
+  await expect('날라차기: 표식에 시각을 마음대로', 'deny', () => ok.ref().update({ ...receipt(hit('OTHER')), 'farms/OK/k': { t: 5, u: 'OTHER' } }));
+  await expect('날라차기: 빠따 칸을 섞기', 'deny', () => ok.ref().update({ ...receipt(hit('OTHER')), 'players/OTHER/push': { ...ev, b: 1 }, 'wallet/OK/bt': 1 }));
+  await expect('날라차기: 코인 쓰기에 어둠의 빠따를 끼워 늘리기', 'deny', () => ok.ref().update({ ...receipt(hit('OTHER')), 'wallet/OK/bd': 1 }));
+  await expect('날라차기: 남이 내 포인트로 보내기', 'deny', () => other.ref().update(receipt(hit('THIRD'))));
+  await unchanged('날라차기', 12);
+  await reset(4);
+  await expect('날라차기: 포인트가 모자라면 (4P)', 'deny', () => ok.ref().update(receipt(hit('OTHER'))));
+  await unchanged('날라차기 포인트 모자람', 4);
+  await reset(12, 2999);
+  await expect('날라차기: 코인이 모자라면 (2999)', 'deny', () => ok.ref().update(receipt(hit('OTHER'))));
+  await unchanged('날라차기 코인 모자람', 12, 2999);
+  await reset(12, 20000);
+  await root.ref('config/prices/darkbat').set(1200);
+  await expect('날라차기: 어둠의 빠따 가격표 칸이 있으면 그 값 (1200)', 'allow', () => ok.ref().update(receipt(hit('OTHER'), [], 1200)));
+  await reset();
+  await expect('날라차기: 가격표 칸이 있으면 기본 3000 은 안 통한다', 'deny', () => ok.ref().update(receipt(hit('OTHER'))));
+  await root.ref('config/prices/darkbat').set(0);
+  await reset();
+  await expect('날라차기: 가격표 칸이 0 이어도 기본 3000 으로 발동한다', 'allow', () => ok.ref().update(receipt(hit('OTHER'))));
+  if ((await coinNow()) === 20000 - PRICE) pass++; else { fail++; console.log('  ✖ 날라차기: 가격표 0 일 때 3000 을 못 냈다'); }
+  await reset();
+  await expect('날라차기: 가격표 칸이 0 이면 0 코인 발동은 안 통한다', 'deny', () => ok.ref().update(receipt(hit('OTHER'), [], 0)));
+  await root.ref('config/prices/darkbat').set(-5);
+  await reset();
+  await expect('날라차기: 가격표 칸이 음수여도 기본 3000', 'allow', () => ok.ref().update(receipt(null)));
+  await root.ref('config/prices/darkbat').remove();
+  await reset();
+  await expect('날라차기: 동작(이모트 16)은 접속 표시 규칙에 통한다', 'allow', () => ok.ref('players/OK/e').set({ t: 16, at: SV }));
+  await expect('날라차기: 보통 밀치기는 그대로', 'allow', () => ok.ref('players/OTHER/push').set({ f: 'OK', dx: 1, dy: 0, t: 1 }));
+  await root.ref().update({ farms: null, 'wallet/OK': null, 'players/OTHER/push': null, 'players/THIRD': null, 'approved/THIRD': null });
+}
+
 // ---- 낚시 대회 상금 (2026-11-23, fish/cprize) · 눈 한정 종의 시간대 ----
 {
   await setNow('2026-11-14 12:00:00');
@@ -1692,6 +1929,56 @@ await expect('게시판: 일반 사용자가 패치 노트 알림 칸 읽기', '
   await expect('그림방: 접속이 끊긴 사람의 참가 지우기', 'allow', () => ok.ref('draw/o/p/THIRD').remove());
   await expect('그림방: 내 참가 지우기', 'allow', () => ok.ref('draw/o/p/OK').remove());
   await root.ref().update({ draw: null, 'rooms/draw': null, 'users/OK': null, 'users/OTHER': null, 'players/OTHER': null, 'approved/OTHER': null });
+}
+
+// ---- 크리스마스 트리 (christmas/{시즌}/…, shared/christmas.ts · tools/gen-christmas-rules.cjs): 규칙 안의 now 는 시험 시각이 아니라 에뮬레이터의 실제 시각이다 ----
+{
+  const XG = (await import('../tools/gen-christmas-rules.cjs')).default;
+  const S = XG.CHRISTMAS_RULE_SEASONS[0];
+  const SV = { '.sv': 'timestamp' };
+  const inc = (n) => ServerValue.increment(n);
+  const P = (...a) => ['christmas', S.id, ...a].join('/');
+  const inSeason = Date.now() >= S.startsAt && Date.now() < S.endsAt;
+  const old = () => Date.now() - 60000;
+  await root.ref().update({ 'approved/OK': true, 'approved/OTHER': true, 'users/OK': profile('ok', '승인됨'), 'config/hoursBlock': null, christmas: null });
+  await root.ref(P('inv', 'OK')).set({ l: 5, at: old(), dm: 'main', dk: 'l' });
+  await root.ref(P('tree', 'main')).set({ l: 10 });
+  await expect('트리: 내 재료 읽기', 'allow', () => ok.ref(P('inv', 'OK')).get());
+  await expect('트리: 남의 재료 읽기', 'deny', () => other.ref(P('inv', 'OK')).get());
+  await expect('트리: 승인된 사람이 맵 합계 읽기', 'allow', () => other.ref(P('tree', 'main')).get());
+  await expect('트리: 승인 안 된 사람이 맵 합계 읽기', 'deny', () => pend.ref(P('tree', 'main')).get());
+  await expect('트리: 시즌 노드 통째로 쓰기', 'deny', () => admin.ref(P()).set({ x: 1 }));
+  await expect('트리: 관리자가 재료 칸 정리', 'allow', () => admin.ref(P('inv', 'ADMIN')).remove());
+  await expect('트리: 일반 사용자가 맵 합계 지우기', 'deny', () => ok.ref(P('tree', 'main')).remove());
+  if (inSeason) {
+    await expect('트리 획득: 한 칸 +1 · 서버 시각', 'allow', () => ok.ref().update({ [P('inv', 'OK', 'b')]: inc(1), [P('inv', 'OK', 'at')]: SV }));
+    await expect('트리 획득: 간격 안에 또', 'deny', () => ok.ref().update({ [P('inv', 'OK', 'r')]: inc(1), [P('inv', 'OK', 'at')]: SV }));
+    await root.ref(P('inv', 'OK', 'at')).set(old());
+    await expect('트리 획득: 한 번에 2개', 'deny', () => ok.ref().update({ [P('inv', 'OK', 'r')]: inc(2), [P('inv', 'OK', 'at')]: SV }));
+    await expect('트리 획득: 남의 칸', 'deny', () => other.ref().update({ [P('inv', 'OK', 'r')]: inc(1), [P('inv', 'OK', 'at')]: SV }));
+    await expect('트리 획득: 승인 안 된 사람', 'deny', () => pend.ref().update({ [P('inv', 'PEND', 'r')]: inc(1), [P('inv', 'PEND', 'at')]: SV }));
+    await root.ref(P('inv', 'OK')).set({ l: 5, at: old(), dm: 'main', dk: 'l' });
+    const put = (n, op, extra = {}) => ({
+      [P('inv', 'OK', 'l')]: inc(-n), [P('inv', 'OK', 'dm')]: 'main', [P('inv', 'OK', 'dk')]: 'l', [P('tree', 'main', 'l')]: inc(n),
+      [P('contrib', 'main', 'OK', 'n')]: '승인됨', [P('contrib', 'main', 'OK', 'l')]: inc(n), [P('contrib', 'main', 'OK', 't')]: inc(n), [P('contrib', 'main', 'OK', 'o')]: op, [P('contrib', 'main', 'OK', 'at')]: SV, ...extra,
+    });
+    const drop = (...frags) => (u) => Object.fromEntries(Object.entries(u).filter(([k]) => !frags.some((f) => k.includes(f))));
+    await expect('트리 넣기: 세 곳이 한 쓰기에서 맞음', 'allow', () => ok.ref().update(put(2, 'op1')));
+    await expect('트리 넣기: 같은 작업 번호로 다시', 'deny', () => ok.ref().update(put(1, 'op1')));
+    await expect('트리 넣기: 맵 합계를 빼고', 'deny', () => ok.ref().update(drop('/tree/')(put(1, 'op2'))));
+    await expect('트리 넣기: 내 재료를 안 줄이고', 'deny', () => ok.ref().update({ ...drop('/inv/')(put(1, 'op2')), [P('inv', 'OK', 'dm')]: 'main' }));
+    await expect('트리 넣기: 가진 것보다 많이', 'deny', () => ok.ref().update(put(4, 'op2')));
+    await expect('트리 넣기: 남의 닉네임으로', 'deny', () => ok.ref().update(put(1, 'op2', { [P('contrib', 'main', 'OK', 'n')]: '남' })));
+    await expect('트리 넣기: 합계를 더 크게', 'deny', () => ok.ref().update(put(1, 'op2', { [P('tree', 'main', 'l')]: inc(9) })));
+    await expect('트리 넣기: 다음 작업', 'allow', () => ok.ref().update(put(1, 'op2')));
+    await expect('트리: 일반 사용자가 내 기여 기록 지우기 (탈퇴 아님)', 'deny', () => ok.ref(P('contrib', 'main', 'OK')).remove());
+  }
+  await root.ref().update({ 'users/OTHER': profile('other', '다른이'), [P('inv', 'OTHER')]: { l: 1, at: old(), dm: 'main', dk: 'l' }, [P('contrib', 'main', 'OTHER')]: { n: '다른이', l: 1, t: 1, o: 'x', at: old() } });
+  await expect('트리: 탈퇴 때 내 재료·기여 기록 삭제', 'allow', () => other.ref().update({ 'users/OTHER': null, 'approved/OTHER': null, [P('inv', 'OTHER')]: null, [P('contrib', 'main', 'OTHER')]: null }));
+  const leftover = (await root.ref(P('inv', 'OTHER')).get()).exists() || (await root.ref(P('contrib', 'main', 'OTHER')).get()).exists();
+  if (leftover) { fail++; console.log('  ✖ 탈퇴 뒤 크리스마스 기록이 남아 있음'); } else pass++;
+  if (!inSeason) console.log('  (크리스마스 시즌 밖이라 획득·넣기 시험은 건너뜀)');
+  await root.ref().update({ christmas: null, 'users/OK': null, 'approved/OTHER': null });
 }
 
 const { derbyEmulatorCases } = await import('./derby-rules.test.mjs');

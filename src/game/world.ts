@@ -4,7 +4,8 @@ import { serverNow } from '../firebase/db';
 import { changeNick, changePassword, logout, idPathKey, withdraw } from '../firebase/auth';
 import { hoursState, clientBlocked, WARN_MESSAGE } from '../shared/hours';
 import { HOLIDAYS, BREAKS, BLOCK_MESSAGE } from '../shared/schedule';
-import { TILE, STEP_MS, PUSH_COOLDOWN_MS, PUSH_STUN_MS, WATER_TURN_HOLD_MS, DEFAULT_CONFIG, normalizeRaceHours, raceHoursOf } from '../shared/config';
+import { planKick, kickBlock, kickWaveTargets, KICK_SPEND_POINTS, KICK_EMOTE, type KickTile, type KickState } from '../shared/flyingkick';
+import { TILE, STEP_MS, HOOK_SLIDE_MS, PUSH_COOLDOWN_MS, PUSH_STUN_MS, WATER_TURN_HOLD_MS, DEFAULT_CONFIG, normalizeRaceHours, raceHoursOf } from '../shared/config';
 import type { RaceHours } from '../shared/derby/time';
 import type { Dir, UserProfile, ServerConfig, RoomState } from '../shared/types';
 import { randomId, el, lerp } from '../shared/util';
@@ -52,6 +53,10 @@ import { DigMgr } from './dig';
 import { MineMgr } from './mine';
 import { HomeMgr, homeOpen } from './home';
 import { openHome, openFurniturePicker, openFurnitureEdit, openGuestbook } from './homeui';
+import { FarmMgr } from './farm';
+import { openFarm } from './farmui';
+import { ChristmasMgr, treeTaken } from './christmas';
+import { openChristmasPanel } from './christmasui';
 import { StockMgr } from './stock';
 import { DjMgr } from './dj';
 import { DjPanel } from './djui';
@@ -67,7 +72,7 @@ import { fmtGold } from '../shared/mine';
 import { openDigMap } from './digui';
 import { fmtLeft } from '../shared/contest';
 import { openShop } from './shopui';
-import { MAWAPHONE_ID, batResultText, BAT_CHECK_MS, type BatKind, PET_NAME_FEE, PET_NAME_MAX, cleanPetName, rodTierOf, ROD_GOODS, fmtCoins, AVATAR_FEE, NICK_FEE, AVATAR_TICKET, NICK_TICKET, priceOf, PUSH_COOLDOWN_BY_TIER, pushTierOf, itemById, PET_IDS, petLevel, petRiding, petGuard, guardedOf, guardBrokenOf, assignBats, GUARD_BREAK_MS, SKI_GLOVES_ID, SKI_GLOVES_EQ, CUSTOM_TITLE_ID, TITLE_NAME_FEE, TITLE_NAME_MAX, cleanTitleName, titleNameError } from '../shared/shop';
+import { MAWAPHONE_ID, batResultText, BAT_CHECK_MS, type BatKind, PET_NAME_FEE, PET_NAME_MAX, cleanPetName, rodTierOf, ROD_GOODS, fmtCoins, AVATAR_FEE, NICK_FEE, AVATAR_TICKET, NICK_TICKET, priceOf, PUSH_COOLDOWN_BY_TIER, pushTierOf, itemById, PET_IDS, petLevel, petRiding, petGuard, guardedOf, kickCoinPrice, guardBrokenOf, assignBats, GUARD_BREAK_MS, SKI_GLOVES_ID, SKI_GLOVES_EQ, CUSTOM_TITLE_ID, TITLE_NAME_FEE, TITLE_NAME_MAX, cleanTitleName, titleNameError } from '../shared/shop';
 import { SnowfightState, snowGateAt, snowfightAction, SNOW_PACK_HINT, SNOW_THROW_HINT, type SnowGate } from './snowfight';
 import { TASK_FOOTPRINT, FOG_RADIUS, MAFIA_VIEW } from '../shared/mafia';
 import { dirVec, frontTiles } from './area';
@@ -179,6 +184,8 @@ export class World implements WorldCtx {
   private lastSnowSync = 0;
   trees = new TreeMgr(); // 벤 나무 (그루터기 → 덤불 → 5분 뒤 다시 나무. shared/home.ts)
   home = new HomeMgr(this, this.net, { leave: (why) => this.leaveHome(why), swing: () => this.doEmote(13), refresh: () => this.refreshHome(), trees: this.trees }); // 내 집: 나무·창고·겨울잠 (shared/home.ts)
+  farm = new FarmMgr(this, this.home); // 앞마당 농장 (shared/farm.ts).
+  christmas!: ChristmasMgr;    // 크리스마스 공용 트리 (shared/christmas.ts)
   winter = new WinterPlay(this.map); // 겨울 맵의 빙판 관성·눈덩이 (눈덩이는 이 브라우저에만 있는 장난감. 맵에 들어올 때마다 새로: resetWinter)
   private lastCoinTick = 0;
   private lastMafiaHud = 0;
@@ -264,7 +271,8 @@ export class World implements WorldCtx {
     const occupied = new Set<string>();
     if (snap.exists()) for (const [uid, st] of Object.entries(snap.val() as Record<string, { x: number; y: number; m?: string }>)) if (uid !== this.uid && st && this.onMyMap(st)) occupied.add(`${st.x},${st.y}`);
     const want = lastHere && isWalkable(this.map, lastHere.x, lastHere.y) && !roomAt(this.map, lastHere.x, lastHere.y) ? lastHere : this.map.spawn;
-    const spawn = findFreeTile(this.map, want.x, want.y, (x, y) => occupied.has(`${x},${y}`), true);
+    const tree = treeTaken(this.map, this.mapId, serverNow());
+    const spawn = findFreeTile(this.map, want.x, want.y, (x, y) => occupied.has(`${x},${y}`) || tree(x, y), true);
     // 마지막 자리로 돌아왔으면 바라보던 방향도 되살린다 (자동 새로고침 뒤에도 자동 낚시가 이어지게)
     const lp = lastHere;
     const dir: Dir = lp && lp.x === spawn.x && lp.y === spawn.y && (lp.d === 1 || lp.d === 2 || lp.d === 3) ? lp.d : 0;
@@ -285,7 +293,7 @@ export class World implements WorldCtx {
       openMyMenu: (x, y) => this.openMyMenu(x, y),
       openPlayerMenu: (uid, x, y) => this.openPlayerMenu(uid, x, y),
       onlineList: () => [{ uid: this.uid, nick: this.profile.nick, where: this.whereOf(this.uid, this.mapId) }, ...[...this.players.values()].map((p) => ({ uid: p.uid, nick: p.st.n, where: this.whereOf(p.uid, playerMapId(p.st)) }))],
-      emote: (id) => this.doEmote(id),
+      emote: (id) => this.userEmote(id),
       interact: () => this.input.trigger('interact'),
       openShop: () => this.openShop(),
       toss: () => this.throwToss(),
@@ -311,7 +319,9 @@ export class World implements WorldCtx {
     // 낚싯대 강화 성이 바뀌면 presence 에 싣는다 (남들이 프로필에서 본다. 2026-11-20)
     this.wallet.listen(() => { const s = this.wallet.shownStars; if (s !== this.sentStars) { this.sentStars = s; this.net.setStars(s); } });
     this.wallet.start();
-    this.home.start(); this.home.entered(this.mapId); this.trees.watch(this.mapId);
+    this.home.start(); this.home.entered(this.mapId); this.farm.start(); this.farm.entered(this.mapId); this.trees.watch(this.mapId);
+    this.christmas = new ChristmasMgr({ uid: this.uid, nick: () => this.profile.nick, toast: (m, e) => this.toast(m, e), openPanel: openChristmasPanel, setInput: (on) => { this.input.enabled = on; } });
+    this.christmas.enterMap(this.mapId, this.map); void this.christmas.start();
     this.campfire = new CampfireMgr(this); this.campfire.watch(this.mapId);
     this.snowmen = new SnowmenMgr(this.uid); this.snowmen.onChange = () => this.syncSnowmen(); this.snowmen.watch(this.mapId);
     this.loadGuestPets();
@@ -425,7 +435,7 @@ export class World implements WorldCtx {
       if (typeof a === 'object' && 'board' in a) { this.board?.hold(a.board); return; }
       if (a === 'help') { toggleKeyGuide(); return; }
       if (typeof a === 'object' && 'chatPrefix' in a) { this.hud.focusChat(a.chatPrefix); return; }
-      if (typeof a === 'object' && 'emote' in a) this.doEmote(a.emote);
+      if (typeof a === 'object' && 'emote' in a) this.userEmote(a.emote);
     };
     canvas.addEventListener('contextmenu', (e) => { e.preventDefault(); this.onContext(e.clientX, e.clientY); });
     // 모바일: 다른 캐릭터를 짧게 톡 치면 그 사람 메뉴 (길게 누르면 브라우저가 contextmenu 를 보내 위와 같이 처리)
@@ -466,7 +476,7 @@ export class World implements WorldCtx {
       me.dispX = lerp(me.fromX, me.x, t); me.dispY = lerp(me.fromY, me.y, t);
       if (t >= 1) { me.moving = false; me.dispX = me.x; me.dispY = me.y; this.afterStep(); }
     }
-    if (!me.moving && !me.locked && !this.switching && now >= me.stunUntil && !this.mafia.frozen()) {
+    if (!me.moving && !me.locked && !this.kicking && !this.switching && now >= me.stunUntil && !this.mafia.frozen()) {
       const d = this.input.heldDir();
       if (d !== null) {
         this.fishing.cancel(); // 이동하면 낚시 취소 (자동 낚시 사이에 띄워 둔 찌도 거둔다)
@@ -522,7 +532,7 @@ export class World implements WorldCtx {
     else this.engine.follow(me.dispX * TILE + TILE / 2, me.dispY * TILE + TILE / 2, this.map.w, this.map.h);
     this.snowfight.sync(this.snowGate()); // 장갑을 빼거나 겨울 맵을 벗어나면 뭉친 눈이 사라진다
     this.updateHint();
-    render(this.engine, { map: this.map, entities: this.entities(now), rooms: this.rooms, now, serverNow: serverNow(), hint: this.shownHint(), bugs: this.bugs.views(), tosses: this.toss.views(now), bodies: this.bodyViews(), marks: this.taskMarks(), snow: this.winter.views(now), objAt: this.trees.shown, plaques: this.homePlaques(), roamers: this.roamers(), night: this.nightTint(), rain: this.rainView(), treeLook: this.treeTint, xmas: this.xmasOn, club: this.clubView(), derby: this.derbyView(), fog: this.fogView(), fires: this.fireViews(), alerts: this.fireAlerts() });
+    render(this.engine, { map: this.map, entities: this.entities(now), rooms: this.rooms, now, serverNow: serverNow(), hint: this.shownHint(), bugs: this.bugs.views(), tosses: this.toss.views(now), bodies: this.bodyViews(), marks: this.taskMarks(), snow: this.winter.views(now), objAt: this.trees.shown, plaques: this.homePlaques(), crops: this.farm.views(serverNow()), xmasTree: this.christmas.view(), roamers: this.roamers(), night: this.nightTint(), rain: this.rainView(), treeLook: this.treeTint, xmas: this.xmasOn, club: this.clubView(), derby: this.derbyView(), fog: this.fogView(), fires: this.fireViews(), alerts: this.fireAlerts() });
     this.derbyPoll(serverNow()); // 경마 쇼 자막·소리 (공원에 있을 때만)
     if (now - this.sceneAt > 1000) { this.sceneAt = now; setScene(this.sceneNow(), isNight(kstMinuteOfDay(serverNow())), xmasSeason(serverNow())); this.weatherTick(); } // 배경음악: 지금 상황에 맞는 곡 (1초에 한 번 본다)
   }
@@ -644,7 +654,7 @@ export class World implements WorldCtx {
     // 실제로 그 방 안에 서 있을 때만 막는다: 재접속 때 자리를 뺏겨 방 밖으로 옮겨진 경우(net.ts reclaim)에는 걸어서 빠져나올 수 있어야 한다 (첫 걸음의 afterStep 이 퇴장 처리)
     if (this.me.roomId && roomAt(this.map, this.me.x, this.me.y)?.id === this.me.roomId) return false;
     // 눈덩이·눈사람은 이 화면에서만 길을 막는다 (서버 점유와 무관). 밀 수 있는 눈덩이는 걸어 들어가 미는 것이라 막지 않는다 (밀려 나간 걸음은 눈덩이를 못 민다)
-    if (!isWalkable(this.map, nx, ny) || this.occupied(nx, ny) || this.campfire.burningAt(nx, ny) || (pushed ? this.winter.toyAt(nx, ny) : this.winter.stepBlocked(this.me.x, this.me.y, nx, ny, this.winterBlockedFn))) return false;
+    if (!isWalkable(this.map, nx, ny) || this.occupied(nx, ny) || this.campfire.burningAt(nx, ny) || this.christmas.blocks(nx, ny) || (pushed ? this.winter.toyAt(nx, ny) : this.winter.stepBlocked(this.me.x, this.me.y, nx, ny, this.winterBlockedFn))) return false;
     const cur = roomAt(this.map, this.me.x, this.me.y);
     const target = roomAt(this.map, nx, ny);
     if (target && target !== cur) {
@@ -834,8 +844,9 @@ export class World implements WorldCtx {
     if (this.switching) return; // 맵을 옮기는 중: 옛 맵 좌표로 걸음을 보내지 않는다
     this.winter.resetSlide();
     const tried = new Set<string>();
+    const tree = treeTaken(this.map, this.mapId, serverNow());
     for (let i = 0; i < 8; i++) {
-      const t = findFreeTile(this.map, x, y, (a, b) => this.occupied(a, b) || this.campfire.burningAt(a, b) || tried.has(`${a},${b}`), true);
+      const t = findFreeTile(this.map, x, y, (a, b) => this.occupied(a, b) || this.campfire.burningAt(a, b) || tree(a, b) || tried.has(`${a},${b}`), true);
       tried.add(`${t.x},${t.y}`);
       const ox = me.x, oy = me.y;
       if (await this.net.step(t.x, t.y, me.dir, ox, oy)) {
@@ -1239,7 +1250,7 @@ export class World implements WorldCtx {
   // 지금 포탈을 못 타는 이유 (탈 수 있으면 null)
   private portalWhy(target: unknown): string | null {
     const me = this.me;
-    return portalBlock({ from: this.mapId, target, switching: this.switching, entering: this.entering, locked: me.locked, moving: me.moving || this.net.stepping, mafia: !!this.mafia.game && this.mafia.isParticipant(this.uid) });
+    return portalBlock({ from: this.mapId, target, switching: this.switching, entering: this.entering, locked: me.locked || this.kicking, moving: me.moving || this.net.stepping, mafia: !!this.mafia.game && this.mafia.isParticipant(this.uid) });
   }
   // F 로 포탈: 행선지가 하나면 바로 이동, 둘 이상이면 고르는 창. 못 타는 상태면 창을 열지 않고 안내만
   private portalPick: { close: () => void; x: number; y: number } | null = null;
@@ -1273,7 +1284,8 @@ export class World implements WorldCtx {
       let map: MapData;
       try { map = await this.loadMap(target); } catch (e) { console.warn('portal map load failed', e); this.toast('갈 곳을 불러오지 못했습니다. 잠시 후 다시 시도하세요.', true); return; }
       const tried = new Set<string>();
-      const taken = (x: number, y: number) => tried.has(`${x},${y}`) || [...this.players.values()].some((rp) => playerMapId(rp.st) === target && rp.toX === x && rp.toY === y);
+      const tree = treeTaken(map, target, serverNow());
+      const taken = (x: number, y: number) => tried.has(`${x},${y}`) || tree(x, y) || [...this.players.values()].some((rp) => playerMapId(rp.st) === target && rp.toX === x && rp.toY === y);
       const want = dest.spawn ?? map.spawn;
       for (let i = 0; i < 4; i++) {
         if (this.stopped) return;
@@ -1392,7 +1404,7 @@ export class World implements WorldCtx {
     this.waterHoldUntil = 0;
     this.resetWinter(); // 눈덩이·눈사람·관성은 맵을 나가면 사라지고 들어올 때 새로 놓인다
     this.fishing.cancel(); // 맵을 읽는 사이 자동 낚시가 옛 맵 물에 다시 던졌을 수 있다
-    this.bugs.clear(); this.toss.clear(); this.pets.forget(this.uid); this.mine.left(); this.home.entered(id); this.trees.watch(id); this.campfire.watch(id); this.snowmen.watch(id);
+    this.bugs.clear(); this.toss.clear(); this.pets.forget(this.uid); this.mine.left(); this.home.entered(id); this.farm.entered(id); this.christmas.enterMap(id, map); this.trees.watch(id); this.campfire.watch(id); this.snowmen.watch(id);
     for (const rp of this.players.values()) rp.bubble = null;
     // lastHint 는 그대로 둔다: 여기서 비우면 화면의 '이동 중…' 안내와 어긋나, 도착한 칸에 안내가 없을 때 그 문구가 지워지지 않는다. 다음 프레임의 updateHint 가 새 맵 기준으로 맞춘다
     this.events.emit('players');
@@ -1414,7 +1426,7 @@ export class World implements WorldCtx {
 
   // ---------- 상호작용 ----------
   // F 로 할 수 있는 것과 그 안내 위치. 우선순위: 게시판 → 낚시 중 → 물가(낚시 시작) → 낚시 표지판
-  private canvasHint(): { x: number; y: number; text: string; kind: 'board' | 'fishing' | 'cast' | 'sign' | 'bug' | 'arcade' | 'dig' | 'digging' | 'mafia' | 'portal' | 'mine' | 'mining' | 'snowman' | 'snowfight' | 'chop' | 'chopping' | 'bed' | 'sleeping' | 'chest' | 'decoPlace' | 'decoRemove' | 'sit' | 'sitting' | 'dj' | 'link' | 'photo' | 'fire' | 'teller' } | null {
+  private canvasHint(): { x: number; y: number; text: string; kind: 'board' | 'fishing' | 'cast' | 'sign' | 'bug' | 'arcade' | 'dig' | 'digging' | 'mafia' | 'portal' | 'mine' | 'mining' | 'snowman' | 'snowfight' | 'chop' | 'chopping' | 'bed' | 'sleeping' | 'chest' | 'decoPlace' | 'decoRemove' | 'sit' | 'sitting' | 'dj' | 'link' | 'photo' | 'fire' | 'teller' | 'farm' | 'xmastree' } | null {
     const me = this.me;
     if (me.roomId) return null;
     if (this.switching) return { x: me.x, y: me.y - 1, text: '🌀 이동 중…', kind: 'portal' };
@@ -1450,12 +1462,15 @@ export class World implements WorldCtx {
     // 꾸미기 모드: 놓은 가구를 보면 치우기, 놓을 수 있는 빈 칸을 보면 놓기 (문 옆에서도 포탈보다 먼저)
     const fd = this.home.facingDeco();
     if (fd) return fd.kind === 'remove' ? { x: fd.x, y: fd.y, text: `F ${furnitureOf(fd.o)?.name ?? '가구'} ${canTurn(fd.o) ? '돌리기·치우기' : '치우기'}`, kind: 'decoRemove' } : { x: fd.x, y: fd.y, text: `F 가구 놓기 (${this.home.decoCount}/${this.home.decoLimit})`, kind: 'decoPlace' };
+    const fm = this.farm.facing();
+    if (fm) return { x: fm.x, y: fm.y - 1, text: this.farm.hintText(fm.i), kind: 'farm' };
     const fv = this.fishing.view();
     const bug = this.bugs.targetView();
     // 포탈 옆이라도 하던 낚시·바로 옆 벌레·삽질·발밑 보물 자리가 먼저다 (2026-11-11: 포탈 옆에 잡힌 보물 자리를 팔 수 없던 문제). 그 일이 끝나면 다시 포탈 안내가 뜬다
     const yields = portalYields({ fishing: !!fv, autoFishing: !!fv?.auto, bug: !!bug, digging: this.dig.active, digSpot: !!this.dig.spotHere() });
     const portal = yields ? undefined : portalNear(this.map, me.x, me.y);
     if (portal) return { x: portal.x, y: portal.y - 1, text: `F 포탈 이동${portal.label ? `: ${portal.label}` : ''}`, kind: 'portal' };
+    if (!yields && this.christmas.near(me.x, me.y)) return { x: me.x, y: me.y - 1, text: 'F 크리스마스 트리 꾸미기', kind: 'xmastree' };
     // 경마공원: 발매소 창구 옆에서 마권 구매 판 (포탈 다음. 포탈 옆에서는 포탈이 먼저다).
     //  대기장 옆에서 F 로 말 정보를 보던 것은 맵을 줄이면서 없앴다 (2026-11-24 저장소 주인 결정: 대기장이 주로 안쪽이라 옆에 설 자리가 없다. 말 정보는 마권 판의 '정보' 단추)
     if (this.mapId === RACE_PARK_MAP_ID) {
@@ -1546,6 +1561,8 @@ export class World implements WorldCtx {
     else if (ch.kind === 'mine') { if (!this.input.interactRepeat) this.mine.begin(); } // 키를 누르고 있어 반복된 F 로는 치지 않는다 (한 번 누르면 한 번)
     else if (ch.kind === 'chop') { if (!this.input.interactRepeat && this.home.beginChop()) this.doEmote(13); } // 도끼질은 삽질 동작으로 남에게도 보인다
     else if (ch.kind === 'bed') this.home.beginSleep();
+    else if (ch.kind === 'xmastree') { this.input.releaseAll(); this.christmas.interact(this.me.x, this.me.y); }
+    else if (ch.kind === 'farm') { const fm = this.farm.facing(); if (fm) { this.input.releaseAll(); openFarm(this, fm.i); } }
     else if (ch.kind === 'dj') { this.input.releaseAll(); this.openDj(); }
     else if (ch.kind === 'sit') this.sit();
     else if (ch.kind === 'sitting') this.leaveSeat();
@@ -1590,6 +1607,67 @@ export class World implements WorldCtx {
     else if (a.kind === 'fire') this.mafia.beginFire(a.spot, a.i);
     else if (a.kind === 'report') { if (await this.mafia.report(a.uid)) this.toast('🩸 시체를 신고했습니다! 회의가 열립니다.'); }
     else if (a.kind === 'button') { if (await confirmModal('긴급 소집을 할까요? 한 게임에 한 번만 쓸 수 있어요.')) { if (await this.mafia.callMeeting()) this.toast('🚨 긴급 소집!'); } }
+  }
+  // 밀치기 키·버튼: 날라차기를 장착해 두었으면 그것으로, 아니면 보통 밀치기. 다른 곳이 부르는 doEmote(10)(마피아 처치 등)은 그대로 보통 동작이다
+  private userEmote(id: number): void { if (id === 10 && this.kickOn) void this.kick(); else this.doEmote(id); }
+  kickOn = (() => { try { return localStorage.getItem('mv-kick') === '1'; } catch { return false; } })();
+  setKick(on: boolean): void {
+    this.kickOn = on;
+    try { localStorage.setItem('mv-kick', on ? '1' : '0'); } catch { /* ignore */ }
+    this.toast(on ? '🦶 날라차기를 장착했습니다.' : '👊 날라차기를 해제했습니다. 밀치기로 돌아왔습니다.');
+  }
+  private kicking = false;
+  // 남의 자리는 서버에 적힌 도착 칸(toX·toY: occupied 와 같은 기준)으로 본다. 화면에서 걷는 중인 모습(x·y)이 아니다
+  private playerAtDest(x: number, y: number): RemotePlayer | null {
+    for (const rp of this.players.values()) if (rp.toX === x && rp.toY === y && this.onMyMap(rp.st) && !this.mafia.passThrough(rp.uid)) return rp;
+    return null;
+  }
+  private kickProbe = (x: number, y: number): KickTile => {
+    const rp = this.playerAtDest(x, y);
+    if (rp) return rp.st.r ? 'blocked' : 'enemy'; // st.r: 카지노 안의 사람은 건드릴 수 없다. 갑옷·펫 방어는 맞은 사람(k=1)에게는 안 통한다 (충격파 대상만 막는다)
+    return this.canStep(x, y, true) ? 'open' : 'blocked'; // 실제 이동·밀림과 같은 충돌 (벽·점유·모닥불·눈 장난감·방)
+  };
+  private kickState(): KickState {
+    const me = this.me;
+    return { inputEnabled: this.input.enabled, switching: this.switching, moving: me.moving, locked: me.locked, stunned: performance.now() < me.stunUntil, mafiaFrozen: this.mafia.frozen(), inRoom: !!me.roomId, homeSafe: this.home.safeHere() };
+  }
+  // 날라차기: 포인트·코인·표식·이벤트를 쓰기 한 번으로 먼저 보내고(net.kick. 빗나가도 낸다), 받아들여지면 앞으로 달려(최대 3칸) 첫 상대 앞에서 멈춘다. 한 칸도 못 가고 상대도 없으면 아무것도 내지 않는다.
+  // 정면으로 맞힌 발동만 맞은 칸 둘레의 사람들(충격파)을 같은 쓰기에 싣는다. 받는 쪽이 맞은 사람이 정말 날아간 것을 본 뒤에 밀린다 (net.ts kickWave)
+  private async kick(): Promise<void> {
+    if (this.kicking) return;
+    const me = this.me, now = performance.now();
+    this.settleIfStalled();
+    const block = kickBlock(this.kickState());
+    if (block === 'room') { this.toast('🎰 카지노 안에서는 밀치기·끌기를 쓸 수 없습니다.', true); return; }
+    if (block === 'home') { this.toast('🧱 벽돌집 안에서는 밀치기·끌기를 쓸 수 없습니다.', true); return; }
+    if (block) return;
+    const cd = PUSH_COOLDOWN_BY_TIER[pushTierOf(this.profile.own)] ?? PUSH_COOLDOWN_MS;
+    if (now - me.lastPushAt < cd) { this.toast(`밀치기는 ${Math.ceil((cd - (now - me.lastPushAt)) / 1000)}초 후에 가능합니다.`, true); return; }
+    const price = kickCoinPrice(this.config.prices);
+    if (this.farm.points < KICK_SPEND_POINTS) { this.toast('농사 포인트가 모자랍니다.', true); return; }
+    if (this.wallet.balance < price) { this.toast(`코인이 모자랍니다. 날라차기는 한 번에 ${fmtCoins(price)}가 듭니다.`, true); return; }
+    const [dx, dy] = dirVec(me.dir);
+    const plan = planKick(me.x, me.y, dx, dy, this.kickProbe);
+    if (plan.outcome === 'blocked') { this.toast('앞이 막혀 있습니다.', true); return; }
+    this.kicking = true;
+    const gen = this.mapGen;
+    try {
+      me.lastPushAt = now;
+      // 포인트를 낸 쓰기가 받아들여지기 전에는 움직이지도 불꽃도 내지도 때리지도 않는다. 맞는 사람은 내가 도착해 바로 옆이 된 뒤에야 밀린다 (net.ts 받는 쪽이 그때 다시 확인)
+      // 기다리는 동안 걷기·포탈·리스폰은 this.kicking 이 막는다 (me.locked 는 다른 곳의 것이라 건드리지 않는다)
+      const rp = plan.target ? this.playerAtDest(plan.target[0], plan.target[1]) : null;
+      const hit = rp && !rp.st.r ? { uid: rp.uid, dx, dy } : null;
+      const wave = rp && hit ? kickWaveTargets([rp.toX, rp.toY], [...this.players.values()].filter((o) => o !== rp && this.onMyMap(o.st) && !o.st.r && !this.mafia.passThrough(o.uid) && !guardedOf(o.st, 'push', serverNow())).map((o) => ({ uid: o.uid, x: o.toX, y: o.toY }))) : [];
+      const paid = await this.net.kick(hit, price, wave);
+      if (!paid) { this.toast('날라차기가 나가지 않았습니다.', true); return; }
+      this.settleIfStalled();
+      if (gen !== this.mapGen || kickBlock(this.kickState())) return; // 그 사이 스턴·마피아 회의·맵 이동으로 멈췄으면 포인트만 쓰고 달리지 않는다
+      me.pose = poseForEmote(KICK_EMOTE); me.poseAt = performance.now(); me.emoteId = KICK_EMOTE;
+      this.net.emote(KICK_EMOTE);
+      sfx('push');
+      const travel = Math.min(plan.travel, planKick(me.x, me.y, dx, dy, this.kickProbe).travel); // 그 사이 길이 막혔으면 거기까지만
+      if (travel) { const [tx, ty] = plan.path[travel - 1]; await new Promise<boolean>((done) => this.startStep(tx, ty, undefined, { dur: HOOK_SLIDE_MS * travel, onDone: done })); }
+    } finally { this.kicking = false; }
   }
   doEmote(id: number): void {
     if (this.switching) return; // 맵을 옮기는 중에는 밀치기·끌기·이모트를 보내지 않는다
@@ -1769,7 +1847,7 @@ export class World implements WorldCtx {
   private async respawnFlow(): Promise<void> {
     if (!(await confirmModal('시작 지점으로 돌아갈까요?'))) return;
     const me = this.me;
-    if (me.locked) { this.toast('지금은 이동할 수 없습니다.', true); return; }
+    if (me.locked || this.kicking) { this.toast('지금은 이동할 수 없습니다.', true); return; }
     this.leaveForTeleport();
     await this.teleportTo(this.map.spawn.x, this.map.spawn.y);
     this.toast('🏠 시작 지점으로 돌아왔습니다.');
@@ -1925,6 +2003,7 @@ export class World implements WorldCtx {
       uid: this.uid, profile: this.profile, wallet: this.wallet, config: this.config, toast: (m, e) => this.toast(m, e),
       onlineList: () => [...this.players.values()].map((p) => ({ uid: p.uid, nick: p.st.n })),
       previewFx: (id) => this.previewFx(id),
+      kick: { on: () => this.kickOn, set: (on) => this.setKick(on) },
       namePet: (id) => { void this.petNameFlow(id); },
       nameTitle: () => { void this.titleNameFlow(); },
       // 달성 칭호의 조건 (2026-11-25): 내 도감의 마릿수를 더한다. 칭호 탭을 처음 열 때 한 번 읽는다
@@ -2055,7 +2134,7 @@ export class World implements WorldCtx {
     clearInterval(this.hoursTimer); this.hoursUnsub?.(); this.hoursUnsub = null;
     this.derbyLeave();
     this.engine.stop();
-    this.chat.stop(); this.roomMgr.stop(); this.fishing.stop(); this.home.stop(); this.trees.stop(); this.campfire?.stop(); this.snowmen?.stop(); this.wallet.stop(); this.stock.stop(); this.dj.stop(); this.djPanel?.close(); this.board?.dispose(); this.stockMini?.dispose(); this.contest.stop(); this.weekTop.stop(); this.snowPenalty.stop(); this.bugs.stop(); this.dig.stop(); this.casino.stop(); this.duel.stop(); this.slotPanel.hide(); this.pokerPanel.hide(); this.drawPanel.hide(); this.mafia.stop(); this.mafiaHud.clear(); this.rouletteUnsub?.();
+    this.chat.stop(); this.roomMgr.stop(); this.fishing.stop(); this.home.stop(); this.farm.stop(); this.christmas?.stop(); this.trees.stop(); this.campfire?.stop(); this.snowmen?.stop(); this.wallet.stop(); this.stock.stop(); this.dj.stop(); this.djPanel?.close(); this.board?.dispose(); this.stockMini?.dispose(); this.contest.stop(); this.weekTop.stop(); this.snowPenalty.stop(); this.bugs.stop(); this.dig.stop(); this.casino.stop(); this.duel.stop(); this.slotPanel.hide(); this.pokerPanel.hide(); this.drawPanel.hide(); this.mafia.stop(); this.mafiaHud.clear(); this.rouletteUnsub?.();
     if (this.me.roomId && !replaced) await this.roomMgr.leave(this.me.roomId).catch(() => {});
     await this.net.leave(replaced);
     document.body.classList.remove('mobile');
