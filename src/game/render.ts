@@ -12,6 +12,8 @@ import { derbyItems, derbyNameTags, type DerbyFrame } from './derbyshow';
 import { getSprite, FRAME_W, FRAME_H, type Pose } from './sprites';
 import type { FishingView } from './fishing';
 import type { TreeView } from './christmas';
+import { drawBigTree, BIG_TREE_ROWS, BIG_TREE_HALF_COLS } from './xmastree';
+import { TREE_SIZE } from '../shared/christmas';
 import type { BugView } from './bugs';
 import type { TossView } from './toss';
 import type { SnowView } from './winterplay';
@@ -92,7 +94,7 @@ export interface RenderState {
   plaques?: { x: number; y: number; icon: string; text: string; sub?: string; img?: CanvasImageSource | null; frame?: number; show?: boolean }[]; // 집 벽에 건 물고기 박제·사진 액자 (타일 좌표). text 이름, sub 크기(둘째 줄). img 가 있으면 사진 액자(frame 1 나무 · 2 금테)
   roamers?: PetView[]; // 집 안을 돌아다니는 펫 (homepets.ts)
   crops?: CropView[];  // 앞마당 밭의 간 흙·작물 (farm.ts views)
-  xmasTree?: TreeView | null; // 이 맵의 크리스마스 공용 트리 (christmas.ts view)
+  xmasTree?: TreeView | null; // 광장의 크리스마스 공용 트리 (christmas.ts view. 철 동안 분수 대신 그린다)
   night?: DayTint | null; // 낮밤 덧칠 (바깥 맵만. shared/daylight.ts)
   treeLook?: 'autumn' | 'blossom' | null; // 계절 나무: 단풍·벚꽃 (shared/season.ts. 소나무는 그대로)
   xmas?: boolean;     // 크리스마스 철 (12/1~12/25): 소나무에 전구와 꼭대기 별 (shared/season.ts xmasSeason)
@@ -169,9 +171,11 @@ export function render(eng: Engine, st: RenderState): void {
   // ---- 오브젝트 + 캐릭터 (y 정렬) ----
   const items: Drawable[] = [];
   const xmasLights: XmasLight[] = []; // 이번 프레임에 켜져 있는 소나무 전구·별 (밤에 둘레를 밝힌다)
+  const tv = st.xmasTree ?? null;
   for (let y = Math.max(0, vis.y0 - 1); y <= Math.min(map.h - 1, vis.y1 + 1); y++) for (let x = vis.x0; x <= vis.x1; x++) {
     const raw = map.objects[y * map.w + x];
     if (!raw) continue;
+    if (tv && x >= tv.x && x < tv.x + TREE_SIZE && y >= tv.y && y < tv.y + TREE_SIZE) continue; // 크리스마스 철: 분수 자리에는 분수 대신 큰 트리를 그린다 (맵 데이터는 그대로라 길은 계속 막힌다)
     const id = st.objAt ? st.objAt(x, y, raw) : raw;
     const spr = id === O.TREE && st.treeLook ? seasonTree(st.treeLook, (Math.imul(x, 73856093) ^ Math.imul(y, 19349663)) >>> 0) // 계절 나무: 칸마다 빛깔이 조금 다르다
       : objectSprite(id, map.dirs?.[y * map.w + x] ?? 0); // 집 안의 돌려 놓은 가구는 그 방향 그림으로
@@ -367,7 +371,17 @@ export function render(eng: Engine, st: RenderState): void {
     if (!eng.isTileVisible(sv.x, sv.y, TILE)) continue;
     items.push({ sortY: sv.y + 0.85, order: 0, draw: () => (sv.kind === 'man' ? drawSnowman(ctx, sv.x * TILE + TILE / 2, sv.y * TILE + TILE - 3) : drawSnowball(ctx, sv.x * TILE + TILE / 2, sv.y * TILE + TILE - 3, sv.large ? 11 : 5 + sv.rolls)) });
   }
-  if (st.xmasTree && eng.isTileVisible(st.xmasTree.x, st.xmasTree.y, TILE)) { const tv = st.xmasTree; items.push({ sortY: tv.y + 0.9, order: 0, draw: () => drawXmasTree(ctx, tv.x * TILE + TILE / 2, tv.y * TILE + TILE - 2, tv.features, st.now) }); }
+  // 큰 트리: 발자국(2×2)의 아랫줄 기준으로 정렬한다 (그 줄보다 위에 선 사람은 가지 뒤로 가려지고, 아래에 선 사람은 앞에 보인다). 키가 커서 화면 판정은 넉넉히
+  //  내가 가지 뒤에 서 있으면 내 캐릭터가 통째로 가려지므로 그동안은 트리를 비치게 그린다 (남이 뒤에 선 것은 그대로 가린다. 이름표는 늘 위에 보인다)
+  if (tv && eng.isTileVisible(tv.x + 0.5, tv.y - 1.5, TILE * 5)) {
+    const mine = st.entities.find((e) => e.isMe);
+    const behind = !!mine && mine.y < tv.y + TREE_SIZE - 1 - 0.01 && mine.y > tv.y - BIG_TREE_ROWS && Math.abs(mine.x - (tv.x + (TREE_SIZE - 1) / 2)) < BIG_TREE_HALF_COLS;
+    items.push({ sortY: tv.y + TREE_SIZE - 1 + 0.9, order: 0, draw: () => {
+      if (behind) ctx.globalAlpha = 0.4;
+      drawBigTree(ctx, (tv.x + TREE_SIZE / 2) * TILE, (tv.y + TREE_SIZE) * TILE - 1, tv.mats, tv.stage, st.now, XMAS_COLORS, XMAS_DIM, xmasLights);
+      ctx.globalAlpha = 1;
+    } });
+  }
   for (const f of st.fires ?? []) { if (!eng.isTileVisible(f.x, f.y, TILE)) continue; items.push({ sortY: f.y + 0.9, order: 0, draw: () => drawFire(ctx, f.x * TILE, f.y * TILE, st.now + (f.x * 37 + f.y * 91) * 13) }); }
   // 마피아 시체: 옆으로 누운 아바타 + 🩸 (모두에게 보임)
   for (const b of st.bodies || []) {
@@ -610,26 +624,6 @@ function drawSnowball(ctx: CanvasRenderingContext2D, cx: number, bottom: number,
   ctx.fillStyle = 'rgba(40,60,100,0.22)';
   ctx.beginPath(); ctx.ellipse(cx, bottom + 1, r + 2, 3.5, 0, 0, Math.PI * 2); ctx.fill();
   snowOrb(ctx, cx, bottom, r);
-}
-// 크리스마스 공용 트리 (game/christmas.ts): bottom 이 발밑, 위로 두 칸쯤 자란다. features 가 단계마다 하나씩 켜진다 (shared/christmas.ts TREE_FEATURES)
-function drawXmasTree(ctx: CanvasRenderingContext2D, cx: number, bottom: number, features: readonly string[], now: number): void {
-  const on = (f: string) => features.includes(f);
-  ctx.fillStyle = 'rgba(0,0,0,0.25)';
-  ctx.beginPath(); ctx.ellipse(cx, bottom + 1, 15, 4, 0, 0, Math.PI * 2); ctx.fill();
-  ctx.fillStyle = '#6b4a2b'; ctx.fillRect(cx - 3, bottom - 8, 6, 8);
-  const tiers = [{ y: bottom - 6, w: 15 }, { y: bottom - 22, w: 12 }, { y: bottom - 36, w: 9 }];
-  tiers.forEach((t, i) => {
-    ctx.fillStyle = i % 2 ? '#2f8f4e' : '#237a40';
-    ctx.beginPath(); ctx.moveTo(cx - t.w, t.y); ctx.lineTo(cx + t.w, t.y); ctx.lineTo(cx, t.y - 20); ctx.closePath(); ctx.fill();
-  });
-  if (on('lights')) tiers.forEach((t, i) => { for (let k = -1; k <= 1; k++) { ctx.fillStyle = (Math.floor(now / 500) + i + k) % 2 ? '#fde047' : '#fb7185'; ctx.fillRect(cx + k * (t.w - 5) - 1, t.y - 6 - (k === 0 ? 8 : 0), 3, 3); } });
-  if (on('bells')) { ctx.fillStyle = '#f59e0b'; for (const [dx, dy] of [[-9, -10], [8, -18], [-5, -28], [4, -36]]) { ctx.beginPath(); ctx.arc(cx + dx, bottom + dy, 2.5, 0, Math.PI * 2); ctx.fill(); } }
-  if (on('ribbon')) { ctx.strokeStyle = '#dc2626'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(cx + 12, bottom - 10); ctx.lineTo(cx - 10, bottom - 24); ctx.lineTo(cx + 7, bottom - 34); ctx.stroke(); }
-  if (on('star')) {
-    ctx.fillStyle = '#fde047'; ctx.font = '14px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('⭐', cx, bottom - 58);
-    ctx.fillStyle = '#ef4444'; ctx.fillRect(cx - 17, bottom - 5, 7, 5); ctx.fillStyle = '#3b82f6'; ctx.fillRect(cx + 10, bottom - 6, 7, 6);
-  }
-  if (on('sparkle')) { ctx.fillStyle = '#ffffff'; for (let k = 0; k < 4; k++) { if (Math.floor(now / 350 + k * 3) % 4 === 0) ctx.fillRect(cx - 14 + k * 9, bottom - 12 - k * 11, 2, 2); } }
 }
 function drawSnowman(ctx: CanvasRenderingContext2D, cx: number, bottom: number): void {
   ctx.fillStyle = 'rgba(40,60,100,0.22)';

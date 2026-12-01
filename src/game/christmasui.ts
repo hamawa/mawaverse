@@ -3,7 +3,8 @@ import { el } from '../shared/util';
 import { XMAS_MATERIALS, MATERIAL_INFO, matKeyOf, TREE_CAP, type XmasMaterial } from '../shared/christmas';
 import type { Board, PanelApi, PanelHandle } from './christmas';
 
-const STAGE_TEXT = ['아직 장식이 없어요', '전구 줄에 불이 들어왔어요', '방울이 달렸어요', '리본이 묶였어요', '꼭대기에 별이 떴어요', '트리가 완성됐어요! 🎉'];
+// 단계마다 트리에 더해지는 것 (shared/christmas.ts TREE_FEATURES). 전구·방울·리본은 단계와 상관없이 달 때마다 트리에 보인다
+const STAGE_TEXT = ['장식을 달아 주세요', '금빛 줄이 둘렸어요', '선물이 놓였어요', '가지에 눈이 쌓였어요', '꼭대기에 별이 떴어요', '트리가 완성됐어요! 🎉'];
 
 // 크리스마스 트리 앞에서 F 로 여는 창: 트리 진행도, 내 재료, 재료·개수를 골라 달기, 이 맵을 꾸민 사람들.
 // api.state() 가 바뀔 때마다 handle.refresh() 를 부른다 (입력 중인 개수는 지우지 않는다). 닫으면 onClose 가 한 번
@@ -37,6 +38,7 @@ export function openChristmasPanel(api: PanelApi, onClose: () => void): PanelHan
       bar,
       el('div', { class: 'muted', text: `모인 재료 ${v.shown} / ${TREE_CAP} · ${left}` }),
       el('div', { class: 'muted', text: XMAS_MATERIALS.map((m) => `${MATERIAL_INFO[m].icon} ${v.mats[matKeyOf(m)]}`).join('  ') }),
+      el('div', { class: 'muted', text: '달 때마다 트리에 장식이 늘어나요.' }),
     );
     matsRow.replaceChildren(...XMAS_MATERIALS.map((m) => {
       const n = st.inv[matKeyOf(m)];

@@ -1,5 +1,5 @@
 // 크리스마스 트리 (시즌 이벤트). 순수 규칙·상수·경로만 둔다: 다른 파일을 불러오는 것은 ./maps 뿐이라 Node 내장 테스트가 그대로 불러 쓴다.
-// 낚시로 장식 재료를 얻고(개인 보관), 맵마다 하나씩 있는 공용 트리에 넣어 키운다. 재료는 지갑(wallet)과 별개로 시즌 하위 경로에 둔다:
+// 낚시로 장식 재료를 얻고(개인 보관), 광장의 공용 트리에 넣어 키운다 (처음에는 맵마다 하나씩이었다: 아래 "트리 자리"). 재료는 지갑(wallet)과 별개로 시즌 하위 경로에 둔다:
 //   christmas/{시즌}/inv/{uid}              = { l, b, r, at, dm, dk }  내 재료 (전구·방울·리본 개수, at = 마지막 획득 서버 시각). 팔 수도 선물할 수도 없다.
 //                                             dm·dk = 마지막 넣기의 맵·재료 칸: 넣기 쓰기에만 바뀌고, 규칙이 "트리·기여 칸이 바뀐 맵·칸은 정확히 이것 하나"를 newData 로 대조하는 데 쓴다
 //   christmas/{시즌}/tree/{맵}              = { l, b, r }       그 맵 트리에 들어간 재료 합계 (공용)
@@ -54,7 +54,17 @@ export function nextSeasonEdge(now: number, seasons: readonly ChristmasSeason[] 
 //  처음 값이면 네 곳(4,000개)이 이틀이면 끝났다. 10배면 여럿이 2~3주 걸린다
 export const TREE_THRESHOLDS: readonly number[] = [500, 1500, 3000, 6000, 10000];
 export const TREE_CAP = 10000;
-export const TREE_FEATURES = ['lights', 'bells', 'ribbon', 'star', 'sparkle'] as const; // 단계 n 이면 앞의 n 개 장식이 켜진다 (그리는 쪽 규격). 전구 줄 · 방울 · 리본 · 꼭대기 별과 선물 · 반짝임과 눈
+// 단계 n 이면 앞의 n 개가 켜진다 (그리는 쪽 규격: game/xmastree.ts). 금빛 줄 · 선물 · 가지의 눈 · 꼭대기 별 · 반짝임.
+// 전구·방울·리본은 단계와 상관없이 달 때마다 보인다 (아래 ornamentCount. 2026-12-01 밤: 처음에는 이 셋이 1~3단계였고, 500개가 모일 때까지 트리가 그대로라 "장식이 안 달린다"는 제보가 왔다)
+export const TREE_FEATURES = ['garland', 'gifts', 'snow', 'star', 'sparkle'] as const;
+// 달 때마다 보이는 장식: 종류마다 자리가 정해져 있고(전구 48 · 방울 24 · 리본 24) 그 종류를 낸 개수의 제곱근에 비례해 찬다.
+//  하나만 달아도 하나가 보이고, 처음에는 빨리 늘다가 뒤로 갈수록 천천히 는다 (1개 → 1 · 10개 → 2 · 100개 → 8 · 1,000개 → 26 · ORNAMENT_FULL → 48: 전구 기준)
+export const ORNAMENT_SLOTS: Readonly<Mats> = { l: 48, b: 24, r: 24 };
+export const ORNAMENT_FULL = 3334; // 한 종류가 이만큼 모이면 그 종류의 자리가 다 찬다 (TREE_CAP 의 3분의 1)
+export function ornamentCount(n: number, slots: number): number {
+  if (!(n > 0)) return 0;
+  return Math.max(1, Math.min(slots, Math.floor(slots * Math.sqrt(n / ORNAMENT_FULL))));
+}
 
 export const emptyMats = (): Mats => ({ l: 0, b: 0, r: 0 });
 const whole = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? Math.floor(v) : 0);
@@ -79,26 +89,22 @@ export function checkDeposit(inv: Mats, mat: unknown, count: unknown): string | 
 }
 
 // ---- 트리 자리 ----
-// 맵(논리 id)마다 하나, 고정 좌표. 그 칸은 지나갈 수 없고(treeBlocks) 옆 1칸(대각선 포함)에서 F 로 연다. 그림은 이 칸이 발밑이고 위쪽으로 자란다 (2×2 가량).
-// 기본 맵(main)은 라이브 편집본(maps/custom1)이라 코드로 확정할 수 없다: 기본 맵 빌더의 중앙 광장(분수와 게시판 사이, 길목 밖) 칸이다.
-// 그래서 맵을 불러올 때마다 game/christmas.ts treeSpotProblem 이 실제 맵 데이터로 이 칸을 검사하고, 통과하지 못한 맵에는 트리를 두지 않는다 (막지도 그리지도 구독하지도 않는다).
-// 정원은 연못을, 금광은 금덩어리와 캐는 자리 둘레를 그대로 두고 길 옆 빈 칸에 둔다. 겨울은 눈 광장 한가운데.
-export const CHRISTMAS_TREE_SPOTS: Readonly<Record<string, { x: number; y: number }>> = {
-  [MAIN_MAP_ID]: { x: 32, y: 20 },
-  [GARDEN_MAP_ID]: { x: 10, y: 8 },
-  [GOLD_MINE_MAP_ID]: { x: 14, y: 12 },
-  [WINTER_MAP_ID]: { x: 18, y: 10 },
-};
-export const CHRISTMAS_MAP_IDS: readonly string[] = Object.keys(CHRISTMAS_TREE_SPOTS);
-export const treeSpot = (mapId: string): { x: number; y: number } | null => (Object.hasOwn(CHRISTMAS_TREE_SPOTS, mapId) ? CHRISTMAS_TREE_SPOTS[mapId] : null);
-export function nearTree(mapId: string, x: number, y: number, dist = 1): boolean {
-  const s = treeSpot(mapId);
-  return !!s && Math.abs(x - s.x) <= dist && Math.abs(y - s.y) <= dist;
+// 트리는 기본 맵(광장) 한 곳에만 선다 (2026-12-01 밤 저장소 주인 결정. 처음에는 네 맵에 한 칸짜리 작은 트리가 하나씩 있었다: "너무 조촐하다").
+// 크리스마스 철 동안 광장의 분수(2×2) 자리에 분수 대신 큰 트리를 그린다: 맵 데이터는 그대로 두고 그릴 때만 바꾼다 (분수 칸은 원래 지나갈 수 없어 길은 그대로다).
+// 분수의 좌표는 맵에서 찾는다 (game/christmas.ts fountainSpot: 라이브 기본 맵은 관리자 편집본이라 코드에 적지 않는다). 분수가 없으면 트리도 없다.
+// 발자국 둘레 한 칸(대각선 포함 12칸)에서 F 로 연다
+export const TREE_MAP_ID = MAIN_MAP_ID;
+export const TREE_SIZE = 2; // 발자국의 가로·세로 칸 수 (분수와 같다)
+export interface TreeSpot { x: number; y: number } // 발자국의 왼쪽 위 칸
+export function inTree(s: TreeSpot | null, x: number, y: number): boolean {
+  return !!s && x >= s.x && x < s.x + TREE_SIZE && y >= s.y && y < s.y + TREE_SIZE;
 }
-export function treeBlocks(mapId: string, x: number, y: number): boolean {
-  const s = treeSpot(mapId);
-  return !!s && s.x === x && s.y === y;
+export function nearTree(s: TreeSpot | null, x: number, y: number, dist = 1): boolean {
+  return !!s && !inTree(s, x, y) && x >= s.x - dist && x < s.x + TREE_SIZE + dist && y >= s.y - dist && y < s.y + TREE_SIZE + dist;
 }
+// 기록이 있을 수 있는 맵 (경로·규칙·탈퇴 때 지우는 칸). 트리가 서는 곳은 TREE_MAP_ID 하나지만, 처음(v73)에는 다른 세 맵에도 트리가 있었다:
+//  그 이름은 규칙(tools/gen-christmas-rules.cjs)에 남아 있고, 탈퇴할 때 그 칸도 같이 지운다 (화면은 이제 기본 맵에만 쓴다)
+export const CHRISTMAS_MAP_IDS: readonly string[] = [MAIN_MAP_ID, GARDEN_MAP_ID, GOLD_MINE_MAP_ID, WINTER_MAP_ID];
 
 // ---- 경로 ----
 export const invPath = (season: string, uid: string): string => `christmas/${season}/inv/${uid}`;
