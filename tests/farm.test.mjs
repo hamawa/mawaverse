@@ -231,10 +231,10 @@ function writable(tree, upd, uid = 'me', now = NOW) {
 }
 
 test('규칙: 쓰기는 주인만, 밭 칸·표식을 지우는 쓰기는 막고 농장 통째로 지우기(탈퇴)만 허락한다', () => {
-  const grown = () => world({ fp: 3, fh: 1, ps: 2, pa: 2, pl: { 0: { t: NOW - 50 * H, c: 1, at: NOW - 30 * H, d: NOW - 10 * H, w: NOW - 20 * H } } });
+  const grown = () => world({ fp: 3, fh: 1, ps: 2, pa: 2, pl: { 0: { t: NOW - 50 * H, c: 1, at: NOW - 30 * H, d: NOW - 10 * H, w: NOW - 20 * H, x: NOW - 30 * H } } });
   assert.equal(writable(grown(), { 'farms/me/fp': 7 }), true);
   assert.equal(writable(grown(), { 'farms/me/fp': 7 }, 'other'), false, '남의 농장');
-  for (const k of ['t', 'c', 'at', 'w', 'd']) assert.equal(writable(grown(), { [pl(0, k)]: null }), false, `밭 칸 ${k} 지우기 (수확 표시를 지워 또 수확하는 길)`);
+  for (const k of ['t', 'c', 'at', 'w', 'd', 'x']) assert.equal(writable(grown(), { [pl(0, k)]: null }), false, `밭 칸 ${k} 지우기 (수확 표시를 지워 또 수확하는 길)`);
   assert.equal(writable(grown(), { 'farms/me/pl/0': null }), false, '밭 통째로 지우기');
   assert.equal(writable(grown(), { 'farms/me/pl': null }), false);
   assert.equal(writable(grown(), { 'farms/me/pl/0': { t: NOW } }), false, '밭을 다른 값으로 통째로 덮어쓰기');
@@ -438,6 +438,74 @@ test('규칙: 한 쓰기에는 실제 심기 한 번, 실제 수확 한 번만 (
   assert.equal(allowed(ripe(), harvestUpd(2, 400, 2)), true, '상추 한 밭');
   const planted = applyUpdate(tilled(), plant(0, 3), NOW);
   assert.equal(allowed(planted, plant(1, 3), NOW + 1000), true, '앞선 쓰기에서 심은 밭이 있어도 다음 쓰기의 한 번은 통한다');
+});
+
+// 심기 취소: x 에 지금 심겨 있는 작물의 at 을 적는 쓰기 한 번. 보상·환불 없음
+const cancelUpd = (i, at, extra = {}) => ({ [pl(i, 'x')]: at, ...extra });
+const cancelOk = (tree, upd, uid = 'me') => writable(tree, upd, uid) && allowed(tree, upd);
+const AT = NOW - 5 * H;
+const crop = (extra = {}) => ({ t: NOW - 6 * H, c: 1, at: AT, ...extra });
+
+test('규칙: 심기 취소는 주인이 지금 심겨 있는 작물(자라는 중·다 자란)에만, 보상·환불·다른 칸 변경 없이', () => {
+  const farm = (p, f = {}) => world({ fp: 5, fh: 2, pl: { 0: p }, ...f });
+  assert.equal(cancelOk(farm(crop()), cancelUpd(0, AT)), true, '자라는 중 (감자 20시간 중 5시간)');
+  assert.equal(cancelOk(farm(crop({ t: NOW - 60 * H, at: NOW - 50 * H })), cancelUpd(0, NOW - 50 * H)), true, '다 자란 작물도');
+  assert.equal(cancelOk(farm(crop({ c: 2, w: AT + 13 * H })), cancelUpd(0, AT)), true, '물 준 딸기도 보상 없이');
+  assert.equal(cancelOk(farm(crop()), cancelUpd(0, AT), 'other'), false, '남의 밭');
+  assert.equal(cancelOk(farm(crop()), cancelUpd(0, AT + 1)), false, '지금의 심은 시각이 아닌 값');
+  assert.equal(cancelOk(farm(crop()), cancelUpd(0, '__ts')), false, '서버 시각으로 쓰기 (심은 시각과 다르다)');
+  assert.equal(cancelOk(farm(crop()), cancelUpd(0, true)), false);
+  assert.equal(cancelOk(farm({ t: NOW - H }), cancelUpd(0, NOW - H)), false, '심지 않은 빈 밭');
+  assert.equal(cancelOk(farm({}), cancelUpd(0, AT)), false, '안 간 땅');
+  assert.equal(cancelOk(farm(crop({ d: AT + 21 * H })), cancelUpd(0, AT)), false, '이미 수확한 밭');
+  assert.equal(cancelOk(farm(crop({ x: AT })), cancelUpd(0, AT)), false, '같은 취소를 되풀이 (replay)');
+  assert.equal(writable(farm(crop({ x: AT })), { [pl(0, 'x')]: null }), false, '취소 표시를 지워 되살리기');
+  // 지연·되풀이된 취소가 다른 작물을 지우지 못한다: 수확 → 갈기 → 새로 심기 뒤에는 옛 at 으로 못 취소한다
+  const replanted = crop({ t: NOW - 2 * H, at: NOW - H, d: NOW - 3 * H });
+  assert.equal(cancelOk(farm(replanted), cancelUpd(0, AT)), false, '수확하고 다시 심은 밭에 옛 취소');
+  assert.equal(cancelOk(farm({ ...replanted, x: AT }), cancelUpd(0, AT)), false, '취소하고 다시 심은 밭에 옛 취소');
+  assert.equal(cancelOk(farm({ ...replanted, x: AT }), cancelUpd(0, NOW - H)), true, '새 작물은 새 심은 시각으로 취소된다');
+  // 보상·환불을 끼워 넣을 수 없다
+  assert.equal(cancelOk(farm(crop()), cancelUpd(0, AT, { 'farms/me/fp': { inc: 4 } })), false, '포인트를 받으며');
+  assert.equal(cancelOk(farm(crop()), cancelUpd(0, AT, { 'farms/me/fp': { inc: -1 } })), false, '포인트를 내리며');
+  assert.equal(cancelOk(farm(crop()), cancelUpd(0, AT, { 'farms/me/fh': { inc: 1 } })), false, '수확 횟수를 올리며');
+  assert.equal(allowed(farm(crop()), cancelUpd(0, AT, { 'wallet/me/c': { inc: 100 } })), false, '코인 환불을 받으며');
+  assert.equal(allowed(farm(crop()), cancelUpd(0, AT, { 'wallet/me/e': { inc: 100 } })), false, '누적 코인을 올리며');
+  assert.equal(cancelOk(farm(crop()), cancelUpd(0, AT, { [pl(0, 'd')]: '__ts' })), false, '수확 표시와 함께');
+  assert.equal(allowed(farm(crop()), { ...harvestUpd(0, 1600, 4), ...cancelUpd(0, AT) }, NOW + 20 * H), false, '수확과 취소를 한 쓰기에');
+  assert.equal(cancelOk(farm(crop()), cancelUpd(0, AT, { [pl(0, 'c')]: 3 })), false, '작물을 바꾸며');
+  assert.equal(cancelOk(farm(crop()), cancelUpd(0, AT, { [pl(0, 'w')]: '__ts' })), false, '물을 준 것으로 만들며');
+  assert.equal(cancelOk(farm(crop()), cancelUpd(0, AT, { [pl(0, 'at')]: '__ts' })), false, '심은 시각을 바꾸며');
+  assert.equal(cancelOk(farm(crop()), cancelUpd(0, AT, { [pl(0, 't')]: '__ts' })), false, '간 시각을 바꾸며');
+});
+
+test('규칙: 취소와 수확·물주기·갈기가 겹쳐도 한쪽만 이긴다', () => {
+  const ripeAt = NOW - 25 * H, ripe = () => world({ fp: 0, fh: 0, pl: { 0: { t: ripeAt - H, c: 1, at: ripeAt } } });
+  assert.equal(allowed(ripe(), harvestUpd(0, 1600, 4)), true, '취소가 없으면 수확된다');
+  const cancelled = applyUpdate(ripe(), cancelUpd(0, ripeAt), NOW);
+  assert.equal(allowed(cancelled, harvestUpd(0, 1600, 4), NOW + 1000), false, '취소한 뒤 수확 (보상 없음)');
+  const harvested = applyUpdate(ripe(), harvestUpd(0, 1600, 4), NOW);
+  assert.equal(cancelOk(harvested, cancelUpd(0, ripeAt)), false, '수확한 뒤 취소');
+  assert.equal(allowed(cancelled, { [pl(0, 'd')]: '__ts' }, NOW + 1000), false, '취소한 밭에 수확 표시만');
+  // 취소한 밭은 수확한 밭처럼 안 간 땅: 갈아야 심을 수 있다
+  assert.equal(F.plotView(cancelled.farms.me, 0, NOW).kind, 'raw');
+  const plantUpd = { [pl(0, 'c')]: 3, [pl(0, 'at')]: '__ts' };
+  assert.equal(allowed(cancelled, plantUpd, NOW + 1000), false, '갈지 않고 심기');
+  assert.equal(allowed(world({ pl: { 0: { t: ripeAt - H, c: 1, at: ripeAt } }, ...job(0, 't', 60 * SEC) }), { ...cancelUpd(0, ripeAt), ...tillDone(0) }), false, '같은 쓰기에서 취소하고 갈기');
+  const tilling = applyUpdate(cancelled, { 'farms/me/j': { i: '0', k: 't', s: NOW - 60 * SEC } }, NOW);
+  assert.equal(allowed(tilling, tillDone(0)), true, '취소한 밭을 다시 갈기');
+  const retilled = applyUpdate(tilling, tillDone(0), NOW);
+  assert.equal(allowed(retilled, plantUpd, NOW + 1000), true, '갈고 나서 심기');
+  assert.equal(allowed(tilling, { ...tillDone(0), ...plantUpd }, NOW + 1000), false, '같은 쓰기에서 갈고 심기');
+  assert.equal(allowed(applyUpdate(retilled, { 'farms/me/j': { i: '0', k: 't', s: NOW - 60 * SEC } }, NOW), tillDone(0), NOW + 1), false, '취소한 뒤 갈아 둔 밭을 또 갈기');
+  assert.equal(allowed(world({ pl: { 0: { t: ripeAt - H, c: 1, at: ripeAt } }, ...job(0, 't', 60 * SEC) }), tillDone(0)), false, '취소 없이 자라는 작물을 갈아엎기는 여전히 막힌다');
+  // 취소한 딸기에는 물을 줄 수 없다
+  const wAt = NOW - 13 * H, berry = world({ pl: { 0: { t: wAt - H, c: 2, at: wAt } }, ...job(0, 'w', 40 * SEC) });
+  assert.equal(allowed(berry, waterDone(0)), true);
+  const dropped = applyUpdate(berry, cancelUpd(0, wAt), NOW);
+  assert.equal(allowed(dropped, waterDone(0)), false, '취소한 밭에 물주기 끝내기');
+  assert.equal(allowed(berry, { ...waterDone(0), ...cancelUpd(0, wAt) }), false, '물주기를 끝내며 취소');
+  assert.equal(cancelOk(berry, cancelUpd(0, wAt, { 'farms/me/j': null })), true, '물주기 일을 같이 접으며 취소');
 });
 
 test('규칙: 포인트는 줄기만 한다 (킥)', () => {
@@ -749,6 +817,121 @@ test('쓰기: 수확은 수확 시각·포인트·횟수·지갑 코인을 쓰�
   assert.equal(await denied.harvest(0), null, '규칙이 거부하면 수확하지 않은 것');
 });
 
+test('쓰기: 심기 취소는 x 에 본 작물의 심은 시각만 쓰고, 다른 작물이 된 밭·빈 밭·손님은 쓰지 않는다', async () => {
+  const farm = () => ({ pl: { 0: { t: NOW - 6 * H, c: 1, at: NOW - 5 * H }, 1: { t: NOW - H } } });
+  const m = mgr({ farm: farm() });
+  assert.equal(await m.cancelCrop(0, NOW - 5 * H), 'ok');
+  assert.deepEqual(FB.updates, [{ path: '', upd: { 'farms/me/pl/0/x': NOW - 5 * H } }], '코인·포인트·수확 칸은 쓰지 않는다');
+  FB.updates.length = 0;
+  assert.equal(await m.cancelCrop(0, NOW - 99 * H), 'state', '묻는 사이에 다른 작물이 된 밭');
+  assert.equal(await m.cancelCrop(1, NOW - H), 'state', '빈 밭');
+  assert.equal(await m.cancelCrop(2, 0), 'state', '안 간 땅');
+  assert.equal(await mgr({ farm: farm(), mine: false }).cancelCrop(0, NOW - 5 * H), 'fail', '손님');
+  const done = mgr({ farm: { pl: { 0: { t: NOW - 30 * H, c: 1, at: NOW - 25 * H, d: NOW - H } } } });
+  assert.equal(await done.cancelCrop(0, NOW - 25 * H), 'state', '수확한 밭');
+  const cancelled = mgr({ farm: { pl: { 0: { t: NOW - 6 * H, c: 1, at: NOW - 5 * H, x: NOW - 5 * H } } } });
+  assert.equal(await cancelled.cancelCrop(0, NOW - 5 * H), 'state', '이미 취소한 밭');
+  assert.deepEqual(FB.updates, []);
+  const denied = mgr({ farm: farm() });
+  FB.fail = true;
+  assert.equal(await denied.cancelCrop(0, NOW - 5 * H), 'fail', '규칙이 거부하면 취소하지 않은 것');
+  assert.equal(denied.working, false);
+  FB.fail = false;
+  let release;
+  const slow = mgr({ farm: farm() });
+  FB.hold = new Promise((r) => { release = r; });
+  const first = slow.cancelCrop(0, NOW - 5 * H);
+  assert.equal(await slow.cancelCrop(0, NOW - 5 * H), 'busy', '쓰기가 나가는 중의 되풀이');
+  release(); assert.equal(await first, 'ok');
+  assert.equal(FB.updates.length, 1);
+});
+
+test('쓰기: 그 밭의 물주기 일을 하던 중에 취소하면 같은 쓰기에서 j 를 접고 일도 끝난다, 다른 밭의 일은 그대로', async () => {
+  const at = NOW - 13 * H, farm = { pl: { 0: { t: at - H, c: 2, at }, 1: { t: NOW - 3 * H, c: 1, at: NOW - 2 * H } } };
+  const m = mgr({ farm });
+  try {
+    assert.equal(await m.startWork(0, 'w'), 'ok');
+    assert.equal(await m.cancelCrop(1, NOW - 2 * H), 'ok');
+    assert.deepEqual(last().upd, { 'farms/me/pl/1/x': NOW - 2 * H }, '다른 밭의 취소는 일을 건드리지 않는다');
+    assert.deepEqual(m.work, { i: 0, kind: 'w' });
+    assert.equal(await m.cancelCrop(0, at), 'ok');
+    assert.deepEqual(last().upd, { 'farms/me/pl/0/x': at, 'farms/me/j': null });
+    assert.equal(m.work, null, '물주기 막대가 사라진다');
+    FB.now = NOW + WORK_END; m.tick();
+    assert.equal(FB.updates.filter((u) => 'farms/me/pl/0/w' in u.upd).length, 0, '끝내기 쓰기는 나가지 않는다');
+  } finally { m.stop(); }
+});
+
+// ---- 밭 보기 창의 취소 단추: DOM 을 가짜로 바꿔 실제 farmui 를 돌린다 ----
+const UI = (globalThis.__uiFarm = { modals: [], confirms: [], answer: true, beforeAnswer: null });
+STUBS['../shared/util'] = `export const el = (tag, attrs = {}, kids = []) => ({ tag, attrs, text: attrs.text ?? '', kids: [...kids], onclick: null, disabled: false, set innerHTML(v) { this.kids = []; }, append(...c) { this.kids.push(...c); } });`;
+STUBS['./ui'] = `
+  const UI = globalThis.__uiFarm;
+  export const modal = (title, body, actions, wide, onClose) => { const m = { title, body, root: { append() {} }, closed: false, close() { if (this.closed) return; this.closed = true; onClose && onClose(); } }; UI.modals.push(m); return m; };
+  export const withCloseX = () => {};
+  export const confirmModal = async (msg, label) => { UI.confirms.push({ msg, label }); if (UI.beforeAnswer) await UI.beforeAnswer(); return UI.answer; };`;
+const { farmInteract } = await import('../src/game/farmui.ts');
+const textsOf = (n) => [n.text, ...n.kids.flatMap((k) => (typeof k === 'object' ? textsOf(k) : []))].filter(Boolean);
+const findBtn = (n, re) => (n.tag === 'button' && re.test(n.text) ? n : n.kids.map((k) => (typeof k === 'object' ? findBtn(k, re) : null)).find(Boolean) ?? null);
+const uiWorld = (m) => ({ ...m.ctx, farm: m, home: m.home, toast: m.ctx.toast, wallet: m.ctx.wallet });
+const openView = (m, i = 0) => { UI.modals.length = 0; UI.confirms.length = 0; UI.answer = true; UI.beforeAnswer = null; farmInteract(uiWorld(m), i); return UI.modals[UI.modals.length - 1]; };
+const tick = () => new Promise((r) => setImmediate(r));
+
+test('밭 보기 창: 내 자라는 작물에 "심기 취소" 단추, 묻고 나서 보상 없이 취소하고 창이 닫힌다', async () => {
+  const at = NOW - 5 * H, m = mgr({ farm: { pl: { 0: { t: NOW - 6 * H, c: 1, at } } } });
+  const view = openView(m);
+  try {
+    assert.ok(view, '자라는 중인 밭은 밭 보기 창이 뜬다');
+    const b = findBtn(view.body, /감자 심기 취소/);
+    assert.ok(b, '취소 단추');
+    UI.answer = false;
+    b.onclick(); await tick();
+    assert.equal(UI.confirms.length, 1);
+    assert.match(UI.confirms[0].msg, /수확도 환불도 없이/, '보상·환불이 없다고 알린다');
+    assert.deepEqual(FB.updates, [], '묻고 "취소"를 고르면 아무것도 쓰지 않는다');
+    assert.equal(view.closed, false);
+    UI.answer = true;
+    b.onclick(); await tick(); await tick();
+    assert.deepEqual(FB.updates, [{ path: '', upd: { 'farms/me/pl/0/x': at } }]);
+    assert.ok(toasts.some((t) => t.includes('심기를 취소했어요')));
+    assert.equal(view.closed, true, '취소하면 창이 닫힌다');
+    m.data = { pl: { 0: { t: NOW - 6 * H, c: 1, at, x: at } } };
+    assert.equal(m.action(0), 'till', '취소한 밭은 안 간 땅이라 F 가 밭 갈기');
+    assert.equal(m.hintText(0).startsWith('F 밭 갈기'), true);
+  } finally { view.close(); }
+});
+
+test('밭 보기 창: 묻는 사이에 다른 작물이 된 밭은 취소하지 않고 알린다, 다 자란 작물도 취소할 수 있다', async () => {
+  const at = NOW - 5 * H, m = mgr({ farm: { pl: { 0: { t: NOW - 6 * H, c: 1, at } } } });
+  let view = openView(m);
+  try {
+    const b = findBtn(view.body, /감자 심기 취소/);
+    UI.beforeAnswer = async () => { m.data = { pl: { 0: { t: NOW - 2 * H, c: 3, at: NOW - H, d: NOW - 3 * H } } }; };
+    b.onclick(); await tick(); await tick();
+    assert.deepEqual(FB.updates, [], '다른 작물을 취소하지 않는다');
+    assert.ok(toasts.some((t) => t.includes('이미 바뀌어서')));
+    view.close();
+    FB.updates.length = 0; toasts.length = 0;
+    const growing = mgr({ farm: { pl: { 0: { t: NOW - 60 * H, c: 1, at: NOW - 10 * H } } } });
+    view = openView(growing);
+    FB.now = NOW + 15 * H; growing.listeners.forEach((f) => f());
+    assert.ok(findBtn(view.body, /수확하기/), '열어 둔 창에서 익은 작물을 수확할 수 있다');
+    const rb = findBtn(view.body, /감자 심기 취소/);
+    assert.ok(rb, '창을 연 채로 다 자라도 취소 단추가 남는다');
+    assert.ok(textsOf(view.body).some((t) => t.includes('다 자랐어요')));
+    rb.onclick(); await tick(); await tick();
+    assert.deepEqual(FB.updates, [{ path: '', upd: { 'farms/me/pl/0/x': NOW - 10 * H } }]);
+  } finally { FB.now = NOW; UI.modals.forEach((v) => v.close()); }
+});
+
+test('밭 보기 창: 손님과 빈 밭에는 취소 단추가 없다', () => {
+  const guest = mgr({ farm: { pl: { 0: { t: NOW - 6 * H, c: 1, at: NOW - 5 * H } } }, mine: false });
+  const gv = openView(guest);
+  try { assert.equal(findBtn(gv.body, /심기 취소/), null); } finally { gv.close(); }
+  const empty = mgr({ farm: { pl: { 0: { t: NOW - H } } } });
+  assert.equal(empty.action(0), 'plant', '빈 밭은 작물 고르기');
+});
+
 // ---- 날라차기: 5P·코인과 맞힌 한 사람·충격파 대상의 이벤트가 쓰기 하나로 묶인다 (shared/flyingkick.ts kickUpdate) ----
 // 지갑 칸은 지갑 규칙(wallet/$uid 의 .validate 전체 식)으로, 농장·접속 표시 칸은 각 .validate 로 본다
 const kickWorld = (farm = {}, extra = {}, wallet = {}) => ({ farms: { me: { fp: 12, ...farm } }, wallet: { me: { c: 20000, e: 20000, sp: 0, ...wallet } }, players: { me: { x: 1, y: 1 }, T: { x: 2, y: 1 }, U: { x: 1, y: 2 }, V: { x: 2, y: 2 } }, ...extra });
@@ -895,7 +1078,7 @@ test('날라차기: 장풍·빠따·되받기 칸과 섞이지 않고, 보통 �
 });
 
 // ---- 밭 앞에서 F 한 번에 하는 일 (2026-12-01 저장소 주인 요청: 어느 밭이든 같은 창이 떠서 불편했다) ----
-test('밭 F: 잠긴 밭은 늘리기 · 안 간 밭은 갈기 · 간 밭은 심기 · 다 자라면 수확 · 물 줄 때면 물 주기 · 자라는 중과 손님은 보기', async () => {
+test('밭 F: 잠긴 밭은 늘리기 · 안 간 밭은 갈기 · 간 밭은 심기 · 다 자라면 수확 · 자라는 중과 손님은 보기', async () => {
   const pl = {
     0: { t: NOW - H - 1000 },                                   // 갈아 둔 빈 밭
     1: { t: NOW - H - 1000, c: 3, at: NOW - H },                // 상추: 한 시간 전에 심어 다 자랐다
@@ -903,7 +1086,7 @@ test('밭 F: 잠긴 밭은 늘리기 · 안 간 밭은 갈기 · 간 밭은 심�
     3: { t: NOW - 13 * H - 1000, c: 2, at: NOW - 13 * H },      // 딸기: 물 줄 때(12~36시간)
   };
   const brick = mgr({ tier: 3, farm: { pl } });
-  assert.deepEqual([0, 1, 2, 3, 4, 6].map((i) => brick.action(i)), ['plant', 'harvest', 'view', 'water', 'till', 'buy']);
+  assert.deepEqual([0, 1, 2, 3, 4, 6].map((i) => brick.action(i)), ['plant', 'harvest', 'view', 'view', 'till', 'buy']);
   const guest = mgr({ tier: 3, farm: { pl }, mine: false });
   assert.deepEqual([0, 1, 4, 6].map((i) => guest.action(i)), ['view', 'view', 'view', 'view'], '손님은 보기만');
   // 순수 판정 (shared/farm.ts plotAction): 내 밭이 아니면 무엇이든 보기, 그 밭의 일을 하는 중이면 아무것도 안 한다
@@ -933,7 +1116,6 @@ test('밭 F: 화면은 밭의 상태에 맞는 일을 바로 하고, 누르고 �
   const world = read('../src/game/world.ts'), ui = read('../src/game/farmui.ts');
   assert.ok(world.includes("if (fm && !this.input.interactRepeat) { this.input.releaseAll(); farmInteract(this, fm.i); }"));
   assert.ok(world.includes('this.home.chopProgress(now) ?? this.mine.progress(now) ?? this.farm.progress()'));
-  // 갈기·물 주기·수확은 창을 거치지 않는다: 창이 열리는 것은 늘리기·작물 고르기·밭 보기뿐
-  for (const s of ["if (a === 'buy') openPlotShop(w);", "else if (a === 'till') void startWork(w, i, 't');", "else if (a === 'water') void startWork(w, i, 'w');", "else if (a === 'plant') openPlantPicker(w, i);", "else if (a === 'harvest') void harvest(w, i);"]) assert.ok(ui.includes(s), s);
+  for (const s of ["if (a === 'buy') openPlotShop(w);", "else if (a === 'till') void startWork(w, i, 't');", "else if (a === 'plant') openPlantPicker(w, i);"]) assert.ok(ui.includes(s), s);
   assert.equal(/갈기 \(\$\{WORK_MS \/ 1000\}초\)`, 't'\)/.test(ui), false, '창 안의 갈기 단추는 없다');
 });

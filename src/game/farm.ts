@@ -88,7 +88,7 @@ export class FarmMgr {
     if (!this.usable(i)) return this.home.inMine() ? '🔒 F 밭 늘리기' : '🔒 아직 열지 않은 밭';
     if (!this.home.inMine()) return v.crop ? `🌱 ${v.crop.icon} ${v.crop.name} (구경만 가능)` : '🌱 밭 (구경만 가능)';
     if (this.job?.i === i) return `⏳ ${WORK_NAME[this.job.kind]} ${Math.floor(this.workProgress(now) * WORK_MS / 1000)}/${WORK_MS / 1000}초 · 움직이면 취소`;
-    return v.kind === 'raw' ? `F 밭 갈기 (${WORK_MS / 1000}초)` : v.kind === 'empty' ? 'F 심기' : v.kind === 'ready' ? `F ${v.crop?.icon ?? ''} 수확` : v.canStartWater ? `F 💧 물 주기 (${WORK_MS / 1000}초)` : `F 밭 보기 (${Math.ceil(v.leftMs / 60000)}분 남음)`;
+    return v.kind === 'raw' ? `F 밭 갈기 (${WORK_MS / 1000}초)` : v.kind === 'empty' ? 'F 심기' : v.kind === 'ready' ? `F ${v.crop?.icon ?? ''} 수확` : v.canStartWater ? 'F 밭 보기 (물 주기 가능)' : `F 밭 보기 (${Math.ceil(v.leftMs / 60000)}분 남음)`;
   }
   // 그리기용 (render crops)
   views(now: number): CropView[] {
@@ -96,7 +96,7 @@ export class FarmMgr {
     const fd = this.shown();
     return plotSpots(tierOf(this.home.here())).map((s) => {
       const v = plotView(fd, s.i, now);
-      return { x: s.x, y: s.y, tilled: v.kind !== 'raw', icon: v.crop?.icon ?? '', stage: v.progress, ready: v.kind === 'ready' };
+      return { x: s.x, y: s.y, locked: !this.usable(s.i), tilled: v.kind !== 'raw', icon: v.crop?.icon ?? '', stage: v.progress, ready: v.kind === 'ready' };
     });
   }
 
@@ -196,6 +196,20 @@ export class FarmMgr {
       [`wallet/${uid}/c`]: increment(r.coins), [`wallet/${uid}/e`]: increment(r.coins),
     });
     return ok ? { ...r, name: v.crop.name, icon: v.crop.icon } : null;
+  }
+  // 심은 작물 취소 (자라는 중·다 자란 것): 보상 없이 그 밭이 안 간 땅이 된다. at 은 화면이 취소를 묻던 때 본 작물의 심은 시각이다:
+  // 그 사이에 수확하고 다시 심어 다른 작물이 됐으면 규칙이 x 가 지금의 at 과 다르다며 거부한다. 그 밭의 물주기 일이 하는 중이면 같이 접는다
+  async cancelCrop(i: number, at: number): Promise<'ok' | 'state' | 'busy' | 'fail'> {
+    if (!this.home.inMine() || this.w.switching) return 'fail';
+    const v = plotView(this.data, i, serverNow());
+    if (!v.crop || v.plantedAt !== at) return 'state';
+    if (this.busy) return 'busy';
+    const upd: Record<string, unknown> = { [this.path(`pl/${i}/x`)]: at };
+    const working = this.job?.i === i;
+    if (working || this.data?.j?.i === String(i)) upd[this.path('j')] = null;
+    if (!(await this.write(upd))) return 'fail';
+    if (working) this.clearJob();
+    return 'ok';
   }
   // 밭 늘리기 (벽돌집만): 지갑 c 가 값만큼 줄고 xn 이 +1 인 쓰기 한 번. 지갑이 줄기만 하는 쓰기는 지갑 규칙이 받고(금고 넣기와 같다), 값이 정확한지는 farms/xn 규칙이 본다.
   // 코인이 모자라면 지갑 c 가 음수가 되어 쓰기 전체가 거부된다

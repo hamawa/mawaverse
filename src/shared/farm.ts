@@ -1,7 +1,7 @@
 // 앞마당 농장 (집 뒤뜰 밭). 숫자는 전부 여기에 있고, 규칙(database.rules.json 의 farms 블록)에 같은 값이 글자로 들어 있다 (tests/farm.test.mjs 가 대조)
 //
 // farms/{uid} = { xn 산 확장 횟수(0~3), j 지금 하는 일(갈기·물주기), fp 농사 포인트(P), fh 지금까지 수확한 횟수, k 날라차기 표식(shared/flyingkick.ts),
-//                 pl: { "0".."11": { t 간 서버 시각, c 작물(1 감자·2 딸기·3 상추), at 심은 서버 시각, w 물 준 서버 시각(딸기), d 수확한 서버 시각 } } }
+//                 pl: { "0".."11": { t 간 서버 시각, c 작물(1 감자·2 딸기·3 상추), at 심은 서버 시각, w 물 준 서버 시각(딸기), d 수확한 서버 시각, x 심기를 취소한 그 작물의 at (지금의 at 과 같으면 취소된 밭) } } }
 //   (옛 쟁기 칸 ps·pa 는 더 안 쓴다: 읽지 않고, 규칙은 새로 쓰는 것을 막는다. 남아 있는 값은 탈퇴 때 농장과 함께 지워진다)
 // - 밭 수: 집 단계마다 2칸 (초가집 2 · 통나무집 4 · 벽돌집 6). 벽돌집만 코인으로 2칸씩 세 번 늘린다 (250,000 · 500,000 · 1,000,000코인, 최대 12칸).
 //   산 자리만 쓸 수 있다: 규칙이 갈기에서 번호를 본다. 확장은 쓰기 하나: xn +1 과 지갑 c 가 값만큼 줄어드는 것이 같이 가야 한다 (규칙 farms/xn 이 정확한 값을 본다. 모자라면 지갑 c 가 음수라 통째로 거부)
@@ -10,8 +10,10 @@
 //   끝내는 쓰기가 t 또는 w 를 서버 시각으로 쓰면서 j 를 같이 지운다. 규칙은 j 가 그 밭·그 일이고 s 로부터 30초가 지났고(그리고 WORK_MAX_AGE_MS 안인지) 지워지는지 본다 → 일은 한 번에 하나, 앞당길 수 없다.
 //   움직이거나 맵을 나가거나 탭이 가려지면 화면이 일을 접고 j 를 지운다 (서버는 화면을 볼 수 없다: 하는 일을 하지 않고 기다리기만 한 시간은 규칙으로 막을 수 없다)
 // - 한 주기 = 갈기 → 심기 → 수확. 수확하면 그 밭은 다시 안 간 땅이 되어 다음 작물도 갈아야 심을 수 있다. 한 밭에 작물 하나. 다 자란 작물은 시들지 않고 쌓이지도 않는다 (수확할 때까지 그대로)
-//   상태는 시각 네 개의 앞뒤로만 정한다 (지우는 쓰기가 필요 없다: 규칙이 밭의 칸을 지우는 쓰기를 막는다. 지워서 상태를 되돌려 또 수확하는 길을 없애려고):
+//   상태는 시각 다섯 개의 앞뒤로만 정한다 (지우는 쓰기가 필요 없다: 규칙이 밭의 칸을 지우는 쓰기를 막는다. 지워서 상태를 되돌려 또 수확하는 길을 없애려고):
 //   간 빈 밭 = t 가 있고 (at 이 없거나 t > at) · 자라는 중/다 자람 = c·at 이 있고 t <= at 이고 수확(d >= at)하지 않음 · 그 밖은 안 간 땅(수확한 밭 포함)
+// - 취소: 주인이 자라는 중·다 자란 작물을 보상 없이 치운다. x 에 지금 심겨 있는 작물의 at 을 적는 쓰기 한 번 (지우는 쓰기가 아니다). 규칙은 x 가 지금의 at 과 같고, 아직 수확·취소하지 않았고, 그 밭의 다른 칸과 포인트·횟수·지갑이 그대로인지만 본다
+//   → 다른 작물로 바뀐 밭에 늦게 도착한 취소, 같은 취소의 되풀이, 수확과의 겹침은 모두 거부된다. 취소한 밭은 수확한 밭처럼 안 간 땅이라 다시 갈아야 한다
 // - 갈기: 30초 일을 마치면 t 를 서버 시각으로 적는다. 안 간 땅에만, 한 번에 한 밭. 수확할 때마다 다시 갈아야 한다
 // - 심기: 감자·상추는 포인트가 안 든다. 딸기는 필요 농사 포인트 4P 를 내고(fp 가 같은 쓰기에서 줄어든다), 농사 숙련(수확 MASTERY_HARVESTS 번)이 열려야 한다
 // - 물주기: 딸기만. 심고 12~36시간 사이에 한 번 (30초 일). 줬으면 수확이 정성 보상(4500코인 + 8P), 못 줬으면 기본(2750코인 + 2P)
@@ -50,7 +52,7 @@ export const CROPS: readonly CropDef[] = [
 ];
 export function cropById(c: unknown): CropDef | undefined { return CROPS.find((d) => d.id === c); }
 
-export interface PlotData { t?: number; c?: number; at?: number; w?: number; d?: number }
+export interface PlotData { t?: number; c?: number; at?: number; w?: number; d?: number; x?: number }
 export interface WorkData { i?: string; k?: string; s?: number }
 export interface FarmData { xn?: number; j?: WorkData; fp?: number; fh?: number; pl?: Record<string, PlotData> }
 const whole = (v: unknown): number => (typeof v === 'number' && v > 0 ? Math.floor(v) : 0);
@@ -86,7 +88,7 @@ export function plotAtTile(homeTierNo: number, x: number, y: number): number {
 // ---- 밭 한 칸의 상태 ----
 export type PlotKind = 'raw' | 'empty' | 'growing' | 'ready';
 export interface PlotView {
-  i: number; kind: PlotKind; crop: CropDef | null; readyAt: number; leftMs: number; progress: number;
+  i: number; kind: PlotKind; crop: CropDef | null; plantedAt: number; readyAt: number; leftMs: number; progress: number;
   cared: boolean;     // 물을 줘서 정성 보상을 받는다
   canWater: boolean;  // 지금 물주기 창 안이다 (하던 일이 이어지는 기준)
   canStartWater: boolean; // 지금 시작하는 30초 일(과 끝내기 여유)이 창이 닫히기 전에 끝난다: 물주기 일은 이때만 시작한다
@@ -99,13 +101,13 @@ function watered(c: CropDef, p: PlotData): boolean {
 }
 // 간 빈 밭: t 가 있고 (심은 적이 없거나 마지막 갈기가 마지막 심기보다 늦다). 규칙 farms/pl/c·at 의 같은 조건
 function tilledEmpty(p: PlotData): boolean { return typeof p.t === 'number' && (typeof p.at !== 'number' || p.t > p.at); }
-// 자라는 중·다 자란 밭: 작물을 심었고(갈기보다 늦게) 아직 수확(d >= at)하지 않았다. 규칙 farms/pl/w·d 의 같은 조건
+// 자라는 중·다 자란 밭: 작물을 심었고(갈기보다 늦게) 아직 수확(d >= at)도 취소(x == at)도 하지 않았다. 규칙 farms/pl/w·d·x 의 같은 조건
 function growing(p: PlotData): boolean {
-  return cropById(p.c) !== undefined && typeof p.at === 'number' && typeof p.t === 'number' && p.t <= p.at && !(typeof p.d === 'number' && p.d >= p.at);
+  return cropById(p.c) !== undefined && typeof p.at === 'number' && typeof p.t === 'number' && p.t <= p.at && !(typeof p.d === 'number' && p.d >= p.at) && p.x !== p.at;
 }
 export function plotView(farm: FarmData | null | undefined, i: number, now: number): PlotView {
   const p = farm?.pl?.[String(i)];
-  const none: PlotView = { i, kind: 'raw', crop: null, readyAt: 0, leftMs: 0, progress: 0, cared: false, canWater: false, canStartWater: false, waterFromMs: 0, waterToMs: 0 };
+  const none: PlotView = { i, kind: 'raw', crop: null, plantedAt: 0, readyAt: 0, leftMs: 0, progress: 0, cared: false, canWater: false, canStartWater: false, waterFromMs: 0, waterToMs: 0 };
   if (!p) return none;
   if (!growing(p)) return tilledEmpty(p) ? { ...none, kind: 'empty' } : none;
   const c = cropById(p.c)!, at = p.at!;
@@ -114,7 +116,7 @@ export function plotView(farm: FarmData | null | undefined, i: number, now: numb
   const waterGiven = typeof p.w === 'number' && p.w >= at; // 지난 작물 때의 물(w < at)은 세지 않는다
   const canWater = !!care && !ready && !waterGiven && now >= from && now <= to;
   return {
-    i, kind: ready ? 'ready' : 'growing', crop: c, readyAt, leftMs: Math.max(0, readyAt - now), progress: Math.max(0, Math.min(1, (now - at) / c.growMs)),
+    i, kind: ready ? 'ready' : 'growing', crop: c, plantedAt: at, readyAt, leftMs: Math.max(0, readyAt - now), progress: Math.max(0, Math.min(1, (now - at) / c.growMs)),
     cared: watered(c, p), canWater, canStartWater: canWater && now + WORK_MS + WORK_SLACK_MS <= to, waterFromMs: from, waterToMs: to,
   };
 }
@@ -131,9 +133,9 @@ export function plantBlock(farm: FarmData | null | undefined, i: number, c: Crop
   return 'ok';
 }
 // 밭 앞에서 F 가 하는 일 (2026-12-01 저장소 주인 요청: 전에는 어느 밭이든 같은 창이 떠서 거기서 다시 단추를 눌러야 했다).
-//  잠긴 밭 → 밭 늘리기 창 · 안 간 밭 → 바로 갈기(머리 위 막대) · 간 빈 밭 → 심을 작물 고르기 · 다 자란 밭 → 바로 수확 · 물 줄 수 있으면 바로 물 주기 ·
+//  잠긴 밭 → 밭 늘리기 창 · 안 간 밭 → 바로 갈기(머리 위 막대) · 간 빈 밭 → 심을 작물 고르기 · 다 자란 밭 → 바로 수확.
 //  그 밖(자라는 중)과 손님은 밭 보기. 그 밭의 일을 하는 중에는 아무것도 하지 않는다 (움직이면 취소된다)
-export type PlotAction = 'view' | 'buy' | 'till' | 'plant' | 'water' | 'harvest' | 'none';
+export type PlotAction = 'view' | 'buy' | 'till' | 'plant' | 'harvest' | 'none';
 export function plotAction(mine: boolean, usable: boolean, v: PlotView, working: boolean): PlotAction {
   if (!mine) return 'view';
   if (working) return 'none';
@@ -141,7 +143,7 @@ export function plotAction(mine: boolean, usable: boolean, v: PlotView, working:
   if (v.kind === 'raw') return 'till';
   if (v.kind === 'empty') return 'plant';
   if (v.kind === 'ready') return 'harvest';
-  return v.canStartWater ? 'water' : 'view';
+  return 'view';
 }
 // 갈아야 하는 밭 번호 (쓸 수 있는 밭 안에서): 안 간 땅과 수확을 마친 밭
 export function rawPlots(farm: FarmData | null | undefined, homeTierNo: number): number[] {

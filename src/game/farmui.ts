@@ -1,5 +1,5 @@
 import { el } from '../shared/util';
-import { modal, withCloseX } from './ui';
+import { modal, withCloseX, confirmModal } from './ui';
 import { serverNow } from '../firebase/db';
 import { fmtCoins } from '../shared/shop';
 import {
@@ -11,14 +11,13 @@ import type { World } from './world';
 
 // 앞마당 밭 앞에서 F (2026-12-01 저장소 주인 요청. 무엇을 할지는 shared/farm.ts plotAction 이 정한다).
 //  전에는 어느 밭이든 같은 창이 떠서 거기서 다시 단추를 눌러야 했다. 지금은 밭의 상태에 맞는 일을 바로 한다:
-//  잠긴 밭 → 밭 늘리기 창 · 안 간 밭 → 바로 갈기 · 간 빈 밭 → 심을 작물 고르기 · 다 자란 밭 → 바로 수확 · 물 줄 때가 된 딸기 → 바로 물 주기.
+//  잠긴 밭 → 밭 늘리기 창 · 안 간 밭 → 바로 갈기 · 간 빈 밭 → 심을 작물 고르기 · 다 자란 밭 → 바로 수확.
 //  갈기·물 주기(30초 일)의 진행은 머리 위 막대(world.entities 의 progress)와 F 안내 글자에 나온다. 자라는 중인 밭과 손님은 밭 보기 창
 export function farmInteract(w: World, i: number): void {
   const a = w.farm.action(i);
   if (a === 'none') return; // 그 밭의 일을 하는 중: 가만히 있으면 끝난다 (움직이면 취소)
   if (a === 'buy') openPlotShop(w);
   else if (a === 'till') void startWork(w, i, 't');
-  else if (a === 'water') void startWork(w, i, 'w');
   else if (a === 'plant') openPlantPicker(w, i);
   else if (a === 'harvest') void harvest(w, i);
   else openFarm(w, i);
@@ -32,6 +31,13 @@ async function harvest(w: World, i: number): Promise<void> {
   if (w.farm.working) return; // 앞의 쓰기가 나가는 중에 또 누른 F
   const r = await w.farm.harvest(i);
   if (r) w.toast(`${r.icon} ${r.name} 수확! ${fmtCoins(r.coins)} + ${r.points}P`); else w.toast('수확하지 못했습니다. 잠시 후 다시 시도하세요.', true);
+}
+
+async function cancelCrop(w: World, i: number, at: number, icon: string, name: string, close: () => void): Promise<void> {
+  if (!(await confirmModal(`${i + 1}번 밭의 ${icon} ${name}을(를) 취소할까요? 수확도 환불도 없이 작물이 사라지고, 밭을 다시 갈아야 심을 수 있어요.`, '심기 취소'))) return;
+  const r = await w.farm.cancelCrop(i, at);
+  if (r === 'ok') { w.toast(`🗑 ${icon} ${name} 심기를 취소했어요. 다시 심으려면 밭을 갈아야 해요.`); close(); return; }
+  w.toast(r === 'state' ? '그 밭의 작물이 이미 바뀌어서 취소하지 않았어요.' : r === 'busy' ? '앞의 쓰기가 끝난 뒤에 다시 눌러 주세요.' : '취소하지 못했습니다. 잠시 후 다시 시도하세요.', true);
 }
 
 const line = (text: string, dim = false): HTMLElement => el('div', { style: dim ? 'opacity:.75;font-size:12px' : '', text });
@@ -108,7 +114,7 @@ function openPlantPicker(w: World, i: number): void {
   render();
 }
 
-// 밭 보기: 자라는 중인 내 밭(남은 시간·물 줄 때)과 손님이 보는 남의 밭. 여기서 하는 일은 없다 (할 일이 생기면 F 가 바로 한다).
+// 밭 보기: 자라는 작물은 물 주기나 취소를 고를 수 있고, 손님은 보기만 한다.
 // 농장 값이 바뀔 때와 밭 상태(자람·물주기 창)가 바뀔 때 통째로 다시 그리고, 남은 시간 글자만 0.2초마다 바꾼다
 function openFarm(w: World, i: number): void {
   if (opened) return;
@@ -128,7 +134,7 @@ function openFarm(w: World, i: number): void {
     else if (v.kind === 'empty') body.append(line(mine ? '갈아 둔 빈 밭이에요. 밭 앞에서 F 를 누르면 심을 작물을 골라요.' : '갈아 둔 빈 밭이에요.'));
     else if (v.crop) {
       const c = v.crop;
-      body.append(line(v.kind === 'ready' ? `${c.icon} ${c.name}이(가) 다 자랐어요!${mine ? ' 밭 앞에서 F 를 누르면 수확해요.' : ''}` : `${c.icon} ${c.name} 자라는 중`));
+      body.append(line(v.kind === 'ready' ? `${c.icon} ${c.name}이(가) 다 자랐어요!` : `${c.icon} ${c.name} 자라는 중`));
       if (v.kind === 'growing') { leftEl = el('div', { text: leftText() }); body.append(leftEl); }
       if (c.care) {
         const r = c.care;
@@ -137,6 +143,19 @@ function openFarm(w: World, i: number): void {
       }
       const r = harvestReward(c, v.cared);
       body.append(line(`${v.kind === 'ready' ? '보상' : '지금대로면 수확'}: ${fmtCoins(r.coins)} + ${r.points}P`, v.kind !== 'ready'));
+      if (mine) {
+        const action = v.kind === 'ready' ? '수확하기' : v.canStartWater ? '물 주기' : null;
+        if (action) {
+          const a = el('button', { class: 'btn small primary', text: action });
+          a.disabled = f.working;
+          a.onclick = () => { if (v.kind === 'ready') void harvest(w, i); else void startWork(w, i, 'w'); };
+          body.append(row(a));
+        }
+        const b = el('button', { class: 'btn small danger', text: `🗑 ${c.name} 심기 취소` });
+        b.disabled = f.working;
+        b.onclick = () => void cancelCrop(w, i, v.plantedAt, c.icon, c.name, () => { if (opened === m) m.close(); });
+        body.append(row(b));
+      }
     }
     if (mine) {
       body.append(el('div', { style: 'font-weight:700;margin:12px 0 4px', text: '🌾 내 농장' }));
