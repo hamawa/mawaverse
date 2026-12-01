@@ -304,6 +304,7 @@ export class World implements WorldCtx {
       myUid: this.uid,
     });
     this.wireEvents(canvas);
+    this.hud.setKick(this.kickOn);
     this.board = new ContestBoard({ contest: this.contest, uid: this.uid, mobile: this.hud.mobile, toast: (t, bad) => this.toast(t, bad) });
     this.wallet.listen(() => this.syncTv()); // 마와폰을 샀다
     this.mafia.listen(() => this.syncTv());  // 마피아 게임이 시작됐다 (참가 중에는 못 본다)
@@ -719,16 +720,17 @@ export class World implements WorldCtx {
   guardBroken(): boolean { return serverNow() < this.guardUntil || this.snowPenaltyActive(); }
   // 이름표 앞의 표시: 낚시 대회 우승 🏆 · 지난 주 랭킹 1위 🎣🐛🧸 (2026-11-21. 여럿이면 붙여 쓰고 한 칸 띈다)
   private nickMarks(uid: string): string { const m = this.contest.medal(uid) + this.weekTop.marks(uid); return m ? `${m} ` : ''; } // 대회 1~3등 🏆 · 🥈 · 🥉 + 주간 1위
-  breakGuard(byNick: string, dark = false): void {
-    if (this.home.useShield(byNick, dark)) return; // 겨울잠으로 쌓은 든든함: 빠따 한 번을 막는다 (방어가 안 깨지니 갑옷·펫이 그대로 막는다. 상대 빠따는 소모됐다)
+  breakGuard(byNick: string, dark = false, attack = '빠따'): void {
+    const source = dark ? `${byNick}의 어둠의 빠따` : `${byNick}의 ${attack}`;
+    if (this.home.useShield(byNick, dark, attack)) return;
     this.guardUntil = serverNow() + GUARD_BREAK_MS;
     try { localStorage.setItem(`mv-gb-${this.uid}`, String(this.guardUntil)); } catch { /* ignore */ }
     this.net.setGuardBroken(this.guardUntil);
     sfx('bat');
     // 어둠의 빠따(dark)는 byNick 이 "누군가"로 온다: 누가 쳤는지 알림에도 기록에도 남기지 않는다
-    const bat = dark ? `🌑 ${byNick}의 어둠의 빠따` : `🏏 ${byNick} 의 빠따`;
-    this.toast(`${bat}에 방어가 깨졌다! ${GUARD_BREAK_MS / 1000}초 동안 갑옷·펫이 막아 주지 않는다.`, true);
-    this.events.emit('log', { channel: 'sys', from: '', text: `${bat}에 방어가 깨졌다 (${GUARD_BREAK_MS / 1000}초)`, ts: serverNow() });
+    const label = `${dark ? '🌑' : attack === '빠따' ? '🏏' : '🦶'} ${source}`;
+    this.toast(`${label}에 방어가 깨졌다! ${GUARD_BREAK_MS / 1000}초 동안 갑옷·펫이 막아 주지 않는다.`, true);
+    this.events.emit('log', { channel: 'sys', from: '', text: `${label}에 방어가 깨졌다 (${GUARD_BREAK_MS / 1000}초)`, ts: serverNow() });
   }
   petReflect(): boolean { return !this.snowPenaltyActive() && this.petRide.rollReflect(); }
   // 순간이동 전 정리: 낚시 중이면 취소, 방에 있으면 나간다 (리스폰·관리자 이동 공용)
@@ -1610,6 +1612,7 @@ export class World implements WorldCtx {
   kickOn = (() => { try { return localStorage.getItem('mv-kick') === '1'; } catch { return false; } })();
   setKick(on: boolean): void {
     this.kickOn = on;
+    this.hud?.setKick(on);
     try { localStorage.setItem('mv-kick', on ? '1' : '0'); } catch { /* ignore */ }
     this.toast(on ? '🦶 날라차기를 장착했습니다.' : '👊 날라차기를 해제했습니다. 밀치기로 돌아왔습니다.');
   }
@@ -1624,7 +1627,7 @@ export class World implements WorldCtx {
   }
   private kickProbe = (x: number, y: number): KickTile => {
     const rp = this.playerAtDest(x, y);
-    if (rp) return rp.st.r ? 'blocked' : 'enemy'; // st.r: 카지노 안의 사람은 건드릴 수 없다. 갑옷·펫 방어는 여기서 보지 않는다: kick() 이 값을 내기 전에 따로 본다
+    if (rp) return rp.st.r ? 'blocked' : 'enemy'; // st.r: 카지노 안의 사람은 건드릴 수 없다
     return this.canStep(x, y, true) ? 'open' : 'blocked'; // 실제 이동·밀림과 같은 충돌 (벽·점유·모닥불·눈 장난감·방)
   };
   private kickState(): KickState {
@@ -1654,7 +1657,6 @@ export class World implements WorldCtx {
     //  빠따로 방어가 깨져 있는 동안(60초)에는 통한다 (든든함이 있으면 빠따에도 안 깨지므로 막힌다). 받는 쪽(net.ts kickLands)도 같은 판정을 한 번 더 한다
     const front = plan.target ? this.playerAtDest(plan.target[0], plan.target[1]) : null;
     if (front && this.kickBarred(front.uid)) { this.toast('🕵 마피아 게임 중인 사람은 찰 수 없습니다.', true); return; }
-    if (front && !front.st.r && guardedOf(front.st, 'push', serverNow())) { front.blockAt = now; this.toast(`🛡 ${front.st.n} 은(는) 방어 중이라 날라차기가 통하지 않습니다. (빠따로 방어를 깬 뒤에는 통해요)`, true); return; }
     this.kicking = true;
     const gen = this.mapGen;
     try {
@@ -1663,7 +1665,7 @@ export class World implements WorldCtx {
       // 기다리는 동안 걷기·포탈·리스폰은 this.kicking 이 막는다 (me.locked 는 다른 곳의 것이라 건드리지 않는다)
       const rp = plan.target ? this.playerAtDest(plan.target[0], plan.target[1]) : null;
       const hit = rp && !rp.st.r ? { uid: rp.uid, dx, dy } : null;
-      const wave = rp && hit ? kickWaveTargets([rp.toX, rp.toY], [...this.players.values()].filter((o) => o !== rp && this.onMyMap(o.st) && !o.st.r && !this.mafia.passThrough(o.uid) && !this.kickBarred(o.uid) && !guardedOf(o.st, 'push', serverNow())).map((o) => ({ uid: o.uid, x: o.toX, y: o.toY }))) : [];
+      const wave = rp && hit ? kickWaveTargets([rp.toX, rp.toY], [...this.players.values()].filter((o) => o !== rp && this.onMyMap(o.st) && !o.st.r && !this.mafia.passThrough(o.uid) && !this.kickBarred(o.uid)).map((o) => ({ uid: o.uid, x: o.toX, y: o.toY }))) : [];
       const paid = await this.net.kick(hit, price, wave);
       if (!paid) { this.toast('날라차기가 나가지 않았습니다.', true); return; }
       this.settleIfStalled();

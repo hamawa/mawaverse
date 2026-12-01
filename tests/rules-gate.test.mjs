@@ -1607,6 +1607,37 @@ await expect('게시판: 일반 사용자가 패치 노트 알림 칸 읽기', '
   await expect('농장: 갈고 나서 다시 심기', 'allow', () => farm(ok, { 'pl/3/c': 3, 'pl/3/at': SV }));
   await expect('농장: 포인트만 마음대로 올리기', 'deny', () => ok.ref('farms/OK/fp').set(500));
   await expect('농장: 횟수만 올리기', 'deny', () => ok.ref('farms/OK/fh').set(50));
+  // 심기 취소: x 에 지금 심겨 있는 작물의 at 만 쓴다 (보상·환불 없음). 수확·갈기·되풀이와 겹치지 않는다
+  const t0 = Date.now(), A1 = t0 - 5 * H, A2 = t0 - 50 * H, A3 = t0 - 30 * H;
+  const cancel = (plot, at, extra = {}) => farm(ok, { [`pl/${plot}/x`]: at, ...extra });
+  await reset({ fp: 3, fh: 1, pl: { 0: { t: A1 - H, c: 1, at: A1 }, 1: { t: A2 - H, c: 1, at: A2 }, 2: { t: t0 - H }, 3: { t: A3 - H, c: 1, at: A3, d: t0 - 2 * H } } });
+  await expect('농장 취소: 남의 밭', 'deny', () => other.ref().update({ 'farms/OK/pl/0/x': A1 }));
+  await expect('농장 취소: 지금의 심은 시각이 아닌 값', 'deny', () => cancel(0, A1 + 1));
+  await expect('농장 취소: 서버 시각으로 쓰기', 'deny', () => cancel(0, SV));
+  await expect('농장 취소: 심지 않은 빈 밭', 'deny', () => cancel(2, t0 - H));
+  await expect('농장 취소: 이미 수확한 밭', 'deny', () => cancel(3, A3));
+  await expect('농장 취소: 포인트를 받으며', 'deny', () => cancel(0, A1, { fp: inc(4) }));
+  await expect('농장 취소: 코인 환불을 받으며', 'deny', () => cancel(0, A1, { 'wallet/OK/c': inc(1600), 'wallet/OK/e': inc(1600) }));
+  await expect('농장 취소: 수확 표시와 함께', 'deny', () => cancel(0, A1, { 'pl/0/d': SV }));
+  await expect('농장 취소: 물 준 시각을 끼워 넣기', 'deny', () => cancel(1, A2, { 'pl/1/w': SV }));
+  await expect('농장 취소: 자라는 감자 (환불·보상 없이)', 'allow', () => cancel(0, A1));
+  await expect('농장 취소: 같은 취소를 되풀이', 'deny', () => cancel(0, A1));
+  await expect('농장 취소: 취소 표시를 지우기', 'deny', () => ok.ref('farms/OK/pl/0/x').remove());
+  await expect('농장 취소: 취소한 밭을 통째로 지우기', 'deny', () => ok.ref('farms/OK/pl/0').remove());
+  await expect('농장 취소: 취소한 밭을 갈지 않고 심기', 'deny', () => farm(ok, { 'pl/0/c': 3, 'pl/0/at': SV }));
+  await expect('농장 취소: 다 자란 감자를 취소한 뒤 수확', 'deny', () => cancel(1, A2).then(() => harvest(1, 1600, 4)));
+  await expect('농장 취소: 취소한 밭에 수확 표시만', 'deny', () => ok.ref('farms/OK/pl/1/d').set(SV));
+  await reset({ fp: 0, fh: 0, pl: { 0: { t: A2 - H, c: 1, at: A2 }, 1: { t: A2 - H, c: 1, at: A2 } } });
+  await expect('농장 취소: 수확하고 취소는 한 쓰기에 못 한다', 'deny', () => harvest(0, 1600, 4, { 'farms/OK/pl/0/x': A2 }));
+  await expect('농장 취소: 수확', 'allow', () => harvest(0, 1600, 4));
+  await expect('농장 취소: 수확한 뒤 취소', 'deny', () => cancel(0, A2));
+  await seedJob(1, 'w', 60 * SEC);
+  await expect('농장 취소: 취소하며 물주기 일도 접기', 'allow', () => cancel(1, A2, { j: null }));
+  await expect('농장 취소: 취소한 뒤 같은 취소를 되풀이', 'deny', () => cancel(1, A2));
+  await expect('농장 취소: 취소한 밭 갈기', 'allow', () => seedJob(1, 't', 60 * SEC).then(() => tillDone(1)));
+  await expect('농장 취소: 갈고 다시 심기', 'allow', () => farm(ok, { 'pl/1/c': 3, 'pl/1/at': SV }));
+  await expect('농장 취소: 새 작물에 옛 취소가 늦게 도착', 'deny', () => cancel(1, A2));
+  await expect('농장 취소: 새 작물은 새 심은 시각으로 취소', 'allow', async () => cancel(1, (await ok.ref('farms/OK/pl/1/at').get()).val()));
   // 밭 늘리기: 벽돌집만, 지갑 c 가 정확히 값만큼 줄면서 xn 이 한 단계씩 (250k · 500k · 1m)
   await reset({ xn: null });
   await root.ref('wallet/OK').update({ c: 5000000, e: 5000000 });

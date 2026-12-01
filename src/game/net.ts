@@ -519,7 +519,7 @@ export class Net {
   }
   // 거북이 등껍질 되받아치기 (2026-11-10): r 표시가 있으면 받는 쪽이 다시 되받지 않는다
   // 날라차기가 닿는 순간: 보낸 사람이 같은 맵에서 달리기를 마치고 내 바로 옆(방향 dx,dy)에 서 있을 때만, 그때의 충돌로 다시 계산해 날아간다 (KICK_LAND_WAIT_MS 안에 못 오면 버린다).
-  // 방어는 밀치기와 같다 (2026-12-01 저장소 주인 결정. PR 의 처음 안은 맞은 사람의 갑옷·펫 방어를 뚫었다): 철벽 갑옷·펫 방어가 막고, 빠따로 방어가 깨져 있는 동안에만 통한다.
+  // 직격과 충격파는 빠따처럼 방어를 깨며, 든든함으로 막을 수 있다.
   // 마피아 게임에 낀 사람은 맞지 않는다 (kickBarred). 맞으면 누가 찼는지 알린다. 카지노·벽돌집 안은 위에서 이미 걸러진다. 값을 낸 쓰기는 규칙이 이미 확인했다
   private kickLands(p: PushEvent, since: number): void {
     const w = this.w;
@@ -534,7 +534,7 @@ export class Net {
   }
   // 충격파: 이 발동의 것일 때만 받는다. 보낸 사람이 이 값을 낸 시각(p.t) 근처에 날라차기 동작(이모트 16)을 했고, 달리기를 마쳤고,
   // 맞은 칸(보낸 사람 앞 칸)에 서 있던 맞은 사람(p.p)이 이벤트를 받은 뒤에 거기서 날라차기 방향으로 날아간 것을 내 화면에서 본 뒤에야, 맞은 칸에서 멀어지는 쪽으로 밀린다.
-  // 갑옷 등으로 안 날아갔거나 달리기만 하고 빗나갔거나 상관없는 이동이면 KICK_WAVE_WAIT_MS 뒤에 버린다. 충격파는 보통 장풍처럼 갑옷·펫 방어에 막힌다
+  // 든든함이나 지형 때문에 안 날아갔거나 빗나갔거나 상관없는 이동이면 KICK_WAVE_WAIT_MS 뒤에 버린다.
   private kickWave(p: PushEvent, since: number): void {
     const w = this.w;
     if (performance.now() - since > KICK_WAVE_WAIT_MS) return;
@@ -570,6 +570,7 @@ export class Net {
   // 철벽 갑옷·펫 방어가 막았나 (방어가 깨져 있으면 안 막는다)
   private kickGuarded(pusher: RemotePlayer, what: string): boolean {
     const w = this.w;
+    if (!this.snowOpen() && (w.profile.eq?.pa || w.petGuard())) w.breakGuard(pusher.st.n, false, what);
     if (this.guardOpen()) return false;
     if (w.profile.eq?.pa) { w.me.blockAt = performance.now(); sfx('block'); w.toast(`🛡 철벽 갑옷이 ${pusher.st.n} 의 ${what}를 막았다.`); return true; }
     if (w.petGuard()) { w.me.blockAt = performance.now(); sfx('block'); w.toast(`🛡 펫이 ${pusher.st.n} 의 ${what}를 막았다.`); return true; }

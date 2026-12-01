@@ -67,7 +67,7 @@ export interface Entity {
   snowBrokenAt?: number;       // 눈사람을 부순 서버 시각. SNOW_PENALTY_MS 동안 닉네임 바로 위에 빨간 칭호 (판단은 st.serverNow 로: 기기 시계·프레임 시계가 아니다)
 }
 // 앞마당 밭 한 칸 (타일 좌표). tilled: 갈았다, icon: 다 자랐을 때의 작물 그림(빈 밭이면 ''), stage: 자란 정도 0~1, ready: 수확할 수 있다
-export interface CropView { x: number; y: number; tilled: boolean; icon: string; stage: number; ready: boolean }
+export interface CropView { x: number; y: number; locked: boolean; tilled: boolean; icon: string; stage: number; ready: boolean }
 // 마피아 시체: 죽은 자리에 누운 아바타
 export interface BodyView { uid: string; avatar: string; nick: string; x: number; y: number }
 // 펫 표시: 타일 좌표(보간), 이동 중 여부·진행, 마지막 점프(벌레 잡기) 시각. scale: 레벨에 따른 크기 (2026-11-10. 탑승은 2026-12-01 에 없앴다)
@@ -217,9 +217,20 @@ export function render(eng: Engine, st: RenderState): void {
     ctx.fillText(p.icon, px + TILE / 2, py + TILE / 2 - 1);
   } }); // 이름·크기 글자는 아래 화면 좌표에서 닉네임 이름표와 같은 크기로 그린다
   for (const c of st.crops ?? []) {
-    if (!c.tilled) continue;
+    if (!c.locked && !c.tilled) continue;
     items.push({ sortY: c.y + 0.91, order: 1, draw: () => {
       const px = c.x * TILE, py = c.y * TILE;
+      if (c.locked) {
+        ctx.fillStyle = '#484842'; ctx.fillRect(px + 2, py + 5, TILE - 4, TILE - 8);
+        ctx.fillStyle = '#66645a'; ctx.fillRect(px + 4, py + 7, TILE - 8, TILE - 12);
+        ctx.fillStyle = '#3a3024'; ctx.fillRect(px + 5, py + 9, TILE - 10, 3); ctx.fillRect(px + 5, py + 23, TILE - 10, 3);
+        ctx.fillStyle = '#b79053'; ctx.fillRect(px + 6, py + 10, TILE - 12, 2); ctx.fillRect(px + 6, py + 24, TILE - 12, 2);
+        ctx.fillStyle = '#30291f'; ctx.fillRect(px + 12, py + 10, 8, 9); ctx.fillRect(px + 10, py + 16, 12, 9);
+        ctx.fillStyle = '#a88a54'; ctx.fillRect(px + 14, py + 12, 4, 4);
+        ctx.fillStyle = '#e2b964'; ctx.fillRect(px + 11, py + 17, 10, 7);
+        ctx.fillStyle = '#574126'; ctx.fillRect(px + 15, py + 19, 2, 3);
+        return;
+      }
       ctx.fillStyle = '#5a3a20'; ctx.fillRect(px + 4, py + 8, TILE - 8, TILE - 14);
       ctx.fillStyle = '#3f2a17'; for (let r = 0; r < 3; r++) ctx.fillRect(px + 5, py + 11 + r * 6, TILE - 10, 2);
       if (!c.icon) return;

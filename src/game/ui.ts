@@ -351,6 +351,13 @@ export class Hud {
   private soundBtn!: HTMLButtonElement;
   readonly mobile = isMobile();
   private tvBtn: HTMLElement | null = null;    // 폰의 📺 버튼 (쓸 수 있을 때만 보인다: 클럽 안이거나 마와폰 보유)
+  private pushBtn: HTMLButtonElement | null = null;
+  setKick(on: boolean): void {
+    if (!this.pushBtn) return;
+    this.pushBtn.textContent = on ? '🦶' : '👊';
+    this.pushBtn.title = on ? '날라차기' : '밀치기';
+    this.pushBtn.setAttribute('aria-label', this.pushBtn.title);
+  }
   private scoreBtn: HTMLElement | null = null; // 폰의 🏁 버튼 (낚시 대회 중에만 보인다)
   setTvBtn(on: boolean): void { if (this.tvBtn) this.tvBtn.style.display = on ? '' : 'none'; }
   setScoreBtn(on: boolean): void { if (this.scoreBtn) this.scoreBtn.style.display = on ? '' : 'none'; }
@@ -502,6 +509,7 @@ export class Hud {
     const tB = act('🧸', '말랑이 던지기 (앞 3칸)', () => h.toss());
     const pullB = act('🧲', '끌기 · 갈고리', () => h.emote(14));
     const pushB = act('👊', '밀치기', () => h.emote(10));
+    this.pushBtn = pushB;
     const fB = act('F', '상호작용', () => h.interact());
     const rB = el('button', { class: 'run', text: '🏃', title: '달리기 (누르는 동안)' });
     const runOn = (e: Event) => { e.preventDefault(); h.input.setRun(true); rB.classList.add('on'); };
