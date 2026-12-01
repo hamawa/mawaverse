@@ -1198,7 +1198,7 @@ await expect('게시판: 일반 사용자가 패치 노트 알림 칸 읽기', '
   await expect('반영 전: 옛 가격으로 팔기', 'deny', () => ok.ref().update({ 'wallet/OK/c': c3 + S.sellNet(6, 800) + S.sellNet(1, 1000), 'wallet/OK/e': 200000, [`${HO}/a/q`]: 0 }));
   await root.ref(`${HO}/b`).set({ q: 1 });
   await expect('반영 전: 보유를 지워서 옛 가격으로 팔기', 'deny', () => ok.ref().update({ 'wallet/OK/c': c3 + S.sellNet(6, 800) + S.sellNet(1, 1000), 'wallet/OK/e': 200000, [`${HO}/a`]: null }));
-  // 하락 상품 (2026-11-25): 값 = 1,000,000 ÷ 가격(내림). 보유 칸은 iq·ia, 한도 300주
+  // 하락 상품 (2026-11-25): 값 = 1,000,000 ÷ 가격(내림). 보유 칸은 iq·ia, 한도는 STOCK_INV_CAP (300 으로 시작해 2026-12-01 에 1,000)
   {
     const W = 500000, WO = 'wallet/OK';
     await seed();
@@ -1210,6 +1210,9 @@ await expect('게시판: 일반 사용자가 패치 노트 알림 칸 읽기', '
     await expect('하락 상품 사기: 값을 올림해서 계산', 'deny', () => ok.ref().update({ [`${WO}/c`]: w1 - S.buyCost(1, ic + 1), [`${HO}/c/iq`]: 4 }));
     await expect('하락 상품 사기: 코인은 그대로 두고 보유만', 'deny', () => ok.ref(`${HO}/c/iq`).set(50));
     await expect('하락 상품 사기: 소수 주', 'deny', () => ok.ref().update({ [`${WO}/c`]: w1 - S.buyCost(1, ic), [`${HO}/c/iq`]: 3.5 }));
+    await root.ref(`${HO}/c/iq`).set(300);
+    await expect('하락 상품 사기: 300주를 넘겨 사기 (2026-12-01 부터 1,000주까지)', 'allow', () => ok.ref().update({ [`${WO}/c`]: w1 - S.buyCost(1, ic), [`${HO}/c/iq`]: 301 }));
+    await root.ref(`${WO}/c`).set(w1);
     await root.ref(`${HO}/c/iq`).set(S.STOCK_INV_CAP);
     await expect(`하락 상품 사기: 한도(${S.STOCK_INV_CAP}주) 넘기`, 'deny', () => ok.ref().update({ [`${WO}/c`]: w1 - S.buyCost(1, ic), [`${HO}/c/iq`]: S.STOCK_INV_CAP + 1 }));
     await root.ref(`${HO}/c/iq`).set(3);
@@ -1566,7 +1569,8 @@ await expect('게시판: 일반 사용자가 패치 노트 알림 칸 읽기', '
     draw: null, 'approved/OTHER': true, 'rooms/draw': { cap: 10, round: 1, state: 'open', members: { OK: member } },
     'users/OK': profile('ok', '승인됨'), 'users/OTHER': profile('other', '다른이'), 'players/OTHER': presence,
   });
-  const game = (d = 'OK', extra = {}) => ({ id: 'G1', st: 'play', n: 1, tot: 3, d, at: SV, ord: [d, 'OTHER', 'THIRD'], ...extra });
+  // 두 바퀴 (2026-12-01): 세 명이면 여섯 차례이고 순서를 두 번 이어 적는다. used = 이미 나온 제시어 번호 (규칙은 검사하지 않는 칸)
+  const game = (d = 'OK', extra = {}) => ({ id: 'G1', st: 'play', n: 1, tot: 6, d, at: SV, ord: [d, 'OTHER', 'THIRD', d, 'OTHER', 'THIRD'], used: { p0: 12, p1: 700 }, ...extra });
   const begin = (g) => ({ 'draw/o/g': g, 'draw/o/s': null, 'draw/o/c': null, 'draw/sec': null, 'draw/o/p/OK/s': 0, 'draw/o/p/OTHER/s': 0 });
   const chat = (db, uid, key, extra = {}) => db.ref().update({ [`draw/o/c/${key}`]: { u: uid, n: '닉', t: '붕어빵', i: 5, ts: SV, ...extra }, [`users/${uid}/lastMsg`]: SV });
   const win = (u, k) => ({ 'draw/o/g/win': { u, at: SV, ...(k ? { k } : {}) } });
@@ -1586,7 +1590,9 @@ await expect('게시판: 일반 사용자가 패치 노트 알림 칸 읽기', '
   await root.ref('draw/o/p/THIRD').set({ n: '셋째', a: 'm-1', s: 0, j: 3 });
 
   // 시작
-  await expect('그림방: 두 명짜리 판 시작', 'deny', () => ok.ref().update(begin(game('OK', { tot: 2 }))));
+  await expect('그림방: 두 명짜리 판 시작 (두 바퀴 네 차례)', 'deny', () => ok.ref().update(begin(game('OK', { tot: 4 }))));
+  await expect('그림방: 한 바퀴짜리 판 시작 (옛 화면: 세 명 세 차례)', 'deny', () => ok.ref().update(begin(game('OK', { tot: 3 }))));
+  await expect('그림방: 차례가 열여섯을 넘는 판 시작', 'deny', () => ok.ref().update(begin(game('OK', { tot: 17 }))));
   await expect('그림방: 참가하지 않은 사람을 첫 차례로', 'deny', () => ok.ref().update(begin(game('NOBODY'))));
   await expect('그림방: 둘째 차례부터 시작', 'deny', () => ok.ref().update(begin(game('OK', { n: 2 }))));
   await expect('그림방: 시작 시각을 마음대로', 'deny', () => ok.ref().update(begin(game('OK', { at: 12345 }))));
@@ -1650,10 +1656,10 @@ await expect('게시판: 일반 사용자가 패치 노트 알림 칸 읽기', '
   await root.ref('draw/o/g/win/at').set(ago(5000));
   await expect('그림방: 숨은 칸을 비우지 않고 다음 차례', 'deny', () => other.ref().update({ 'draw/o/g/n': 2, 'draw/o/g/d': 'OTHER', 'draw/o/g/at': SV, 'draw/o/g/win': null, 'draw/o/g/len': null }));
   await expect('그림방: 차례를 되돌리기', 'deny', () => other.ref().update(next(1, 'OTHER')));
-  await expect('그림방: 전체 차례 수를 넘는 차례', 'deny', () => other.ref().update(next(4, 'OTHER')));
+  await expect('그림방: 전체 차례 수를 넘는 차례', 'deny', () => other.ref().update(next(7, 'OTHER')));
   await expect('그림방: 참가하지 않은 사람을 그리는 사람으로', 'deny', () => other.ref().update(next(2, 'NOBODY')));
   await expect('그림방: 전체 차례 수를 바꾸며 다음 차례', 'deny', () => other.ref().update({ ...next(2, 'OTHER'), 'draw/o/g/tot': 8 }));
-  await expect('그림방: 다음 차례', 'allow', () => other.ref().update(next(2, 'OTHER')));
+  await expect('그림방: 다음 차례 (끝난 차례의 정답 번호를 같이 적는다)', 'allow', () => other.ref().update({ ...next(2, 'OTHER'), 'draw/o/g/used/t1': 5 }));
   await expect('그림방: 앞 차례의 그리는 사람은 이제 숨은 칸을 못 읽는다', 'deny', () => ok.ref('draw/sec').get());
   await expect('그림방: 새 그리는 사람이 숨은 칸을 적는다', 'allow', () => other.ref('draw/sec').set(SV));
 

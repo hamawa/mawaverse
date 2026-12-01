@@ -413,11 +413,16 @@ test('이름표: 닉네임 앞뒤의 표시는 따로 넘기고, 이름표 효�
   assert.ok(render.includes("color: e.isMe ? '#ffe9a8' : '#ffffff' } : undefined;"), '표시는 기본 빛깔');
 });
 
-test('별가루: 낮밤 덧칠 뒤에 한 번 더 얹는다 (밤에 어두워지지 않게)', () => {
+test('별가루·눈송이: 낮밤 덧칠 뒤에 한 번 더 얹는다 (밤에 어두워지지 않게)', () => {
   const read = (p) => readFileSync(new URL(p, import.meta.url), 'utf8');
   const cos = read('../src/game/cosmetics.ts'), render = read('../src/game/render.ts');
   assert.ok(/export function drawFxGlow\([^)]*lamp: number\): void \{\s*if \(lamp <= 0\.02\) return;/.test(cos), '낮에는 아무것도 하지 않는다');
-  assert.ok(cos.includes("if (p.kind !== 'stardust') continue;"), '별가루만');
+  // 밤에 빛나는 이펙트는 별가루와 눈송이 (눈송이는 2026-12-01 건의: 별가루와 같은 세기의 흰빛). 다른 이펙트는 그대로 어두워진다
+  assert.ok(cos.includes("export const GLOW_FX: ReadonlySet<string> = new Set(['stardust', 'snowfx']);"));
+  assert.ok(cos.includes('if (!GLOW_FX.has(p.kind)) continue;'), '빛나는 이펙트만');
+  const glow = cos.slice(cos.indexOf('export function drawFxGlow'), cos.indexOf('// 펫에게 모자·안경을 입혀 본 그림'));
+  assert.equal(glow.split('${0.4 * a})').length - 1, 2, '둘레 빛의 세기는 별가루와 눈송이가 같다');
+  assert.ok(glow.includes("Math.sin((now - p.born) / 140 + p.hue) * 2.5") && cos.split("Math.sin((now - p.born) / 140 + p.hue) * 2.5").length - 1 === 2, '눈송이는 낮의 그림과 같은 자리에 얹는다 (살랑이는 식이 같다)');
   assert.ok(/drawNight\(eng, map, vis, st\.night, st\.fires, xmasLights\); drawFxGlow\(ctx, st\.now, eng\.cam\.x, eng\.cam\.y, eng\.scale \* eng\.dpr, st\.night\.lamp\);/.test(render), '덧칠 바로 뒤');
 });
 

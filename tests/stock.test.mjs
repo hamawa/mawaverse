@@ -104,7 +104,8 @@ test('하락 상품: 값은 1,000,000 ÷ 가격(내림)이고, 가격이 내리�
     assert.equal(x - frac, p);
     assert.ok(frac === 0 || frac > 0.00009, `v=${v} 소수부 ${frac}`);
   }
-  assert.ok(S.STOCK_INV_CAP < S.STOCK_CAP, '하락 상품의 한도는 보통 종목보다 낮다');
+  assert.equal(S.STOCK_INV_CAP, 1000, '하락 상품의 한도: 300 으로 시작해 2026-12-01 건의로 1,000 (올리면 가장 잘했을 때의 수익이 는다: shared/stock.ts 머리말)');
+  assert.ok(S.STOCK_INV_CAP <= S.STOCK_CAP, '하락 상품의 한도는 보통 종목을 넘지 않는다');
   // 가격이 20% 내리면 하락 상품은 25% 오른다 (수수료 전)
   assert.equal(S.invPrice(800), 1250);
   assert.ok(S.sellNet(10, S.invPrice(800)) > S.buyCost(10, S.invPrice(1000)));

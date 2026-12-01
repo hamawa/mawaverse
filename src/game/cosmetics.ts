@@ -1104,15 +1104,30 @@ export function drawFx(ctx: CanvasRenderingContext2D, now: number): void {
   ctx.globalAlpha = 1;
 }
 // 밤에 빛나는 별가루 (2026-11-23 건의): 낮밤 덧칠을 한 뒤에 별가루 알갱이만 한 번 더 얹는다. 어둠에 묻히지 않고 둘레가 옅게 밝다.
+// 눈송이도 같은 세기로 빛난다 (2026-12-01 건의, 저장소 주인 결정: 별가루만큼. 빛깔은 흰빛). 이미 가진 사람의 눈송이도 그대로 바뀐다 (그리기만 달라진다).
 // 화면 좌표(캔버스 px)로 그린다: camX·camY 카메라(월드 px), k 확대 배율, lamp 밤의 세기 0~1 (낮에는 아무것도 하지 않는다)
+export const GLOW_FX: ReadonlySet<string> = new Set(['stardust', 'snowfx']);
 export function drawFxGlow(ctx: CanvasRenderingContext2D, now: number, camX: number, camY: number, k: number, lamp: number): void {
   if (lamp <= 0.02) return;
   let any = false;
   for (const p of parts) {
-    if (p.kind !== 'stardust') continue;
+    if (!GLOW_FX.has(p.kind)) continue;
     const t = (now - p.born) / p.life;
     if (t >= 1) continue;
     if (!any) { any = true; ctx.globalCompositeOperation = 'lighter'; }
+    if (p.kind === 'snowfx') {
+      // 눈송이: drawFx 와 같은 자리(살랑이며 내려앉는다)에 같은 십자 모양을 흰빛으로 얹고, 둘레에 별가루와 같은 세기의 흰 빛을 깐다
+      const sway = Math.sin((now - p.born) / 140 + p.hue) * 2.5, big = p.size > 2.2, arm = big ? 2 : 1;
+      const wx = Math.round(p.x + p.vx * (now - p.born) + sway), wy = Math.round(p.y + p.vy * (now - p.born) + t * 7);
+      const sx = (wx + 0.5 - camX) * k, sy = (wy - 0.5 - camY) * k, a = (1 - t) * lamp, halo = (arm + 1.5) * 2.6 * k;
+      const g = ctx.createRadialGradient(sx, sy, 0, sx, sy, halo);
+      g.addColorStop(0, `rgba(215, 235, 255, ${0.4 * a})`); g.addColorStop(1, 'rgba(215, 235, 255, 0)');
+      ctx.globalAlpha = 1; ctx.fillStyle = g; ctx.fillRect(sx - halo, sy - halo, halo * 2, halo * 2);
+      ctx.globalAlpha = a; ctx.fillStyle = '#ffffff';
+      ctx.fillRect((wx - arm - camX) * k, (wy - 1 - camY) * k, (arm * 2 + 1) * k, k);
+      ctx.fillRect((wx - camX) * k, (wy - 1 - arm - camY) * k, k, (arm * 2 + 1) * k);
+      continue;
+    }
     const x = (p.x + p.vx * (now - p.born) - camX) * k, y = (p.y + p.vy * (now - p.born) - camY) * k;
     const r = p.size * (1.6 - t) * k, halo = r * 2.6, a = (1 - t) * lamp;
     const g = ctx.createRadialGradient(x, y, 0, x, y, halo);

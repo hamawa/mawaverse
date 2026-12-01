@@ -42,19 +42,28 @@ registerHooks({
 });
 
 const D = await import('../src/shared/draw.ts');
-const { DRAW_WORDS } = await import('../src/shared/drawwords.ts');
+const { DRAW_WORDS, DRAW_EASY, DRAW_HARD, DRAW_HARD_FROM } = await import('../src/shared/drawwords.ts');
+// 제시어 뽑기 (화면이 쓰는 그대로): 어려운 낱말 위주, 이미 나온 번호는 피한다
+const PICK = (sec, used = []) => D.wordPick(sec, DRAW_WORDS.length, DRAW_HARD_FROM, used);
 const read = (f) => readFileSync(new URL(f, import.meta.url), 'utf8');
 
-test('제시어 목록: 300개 안팎, 겹치는 낱말 없음, 빈칸 없는 1~6글자', () => {
-  assert.ok(DRAW_WORDS.length >= 280 && DRAW_WORDS.length <= 500, String(DRAW_WORDS.length));
+test('제시어 목록: 쉬운 것과 어려운 것, 겹치는 낱말 없음, 8글자까지 (속담의 빈칸은 세지 않는다)', () => {
+  assert.ok(DRAW_EASY.length >= 400 && DRAW_HARD.length >= 900, `${DRAW_EASY.length} / ${DRAW_HARD.length}`);
+  assert.ok(DRAW_HARD.length > DRAW_EASY.length, '어려운 낱말이 더 많다 (2026-12-01 건의: 난이도가 너무 쉽다)');
+  assert.equal(DRAW_WORDS.length, DRAW_EASY.length + DRAW_HARD.length);
+  assert.equal(DRAW_HARD_FROM, DRAW_EASY.length);
+  assert.equal(DRAW_WORDS[DRAW_HARD_FROM], DRAW_HARD[0], '번호는 [쉬운 것 … | 어려운 것 …] 순서');
   const seen = new Map();
   for (const w of DRAW_WORDS) {
     const k = D.normGuess(w);
     assert.ok(!seen.has(k), `겹침: ${w}`);
     seen.set(k, 1);
-    assert.ok(D.wordLen(w) >= 1 && D.wordLen(w) <= 6 && !/\s/.test(w), w);
-    assert.ok(/^[가-힣]+$/.test(w), `한글 낱말만: ${w}`);
+    assert.ok(D.wordLen(w) >= 1 && D.wordLen(w) <= 8, w);
+    assert.ok(/^[가-힣]+( [가-힣]+)*$/.test(w), `한글 낱말만 (낱말 사이의 빈칸 하나는 된다): ${w}`);
   }
+  // 글자 수 힌트는 규칙이 8까지 받는다
+  assert.ok(read('../database.rules.json').includes("newData.child('len').val() <= 8"));
+  assert.ok(DRAW_HARD.some((w) => w.includes(' ')), '속담은 빈칸을 넣어 보여 준다');
 });
 
 test('제시어 뽑기: 숨은 시각에서 번호가 나오고, 고르게 퍼지며, 1밀리초만 달라도 다른 낱말이 된다', () => {
@@ -76,6 +85,55 @@ test('제시어 뽑기: 숨은 시각에서 번호가 나오고, 고르게 퍼�
   assert.equal(same, 0, '이웃한 시각은 다른 낱말');
 });
 
+test('제시어 뽑기: 어려운 낱말에서 80%, 이미 나온 번호는 피한다 (같은 시각·같은 기록이면 모든 화면이 같은 낱말)', () => {
+  assert.equal(D.DRAW_HARD_PCT, 80);
+  assert.equal(PICK(1_800_000_000_000), PICK(1_800_000_000_000));
+  assert.equal(D.wordPick(NaN, 10, 5), -1);
+  assert.equal(D.wordPick(5, 0, 0), -1);
+  let hard = 0;
+  const N = 40000, hit = new Set();
+  for (let i = 0; i < N; i++) {
+    const a = PICK(1_800_000_000_000 + i * 7919 + (i % 13));
+    assert.ok(Number.isInteger(a) && a >= 0 && a < DRAW_WORDS.length);
+    if (a >= DRAW_HARD_FROM) hard++;
+    hit.add(a);
+  }
+  assert.ok(hard / N > 0.77 && hard / N < 0.83, `어려운 낱말의 비율 ${(hard / N).toFixed(3)}`);
+  assert.ok(hit.size > DRAW_WORDS.length * 0.97, `거의 모든 낱말이 나온다 (${hit.size}/${DRAW_WORDS.length})`);
+  // 어려운 낱말만·쉬운 낱말만 있는 목록에서도 돈다
+  assert.ok(D.wordPick(12345, 10, 0) >= 0 && D.wordPick(12345, 10, 10) < 10);
+  // 이미 나온 번호는 피한다: 그 번호가 나올 시각이어도 다른 낱말이 된다
+  for (let i = 0; i < 3000; i++) {
+    const sec = 1_800_000_000_000 + i * 104729, first = PICK(sec), again = PICK(sec, [first]);
+    assert.notEqual(again, first);
+    assert.equal(again, PICK(sec, [first]), '다시 뽑는 것도 시각에서 정해진다');
+    assert.notEqual(PICK(sec, [first, again]), again);
+  }
+  // 한 판 (여덟 명 × 두 바퀴 = 16차례): 차례마다 그 전의 낱말을 피하면 같은 낱말이 다시 나오지 않는다
+  let dupWithout = 0;
+  for (let gme = 0; gme < 400; gme++) {
+    const used = [], plain = new Set();
+    let sec = 1_800_000_000_000 + gme * 86_400_123;
+    for (let n = 1; n <= D.DRAW_MAX * D.DRAW_ROUNDS; n++) {
+      sec += 20000 + ((gme * 7919 + n * 104729) % 70000);
+      const w = PICK(sec, used);
+      assert.ok(!used.includes(w), `판 ${gme} 차례 ${n}`);
+      used.push(w);
+      const p = PICK(sec); if (plain.has(p)) dupWithout++; plain.add(p);
+    }
+  }
+  assert.ok(dupWithout > 0, '피하지 않으면 400판 가운데 겹치는 판이 나온다 (그래서 넣었다)');
+});
+
+test('제시어 뽑기: 피할 번호는 지난 판에서 실어 온 것과 이 판의 앞선 차례들이다 (뽑을 때와 공개할 때 같아야 한다)', () => {
+  const g = { n: 3, used: { p0: 7, p1: 900, t1: 11, t2: 12, t3: 13, t4: 14, x: 'a', t0: 1.5 } };
+  assert.deepEqual(D.usedOf(g).sort((a, b) => a - b), [7, 11, 12, 900], '지금 차례(t3)와 그 뒤는 뺀다');
+  assert.deepEqual(D.usedOf({ n: 1 }), []);
+  assert.deepEqual(D.usedOf(null), []);
+  assert.deepEqual(D.roundsOrder(['a', 'b', 'c']), ['a', 'b', 'c', 'a', 'b', 'c'], '두 바퀴: 순서를 두 번 이어 적는다');
+  assert.equal(D.DRAW_ROUNDS, 2);
+});
+
 test('맞히는 글: 빈칸·대소문자를 무시하고, 목록에 없는 글은 -1', () => {
   const i = DRAW_WORDS.indexOf('붕어빵');
   assert.ok(i >= 0);
@@ -86,6 +144,12 @@ test('맞히는 글: 빈칸·대소문자를 무시하고, 목록에 없는 글�
   assert.equal(D.guessIndex('   ', DRAW_WORDS), -1);
   assert.equal(D.guessIndex('ABC', ['abc']), 0);
   assert.equal(D.wordLen('붕어빵'), 3);
+  // 속담: 빈칸을 넣든 빼든 맞고, 글자 수 힌트는 빈칸을 빼고 센다
+  const j = DRAW_WORDS.indexOf('그림의 떡');
+  assert.ok(j >= DRAW_HARD_FROM);
+  assert.equal(D.guessIndex('그림의떡', DRAW_WORDS), j);
+  assert.equal(D.guessIndex('그림의 떡', DRAW_WORDS), j);
+  assert.equal(D.wordLen('그림의 떡'), 4);
 });
 
 test('순서·순위: 먼저 참가한 사람부터 그리고, 나간 사람의 차례는 건너뛴다', () => {
@@ -98,6 +162,12 @@ test('순서·순위: 먼저 참가한 사람부터 그리고, 나간 사람의 
   assert.equal(D.nextTurn(g, (u) => u !== 'b'), 3, '나간 사람은 건너뛴다');
   assert.equal(D.nextTurn({ ...g, n: 3 }, () => true), 0, '마지막 차례 뒤에는 끝');
   assert.equal(D.nextTurn(g, (u) => u === 'a'), 0, '남은 사람이 없으면 끝');
+  // 두 바퀴: 한 바퀴가 끝나면 첫 사람부터 다시, 두 바퀴가 끝나면 끝. 나간 사람은 두 번째 바퀴에서도 건너뛴다
+  const two = { n: 3, tot: 6, ord: D.roundsOrder(['a', 'b', 'c']) };
+  assert.equal(D.nextTurn(two, () => true), 4);
+  assert.equal(D.orderOf(two)[4 - 1], 'a');
+  assert.equal(D.nextTurn(two, (u) => u !== 'a'), 5);
+  assert.equal(D.nextTurn({ ...two, n: 6 }, () => true), 0);
   assert.deepEqual(D.orderOf({ ord: { 0: 'a', 1: 'b', 2: 'c' } }), ['a', 'b', 'c'], 'DB 는 배열을 번호 칸으로 돌려준다');
   assert.deepEqual(D.drawRank(p).map((r) => r.uid), ['a', 'b', 'c'], '점수 같으면 먼저 참가한 순');
   assert.deepEqual(D.drawTops(p), ['a', 'b'], '동점 1등은 여럿');
@@ -149,7 +219,7 @@ test('규칙의 숫자가 화면의 숫자와 같다 (차례 80초 · 채팅 1.5
   assert.ok(blk.includes(`+ ${D.DRAW_STALL_MS}`), '멈춘 판 정리');
   assert.ok(blk.includes(`rooms/${D.DRAW_ROOM}/members/`), '방 이름');
   assert.ok(blk.includes(`'${D.DRAW_NOBODY}'`), '맞힌 사람 없음 표시');
-  assert.ok(blk.includes(`newData.child('tot').val() >= ${D.DRAW_MIN} && newData.child('tot').val() <= ${D.DRAW_MAX}`), '판의 차례 수: 세 명부터 여덟 명까지');
+  assert.ok(blk.includes(`newData.child('tot').val() >= ${D.DRAW_MIN * D.DRAW_ROUNDS} && newData.child('tot').val() <= ${D.DRAW_MAX * D.DRAW_ROUNDS}`), '판의 차례 수: 세 명부터 여덟 명까지, 두 바퀴 (6~16)');
   // 화면이 기다리는 시간은 규칙이 받는 시간보다 길다 (시계가 조금 달라도 거부되지 않게)
   assert.ok(blk.includes('+ 3000') && D.DRAW_RESULT_MS > 3000);
   assert.ok(blk.includes('+ 8000') && D.DRAW_END_MS > 8000);
@@ -183,7 +253,7 @@ test('진행: 그리는 사람은 숨은 칸에 서버 시각을 적어 제시�
   assert.equal(mgr.myWord(), null, '아직 제시어를 모른다');
   await tickAll(mgr);
   assert.deepEqual(FB.sets.map((s) => s[0]), ['draw/sec'], '숨은 칸에 한 번 적는다');
-  const word = DRAW_WORDS[D.wordIndex(FB.sec, DRAW_WORDS.length)];
+  const word = DRAW_WORDS[PICK(FB.sec)];
   assert.equal(mgr.myWord(), word);
   assert.deepEqual(FB.updates, [{ 'draw/o/g/len': D.wordLen(word) }], '글자 수만 판에 적는다 (제시어는 어디에도 적지 않는다)');
   assert.ok(!JSON.stringify(FB.updates).includes(word));
@@ -201,7 +271,7 @@ test('진행: 그리는 사람의 화면이 판정한다 (제시어와 같은 �
   FB.sec = 1_800_000_222_222;
   mgr.onGame(game());
   await tickAll(mgr);
-  const idx = D.wordIndex(FB.sec, DRAW_WORDS.length);
+  const idx = PICK(FB.sec);
   FB.updates.length = 0;
   mgr.onChat('c1', { u: 'a', n: '가', t: '틀린 글', i: -1, ts: FB.now });
   mgr.onChat('c2', { u: 'me', n: '나', t: DRAW_WORDS[idx], i: idx, ts: FB.now });
@@ -228,7 +298,7 @@ test('진행: 코인은 서버가 받아들인 결과에만 준다 (한 번만. 
   s.mgr.onGame(game({ win: { u: 'a', k: 'c1', at: FB.now + 37 } })); // 같은 결과가 시각만 달라 또 온다 (내가 쓴 서버 시각은 두 번 온다)
   await settle();
   assert.deepEqual(s.earned, [D.DRAW_COIN_GUESS]);
-  assert.equal(s.mgr.revealed(), DRAW_WORDS[D.wordIndex(1_800_000_333_333, DRAW_WORDS.length)], '끝난 차례의 정답은 모두가 읽는다');
+  assert.equal(s.mgr.revealed(), DRAW_WORDS[PICK(1_800_000_333_333)], '끝난 차례의 정답은 모두가 읽는다');
   // 그린 사람
   s = setup('me'); FB.gets['draw/sec'] = 1_800_000_333_333;
   s.mgr.onGame(game({ win: { u: 'a', k: 'c1', at: FB.now } }));
@@ -239,7 +309,7 @@ test('진행: 코인은 서버가 받아들인 결과에만 준다 (한 번만. 
   // 내 쓰기가 진행 중일 때 화면에 먼저 비친 결과로는 주지 않는다: 거부되면 되돌아온다
   s = setup('me'); FB.sec = 1_800_000_444_444;
   s.mgr.onGame(game()); await tickAll(s.mgr);
-  const idx = D.wordIndex(FB.sec, DRAW_WORDS.length);
+  const idx = PICK(FB.sec);
   FB.fail = true;
   s.mgr.onChat('c9', { u: 'a', n: '가', t: 'x', i: idx, ts: FB.now });
   s.mgr.onGame(game({ len: 1, win: { u: 'a', k: 'c9', at: FB.now } })); // 내 쓰기가 화면에 먼저 반영됐다
@@ -296,6 +366,42 @@ test('진행: 결과를 보여 준 뒤 다음 차례로 (다음에 그릴 사람
   assert.deepEqual(flat(), { 'draw/o/g': null, 'draw/o/s': null, 'draw/o/c': null, 'draw/sec': null });
 });
 
+test('진행: 같은 낱말이 또 나오지 않게, 끝난 차례의 정답 번호를 다음 차례로 넘기는 쓰기에 적고 그 뒤의 제시어는 그것을 피한다', async () => {
+  // 맞히는 사람(a)의 화면: 차례가 끝나 정답을 읽었다 → 다음 차례로 넘기면서 그 번호를 적는다
+  const X = 1_800_000_555_555, first = PICK(X);
+  let s = setup('a'); FB.gets['draw/sec'] = X;
+  s.mgr.onGame(game({ win: { u: D.DRAW_NOBODY, at: FB.now } }));
+  await settle(); FB.updates.length = 0;
+  assert.equal(s.mgr.revealed(), DRAW_WORDS[first]);
+  FB.now += D.DRAW_RESULT_MS + 100; await tickAll(s.mgr);
+  assert.equal(flat()['draw/o/g/used/t1'], first, '끝난 차례(1)의 정답 번호');
+  assert.equal(flat()['draw/o/g/n'], 2);
+  // 정답을 못 읽은 화면(제시어를 뽑기 전에 끝난 차례)은 적지 않는다
+  s = setup('a'); s.mgr.onGame(game({ win: { u: D.DRAW_NOBODY, at: FB.now } })); await settle(); FB.updates.length = 0;
+  FB.now += D.DRAW_RESULT_MS + 100; await tickAll(s.mgr);
+  assert.ok(!Object.keys(flat()).some((k) => k.startsWith('draw/o/g/used')));
+  // 다음에 그리는 사람: 숨은 시각이 앞 차례와 같은 낱말을 가리켜도 다른 낱말을 뽑는다. 글자 수 힌트도 그 낱말의 것
+  let Y = X + 31337; while (PICK(Y) !== first) Y += 1;
+  s = setup('me'); FB.sec = Y;
+  s.mgr.onGame(game({ n: 2, d: 'me', used: { t1: first } }));
+  await tickAll(s.mgr);
+  const mine = PICK(Y, [first]);
+  assert.notEqual(mine, first);
+  assert.equal(s.mgr.myWord(), DRAW_WORDS[mine]);
+  assert.equal(flat()['draw/o/g/len'], D.wordLen(DRAW_WORDS[mine]));
+  // 맞히는 쪽도 같은 기록으로 같은 정답을 읽는다 (그 차례가 끝난 뒤)
+  s = setup('a'); FB.gets['draw/sec'] = Y;
+  s.mgr.onGame(game({ n: 2, d: 'me', used: { t1: first }, win: { u: D.DRAW_NOBODY, at: FB.now } }));
+  await settle();
+  assert.equal(s.mgr.revealed(), DRAW_WORDS[mine]);
+  // 지난 판들: 이 방에서 본 정답을 다음 판을 시작할 때 실어 준다
+  s.mgr.game = null; FB.updates.length = 0;
+  await s.mgr.start();
+  const g = flat()['draw/o/g'];
+  assert.deepEqual(Object.values(g.used), [mine], '방금 본 정답은 새 판에서도 피한다');
+  assert.ok(Object.keys(g.used).every((k) => k[0] === 'p'));
+});
+
 test('진행: 판이 끝나면 1등이 보너스를 받는다 (동점이면 모두, 0점이면 아무도. 한 번만)', () => {
   const scored = () => ({ me: P('나', 1, 4), a: P('가', 2, 4), b: P('나라', 3, 1) });
   let s = setup('me'); s.mgr.players = scored();
@@ -309,7 +415,7 @@ test('진행: 판이 끝나면 1등이 보너스를 받는다 (동점이면 모�
   assert.deepEqual(s.earned, [], '점수를 낸 사람이 없는 판');
 });
 
-test('진행: 시작은 참가자 셋부터, 참가한 순서로 그린다. 점수·획·방 채팅·숨은 칸을 같이 비운다', async () => {
+test('진행: 시작은 참가자 셋부터, 참가한 순서로 두 바퀴를 돈다. 점수·획·방 채팅·숨은 칸을 같이 비운다', async () => {
   let s = setup('me'); delete s.mgr.players.b;
   assert.equal(s.mgr.canStart(), false);
   await s.mgr.start();
@@ -318,7 +424,8 @@ test('진행: 시작은 참가자 셋부터, 참가한 순서로 그린다. 점�
   assert.equal(s.mgr.canStart(), true);
   await s.mgr.start();
   const u = flat(), g = u['draw/o/g'];
-  assert.deepEqual([g.st, g.n, g.tot, g.d, g.ord], ['play', 1, 3, 'me', ['me', 'a', 'b']]);
+  assert.deepEqual([g.st, g.n, g.tot, g.d, g.ord], ['play', 1, 6, 'me', ['me', 'a', 'b', 'me', 'a', 'b']], '세 명이면 여섯 차례 (2026-12-01 건의: 한 바퀴는 아쉽다)');
+  assert.ok(!('used' in g), '이 방에서 본 정답이 없으면 실어 줄 것도 없다');
   assert.ok(typeof g.id === 'string' && g.id.length > 0);
   assert.deepEqual([u['draw/o/s'], u['draw/o/c'], u['draw/sec']], [null, null, null]);
   assert.deepEqual([u['draw/o/p/me/s'], u['draw/o/p/a/s'], u['draw/o/p/b/s']], [0, 0, 0]);

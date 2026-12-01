@@ -13,11 +13,11 @@ import { serverNow, onNewChild } from '../firebase/db';
 import { sfx } from './audio';
 import {
   DRAW_MIN, DRAW_TURN_MS, DRAW_RESULT_MS, DRAW_END_MS, DRAW_STALL_MS, DRAW_GUESS_GAP_MS, DRAW_CHAT_MAX, DRAW_PTS_GUESS, DRAW_PTS_DRAW,
-  DRAW_COIN_GUESS, DRAW_COIN_DRAW, DRAW_COIN_TOP, DRAW_NOBODY, STROKE_IDS, SEG_MAX_PTS,
-  wordIndex, wordLen, guessIndex, drawOrder, orderOf, nextTurn, drawTops, drawRank, turnLeft, encodeSeg, decodeOp,
+  DRAW_COIN_GUESS, DRAW_COIN_DRAW, DRAW_COIN_TOP, DRAW_NOBODY, STROKE_IDS, SEG_MAX_PTS, DRAW_RECENT_MAX,
+  wordPick, usedOf, wordLen, guessIndex, drawOrder, roundsOrder, orderOf, nextTurn, drawTops, drawRank, turnLeft, encodeSeg, decodeOp,
   type DrawPlayer, type DrawGame, type DrawChat, type DrawOp,
 } from '../shared/draw';
-import { DRAW_WORDS } from '../shared/drawwords';
+import { DRAW_WORDS, DRAW_HARD_FROM } from '../shared/drawwords';
 import type { WorldCtx } from './state';
 
 export type DrawPhase = 'lobby' | 'play' | 'result' | 'end';
@@ -43,6 +43,7 @@ export class DrawMgr {
   private strokeId = 0;
   private lastChatAt = 0;
   private lastTry = 0;
+  private recent: number[] = [];            // 이 방에서 내가 본 정답들 (지난 판들 포함. 방을 나갔다 와도 남긴다): 판을 시작할 때 "또 나오면 안 되는 낱말"로 실어 준다
 
   constructor(private w: WorldCtx) {}
 
@@ -102,13 +103,16 @@ export class DrawMgr {
     try { await onDisconnect(me).cancel(); await remove(me); } catch { /* 연결이 끊겼으면 onDisconnect 가 지운다 */ }
   }
 
-  // 판 시작: 지금 참가한 사람들이 참가한 순서로 한 번씩 그린다. 점수·획·방 채팅·숨은 칸을 같은 쓰기에서 비운다
+  // 판 시작: 지금 참가한 사람들이 참가한 순서로 두 바퀴를 돈다 (ord 에 순서를 두 번 이어 적는다). 점수·획·방 채팅·숨은 칸을 같은 쓰기에서 비운다.
+  // 이 방에서 최근에 나온 정답들을 used 에 실어 준다: 판이 바뀌어도 방금 나온 낱말이 또 나오지 않는다 (shared/draw.ts "같은 낱말이 또 나오지 않게")
   async start(): Promise<void> {
     if (!this.canStart() || this.busy) return;
-    const ord = drawOrder(this.players);
+    const ord = roundsOrder(drawOrder(this.players));
     const id = push(ref(db, 'draw/o/g')).key!;
+    const used: Record<string, number> = {};
+    this.recent.slice(-DRAW_RECENT_MAX).forEach((i, k) => { used['p' + k] = i; });
     const upd: Record<string, unknown> = {
-      'draw/o/g': { id, st: 'play', n: 1, tot: ord.length, d: ord[0], at: serverTimestamp(), ord },
+      'draw/o/g': { id, st: 'play', n: 1, tot: ord.length, d: ord[0], at: serverTimestamp(), ord, ...(Object.keys(used).length ? { used } : {}) },
       'draw/o/s': null, 'draw/o/c': null, 'draw/sec': null,
     };
     for (const uid of Object.keys(this.players)) upd[`draw/o/p/${uid}/s`] = 0;
@@ -158,14 +162,19 @@ export class DrawMgr {
   }
   // 끝난 차례의 정답: 숨은 칸이 이제 모두에게 열렸다. 그린 사람은 이미 알고 있다
   private async reveal(key: string): Promise<string | null> {
-    if (this.wordFor === key && this.word >= 0) { this.shown = this.word; this.shownFor = key; this.emit(); return DRAW_WORDS[this.word]; }
+    if (this.wordFor === key && this.word >= 0) { this.shown = this.word; this.shownFor = key; this.remember(this.word); this.emit(); return DRAW_WORDS[this.word]; }
     try {
       const sec = (await get(ref(db, 'draw/sec'))).val() as number | null;
       if (this.key() !== key) return null;
       if (typeof sec !== 'number') { this.shown = -2; this.shownFor = key; this.emit(); return null; }
-      this.shown = wordIndex(sec, DRAW_WORDS.length); this.shownFor = key; this.emit();
+      this.shown = wordPick(sec, DRAW_WORDS.length, DRAW_HARD_FROM, usedOf(this.game)); this.shownFor = key; this.remember(this.shown); this.emit();
       return DRAW_WORDS[this.shown] ?? null;
     } catch { return null; }
+  }
+  private remember(i: number): void {
+    if (i < 0 || this.recent.includes(i)) return;
+    this.recent.push(i);
+    if (this.recent.length > DRAW_RECENT_MAX * 2) this.recent.shift();
   }
 
   // ---- 0.5초마다: 내가 맡을 진행이 있나 ----
@@ -201,7 +210,7 @@ export class DrawMgr {
       let sec = (await get(r)).val() as number | null;
       if (typeof sec !== 'number') { await set(r, serverTimestamp()); sec = (await get(r)).val() as number | null; }
       if (typeof sec === 'number' && this.key() === key) {
-        this.word = wordIndex(sec, DRAW_WORDS.length); this.wordFor = key;
+        this.word = wordPick(sec, DRAW_WORDS.length, DRAW_HARD_FROM, usedOf(this.game)); this.wordFor = key; // 어려운 낱말 위주로, 이미 나온 낱말은 피해서
         const len = wordLen(DRAW_WORDS[this.word]); // 글자 수만 모두에게 알린다 (힌트)
         if (this.game && this.game.len !== len) await update(ref(db), { 'draw/o/g/len': len });
       }
@@ -218,7 +227,9 @@ export class DrawMgr {
   }
   private async advance(next: number): Promise<void> {
     const g = this.game; if (!g) return;
-    if (next) await this.write({ 'draw/o/g/n': next, 'draw/o/g/d': orderOf(g)[next - 1], 'draw/o/g/at': serverTimestamp(), 'draw/o/g/win': null, 'draw/o/g/len': null, 'draw/o/s': null, 'draw/sec': null });
+    // 방금 끝난 차례의 정답 번호를 같이 적는다: 이 판의 남은 차례에 그 낱말이 또 나오지 않게 (아직 못 읽었으면 적지 않는다: 그 낱말만 다시 나올 수 있다)
+    const seen = this.shownFor === this.key(g) && this.shown >= 0 ? { [`draw/o/g/used/t${g.n}`]: this.shown } : {};
+    if (next) await this.write({ 'draw/o/g/n': next, 'draw/o/g/d': orderOf(g)[next - 1], 'draw/o/g/at': serverTimestamp(), 'draw/o/g/win': null, 'draw/o/g/len': null, 'draw/o/s': null, 'draw/sec': null, ...seen });
     else await this.write({ 'draw/o/g/st': 'end', 'draw/o/g/end': serverTimestamp(), 'draw/o/s': null });
   }
   // 진행을 바꾸는 쓰기 하나. 거부돼도(남이 먼저 했다) 조용히 넘어간다. 끝난 뒤에 상태에 따르는 일을 한다

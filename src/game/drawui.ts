@@ -105,7 +105,7 @@ export class DrawPanel {
       b.className = 'dbanner' + (ph === 'lobby' || ph === 'end' ? ' full' : ph === 'result' ? ' strip' : drawing && !myWord ? ' strip' : ' off');
       if (ph === 'lobby') {
         b.append(el('div', { class: 'big', text: `참가 ${d.count()}명` }));
-        b.append(el('div', { class: 'sub', text: d.count() >= DRAW_MIN ? '참가한 사람이 한 번씩 그리면 끝나요.' : `${DRAW_MIN}명부터 시작할 수 있어요.` }));
+        b.append(el('div', { class: 'sub', text: d.count() >= DRAW_MIN ? '참가한 사람이 두 번씩 그리면 끝나요. (두 바퀴)' : `${DRAW_MIN}명부터 시작할 수 있어요.` }));
         if (rank.length) b.append(el('div', { class: 'names', text: rank.map((r) => r.n).join(' · ') }));
         const row = el('div', { class: 'row' });
         const j = el('button', { class: 'btn' + (joined ? '' : ' primary'), text: joined ? '참가 취소' : '참가' });
