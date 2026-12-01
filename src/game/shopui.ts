@@ -6,9 +6,10 @@ import { drawHat, nameStyle, titleStyle, petCanvas, petLookCanvas } from './cosm
 import {
   HATS, PINS, WINGS, HANDS, NAME_COLORS, FX, TITLES, BUBBLES, GOLD_COST, PET_GOODS, PET_HATS, PET_GLASSES, FISH_GOODS, PUSH_GOODS, GEAR_GOODS, ROD_GOODS, NET_GOODS, TOGGLE_KEY, SKI_GLOVES, SKI_GLOVES_EQ, GIFT_MSG_MAX, priceOf, fmtCoins, autoItemMs, autoKindOf, type ShopItem, type CosmeticKind,
   PET_FOOD, PET_RANGE_LEVEL, PET_GUARD_LEVEL, PET_SPEED_PER_LEVEL, PET_LEVEL_XP, petLevel, petNextXp, petScale, petGuard, foodPrice, foodCost, SCROLL, ROD_MAX_STARS, enhanceChance, starFactor,
-  BAT, DARK_BAT, AVATAR_TICKET, NICK_TICKET, ICE_ROD, KING_ROD_ID, KING_CRAFT_GOLD, KING_ENHANCE_GOLD, KING_NEED_STARS, KING_BASE_STARS, KING_MAX_STARS, kingChance, isXmasItem, TITLE_NEEDS, SELL_PCT, sellPrice, CUSTOM_TITLE_ID, TITLE_NAME_FEE,
+  BAT, DARK_BAT, KICK_GEAR, kickCoinPrice, AVATAR_TICKET, NICK_TICKET, ICE_ROD, KING_ROD_ID, KING_CRAFT_GOLD, KING_ENHANCE_GOLD, KING_NEED_STARS, KING_BASE_STARS, KING_MAX_STARS, kingChance, isXmasItem, TITLE_NEEDS, SELL_PCT, sellPrice, CUSTOM_TITLE_ID, TITLE_NAME_FEE,
 } from '../shared/shop';
 import { xmasSeason } from '../shared/season';
+import { KICK_SPEND_POINTS } from '../shared/flyingkick';
 import { serverNow } from '../firebase/db';
 import { fmtGold, PICK_MAX, PICK_TOTAL_COST, pickAttempts, pickBonus } from '../shared/mine';
 import { woodBonus } from '../shared/home';
@@ -22,7 +23,8 @@ export interface ShopHost {
   lookupId?: (id: string) => Promise<{ uid: string; nick: string } | null>; // 아이디로 찾기
   namePet?: (id: string) => void;                                      // 펫 이름 짓기 (2026-11-20)
   nameTitle?: () => void;                                              // 작명 칭호의 글자 짓기 (2026-11-27)
-  previewFx?: (id: string) => void;                                    // 이펙트를 잠깐 입혀 본다 (2026-11-19 건의. 내 화면에만)
+  kick?: { on: () => boolean; set: (on: boolean) => void };             // 날라차기 장착 (배우는 값 없음. 쓸 때마다 드는 값만 보여 준다)
+  previewFx?: (id: string) => void;                                  // 이펙트를 잠깐 입혀 본다 (2026-11-19 건의. 내 화면에만)
   catchTotals?: () => Promise<{ fish: number; bug: number }>;          // 내 누적 낚시·채집 마릿수 (달성 칭호의 조건. 2026-11-25)
 }
 
@@ -419,6 +421,20 @@ export function openShop(h: ShopHost): void {
       row.append(el('div', { class: 'row', style: 'gap:4px' }, [b, giftBtn(it, price)]));
       return row;
     };
+    // 🦶 날라차기: 사지 않고 장착만 한다. 쓸 때마다 드는 값만 보이고 동작은 설명하지 않는다
+    const kickRow = (k: NonNullable<ShopHost['kick']>) => {
+      const on = k.on();
+      const row = el('div', { class: 'shop-good' });
+      row.append(el('div', { class: 'ic', text: KICK_GEAR.icon }), el('div', { class: 'txt' }, [
+        el('div', { class: 'nm', text: KICK_GEAR.name + (on ? ' · 장착 중' : '') }),
+        el('div', { class: 'ds', text: `사용할 때마다 농사 포인트 ${KICK_SPEND_POINTS}P + ${fmtCoins(kickCoinPrice(prices))}` }),
+      ]));
+      const b = el('button', { class: 'btn small' + (on ? '' : ' primary'), text: on ? '해제' : '장착' });
+      b.dataset.gear = 'kick';
+      b.onclick = () => { k.set(!on); render('[data-gear="kick"]'); };
+      row.append(el('div', { class: 'row', style: 'gap:4px' }, [b]));
+      return row;
+    };
     // ⛏ 곡괭이 (코인 전용·확정 업그레이드, 최고 Lv.10): 단계마다 F 한 번에 치는 횟수(단계+1)와 곡괭이질 보너스(단계/2 개)가 는다. 금덩이·주문서·선물 없음
     const goldRange = (lv: number) => `${1 + pickBonus(lv)}~${3 + pickBonus(lv)}개`;
     const pickRow = () => {
@@ -549,7 +565,10 @@ export function openShop(h: ShopHost): void {
     for (const it of PUSH_GOODS) box.append(gearRow(it, '밀치기 쿨타임이 줄었습니다.', it.id === 'push2' && !h.wallet.owns('push1') ? '날쌘 손을 먼저 사야 합니다' : undefined));
     box.append(el('h4', { style: 'margin:10px 0 0', text: '🏅 고급 장비' }));
     const after: Record<string, string> = { wave: '이제 밀치기(0)가 앞 4×4칸의 모두를 두 칸 밀어냅니다.', tossbag: '앞 4×4칸 모두에게 던집니다.', pusharmor: '바로 입었습니다. 밀치기가 안 먹힙니다.', tossarmor: '바로 입었습니다. 말랑이가 안 먹힙니다.', hook: '이제 끌기(R)로 앞 4×4칸 안의 한 명을 끌어옵니다.', mawaphone: 'Y 키(폰은 📺 버튼)로 어디서나 클럽 방송을 켜고 끕니다.' };
-    for (const it of GEAR_GOODS) box.append(gearRow(it, after[it.id] || ''));
+    for (const it of GEAR_GOODS) {
+      box.append(gearRow(it, after[it.id] || ''));
+      if (it.id === 'wave' && h.kick) box.append(kickRow(h.kick));
+    }
     return box;
   };
 

@@ -1,6 +1,6 @@
 // 바닥/오브젝트 타일을 코드로 그려 캐시한다.
 import { PixelBuf, shade, mix } from './pixel';
-import { G, G_GOLD, G_ICE, G_ICE_HOLE, G_SNOW, O, O_BED, O_CHEST, O_FIREPLACE, O_AQUARIUM, O_PIANO, O_TV, O_GOLD_VASE, O_GOLD_STATUE, O_SPEAKER, O_DJ, O_ARCADE_ZOO, O_XMAS_TREE, WALLPAPER_BASE, WALLPAPER_COUNT } from './map';
+import { G, G_GOLD, G_ICE, G_ICE_HOLE, G_SNOW, O, O_BED, O_CHEST, O_FIREPLACE, O_AQUARIUM, O_PIANO, O_TV, O_GOLD_VASE, O_GOLD_STATUE, O_SPEAKER, O_DJ, O_ARCADE_ZOO, O_XMAS_TREE, O_FARM_PLOT, WALLPAPER_BASE, WALLPAPER_COUNT } from './map';
 import { TILE } from '../shared/config';
 import { seededRandom } from '../shared/hash';
 
@@ -572,6 +572,12 @@ function drawObject(id: number): PixelBuf | null {
     case O.FLOWERBED:
       one.rect(1, 4, 30, 26, '#6b4a2b'); one.rect(3, 6, 26, 22, '#8a5f3a');
       for (let i = 0; i < 9; i++) { const x = 5 + (i % 3) * 9, y = 8 + Math.floor(i / 3) * 7; const c = [P.flower1, P.flower2, P.flower3, '#b57bee'][i % 4]; one.px(x, y - 1, c); one.px(x - 1, y, c); one.px(x + 1, y, c); one.px(x, y + 1, c); one.px(x, y, '#ffe9a8'); one.px(x, y + 2, '#2f7a2f'); }
+      return one.outline(P.outline);
+    case O_FARM_PLOT:
+      // 앞마당 밭: 둑으로 둘러싼 맨 흙. 간 이랑과 작물은 render.ts 가 얹는다
+      one.rect(1, 4, 30, 26, '#6b4a2b'); one.rect(3, 6, 26, 22, '#8a5f3a');
+      for (const [x, y] of [[7, 10], [19, 13], [11, 20], [23, 22], [6, 24]]) { one.px(x, y, '#6b4a2b'); one.px(x + 1, y, '#6b4a2b'); }
+      one.px(24, 9, '#4f9a3e'); one.px(25, 8, '#4f9a3e'); one.px(10, 26, '#4f9a3e');
       return one.outline(P.outline);
     case O.UMBRELLA:
       for (let j = 0; j < 14; j++) { const w = 4 + j * 2; tall.hline(16 - w / 2, 6 + j, w, j % 4 < 2 ? P.umbrella1 : P.umbrella2); }

@@ -304,7 +304,7 @@ let rules;
 let bytes;
 try {
   mkdirSync(join(temp, 'tools'));
-  for (const p of ['tools/gen-rules.cjs', 'tools/gen-gate.cjs', 'database.rules.json', 'hours.json', 'holidays.json']) copyFileSync(join(ROOT, p), join(temp, p));
+  for (const p of ['tools/gen-rules.cjs', 'tools/gen-gate.cjs', 'tools/gen-christmas-rules.cjs', 'database.rules.json', 'hours.json', 'holidays.json']) copyFileSync(join(ROOT, p), join(temp, p));
   execFileSync(process.execPath, [join(temp, 'tools/gen-rules.cjs'), 'final']);
   execFileSync(process.execPath, [join(temp, 'tools/gen-gate.cjs')]);
   rules = JSON.parse(readFileSync(join(temp, 'database.rules.deploy.json'), 'utf8')).rules;

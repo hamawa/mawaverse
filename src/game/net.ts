@@ -8,6 +8,7 @@ import { serverNow, mergeConfig, syncServerTime } from '../firebase/db';
 import { STEP_MS, HEARTBEAT_MS, STALE_MS, AFK_AFTER_MS, CLIENT_VERSION, HOOK_SLIDE_MS, LEAVE_NOTICE_MS } from '../shared/config';
 import type { Dir, PlayerState, PushEvent, PullEvent, TpEvent } from '../shared/types';
 import { dayKey } from '../shared/util';
+import { kickPushDistance, kickUpdate, kickLanded, kickEmoteMatches, kickDashSlide, kickSlide, inWaveReach, waveDir, waveDistance, KICK_EMOTE, KICK_BIND_MS, KICK_LAND_WAIT_MS, KICK_WAVE_WAIT_MS, type KickCue } from '../shared/flyingkick';
 import { poseForEmote } from './render';
 import { inFront, dirVec } from './area';
 import type { WorldCtx, RemotePlayer } from './state';
@@ -18,7 +19,7 @@ import { batGuardField, ANON, type BatKind, cleanPetName, CUSTOM_TITLE_ID, clean
 
 import { sfx, sfxAt, type Sfx } from './audio';
 // 남의 동작(이모트)에 붙는 소리: 밀치기·잠자리채·말랑이·삽질(도끼질)·끌기
-const EMOTE_SFX: Record<number, Sfx> = { 10: 'push', 11: 'swing', 12: 'toss', 13: 'chop', 14: 'pull' };
+const EMOTE_SFX: Record<number, Sfx> = { 10: 'push', 11: 'swing', 12: 'toss', 13: 'chop', 14: 'pull', 16: 'push' };
 
 // 착용 중인 꾸미기를 presence 에 싣는다 (짧은 키). 규칙이 "가진 것만" 허용하므로 보유 목록에 없는 건 뺀다 (어긋난 데이터로 입장이 막히지 않게)
 // pl: 데리고 있는 펫의 누적 먹이 (지갑 px 값. 규칙이 지갑과 대조). 펫이 없으면 싣지 않는다
@@ -255,7 +256,9 @@ export class Net {
         } else if (st.x !== rp.toX || st.y !== rp.toY) {
           const dist = Math.abs(st.x - rp.toX) + Math.abs(st.y - rp.toY);
           rp.prevX = rp.toX; rp.prevY = rp.toY; // 떠난 칸 (펫이 따라올 자리)
-          if (dist > 1) { rp.x = st.x; rp.y = st.y; rp.fromX = st.x; rp.fromY = st.y; }
+          const slide = dist > 1 ? this.kickSlideMs(uid, st, rp.toX, rp.toY) : 0;
+          if (slide) { rp.fromX = rp.x; rp.fromY = rp.y; rp.moveStart = now; rp.moveDur = slide; } // 날라차기로 달려온 사람·날아간 사람만: 받은 쪽(자기 화면)과 같은 속도로 미끄러진다. 다른 여러 칸 이동은 그대로 건너뛴다
+          else if (dist > 1) { rp.x = st.x; rp.y = st.y; rp.fromX = st.x; rp.fromY = st.y; }
           else {
             rp.fromX = rp.x; rp.fromY = rp.y; rp.moveStart = now;
             // 상대가 달리면 위치 갱신 간격이 짧다: 그 간격으로 보간해 실제 속도를 따라간다
@@ -333,6 +336,8 @@ export class Net {
       if (!pusher || !w.onMyMap(pusher.st)) return;
       const rx = Math.round(w.me.x - pusher.toX), ry = Math.round(w.me.y - pusher.toY);
       if (Math.abs(p.dx) + Math.abs(p.dy) !== 1) return;
+      if (p.k === 1) { this.kickLands(p, performance.now()); return; } // 날라차기: 쓴 사람이 달려와 바로 옆에 선 뒤에 맞는다
+      if (p.k === 2) { if (typeof p.p === 'string') this.kickWave(p, performance.now()); return; } // 날라차기 충격파: 맞은 사람이 정말 날아간 뒤에 밀린다
       if (p.n === 2) {
         // 장풍: 미는 사람의 앞 4칸 × 옆 4칸 안에 내가 있어야 한다 (방향은 그 사람이 보는 쪽). 💨 효과는 막혀도 그린다
         if (!inFront(rx, ry, p.dx, p.dy)) return;
@@ -513,6 +518,76 @@ export class Net {
     return sent(update(ref(db), { [`players/${targetUid}/push`]: { f: this.w.uid, dx, dy, t: serverTimestamp(), ...(bat ? { b: bat } : {}) }, ...this.batCost([{ uid: targetUid, kind: bat }], '밀치기') }));
   }
   // 거북이 등껍질 되받아치기 (2026-11-10): r 표시가 있으면 받는 쪽이 다시 되받지 않는다
+  // 날라차기가 닿는 순간: 보낸 사람이 같은 맵에서 달리기를 마치고 내 바로 옆(방향 dx,dy)에 서 있을 때만, 그때의 충돌로 다시 계산해 날아간다 (KICK_LAND_WAIT_MS 안에 못 오면 버린다).
+  // 맞은 사람(k=1)은 철벽 갑옷·펫 방어도 뚫는다 (카지노·벽돌집 안은 위에서 이미 걸러진다). 값을 낸 쓰기는 규칙이 이미 확인했다
+  private kickLands(p: PushEvent, since: number): void {
+    const w = this.w;
+    if (performance.now() - since > KICK_LAND_WAIT_MS) return;
+    const pusher = w.players.get(p.f);
+    if (!pusher || !w.onMyMap(pusher.st) || w.me.roomId || w.homeSafe()) return;
+    w.settleIfStalled();
+    const rx = Math.round(w.me.x - pusher.toX), ry = Math.round(w.me.y - pusher.toY);
+    if (rx !== p.dx || ry !== p.dy || !this.arrived(pusher) || w.me.locked || w.me.moving) { window.setTimeout(() => this.kickLands(p, since), 50); return; }
+    this.kickFling(p.dx, p.dy, kickPushDistance(w.me.x, w.me.y, p.dx, p.dy, (x, y) => (w.canStep(x, y, true) ? 'open' : 'blocked')));
+  }
+  // 충격파: 이 발동의 것일 때만 받는다. 보낸 사람이 이 값을 낸 시각(p.t) 근처에 날라차기 동작(이모트 16)을 했고, 달리기를 마쳤고,
+  // 맞은 칸(보낸 사람 앞 칸)에 서 있던 맞은 사람(p.p)이 이벤트를 받은 뒤에 거기서 날라차기 방향으로 날아간 것을 내 화면에서 본 뒤에야, 맞은 칸에서 멀어지는 쪽으로 밀린다.
+  // 갑옷 등으로 안 날아갔거나 달리기만 하고 빗나갔거나 상관없는 이동이면 KICK_WAVE_WAIT_MS 뒤에 버린다. 충격파는 보통 장풍처럼 갑옷·펫 방어에 막힌다
+  private kickWave(p: PushEvent, since: number): void {
+    const w = this.w;
+    if (performance.now() - since > KICK_WAVE_WAIT_MS) return;
+    const pusher = w.players.get(p.f), hit = p.p ? w.players.get(p.p) : undefined;
+    if (!pusher || !hit || !w.onMyMap(pusher.st) || !w.onMyMap(hit.st) || w.me.roomId || w.homeSafe()) return;
+    w.settleIfStalled();
+    const impact: [number, number] = [pusher.toX + p.dx, pusher.toY + p.dy];
+    const bound = kickEmoteMatches(pusher.st.e, p.t) && this.arrived(pusher) && hit.lastMoveAt >= since && hit.prevX === impact[0] && hit.prevY === impact[1] && kickLanded(impact, p.dx, p.dy, hit.toX, hit.toY);
+    if (!bound || w.me.locked || w.me.moving) { window.setTimeout(() => this.kickWave(p, since), 50); return; }
+    const rx = Math.round(w.me.x - impact[0]), ry = Math.round(w.me.y - impact[1]);
+    const d = inWaveReach(rx, ry) ? waveDir(rx, ry, p.dx, p.dy) : null;
+    if (!d || this.kickGuarded(pusher)) return;
+    if (this.kickFling(d[0], d[1], waveDistance(w.me.x, w.me.y, d[0], d[1], (x, y) => (w.canStep(x, y, true) ? 'open' : 'blocked')))) w.toast(`💥 ${pusher.st.n} 의 날라차기 충격파에 밀렸다.`);
+  }
+  // 남의 화면에서 미끄러뜨릴 이동인가: 날라차기 동작 직후의 달리기, 또는 지금 날라차기를 하고 있는 사람(나 포함)의 맞은 칸에서 날아간 사람 (shared/flyingkick.ts). 그 밖의 여러 칸 이동은 0 (그대로 건너뛴다)
+  private kickSlideMs(uid: string, st: PlayerState, fromX: number, fromY: number): number {
+    const sNow = serverNow();
+    if (st.e?.t === KICK_EMOTE && Math.abs(sNow - st.e.at) < KICK_BIND_MS) { // 동작(이모트)을 먼저 쓰고 걸음을 바로 이어 쓰므로 둘은 같은 순서로 도착한다. 서버 시각 어림 오차만 감안
+      const dash = kickDashSlide(fromX, fromY, st.x, st.y, st.d ?? 0, HOOK_SLIDE_MS);
+      if (dash) return dash;
+    }
+    const w = this.w, cues: KickCue[] = [];
+    for (const rp of w.players.values()) {
+      if (rp.uid === uid || !w.onMyMap(rp.st) || rp.st.e?.t !== KICK_EMOTE || sNow - rp.st.e.at >= KICK_WAVE_WAIT_MS) continue;
+      const [dx, dy] = dirVec(rp.st.d ?? 0);
+      cues.push({ impact: [rp.toX + dx, rp.toY + dy], dx, dy });
+    }
+    if (w.me.emoteId === KICK_EMOTE && performance.now() - w.me.poseAt < KICK_WAVE_WAIT_MS) { const [dx, dy] = dirVec(w.me.dir); cues.push({ impact: [w.me.x + dx, w.me.y + dy], dx, dy }); }
+    return kickSlide(cues, fromX, fromY, st.x, st.y, HOOK_SLIDE_MS);
+  }
+  // 달리기를 끝냈나 (남의 화면에서 미끄러지는 중이 아니다). 뒤쪽 탭은 갱신이 멈춰 moveStart 가 안 풀리니 시간으로도 본다
+  private arrived(rp: RemotePlayer): boolean { return !rp.moveStart || performance.now() - rp.moveStart >= rp.moveDur; }
+  // 철벽 갑옷·펫 방어가 막았나 (방어가 깨져 있으면 안 막는다)
+  private kickGuarded(pusher: RemotePlayer): boolean {
+    const w = this.w;
+    if (this.guardOpen()) return false;
+    if (w.profile.eq?.pa) { w.me.blockAt = performance.now(); sfx('block'); w.toast(`🛡 철벽 갑옷이 ${pusher.st.n} 의 날라차기 충격파를 막았다.`); return true; }
+    if (w.petGuard()) { w.me.blockAt = performance.now(); sfx('block'); w.toast(`🛡 펫이 ${pusher.st.n} 의 날라차기 충격파를 막았다.`); return true; }
+    return false;
+  }
+  // (dx,dy) 쪽으로 dist 칸 날려 보낸다 (갈고리처럼 칸당 HOOK_SLIDE_MS). 못 날아가면 false
+  private kickFling(dx: number, dy: number, dist: number): boolean {
+    const w = this.w;
+    if (!dist) return false;
+    const kdir: Dir = dx === 1 ? 2 : dx === -1 ? 1 : dy === 1 ? 0 : 3;
+    const kdur = dist > 1 ? HOOK_SLIDE_MS * dist : STEP_MS;
+    w.me.pushAt = performance.now(); w.me.pushDir = kdir; w.me.pushMore = null;
+    w.startStep(w.me.x + dx * dist, w.me.y + dy * dist, kdir, { dur: kdur }); sfx('push');
+    w.stunAfter(kdur);
+    return true;
+  }
+  // 날라차기 한 번: 포인트·코인·발동 표식·(맞춘 사람과 충격파 대상들의) 이벤트가 쓰기 하나로 간다 (shared/flyingkick.ts kickUpdate). 거부되면(포인트·코인 부족 등) false
+  kick(target: { uid: string; dx: number; dy: number } | null, price: number, wave: string[] = []): Promise<boolean> {
+    return sent(update(ref(db), kickUpdate(this.w.uid, target, serverTimestamp(), increment, price, wave)));
+  }
   pushReflect(targetUid: string, dx: number, dy: number): void {
     set(ref(db, `players/${targetUid}/push`), { f: this.w.uid, dx, dy, t: serverTimestamp(), r: true }).catch(() => {});
   }

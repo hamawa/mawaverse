@@ -14,6 +14,7 @@ import { groundTile, objectSprite } from '../game/tiles';
 import { catLabel } from '../game/board';
 import { ALL_ITEMS, priceOf, itemById, petLevel, type Wallet } from '../shared/shop';
 import { BET_MAX_DEFAULT } from '../shared/casino';
+import { christmasUserPaths } from '../shared/christmas';
 import { DUEL_FEE_DEFAULT } from '../shared/duel';
 import { DEFAULT_CONTEST, WEEKDAY_NAME } from '../shared/contest';
 import { TILE } from '../shared/config';
@@ -119,7 +120,8 @@ async function deleteUserData(uid: string, u: UserProfile, action = 'delete-user
   const upd: Record<string, null> = {
     [`signups/${uid}`]: null, [`approved/${uid}`]: null,
     [`users/${uid}`]: null, [`ids/${safeKey(idKey(u.id))}`]: null, [`nicknames/${nickKey(u.nick)}`]: null,
-    [`players/${uid}`]: null, [`sessions/${uid}`]: null, [`chat/whisper/${uid}`]: null, [`stock/h/${uid}`]: null, [`homepic/${uid}`]: null, [`duelInv/${uid}`]: null, [`fish/book/${uid}`]: null, [`bug/book/${uid}`]: null, [`wallet/${uid}`]: null, [`homes/${uid}`]: null, ...(await guestNotesOf(uid)), [`winter/events/${uid}`]: null,
+    [`players/${uid}`]: null, [`sessions/${uid}`]: null, [`chat/whisper/${uid}`]: null, [`stock/h/${uid}`]: null, [`homepic/${uid}`]: null, [`duelInv/${uid}`]: null, [`fish/book/${uid}`]: null, [`bug/book/${uid}`]: null, [`wallet/${uid}`]: null, [`homes/${uid}`]: null, [`farms/${uid}`]: null, ...(await guestNotesOf(uid)), [`winter/events/${uid}`]: null,
+    ...Object.fromEntries(christmasUserPaths(uid).map((p) => [p, null])),
   };
   await update(ref(db), upd);
   adminLog(action, uid, action === 'reject' ? undefined : u.id);

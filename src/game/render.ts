@@ -7,9 +7,11 @@ import type { DayTint } from '../shared/daylight';
 import { groundTile, objectSprite, seasonTree } from './tiles';
 import { PARROT_ID, parrotEcho } from '../shared/shop';
 import { goldNugget, drawGoldSparks } from './goldart';
+import { KICK_EMOTE, KICK_FLAME_MS, kickFlames, kickLean } from '../shared/flyingkick';
 import { derbyItems, derbyNameTags, type DerbyFrame } from './derbyshow';
 import { getSprite, FRAME_W, FRAME_H, type Pose } from './sprites';
 import type { FishingView } from './fishing';
+import type { TreeView } from './christmas';
 import type { BugView } from './bugs';
 import type { TossView } from './toss';
 import type { SnowView } from './winterplay';
@@ -62,6 +64,8 @@ export interface Entity {
   progress?: { p: number; parts: number }; // 머리 위 진행 막대 (나무 캐는 중. p: 0~1, parts: 눈금 칸 수)
   snowBrokenAt?: number;       // 눈사람을 부순 서버 시각. SNOW_PENALTY_MS 동안 닉네임 바로 위에 빨간 칭호 (판단은 st.serverNow 로: 기기 시계·프레임 시계가 아니다)
 }
+// 앞마당 밭 한 칸 (타일 좌표). tilled: 갈았다, icon: 다 자랐을 때의 작물 그림(빈 밭이면 ''), stage: 자란 정도 0~1, ready: 수확할 수 있다
+export interface CropView { x: number; y: number; tilled: boolean; icon: string; stage: number; ready: boolean }
 // 마피아 시체: 죽은 자리에 누운 아바타
 export interface BodyView { uid: string; avatar: string; nick: string; x: number; y: number }
 // 펫 표시: 타일 좌표(보간), 이동 중 여부·진행, 마지막 점프(벌레 잡기) 시각. scale: 레벨에 따른 크기 (2026-11-10. 탑승은 2026-12-01 에 없앴다)
@@ -87,6 +91,8 @@ export interface RenderState {
   objAt?: (x: number, y: number, id: number) => number; // 그 칸에 실제로 그릴 오브젝트 (벤 나무는 그루터기·덤불로. 맵 데이터는 그대로라 길은 계속 막힌다)
   plaques?: { x: number; y: number; icon: string; text: string; sub?: string; img?: CanvasImageSource | null; frame?: number; show?: boolean }[]; // 집 벽에 건 물고기 박제·사진 액자 (타일 좌표). text 이름, sub 크기(둘째 줄). img 가 있으면 사진 액자(frame 1 나무 · 2 금테)
   roamers?: PetView[]; // 집 안을 돌아다니는 펫 (homepets.ts)
+  crops?: CropView[];  // 앞마당 밭의 간 흙·작물 (farm.ts views)
+  xmasTree?: TreeView | null; // 이 맵의 크리스마스 공용 트리 (christmas.ts view)
   night?: DayTint | null; // 낮밤 덧칠 (바깥 맵만. shared/daylight.ts)
   treeLook?: 'autumn' | 'blossom' | null; // 계절 나무: 단풍·벚꽃 (shared/season.ts. 소나무는 그대로)
   xmas?: boolean;     // 크리스마스 철 (12/1~12/25): 소나무에 전구와 꼭대기 별 (shared/season.ts xmasSeason)
@@ -95,10 +101,10 @@ export interface RenderState {
   derby?: DerbyFrame | null; // 경마공원 쇼 (derbyshow.ts 가 계산한 말·기수·게이트 그림. 유저 칸을 차지하지 않는다) // 클럽: 춤추는 바닥의 자리, 박자, 춤추는 펫 (어둡게 깔고 색 조명을 돌린다)
 }
 
-const EMOTE_ICON: Record<number, string> = { 1: '👋', 2: '', 3: '😆', 4: '💧', 5: '💤', 6: '🥱', 7: '💢', 8: '❤', 9: '♪', 10: '💥', 11: '🥅', 12: '🧸', 13: '⛏', 14: '🧲', 15: '🐤' }; // 15: 삐약 (예전 병아리 스킬. 이모트 자리는 남겨 둔다)
+const EMOTE_ICON: Record<number, string> = { 1: '👋', 2: '', 3: '😆', 4: '💧', 5: '💤', 6: '🥱', 7: '💢', 8: '❤', 9: '♪', 10: '💥', 11: '🥅', 12: '🧸', 13: '⛏', 14: '🧲', 15: '🐤' }; // 16(날라차기)은 아이콘 대신 발밑 불꽃 알갱이(아래 spawnFx 'fire'). 15: 삐약 (예전 병아리 스킬. 이모트 자리는 남겨 둔다)
 
 export function poseForEmote(id: number): Pose {
-  return (['none', 'wave', 'jump', 'laugh', 'cry', 'sleep', 'yawn', 'angry', 'heart', 'dance', 'push', 'push', 'push', 'push', 'push', 'dance'] as Pose[])[id] || 'none'; // 11 = 잠자리채 휘두르기, 12 = 말랑이 던지기, 13 = 삽질, 14 = 끌기, 15 = 삐약 합창
+  return (['none', 'wave', 'jump', 'laugh', 'cry', 'sleep', 'yawn', 'angry', 'heart', 'dance', 'push', 'push', 'push', 'push', 'push', 'dance', 'push'] as Pose[])[id] || 'none'; // 11 = 잠자리채 휘두르기, 12 = 말랑이 던지기, 13 = 삽질, 14 = 끌기, 15 = 삐약 합창
 }
 
 interface Drawable { sortY: number; order: number; draw: () => void }
@@ -206,6 +212,18 @@ export function render(eng: Engine, st: RenderState): void {
     ctx.font = '15px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#222';
     ctx.fillText(p.icon, px + TILE / 2, py + TILE / 2 - 1);
   } }); // 이름·크기 글자는 아래 화면 좌표에서 닉네임 이름표와 같은 크기로 그린다
+  for (const c of st.crops ?? []) {
+    if (!c.tilled) continue;
+    items.push({ sortY: c.y + 0.91, order: 1, draw: () => {
+      const px = c.x * TILE, py = c.y * TILE;
+      ctx.fillStyle = '#5a3a20'; ctx.fillRect(px + 4, py + 8, TILE - 8, TILE - 14);
+      ctx.fillStyle = '#3f2a17'; for (let r = 0; r < 3; r++) ctx.fillRect(px + 5, py + 11 + r * 6, TILE - 10, 2);
+      if (!c.icon) return;
+      ctx.font = `${Math.round(18 * (c.ready ? 1 : 0.5 + 0.4 * c.stage))}px sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(c.ready ? c.icon : c.stage < 0.5 ? '🌱' : '🌿', px + TILE / 2, py + TILE / 2 + 1);
+      if (c.ready) { ctx.font = '10px sans-serif'; ctx.fillText('✨', px + TILE - 8, py + 8); }
+    } });
+  }
   // 금광의 거대한 금덩어리: 큰 그림 한 장. 아랫줄 기준으로 정렬해 위쪽에 선 사람은 뒤에, 아래쪽에 선 사람은 앞에 온다
   for (const z of map.zones) if (z.kind === 'mine') {
     if (!eng.isTileVisible(z.x + z.w / 2 - 0.5, z.y + z.h / 2 - 0.5, TILE * Math.max(z.w, z.h))) continue;
@@ -219,6 +237,9 @@ export function render(eng: Engine, st: RenderState): void {
     let py = e.y * TILE + TILE - FRAME_H;
     let frame = e.moving ? Math.floor(e.moveT * 4) & 3 : 0;
     if (e.fx && e.moving) spawnFx(e.uid, e.fx, e.x * TILE + TILE / 2, e.y * TILE + TILE - 3, st.now);
+    const kickT = e.emoteId === KICK_EMOTE ? st.now - e.poseAt : -1; // 날라차기를 낸 뒤 ms (남들 화면에도 이모트로 전달된다)
+    if (kickT >= 0 && kickT < KICK_FLAME_MS) spawnFx(`${e.uid}~kick`, 'fire', e.x * TILE + TILE / 2, e.y * TILE + TILE - 3, st.now); // 발밑 불꽃 알갱이
+    const kickFlame = kickT >= 0 ? kickFlames(kickT, e.dir) : [];
     let pose = e.pose;
     let ddir = e.dir;
     const pt = (st.now - e.poseAt) / EMOTE_MS;
@@ -246,6 +267,7 @@ export function render(eng: Engine, st: RenderState): void {
     if (pose === 'laugh') py += Math.floor(st.now / 120) % 2;
     const hitT = st.now - e.hitAt;
     if (hitT >= 0 && hitT < 1000) ox += Math.sin(hitT / 40) * 2; // 말랑이에 맞아 휘청
+    if (kickT >= 0) { const [lx, ly] = kickLean(kickT, e.dir); ox += lx; py += ly; } // 날라차기: 앞으로 쏠린 채 달려나간다
     const pushed = st.now - e.pushAt;
     if (pushed >= 0 && pushed < 250) { const k = Math.sin((pushed / 250) * Math.PI) * 3; ox += e.pushDir === 1 ? -k : e.pushDir === 2 ? k : 0; }
     const spr = getSprite(e.avatar, ddir, pose === 'dance' ? frame : frame, pose);
@@ -299,6 +321,10 @@ export function render(eng: Engine, st: RenderState): void {
           if (e.isMe) { ctx.strokeStyle = `rgba(255,255,255,${0.35 * (1 - depth)})`; ctx.lineWidth = 1; ctx.beginPath(); ctx.ellipse(cx, e.y * TILE + TILE - 2, 11, 4.5, 0, 0, Math.PI * 2); ctx.stroke(); }
         }
         const dx = Math.round(px + ox), dy = Math.round(py) + sink;
+        if (kickFlame.length && depth <= 0) { // 날라차기 불꽃 꼬리: 달려온 반대쪽으로 길게, 캐릭터 뒤에
+          for (const f of kickFlame) { ctx.globalAlpha = f.a; ctx.fillStyle = f.color; ctx.beginPath(); ctx.arc(cx + f.x + ox, e.y * TILE + TILE - 10 + f.y, f.r, 0, Math.PI * 2); ctx.fill(); }
+          ctx.globalAlpha = e.faint ? FAINT_ALPHA : 1;
+        }
         // 샤샤샥: 지나온 자리의 잔상을 먼저 그리고 그 위에 캐릭터 (물속·마피아 유령은 제외)
         if (e.fx === AFTERIMAGE_FX && depth <= 0 && !e.ghost) drawAfterimages(ctx, e.uid, st.now, e.moving, spr, dx, dy, FRAME_H - hide, wear, spriteTop(spr), ddir);
         if (e.ghost) ctx.globalAlpha = 0.45 + 0.1 * Math.sin(st.now / 400);
@@ -341,6 +367,7 @@ export function render(eng: Engine, st: RenderState): void {
     if (!eng.isTileVisible(sv.x, sv.y, TILE)) continue;
     items.push({ sortY: sv.y + 0.85, order: 0, draw: () => (sv.kind === 'man' ? drawSnowman(ctx, sv.x * TILE + TILE / 2, sv.y * TILE + TILE - 3) : drawSnowball(ctx, sv.x * TILE + TILE / 2, sv.y * TILE + TILE - 3, sv.large ? 11 : 5 + sv.rolls)) });
   }
+  if (st.xmasTree && eng.isTileVisible(st.xmasTree.x, st.xmasTree.y, TILE)) { const tv = st.xmasTree; items.push({ sortY: tv.y + 0.9, order: 0, draw: () => drawXmasTree(ctx, tv.x * TILE + TILE / 2, tv.y * TILE + TILE - 2, tv.features, st.now) }); }
   for (const f of st.fires ?? []) { if (!eng.isTileVisible(f.x, f.y, TILE)) continue; items.push({ sortY: f.y + 0.9, order: 0, draw: () => drawFire(ctx, f.x * TILE, f.y * TILE, st.now + (f.x * 37 + f.y * 91) * 13) }); }
   // 마피아 시체: 옆으로 누운 아바타 + 🩸 (모두에게 보임)
   for (const b of st.bodies || []) {
@@ -583,6 +610,26 @@ function drawSnowball(ctx: CanvasRenderingContext2D, cx: number, bottom: number,
   ctx.fillStyle = 'rgba(40,60,100,0.22)';
   ctx.beginPath(); ctx.ellipse(cx, bottom + 1, r + 2, 3.5, 0, 0, Math.PI * 2); ctx.fill();
   snowOrb(ctx, cx, bottom, r);
+}
+// 크리스마스 공용 트리 (game/christmas.ts): bottom 이 발밑, 위로 두 칸쯤 자란다. features 가 단계마다 하나씩 켜진다 (shared/christmas.ts TREE_FEATURES)
+function drawXmasTree(ctx: CanvasRenderingContext2D, cx: number, bottom: number, features: readonly string[], now: number): void {
+  const on = (f: string) => features.includes(f);
+  ctx.fillStyle = 'rgba(0,0,0,0.25)';
+  ctx.beginPath(); ctx.ellipse(cx, bottom + 1, 15, 4, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#6b4a2b'; ctx.fillRect(cx - 3, bottom - 8, 6, 8);
+  const tiers = [{ y: bottom - 6, w: 15 }, { y: bottom - 22, w: 12 }, { y: bottom - 36, w: 9 }];
+  tiers.forEach((t, i) => {
+    ctx.fillStyle = i % 2 ? '#2f8f4e' : '#237a40';
+    ctx.beginPath(); ctx.moveTo(cx - t.w, t.y); ctx.lineTo(cx + t.w, t.y); ctx.lineTo(cx, t.y - 20); ctx.closePath(); ctx.fill();
+  });
+  if (on('lights')) tiers.forEach((t, i) => { for (let k = -1; k <= 1; k++) { ctx.fillStyle = (Math.floor(now / 500) + i + k) % 2 ? '#fde047' : '#fb7185'; ctx.fillRect(cx + k * (t.w - 5) - 1, t.y - 6 - (k === 0 ? 8 : 0), 3, 3); } });
+  if (on('bells')) { ctx.fillStyle = '#f59e0b'; for (const [dx, dy] of [[-9, -10], [8, -18], [-5, -28], [4, -36]]) { ctx.beginPath(); ctx.arc(cx + dx, bottom + dy, 2.5, 0, Math.PI * 2); ctx.fill(); } }
+  if (on('ribbon')) { ctx.strokeStyle = '#dc2626'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(cx + 12, bottom - 10); ctx.lineTo(cx - 10, bottom - 24); ctx.lineTo(cx + 7, bottom - 34); ctx.stroke(); }
+  if (on('star')) {
+    ctx.fillStyle = '#fde047'; ctx.font = '14px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('⭐', cx, bottom - 58);
+    ctx.fillStyle = '#ef4444'; ctx.fillRect(cx - 17, bottom - 5, 7, 5); ctx.fillStyle = '#3b82f6'; ctx.fillRect(cx + 10, bottom - 6, 7, 6);
+  }
+  if (on('sparkle')) { ctx.fillStyle = '#ffffff'; for (let k = 0; k < 4; k++) { if (Math.floor(now / 350 + k * 3) % 4 === 0) ctx.fillRect(cx - 14 + k * 9, bottom - 12 - k * 11, 2, 2); } }
 }
 function drawSnowman(ctx: CanvasRenderingContext2D, cx: number, bottom: number): void {
   ctx.fillStyle = 'rgba(40,60,100,0.22)';

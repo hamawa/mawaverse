@@ -20,6 +20,7 @@ registerHooks({
 });
 
 const H = await import('../src/shared/home.ts');
+const { YARD_ROWS } = await import('../src/shared/farm.ts');
 const { itemById, isOwnItem, AVATAR_FEE, NICK_FEE, GOLD_COST } = await import('../src/shared/shop.ts');
 const { isHomeMapId, homeMapId, homeOwnerOf, isMapId, occupancyKey } = await import('../src/shared/maps.ts');
 const { mapSource, savedMapId, arrivalTile } = await import('../src/game/portal.ts');
@@ -117,7 +118,7 @@ test('집 안 맵: 단계마다 커지고, 문 앞에 서며, 침대와 창고 �
   let area = 0;
   for (const t of H.HOME_TIERS) {
     const m = buildHomeMap('h-x', t.tier, '시험');
-    assert.equal(m.w, t.iw + 2); assert.equal(m.h, t.ih + 2);
+    assert.equal(m.w, t.iw + 2); assert.equal(m.h, t.ih + 2 + YARD_ROWS, '방 아래에 앞마당이 붙는다');
     assert.ok(m.w * m.h > area); area = m.w * m.h;
     assert.ok(isWalkable(m, m.spawn.x, m.spawn.y));
     assert.deepEqual(arrivalTile(m, m.spawn, () => false), m.spawn, '들어오면 문 앞에 선다');

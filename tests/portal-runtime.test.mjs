@@ -8,11 +8,11 @@ import { fileURLToPath } from 'node:url';
 // Firebase 없이 낚시 타이머를 돌려 보려고 연결 모듈을 빈 함수로 바꾼다
 const stub = (src) => ({ url: `data:text/javascript,${encodeURIComponent(src)}`, shortCircuit: true });
 const STUBS = {
-  'firebase/database': 'const f = () => ({}); export const ref = f, update = f, push = f, set = f, get = f, serverTimestamp = f, increment = f, onValue = f;'
+  'firebase/database': 'const f = () => ({}); export const ref = f, update = f, push = f, set = f, get = f, serverTimestamp = f, increment = f, onValue = f, query = f, orderByChild = f, limitToLast = f;'
     + ' export const runTransaction = async (r, fn) => { (globalThis.__tx ??= []).push(fn(null)); return { committed: true }; };'
     + ' export const onDisconnect = () => ({ remove: async () => {}, cancel: async () => {} });',
   '../firebase/app': 'export const db = {};',
-  '../firebase/db': 'const f = () => {}; export const serverNow = () => Date.now(), onNewChild = f, readOwn = f, rememberOwn = f, forgetOwn = f;',
+  '../firebase/db': 'const f = () => {}; export const serverNow = () => Date.now(), serverTimeReady = async () => {}, onNewChild = f, readOwn = f, rememberOwn = f, forgetOwn = f;',
 };
 // src 는 번들러 방식(확장자 없는 import)이라 Node 가 그대로 못 찾는다: 상대 경로에 .ts 를 붙여 다시 찾는다
 registerHooks({

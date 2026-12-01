@@ -16,6 +16,7 @@ const dS = `(${n('sp')} - ${d('sp')})`;                    // 이번 쓰기의 �
 const TODAY = `((now + 32400000) - (now + 32400000) % 86400000)`; // KST 오늘 0시(ms)
 const price = (id) => `root.child('config/prices/${id}').val()`;
 const priceB = `root.child('config/prices/' + newData.child('b').val()).val()`;
+const KICK_PRICE = `(root.child('config/prices/darkbat').isNumber() && root.child('config/prices/darkbat').val() >= 1 && root.child('config/prices/darkbat').val() % 1 == 0 ? root.child('config/prices/darkbat').val() : 3000)`; // 날라차기 한 번의 코인: 1 이상의 정수면 그 값, 아니면 3000 (database.rules.json 의 farms/$uid/k/t 와 shared/shop.ts kickCoinPrice 가 같은 판정)
 const sameAr = `${n('ar')} == ${d('ar')}`, sameAb = `${n('ab')} == ${d('ab')}`, baitNoUp = `${n('bait')} <= ${d('bait')}`;
 const bIs = (id) => `newData.child('b').val() == '${id}'`;
 // 펫 종류 (shared/shop.ts 의 PET_IDS 와 같아야 한다). 먹이 쓰기에서 pp 에 적은 펫만 px 가 오르고 나머지는 그대로
@@ -130,8 +131,11 @@ function walletValidate(pre = '') {
   const buyScroll = `(${bIs('scroll')} && ${n('es')} > ${d('es')} && ${dS} == ${price('scroll')} * (${n('es')} - ${d('es')}) && ${sameAr} && ${sameAb} && ${baitNoUp} && ${rsSame} && ${kingSame} && ${btNoUp} && ${i4Same})`;
   // 빠따 묶음 구매: bt 가 늘어난 만큼 × 가격 (2026-11-11)
   const buyBat = `(${bIs('bat')} && ${n('bt')} > ${d('bt')} && ${dS} == ${price('bat')} * (${n('bt')} - ${d('bt')}) && ${bdNoUp} && ${sameAr} && ${sameAb} && ${baitNoUp} && ${esNoUp} && ${rsSame} && ${kingSame} && ${i4Same})`;
+  // 날라차기 발동 값 (shared/flyingkick.ts, 빗나가도 낸다): b='kick', 코인은 어둠의 빠따 가격표 칸(config/prices/darkbat, 1 이상의 정수가 아니면 기본 3000. shared/shop.ts kickCoinPrice 와 같다), 선물(gt) 불가, 빠따는 늘지 않는다.
+  //  그 밖의 칸은 아래 buyDark 의 공통 조건이 모두 그대로로 묶는다 (규칙 크기 때문에 같은 분기에서 갈라 본다). 포인트·표식·이벤트와 묶는 쪽은 farms/{uid}/k (원본 규칙)가 같은 쓰기에서 코인 감소를 본다
+  const buyKick = `${bIs('kick')} && ${dS} == ${KICK_PRICE} && !newData.child('gt').exists() && ${bdNoUp}`;
   // 어둠의 빠따 묶음 구매: bd 가 늘어난 만큼 × 가격 (2026-11-17). 보통 빠따(bt)는 같이 늘지 않는다
-  const buyDark = `(${bIs('darkbat')} && ${n('bd')} > ${d('bd')} && ${dS} == ${price('darkbat')} * (${n('bd')} - ${d('bd')}) && ${n('bt')} <= ${d('bt')} && ${sameAr} && ${sameAb} && ${baitNoUp} && ${esNoUp} && ${rsSame} && ${kingSame} && ${i4Same})`;
+  const buyDark = `((${bIs('darkbat')} && ${n('bd')} > ${d('bd')} && ${dS} == ${price('darkbat')} * (${n('bd')} - ${d('bd')}) || ${buyKick}) && ${n('bt')} <= ${d('bt')} && ${sameAr} && ${sameAb} && ${baitNoUp} && ${esNoUp} && ${rsSame} && ${kingSame} && ${i4Same})`;
   // 킹 낚싯대 제작 (2026-11-11): 값은 가격표대로, 명품 성이 30(그대로)이고 명품 낚싯대를 가지고 있으며, 금덩이가 정확히 KING_CRAFT_GOLD 만큼 줄고, 킹 성은 0. 선물(gt) 불가
   const craft = `(${bIs('rod3')} && ${dS} == ${price('rod3')} && ${d('rs')} == 30 && ${rsSame} && root.child('${pre}users/' + auth.uid + '/own/rod2').val() === true && ${n('gn')} == ${d('gn')} - ${KING_CRAFT_GOLD} && ${n('ks')} == 0 && !newData.child('gt').exists() && ${gaSame} && ${piSame} && ${sameAr} && ${sameAb} && ${baitNoUp} && ${esNoUp} && ${btNoUp} && ${i4Same})`;
   // 곡괭이 업그레이드 (코인 전용·확정): b='pick', 단계가 정확히 +1(최대 PICK_MAX), 사용액이 정확히 PICK_COST_UNIT·단계². 금덩이·주문서·보유 품목은 안 건드리고 선물(gt)도 불가. 최신 단계에서 한 단계씩만
@@ -147,7 +151,7 @@ function walletValidate(pre = '') {
   //  b 가 gg 로 시작하면 금덩이가 정확히 그 품목의 수만큼 줄어야 하고(모자라면 음수가 되어 거부) 선물(gt)은 안 된다. 그 밖의 품목은 지금까지처럼 금덩이가 그대로여야 한다
   const goldPart = `(newData.child('b').val().beginsWith('gg') ? (!newData.child('gt').exists() && ${n('gn')} >= 0 && (${Object.entries(GOLD_GOODS).map(([id, g]) => `(${bIs(id)} && ${n('gn')} == ${d('gn')} - ${g})`).join(' || ')})) : ${gnSame})`;
   const gearSameGold = `${esNoUp} && ${rsSame} && ${goldPart} && ${gaSame} && ${ksSame} && ${piSame} && ${btNoUp}`; // gearSame 에서 금덩이 칸만 goldPart 로 바꾼 것
-  const buyOne = `(newData.child('b').val() != 'bait' && newData.child('b').val() != 'derby' && newData.child('b').val() != 'scroll' && newData.child('b').val() != 'petfood' && newData.child('b').val() != 'rod3' && newData.child('b').val() != 'pick' && newData.child('b').val() != 'bat' && newData.child('b').val() != 'darkbat' && newData.child('b').val() != 'slot' && newData.child('b').val() != 'oddeven' && newData.child('b').val() != 'duel' && newData.child('b').val() != 'poker' && ${dS} == ${priceB} && ${baitNoUp} && ${gearSameGold} && ${i4Same} && (newData.child('b').val().beginsWith('autoreel') || ${sameAr}) && (newData.child('b').val().beginsWith('autobug') || ${sameAb}))`;
+  const buyOne = `(newData.child('b').val() != 'bait' && newData.child('b').val() != 'derby' && newData.child('b').val() != 'scroll' && newData.child('b').val() != 'petfood' && newData.child('b').val() != 'rod3' && newData.child('b').val() != 'pick' && newData.child('b').val() != 'bat' && newData.child('b').val() != 'darkbat' && newData.child('b').val() != 'kick' && newData.child('b').val() != 'slot' && newData.child('b').val() != 'oddeven' && newData.child('b').val() != 'duel' && newData.child('b').val() != 'poker' && ${dS} == ${priceB} && ${baitNoUp} && ${gearSameGold} && ${i4Same} && (newData.child('b').val().beginsWith('autoreel') || ${sameAr}) && (newData.child('b').val().beginsWith('autobug') || ${sameAb}))`;
   // 한 번에 거는 돈의 한도 (슬롯·홀짝): config/casinoMax (기본 10000). 이름은 옛 5마리 경마에서 왔다
   const MAXBET = `(root.child('config/casinoMax').isNumber() ? root.child('config/casinoMax').val() : 10000)`;
   // 경마공원 (2026-11-23). 지갑 새 칸 다섯은 그 전용 쓰기에서만 바뀐다 (다른 구매·획득에 끼워 넣지 못하게):

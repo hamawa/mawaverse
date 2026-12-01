@@ -14,6 +14,8 @@ import {
 } from '../shared/fish';
 import { MYTHIC } from '../shared/collection';
 import { sfx } from './audio';
+import { dropChristmasMaterial } from './christmas';
+import { dropText } from '../shared/christmas';
 
 // 뒤쪽 탭에서도 멈추지 않는 주기 타이머 (워커). 워커를 못 만들면 setInterval 로 대신한다
 function makeTicker(ms: number, fn: () => void): () => void {
@@ -242,6 +244,7 @@ export class Fishing {
       if (contestPath) Object.assign(upd, tally(contestPath)); // 대회 중 잡은 것만 집계
       try { await update(ref(db), upd); } catch (e) { forgetOwn(bookPath); throw e; } // 기억해 둔 값이 서버와 어긋났을 수 있다: 다음엔 다시 읽는다
       rememberOwn(bookPath, { ...book, f: b?.f || serverNow() });
+      void dropChristmasMaterial(w.uid, !!f.junk).then((m) => { if (m) { const t = dropText(m); w.toast(t); w.catchLog.add('fish', t); } });
       if (contest) w.contest.noteCatch(pts); // 점수판을 보고 있으면 내 줄이 바로 오른다
       if (pts > 0) void w.wallet.earn(pts); // 점수만큼 코인
       if (!b) { const t = f.junk ? `${f.icon} 꽝 컬렉션에 추가: ${f.name}` : `${f.icon} 도감에 새로 등록: ${f.name}`; w.toast(t); w.catchLog.add('fish', t); }

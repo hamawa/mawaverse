@@ -16,11 +16,13 @@
 import { readFileSync, existsSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { resolve } from 'node:path';
+import { createRequire } from 'node:module';
 import { initializeApp, cert } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
 import { getDatabase } from 'firebase-admin/database';
 
 const rootDir = resolve(new URL('..', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1'));
+const { CHRISTMAS_RULE_SEASONS, CHRISTMAS_RULE_MAPS } = createRequire(import.meta.url)('./gen-christmas-rules.cjs');
 const [cmd, ...args] = process.argv.slice(2);
 
 function loadEnv() {
@@ -107,7 +109,8 @@ async function main() {
       await auth.deleteUser(uid).catch((e) => console.warn('auth 삭제 실패(이미 없음?):', e.message));
       const homesAll = (await db.ref('homes').get()).val() || {};
       const guestNotes = Object.fromEntries(Object.entries(homesAll).filter(([owner, h]) => owner !== uid && h && h.gb && h.gb[uid]).map(([owner]) => [`homes/${owner}/gb/${uid}`, null])); // 남의 집 방명록에 남긴 글
-      const upd = { ...guestNotes, [`homes/${uid}`]: null, [`stock/h/${uid}`]: null, [`homepic/${uid}`]: null, [`signups/${uid}`]: null, [`approved/${uid}`]: null, [`users/${uid}`]: null, [`ids/${safeKey(normKey(id))}`]: null, [`players/${uid}`]: null, [`sessions/${uid}`]: null, [`duelInv/${uid}`]: null, [`admins/${uid}`]: null, [`invites/${uid}`]: null, [`chat/whisper/${uid}`]: null, [`bans/${uid}`]: null, [`kicks/${uid}`]: null, [`fish/book/${uid}`]: null, [`bug/book/${uid}`]: null, [`wallet/${uid}`]: null, [`winter/events/${uid}`]: null };
+      const upd = { ...guestNotes, [`homes/${uid}`]: null, [`farms/${uid}`]: null, [`stock/h/${uid}`]: null, [`homepic/${uid}`]: null, [`signups/${uid}`]: null, [`approved/${uid}`]: null, [`users/${uid}`]: null, [`ids/${safeKey(normKey(id))}`]: null, [`players/${uid}`]: null, [`sessions/${uid}`]: null, [`duelInv/${uid}`]: null, [`admins/${uid}`]: null, [`invites/${uid}`]: null, [`chat/whisper/${uid}`]: null, [`bans/${uid}`]: null, [`kicks/${uid}`]: null, [`fish/book/${uid}`]: null, [`bug/book/${uid}`]: null, [`wallet/${uid}`]: null, [`winter/events/${uid}`]: null };
+      for (const s of CHRISTMAS_RULE_SEASONS) { upd[`christmas/${s.id}/inv/${uid}`] = null; for (const m of CHRISTMAS_RULE_MAPS) upd[`christmas/${s.id}/contrib/${m}/${uid}`] = null; } // 크리스마스 트리 재료·기여 기록 (shared/christmas.ts christmasUserPaths 와 같다)
       if (u?.nick) upd[`nicknames/${nickKey(u.nick)}`] = null;
       await db.ref().update(upd);
       console.log(`삭제 완료: ${id}`);
