@@ -58,7 +58,7 @@ await expect('deny', 'A7 누적 획득 줄이기', () => W({ ...w, e: w.e - 1 })
 await seed({ c: 100, e: 100, wt: Date.now() - 5000, we: 3000, md: kstToday() });
 w = await cur();
 await expect('allow', 'A8 옛 창(wt/we/md)이 꽉 찬 지갑에도 획득 +10 (칸을 지우며)', () => W({ c: 110, e: 110 }));
-await expect('allow', 'A9 옛 칸을 그대로 둔 채 획득', () => W({ ...w, c: 120, e: 120 }));
+await expect('deny', 'A9 옛 칸(wt/we/md)을 그대로 둔 채 획득: 2026-12-01 에 그 칸의 규칙을 뺐다 (라이브 지갑에 그 값이 0개였다. 화면은 획득 때 지운다)', () => W({ ...w, c: 120, e: 120 }));
 // D. 룰렛
 await seed({ c: 0, e: 0 });
 await expect('deny', 'D13 날짜를 엉뚱한 값으로 바꾸며 +1000', () => W({ c: 1000, e: 1000, rd: kstToday() + 86400000 }));
@@ -163,51 +163,18 @@ await rootDb.ref().update({ [WG]: null, [UG]: null });
 
 } // !ONLY_WALLET
 
-// J. 카지노 경마 (2026-11-09). 라운드는 실제 경로 casino/r 에 시험용 id 로 만들고 끝나면 지운다
-const rid1 = `zz-rules-${Date.now()}`, rid2 = `zz-rules-${Date.now() + 1}`, rid0 = `zz-rules-${Date.now() - 1}`;
-const casinoMax = (await rootDb.ref('config/casinoMax').get()).val() || 10000; // 기본값 10,000 (2026-11-10)
+// J. 옛 5마리 경마는 걷어 냈다 (2026-12-01): 배팅(b='race')·배당 수령(cr)·라운드 경로가 전부 거부된다. 지갑에 남은 옛 칸은 그대로 두거나 지우기만 된다
 await seed({ c: 5000, e: 5000 });
-await expect('deny', 'J80 라운드 만들기: by 가 남', () => userDb.ref(`casino/r/${rid1}`).set({ o: TS, by: 'someone' }));
-await expect('deny', 'J81 라운드 만들기: o 가 서버 시각이 아님', () => userDb.ref(`casino/r/${rid1}`).set({ o: 123, by: T }));
-await expect('allow', 'J82 라운드 만들기', () => userDb.ref(`casino/r/${rid1}`).set({ o: TS, by: T }));
 w = await cur();
-await expect('deny', 'J83 배팅 결제: 150 (100 단위 아님)', () => W({ ...w, c: w.c - 150, sp: 150, b: 'race', cb: rid1, ch: 2, ca: 150 }));
-await expect('deny', 'J84 배팅 결제: 최대치 초과', () => W({ ...w, c: w.c - (casinoMax + 100), sp: casinoMax + 100, b: 'race', cb: rid1, ch: 2, ca: casinoMax + 100 }));
-await expect('deny', 'J85 배팅 결제: 말 번호 5', () => W({ ...w, c: w.c - 300, sp: 300, b: 'race', cb: rid1, ch: 5, ca: 300 }));
-await expect('deny', 'J86 배팅 결제: 없는 라운드', () => W({ ...w, c: w.c - 300, sp: 300, b: 'race', cb: 'nope', ch: 2, ca: 300 }));
-await expect('deny', 'J87 배팅 결제: 낸 돈(100)과 배팅액(300)이 다름', () => W({ ...w, c: w.c - 100, sp: 100, b: 'race', cb: rid1, ch: 2, ca: 300 }));
-await expect('deny', 'J88 미끼 사면서 배팅 표시 끼워 넣기', () => W({ ...w, c: w.c - prices.bait, sp: prices.bait, b: 'bait', bait: 1, cb: rid1, ch: 2, ca: 1000 }));
-await expect('allow', 'J89 배팅 결제 300 (2번 말)', () => W({ ...w, c: w.c - 300, sp: 300, b: 'race', cb: rid1, ch: 2, ca: 300 }));
+await expect('deny', 'J80 옛 경마 라운드 만들기 (경로가 없다)', () => userDb.ref(`casino/r/zz-rules-${Date.now()}`).set({ o: TS, by: T }));
+await expect('deny', 'J81 옛 경마 배팅 결제 (b=race)', () => W({ ...w, c: w.c - 300, sp: 300, b: 'race', cb: 'zz', ch: 2, ca: 300 }));
+await expect('deny', 'J82 옛 경마 칸을 새로 만들기 (cr)', () => W({ ...w, c: w.c + 10, e: w.e + 10, cr: 'zz' }));
+await seed({ c: 5000, e: 5000, cb: 'old', ch: 2, ca: 300, cr: 'old' });
 w = await cur();
-// 배팅 기록 규칙은 실제 경로 wallet/{uid} 의 cb/ch/ca 를 본다: 시험용 경로(rtest)에서 돌릴 때는 실제 지갑에 같은 값을 복사해 둔다 (끝나면 지움)
-if (PRE !== '') await rootDb.ref(`wallet/${T}`).set({ c: w.c, e: w.e, sp: w.sp, b: 'race', cb: rid1, ch: 2, ca: 300 });
-await expect('deny', 'J90 배팅 기록: 금액이 결제와 다름', () => userDb.ref(`casino/r/${rid1}/bets/${T}`).set({ h: 2, a: 1000, n: '규칙시험' }));
-await expect('deny', 'J91 배팅 기록: 말이 결제와 다름', () => userDb.ref(`casino/r/${rid1}/bets/${T}`).set({ h: 3, a: 300, n: '규칙시험' }));
-await expect('deny', 'J92 배팅 기록: 남의 이름으로', () => userDb.ref(`casino/r/${rid1}/bets/someone`).set({ h: 2, a: 300, n: 'x' }));
-await expect('allow', 'J93 배팅 기록', () => userDb.ref(`casino/r/${rid1}/bets/${T}`).set({ h: 2, a: 300, n: '규칙시험' }));
-await expect('deny', 'J94 배팅 기록 다시 (한 라운드 한 번)', () => userDb.ref(`casino/r/${rid1}/bets/${T}`).set({ h: 2, a: 300, n: '규칙시험' }));
-await expect('deny', 'J95 마감: 20초 전에', () => userDb.ref(`casino/r/${rid1}/at`).set(TS));
-await rootDb.ref(`casino/r/${rid1}/o`).set(Date.now() - 25000);
-await expect('deny', 'J96 마감: 서버 시각이 아닌 값', () => userDb.ref(`casino/r/${rid1}/at`).set(12345));
-await expect('allow', 'J97 마감 (20초 지남)', () => userDb.ref(`casino/r/${rid1}/at`).set(TS));
-await expect('deny', 'J98 마감 뒤 배팅 결제', () => W({ ...w, c: w.c - 100, sp: w.sp + 100, b: 'race', cb: rid1, ch: 1, ca: 100 }));
-// 결과를 내 말(2)이 이기게 맞춰 둔다 (실제로는 서버 시각이 정하지만 규칙 식은 같다)
-await rootDb.ref(`casino/r/${rid1}/at`).set(1794000000002);
-await expect('deny', 'J99 배당 수령: 금액이 4.5배가 아님', () => W({ ...w, c: w.c + 1000, e: w.e + 1000, cr: rid1 }));
-await expect('allow', 'J100 cr 안 적고 +1350 (획득 상한이 없어져 보통 획득으로 통과. 배당 검증은 cr 을 적는 쓰기에만 의미가 있다)', () => W({ ...w, c: w.c + 1350, e: w.e + 1350 }));
+await expect('allow', 'J83 옛 칸이 남은 지갑의 보통 획득 (칸은 그대로)', () => W({ ...w, c: w.c + 10, e: w.e + 10 }));
 w = await cur();
-await expect('deny', 'J101 보통 획득 쓰기로 cr 바꾸기', () => W({ ...w, c: w.c + 10, e: w.e + 10, cr: rid0 }));
-await expect('allow', 'J102 배당 수령 1,350 (300 × 4.5)', () => W({ ...w, c: w.c + 1350, e: w.e + 1350, cr: rid1 }));
-w = await cur();
-await expect('allow', 'J103 같은 라운드 배당 다시 (cr 그대로라 보통 획득으로 통과. 상한 삭제 뒤 배당 중복은 클라이언트의 cr 비교에만 기댄다)', () => W({ ...w, c: w.c + 1350, e: w.e + 1350, cr: rid1 }));
-await expect('deny', 'J104 cr 을 낮춰 쓰기', () => W({ ...w, cr: rid0 }));
-// 진 라운드: 말 1에 걸었는데 결과는 2
-await rootDb.ref(`casino/r/${rid2}`).set({ o: Date.now() - 30000, by: T, bets: { [T]: { h: 1, a: 100, n: '규칙시험' } }, at: 1794000000002 });
-await expect('deny', 'J105 진 라운드 배당 수령', () => W({ ...w, c: w.c + 450, e: w.e + 450, cr: rid2 }));
-await expect('deny', 'J106 하루 안 된 라운드 지우기', () => userDb.ref(`casino/r/${rid2}`).remove());
-await rootDb.ref(`casino/r/${rid2}/o`).set(Date.now() - 90000000);
-await expect('allow', 'J107 하루 지난 라운드 지우기', () => userDb.ref(`casino/r/${rid2}`).remove());
-await rootDb.ref().update({ [`casino/r/${rid1}`]: null, [`casino/r/${rid2}`]: null, ...(PRE !== '' ? { [`wallet/${T}`]: null } : {}) });
+await expect('deny', 'J84 옛 칸 바꾸기', () => W({ ...w, cr: 'zz' }));
+await expect('allow', 'J85 옛 칸 지우기', () => userDb.ref(`${WP}/cb`).remove());
 // K. 신화 등급 보상: 2026-11-10 획득 상한이 없어져 보통 획득으로 받는다 (md 분기 삭제)
 await seed({ c: 100, e: 100 });
 w = await cur();

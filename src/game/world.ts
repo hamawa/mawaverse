@@ -26,7 +26,6 @@ import { Hud, toast, catchNote, banner, contextMenu, modal, promptModal, confirm
 import { CatchLog } from './catchlog';
 import { Pets } from './pets';
 import { PetRide } from './petride';
-import { CasinoMgr } from './casino';
 import { SlotPanel } from './slotui';
 import { DuelMgr } from './duel';
 import { PokerMgr } from './poker';
@@ -158,7 +157,6 @@ export class World implements WorldCtx {
   bugs = new BugHunt(this, this.net, { swing: () => this.doEmote(11), petHop: () => this.pets.hop(this.uid, performance.now()), calm: () => this.petRide.calm(), petXp: () => this.petRide.xp() });
   pets = new Pets();
   petRide = new PetRide(this, this.net);
-  casino = new CasinoMgr(this); // 옛 5마리 경마: 새 라운드는 열지 않고(start 를 부르지 않는다) 지난 배팅의 배당만 tick 이 받는다. 카지노 방은 경마분점(아래 derbyPlace)
   duel = new DuelMgr(this, (on) => this.net.setNoDuel(on)); // 1:1 내기 (주사위 대결)
   poker = new PokerMgr(this);                               // 인디언 포커 (포커 방)
   slotPanel = new SlotPanel(this);     // 슬롯 방 판 (슬롯·홀짝)
@@ -500,7 +498,6 @@ export class World implements WorldCtx {
     this.dig.tick(now);
     this.mine.tick(now);
     this.home.tick(now);
-    this.casino.tick();
     this.syncCasinoPanel();
     this.mafia.tick(now);
     this.engine.setViewCap(this.mafia.inPlay() ? MAFIA_VIEW : null); // 마피아 게임 중의 살아 있는 참가자: 보이는 범위에 한도 (브라우저 배율을 줄여 맵 전체를 보지 못하게. 2026-11-28 건의)
@@ -2053,7 +2050,7 @@ export class World implements WorldCtx {
     clearInterval(this.hoursTimer); this.hoursUnsub?.(); this.hoursUnsub = null;
     this.derbyLeave();
     this.engine.stop();
-    this.chat.stop(); this.roomMgr.stop(); this.fishing.stop(); this.home.stop(); this.trees.stop(); this.campfire?.stop(); this.snowmen?.stop(); this.wallet.stop(); this.stock.stop(); this.dj.stop(); this.djPanel?.close(); this.board?.dispose(); this.stockMini?.dispose(); this.contest.stop(); this.weekTop.stop(); this.snowPenalty.stop(); this.bugs.stop(); this.dig.stop(); this.casino.stop(); this.duel.stop(); this.slotPanel.hide(); this.pokerPanel.hide(); this.drawPanel.hide(); this.mafia.stop(); this.mafiaHud.clear(); this.rouletteUnsub?.();
+    this.chat.stop(); this.roomMgr.stop(); this.fishing.stop(); this.home.stop(); this.trees.stop(); this.campfire?.stop(); this.snowmen?.stop(); this.wallet.stop(); this.stock.stop(); this.dj.stop(); this.djPanel?.close(); this.board?.dispose(); this.stockMini?.dispose(); this.contest.stop(); this.weekTop.stop(); this.snowPenalty.stop(); this.bugs.stop(); this.dig.stop(); this.duel.stop(); this.slotPanel.hide(); this.pokerPanel.hide(); this.drawPanel.hide(); this.mafia.stop(); this.mafiaHud.clear(); this.rouletteUnsub?.();
     if (this.me.roomId && !replaced) await this.roomMgr.leave(this.me.roomId).catch(() => {});
     await this.net.leave(replaced);
     document.body.classList.remove('mobile');

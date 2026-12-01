@@ -82,17 +82,14 @@ function walletValidate(pre = '') {
   const balance = `newData.child('c').val() - ${d('c')} <= ${dE} - ${dS}`;
   // 획득 (2026-11-10 속도 상한 삭제: 한 번 200·10분 3000 상한과 신화 md 분기를 없앴다. 정상 플레이에서 지급이 막히는 일이 있어서. 옛 wt/we/md 칸은 숫자면 그대로 둔다)
   //  - 룰렛: 날짜(rd)가 오늘로 바뀌는 쓰기 한 번에 1000 까지
-  //  - 경마 배당 수령: cr 이 커지는 쓰기 한 번. 그 라운드가 마감됐고(at), 내 배팅 말이 at % 5 와 같고, 획득이 배팅 × 4.5 와 정확히 같아야
-  //  - 보통 획득: rd·cr 이 그대로인 쓰기 (금액 제한 없음)
-  const crSame = `${n('cr', "''")} == ${d('cr', "''")}`;
-  const roulette = `(${n('rd')} != ${d('rd')} && ${n('rd')} == ${TODAY} && ${dE} <= 1000 && ${crSame} && ${icSame})`;
-  const R = `root.child('casino/r/' + newData.child('cr').val()`;
-  const race = `(${n('cr', "''")} != ${d('cr', "''")} && newData.child('cr').isString() && (!data.child('cr').exists() || newData.child('cr').val() > data.child('cr').val()) && ${R} + '/at').exists() && ${R} + '/bets/' + auth.uid + '/h').val() == ${R} + '/at').val() % 5 && ${dE} == ${R} + '/bets/' + auth.uid + '/a').val() * 9 / 2 && ${n('rd')} == ${d('rd')} && ${icSame})`;
-  const normal = `(${n('rd')} == ${d('rd')} && ${crSame} && ${icSame})`;
+  //  - 보통 획득: rd 가 그대로인 쓰기 (금액 제한 없음)
+  //  (옛 5마리 경마의 배당 수령 갈래와 cr·cb·ch·ca 조건은 2026-12-01 에 뺐다: 판은 11-24 에 없앴고 안 받은 배당이 없었다)
+  const roulette = `(${n('rd')} != ${d('rd')} && ${n('rd')} == ${TODAY} && ${dE} <= 1000 && ${icSame})`;
+  const normal = `(${n('rd')} == ${d('rd')} && ${icSame})`;
   // 즉석 게임 정산 (2026-11-12): ic 가 그 판의 it 로 바뀌는 쓰기 한 번. 받는 돈은 it 에서 계산한 결과와 정확히 같아야 한다 (꽝이면 0).
   //  잭팟이면 쌓인 금액을 통째로 받고, 같은 쓰기에서 slot/jp 를 시작 금액으로 되돌려야 한다
   const rootNew = pre ? `newData.parent().parent().parent()` : `newData.parent().parent()`;
-  const instantWin = `(data.child('it').isNumber() && ${d('ic')} != ${IT} && newData.child('ic').val() == ${IT} && ${dE} == ${instantPay} && (!${isJackpot} || ${rootNew}.child('slot/jp').val() == ${JACKPOT_SEED}) && ${n('rd')} == ${d('rd')} && ${crSame} && ${dcSame} && ${pcSame})`;
+  const instantWin = `(data.child('it').isNumber() && ${d('ic')} != ${IT} && newData.child('ic').val() == ${IT} && ${dE} == ${instantPay} && (!${isJackpot} || ${rootNew}.child('slot/jp').val() == ${JACKPOT_SEED}) && ${n('rd')} == ${d('rd')} && ${dcSame} && ${pcSame})`;
   // 1:1 내기 정산 (2026-11-12): dc 가 그 내기 id 로 바뀌는 쓰기 한 번. 같은 쓰기에서 duel/{id}/paid 를 적어야 하고(두 번 못 받게) 받는 돈은
   //  - 이겼을 때: 판돈 합계 − 수수료 (승자는 수락 시각 acc 를 섞은 값의 홀짝. 짝이면 신청한 a, 홀이면 수락한 b)
   //  - 수락되지 않았을 때(거절했거나 시간이 지남): 신청한 사람이 낸 돈 그대로
@@ -108,18 +105,16 @@ function walletValidate(pre = '') {
   const fishWon = `(${FCLOSED} && ((${DC}.child('a').val() == auth.uid && ${FA} > ${FB}) || (${DC}.child('b').val() == auth.uid && ${FB} > ${FA})) && ${dE} == ${DPAY})`;
   const fishTie = `(${FCLOSED} && ${FA} == ${FB} && ${dE} == ${DC}.child('s').val() && ((${DC}.child('a').val() == auth.uid && ${DC}.child('ra').val() !== true && ${DCN}.child('ra').val() === true) || (${DC}.child('b').val() == auth.uid && ${DC}.child('rb').val() !== true && ${DCN}.child('rb').val() === true)))`;
   const duelBack = `(!${DC}.child('acc').exists() && ${DC}.child('a').val() == auth.uid && (${DC}.child('no').val() === true || now > ${DC}.child('o').val() + ${DUEL_ACCEPT_LIMIT_MS}) && ${dE} == ${DC}.child('s').val())`;
-  const duelWin = `(newData.child('dc').isString() && !(${dcSame}) && ${DC}.child('s').isNumber() && (((${duelWon} || ${fishWon} || ${duelBack}) && ${DC}.child('paid').val() !== true && ${DCN}.child('paid').val() === true) || ${fishTie}) && ${n('rd')} == ${d('rd')} && ${crSame} && ${icOnly} && ${pcSame})`;
+  const duelWin = `(newData.child('dc').isString() && !(${dcSame}) && ${DC}.child('s').isNumber() && (((${duelWon} || ${fishWon} || ${duelBack}) && ${DC}.child('paid').val() !== true && ${DCN}.child('paid').val() === true) || ${fishTie}) && ${n('rd')} == ${d('rd')} && ${icOnly} && ${pcSame})`;
   // 인디언 포커 정산 (2026-11-12): pc 가 내가 들어가 있던 판(pk)으로 바뀌는 쓰기 한 번. 같은 쓰기에서 그 판의 내 정산 표시(xa|xb)를 적어야 한다.
   //  겨룬 돈 m = 둘 중 적게 건 쪽. 이겼으면 건 돈 + m − 수수료, 졌으면 건 돈 − m(상대가 못 따라온 초과분), 비김·취소면 건 돈 그대로
   const PH = `root.child('pkh/' + data.child('pk').val())`, PSD = `data.child('ps').val()`;
   const POWN = `${PH}.child('p' + ${PSD}).val()`, PM = `(${PH}.child('pa').val() < ${PH}.child('pb').val() ? ${PH}.child('pa').val() : ${PH}.child('pb').val())`;
   const PFEE = `((2 * ${PM} - (2 * ${PM}) % 100) * ${DFEE} / 100)`;
   const PPAY = `((${PH}.child('w').val() == 'tie' || ${PH}.child('w').val() == 'void') ? ${POWN} : (${PH}.child('w').val() == ${PSD} ? ${POWN} + ${PM} - ${PFEE} : ${POWN} - ${PM}))`;
-  const pokerWin = `(data.child('pk').isString() && newData.child('pc').val() == data.child('pk').val() && !(${pcSame}) && ${PH}.child('st').val() == 'done' && ${PH}.child(${PSD}).val() == auth.uid && ${PH}.child('x' + ${PSD}).val() !== true && ${rootNew}.child('pkh/' + data.child('pk').val() + '/x' + ${PSD}).val() === true && ${dE} == ${PPAY} && ${n('rd')} == ${d('rd')} && ${crSame} && ${icOnly} && ${dcSame})`;
+  const pokerWin = `(data.child('pk').isString() && newData.child('pc').val() == data.child('pk').val() && !(${pcSame}) && ${PH}.child('st').val() == 'done' && ${PH}.child(${PSD}).val() == auth.uid && ${PH}.child('x' + ${PSD}).val() !== true && ${rootNew}.child('pkh/' + data.child('pk').val() + '/x' + ${PSD}).val() === true && ${dE} == ${PPAY} && ${n('rd')} == ${d('rd')} && ${icOnly} && ${dcSame})`;
   // 사용: 안 썼으면 구매 표시(b)·자동 버프·미끼·주문서 증가·펫 먹이·성 변경 불가(강화 쓰기만 예외). 썼으면 b 에 산 품목을 적고 금액이 가격표와 정확히 같아야 한다
   // 선물 대상 gt 는 구매 쓰기에서만 바뀐다 (안 쓰면 그대로). 그래서 한 번 결제로 나와 상대 둘 다 등록하는 일이 없다
-  // 경마 배팅 표시 cb/ch/ca 는 b='race' 결제 쓰기에서만 바뀐다 (다른 구매에 끼워 넣어 싸게 배팅하지 못하게)
-  const cbSame = `${n('cb', "''")} == ${d('cb', "''")} && ${n('ch', '-1')} == ${d('ch', '-1')} && ${n('ca', '0')} == ${d('ca', '0')}`;
   // 펫 먹이 칸(px)은 분기마다 넣지 않고 맨 위에서 한 번 묻는다(규칙 크기, 2026-11-24): px 가 바뀌어도 되는 쓰기는 먹이 결제(b='petfood', 사용 > 0)뿐이고,
   //  그 쓰기를 통과시킬 수 있는 분기는 feed 하나다 (noSpend 는 사용 0, 다른 결제 분기는 b 가 다르고, 환급(derbyClaim)은 sp 가 그대로). 그 밖의 분기는 전부 pxSame 을 요구했었다
   const gearSame = `${esNoUp} && ${rsSame} && ${kingSame} && ${btNoUp}`;
@@ -129,33 +124,32 @@ function walletValidate(pre = '') {
   // 구매 표시(b)는 안 쓰면 그대로. 예외: 강화에 실패해 낚싯대가 부서지는 쓰기(주문서 −1, 성 0)는 b 를 지울 수 있다.
   //  b 가 그 낚싯대로 남아 있으면 부서진 뒤에도 보유 등록 규칙(own: b 가 그 품목)이 통과해 공짜로 되살릴 수 있었다 (2026-11-11 수정)
   const bKeep = `(${n('b', "''")} == ${d('b', "''")} || (!newData.child('b').exists() && ${n('es')} == ${d('es')} - 1 && (${n('rs')} == 0 || ${n('ks')} == 0)))`;
-  const noSpend = `(${dS} == 0 && ${i4Same} && ${bKeep} && ${n('gt', "''")} == ${d('gt', "''")} && ${cbSame} && ${sameAr} && ${sameAb} && ${baitNoUp} && ${btNoUp} && (${enhance} || ${kEnhance} || ${mineW} || (${esNoUp} && ${gnSame} && ${gaSame} && ${piSame} && ${rsKeep} && ${ksKeep})))`;
-  const buyBait = `(${bIs('bait')} && ${n('bait')} > ${d('bait')} && ${dS} == ${price('bait')} * (${n('bait')} - ${d('bait')}) && ${sameAr} && ${sameAb} && ${cbSame} && ${gearSame} && ${i4Same})`;
+  const noSpend = `(${dS} == 0 && ${i4Same} && ${bKeep} && ${n('gt', "''")} == ${d('gt', "''")} && ${sameAr} && ${sameAb} && ${baitNoUp} && ${btNoUp} && (${enhance} || ${kEnhance} || ${mineW} || (${esNoUp} && ${gnSame} && ${gaSame} && ${piSame} && ${rsKeep} && ${ksKeep})))`;
+  const buyBait = `(${bIs('bait')} && ${n('bait')} > ${d('bait')} && ${dS} == ${price('bait')} * (${n('bait')} - ${d('bait')}) && ${sameAr} && ${sameAb} && ${gearSame} && ${i4Same})`;
   // 강화 주문서 묶음 구매: es 가 늘어난 만큼 × 가격 (2026-11-10)
-  const buyScroll = `(${bIs('scroll')} && ${n('es')} > ${d('es')} && ${dS} == ${price('scroll')} * (${n('es')} - ${d('es')}) && ${sameAr} && ${sameAb} && ${cbSame} && ${baitNoUp} && ${rsSame} && ${kingSame} && ${btNoUp} && ${i4Same})`;
+  const buyScroll = `(${bIs('scroll')} && ${n('es')} > ${d('es')} && ${dS} == ${price('scroll')} * (${n('es')} - ${d('es')}) && ${sameAr} && ${sameAb} && ${baitNoUp} && ${rsSame} && ${kingSame} && ${btNoUp} && ${i4Same})`;
   // 빠따 묶음 구매: bt 가 늘어난 만큼 × 가격 (2026-11-11)
-  const buyBat = `(${bIs('bat')} && ${n('bt')} > ${d('bt')} && ${dS} == ${price('bat')} * (${n('bt')} - ${d('bt')}) && ${bdNoUp} && ${sameAr} && ${sameAb} && ${cbSame} && ${baitNoUp} && ${esNoUp} && ${rsSame} && ${kingSame} && ${i4Same})`;
+  const buyBat = `(${bIs('bat')} && ${n('bt')} > ${d('bt')} && ${dS} == ${price('bat')} * (${n('bt')} - ${d('bt')}) && ${bdNoUp} && ${sameAr} && ${sameAb} && ${baitNoUp} && ${esNoUp} && ${rsSame} && ${kingSame} && ${i4Same})`;
   // 어둠의 빠따 묶음 구매: bd 가 늘어난 만큼 × 가격 (2026-11-17). 보통 빠따(bt)는 같이 늘지 않는다
-  const buyDark = `(${bIs('darkbat')} && ${n('bd')} > ${d('bd')} && ${dS} == ${price('darkbat')} * (${n('bd')} - ${d('bd')}) && ${n('bt')} <= ${d('bt')} && ${sameAr} && ${sameAb} && ${cbSame} && ${baitNoUp} && ${esNoUp} && ${rsSame} && ${kingSame} && ${i4Same})`;
+  const buyDark = `(${bIs('darkbat')} && ${n('bd')} > ${d('bd')} && ${dS} == ${price('darkbat')} * (${n('bd')} - ${d('bd')}) && ${n('bt')} <= ${d('bt')} && ${sameAr} && ${sameAb} && ${baitNoUp} && ${esNoUp} && ${rsSame} && ${kingSame} && ${i4Same})`;
   // 킹 낚싯대 제작 (2026-11-11): 값은 가격표대로, 명품 성이 30(그대로)이고 명품 낚싯대를 가지고 있으며, 금덩이가 정확히 KING_CRAFT_GOLD 만큼 줄고, 킹 성은 0. 선물(gt) 불가
-  const craft = `(${bIs('rod3')} && ${dS} == ${price('rod3')} && ${d('rs')} == 30 && ${rsSame} && root.child('${pre}users/' + auth.uid + '/own/rod2').val() === true && ${n('gn')} == ${d('gn')} - ${KING_CRAFT_GOLD} && ${n('ks')} == 0 && !newData.child('gt').exists() && ${gaSame} && ${piSame} && ${sameAr} && ${sameAb} && ${cbSame} && ${baitNoUp} && ${esNoUp} && ${btNoUp} && ${i4Same})`;
+  const craft = `(${bIs('rod3')} && ${dS} == ${price('rod3')} && ${d('rs')} == 30 && ${rsSame} && root.child('${pre}users/' + auth.uid + '/own/rod2').val() === true && ${n('gn')} == ${d('gn')} - ${KING_CRAFT_GOLD} && ${n('ks')} == 0 && !newData.child('gt').exists() && ${gaSame} && ${piSame} && ${sameAr} && ${sameAb} && ${baitNoUp} && ${esNoUp} && ${btNoUp} && ${i4Same})`;
   // 곡괭이 업그레이드 (코인 전용·확정): b='pick', 단계가 정확히 +1(최대 PICK_MAX), 사용액이 정확히 PICK_COST_UNIT·단계². 금덩이·주문서·보유 품목은 안 건드리고 선물(gt)도 불가. 최신 단계에서 한 단계씩만
-  const pickUp = `(${bIs('pick')} && ${n('pi')} == ${d('pi')} + 1 && ${n('pi')} <= ${PICK_MAX} && ${dS} == ${PICK_COST_UNIT} * ${n('pi')} * ${n('pi')} && !newData.child('gt').exists() && ${rsSame} && ${ksSame} && ${gnSame} && ${gaSame} && ${sameAr} && ${sameAb} && ${cbSame} && ${n('bait')} == ${d('bait')} && ${n('es')} == ${d('es')} && ${n('bt')} == ${d('bt')} && ${i4Same})`;
+  const pickUp = `(${bIs('pick')} && ${n('pi')} == ${d('pi')} + 1 && ${n('pi')} <= ${PICK_MAX} && ${dS} == ${PICK_COST_UNIT} * ${n('pi')} * ${n('pi')} && !newData.child('gt').exists() && ${rsSame} && ${ksSame} && ${gnSame} && ${gaSame} && ${sameAr} && ${sameAb} && ${n('bait')} == ${d('bait')} && ${n('es')} == ${d('es')} && ${n('bt')} == ${d('bt')} && ${i4Same})`;
   // 펫 먹이 = 구매와 동시에 먹이기 (2026-11-10): pp 에 적은 펫의 px 만 k 개 오르고 나머지 펫은 그대로.
   //  가격은 먹은 수에 비례해 오른다 (shared/shop.ts foodCost 와 같은 식): 사용액 == 기본가 × k + STEP × (k × 먹은 수 + k(k−1)/2)
   const PX = `newData.child('px/' + newData.child('pp').val()).val()`, PXD = `(data.child('px/' + newData.child('pp').val()).exists() ? data.child('px/' + newData.child('pp').val()).val() : 0)`;
   const K = `(${PX} - ${PXD})`;
   const feedCost = `(${price('petfood')} * ${K} + ${PET_FOOD_STEP} * (${K} * ${PXD} + ${K} * (${K} - 1) / 2))`;
-  const feed = `(${bIs('petfood')} && newData.child('pp').isString() && ${price('petfood')} > 0 && newData.child('px/' + newData.child('pp').val()).isNumber() && ${K} >= 1 && ${K} % 1 == 0 && ${dS} == ${feedCost} && (${PET_IDS.map((id) => `(newData.child('pp').val() == '${id}' || ${n('px/' + id)} == ${d('px/' + id)})`).join(' && ')}) && ${sameAr} && ${sameAb} && ${cbSame} && ${baitNoUp} && ${esNoUp} && ${rsSame} && ${kingSame} && ${btNoUp} && ${i4Same})`;
+  const feed = `(${bIs('petfood')} && newData.child('pp').isString() && ${price('petfood')} > 0 && newData.child('px/' + newData.child('pp').val()).isNumber() && ${K} >= 1 && ${K} % 1 == 0 && ${dS} == ${feedCost} && (${PET_IDS.map((id) => `(newData.child('pp').val() == '${id}' || ${n('px/' + id)} == ${d('px/' + id)})`).join(' && ')}) && ${sameAr} && ${sameAb} && ${baitNoUp} && ${esNoUp} && ${rsSame} && ${kingSame} && ${btNoUp} && ${i4Same})`;
   // 자동 버프 품목은 autoreel/autoreel30/autoreel60, autobug/autobug30/autobug60 (2026-11-09: 30분·1시간 추가). 그 구매 쓰기에서만 ar/ab 가 바뀔 수 있다
   // 금덩이가 함께 드는 품목 (2026-11-18): 보통 구매와 같은 분기에서 금덩이 칸만 갈라 본다 (분기를 따로 두면 "그 밖의 칸은 그대로" 조건이 통째로 되풀이돼 5KB 가 든다).
   //  b 가 gg 로 시작하면 금덩이가 정확히 그 품목의 수만큼 줄어야 하고(모자라면 음수가 되어 거부) 선물(gt)은 안 된다. 그 밖의 품목은 지금까지처럼 금덩이가 그대로여야 한다
   const goldPart = `(newData.child('b').val().beginsWith('gg') ? (!newData.child('gt').exists() && ${n('gn')} >= 0 && (${Object.entries(GOLD_GOODS).map(([id, g]) => `(${bIs(id)} && ${n('gn')} == ${d('gn')} - ${g})`).join(' || ')})) : ${gnSame})`;
   const gearSameGold = `${esNoUp} && ${rsSame} && ${goldPart} && ${gaSame} && ${ksSame} && ${piSame} && ${btNoUp}`; // gearSame 에서 금덩이 칸만 goldPart 로 바꾼 것
-  const buyOne = `(newData.child('b').val() != 'bait' && newData.child('b').val() != 'race' && newData.child('b').val() != 'derby' && newData.child('b').val() != 'scroll' && newData.child('b').val() != 'petfood' && newData.child('b').val() != 'rod3' && newData.child('b').val() != 'pick' && newData.child('b').val() != 'bat' && newData.child('b').val() != 'darkbat' && newData.child('b').val() != 'slot' && newData.child('b').val() != 'oddeven' && newData.child('b').val() != 'duel' && newData.child('b').val() != 'poker' && ${dS} == ${priceB} && ${baitNoUp} && ${cbSame} && ${gearSameGold} && ${i4Same} && (newData.child('b').val().beginsWith('autoreel') || ${sameAr}) && (newData.child('b').val().beginsWith('autobug') || ${sameAb}))`;
-  // 경마 배팅 결제: 금액은 100 단위로 100 ~ config/casinoMax(기본 10000), 말은 0~4, 라운드는 열려 있어야(o 있고 at 없음). 수령 표시 cr 은 그대로
+  const buyOne = `(newData.child('b').val() != 'bait' && newData.child('b').val() != 'derby' && newData.child('b').val() != 'scroll' && newData.child('b').val() != 'petfood' && newData.child('b').val() != 'rod3' && newData.child('b').val() != 'pick' && newData.child('b').val() != 'bat' && newData.child('b').val() != 'darkbat' && newData.child('b').val() != 'slot' && newData.child('b').val() != 'oddeven' && newData.child('b').val() != 'duel' && newData.child('b').val() != 'poker' && ${dS} == ${priceB} && ${baitNoUp} && ${gearSameGold} && ${i4Same} && (newData.child('b').val().beginsWith('autoreel') || ${sameAr}) && (newData.child('b').val().beginsWith('autobug') || ${sameAb}))`;
+  // 한 번에 거는 돈의 한도 (슬롯·홀짝): config/casinoMax (기본 10000). 이름은 옛 5마리 경마에서 왔다
   const MAXBET = `(root.child('config/casinoMax').isNumber() ? root.child('config/casinoMax').val() : 10000)`;
-  const CB = `root.child('casino/r/' + newData.child('cb').val()`;
   // 경마공원 (2026-11-23). 지갑 새 칸 다섯은 그 전용 쓰기에서만 바뀐다 (다른 구매·획득에 끼워 넣지 못하게):
   //  결제(b='derby'): kd 경주 번호(문자열) · kb 그 경주의 마권 번호 '00'~'99' · kt 그 경주 누적 구매액(공원·분점 합산).
   //   이 쓰기에서 마권 race/t/{kd}/{uid}/{kb} 가 새로 생기고 낸 돈(sp 증가)이 그 마권 금액과 같으며, kt = (kd 가 그대로면 옛 kt, 바뀌면 0) + 금액.
@@ -169,20 +163,20 @@ function walletValidate(pre = '') {
   const total = `root.child('race/u/' + auth.uid + '/' + newData.child('kd').val() + '/s')`;
   const exactDebit = `${dE} == 0 && newData.child('c').val() == ${d('c')} - ${dS}`;
   const safeMoney = ['c', 'e', 'sp'].map((k) => `${n(k)} % 1 == 0 && ${n(k)} <= 9007199254740991`).join(' && ');
-  const derbyPay = `(${bIs('derby')} && newData.hasChildren(['kd', 'kb', 'kt']) && !newData.child('gt').exists() && ${safeMoney} && ${exactDebit} && ${DT(rootNew)}.child('a').val() == ${dS} && !${DT('root')}.exists() && newData.child('kt').val() == (${total}.exists() ? ${total}.val() : 0) + ${dS} && ${cbSame})`;
+  const derbyPay = `(${bIs('derby')} && newData.hasChildren(['kd', 'kb', 'kt']) && !newData.child('gt').exists() && ${safeMoney} && ${exactDebit} && ${DT(rootNew)}.child('a').val() == ${dS} && !${DT('root')}.exists() && newData.child('kt').val() == (${total}.exists() ? ${total}.val() : 0) + ${dS})`;
   const DR = (r) => `${r}.child('race/u/' + auth.uid + '/' + newData.child('kn').val() + '/' + newData.child('kr').val())`;
-  const claimKeep = ['sp','bait','ar','bu','rd','ab','b','gt','cb','ch','ca','cr','md','wt','we','ad','an','bn','pp','es','rs','gn','ga','ks','pi','bt','bd','bo','ik','ib','ip','it','ic','dl','dc','pk','ps','pc','kd','kb','kt'].map(same).join(' && ');
+  const claimKeep = ['sp','bait','ar','bu','rd','ab','b','gt','ad','an','bn','pp','es','rs','gn','ga','ks','pi','bt','bd','bo','ik','ib','ip','it','ic','dl','dc','pk','ps','pc','kd','kb','kt'].map(same).join(' && ');
   const derbyClaim = `(newData.hasChildren(['kn', 'kr']) && ${DR(rootNew)}.val() === true && !${DR('root')}.exists() && ${safeMoney} && ${claimKeep} && newData.child('c').val() == ${d('c')} + ${dE})`;
-  // 옛 경마 배팅(b='race')과 경마공원 결제(b='derby')가 "그 밖의 칸은 그대로" 조건을 같이 쓴다. 옛 배팅의 조건은 예전과 같다
-  const bet = `(((${bIs('race')} && ${dS} == ${n('ca')} && ${n('ca')} >= 100 && ${n('ca')} <= ${MAXBET} && ${n('ca')} % 100 == 0 && ${n('ch', '-1')} >= 0 && ${n('ch', '-1')} <= 4 && ${n('ch', '-1')} % 1 == 0 && newData.child('cb').isString() && ${CB} + '/o').exists() && !${CB} + '/at').exists()) || ${derbyPay}) && ${crSame} && ${sameAr} && ${sameAb} && ${baitNoUp} && ${gearSame} && ${i4Same})`;
+  // 경마공원 결제(b='derby'). 옛 5마리 경마의 배팅(b='race')은 2026-12-01 에 뺐다
+  const bet = `(${derbyPay} && ${sameAr} && ${sameAb} && ${baitNoUp} && ${gearSame} && ${i4Same})`;
   // 즉석 게임 베팅 (2026-11-12): b 는 'slot' 또는 'oddeven'. 금액은 경마와 같은 한도, it 는 지금(서버 시각)이고 지난 판은 정산돼 있어야 하며(ic == it) 지난 판에서 INSTANT_GAP_MS 이상 지났다
-  const betInstant = `(((${bIs('slot')} && newData.child('ik').val() == 's' && !newData.child('ip').exists()) || (${bIs('oddeven')} && newData.child('ik').val() == 'o' && (newData.child('ip').val() === 0 || newData.child('ip').val() === 1))) && ${dS} == ${n('ib')} && ${n('ib')} >= 100 && ${n('ib')} <= ${MAXBET} && ${n('ib')} % 100 == 0 && newData.child('it').val() == now && ${d('ic')} == ${d('it')} && (!data.child('it').exists() || now - ${IT} >= ${INSTANT_GAP_MS}) && ${cbSame} && ${sameAr} && ${sameAb} && ${baitNoUp} && ${gearSame} && ${dlSame} && ${pkSame})`;
+  const betInstant = `(((${bIs('slot')} && newData.child('ik').val() == 's' && !newData.child('ip').exists()) || (${bIs('oddeven')} && newData.child('ik').val() == 'o' && (newData.child('ip').val() === 0 || newData.child('ip').val() === 1))) && ${dS} == ${n('ib')} && ${n('ib')} >= 100 && ${n('ib')} <= ${MAXBET} && ${n('ib')} % 100 == 0 && newData.child('it').val() == now && ${d('ic')} == ${d('it')} && (!data.child('it').exists() || now - ${IT} >= ${INSTANT_GAP_MS}) && ${sameAr} && ${sameAb} && ${baitNoUp} && ${gearSame} && ${dlSame} && ${pkSame})`;
   // 1:1 내기 판돈 (2026-11-12): b='duel', dl 이 새 내기 id 로 바뀌고 낸 돈이 그 내기의 판돈과 같다. 그 내기는 이 쓰기에서 내가 만들었거나(a), 이 쓰기에서 내가 수락했다(b, acc 가 새로 적힘)
   const DN = `${rootNew}.child('duel/' + newData.child('dl').val())`, D0 = `root.child('duel/' + newData.child('dl').val())`;
-  const betDuel = `(${bIs('duel')} && newData.child('dl').isString() && !(${dlSame}) && ${DN}.child('s').isNumber() && ${dS} == ${DN}.child('s').val() && ((${DN}.child('a').val() == auth.uid && !${D0}.exists()) || (${DN}.child('b').val() == auth.uid && ${DN}.child('acc').exists() && !${D0}.child('acc').exists())) && ${cbSame} && ${sameAr} && ${sameAb} && ${baitNoUp} && ${gearSame} && ${i4Only} && ${pkSame})`;
+  const betDuel = `(${bIs('duel')} && newData.child('dl').isString() && !(${dlSame}) && ${DN}.child('s').isNumber() && ${dS} == ${DN}.child('s').val() && ((${DN}.child('a').val() == auth.uid && !${D0}.exists()) || (${DN}.child('b').val() == auth.uid && ${DN}.child('acc').exists() && !${D0}.child('acc').exists())) && ${sameAr} && ${sameAb} && ${baitNoUp} && ${gearSame} && ${i4Only} && ${pkSame})`;
   // 인디언 포커에 거는 돈 (2026-11-12): b='poker'. 낸 돈이 그 판(pk)의 내 자리(ps)에 쌓인 돈의 증가분과 같다. 새 판에 들어갈 때(pk 가 바뀜)는 지난 판을 정산했어야 한다(pk == pc)
   const PHN = `${rootNew}.child('pkh/' + newData.child('pk').val())`, PH0 = `root.child('pkh/' + newData.child('pk').val())`, PSN = `newData.child('ps').val()`;
-  const betPoker = `(${bIs('poker')} && newData.child('pk').isString() && (${PSN} == 'a' || ${PSN} == 'b') && ${PHN}.child(${PSN}).val() == auth.uid && ${dS} == ${PHN}.child('p' + ${PSN}).val() - (${PH0}.child('p' + ${PSN}).exists() ? ${PH0}.child('p' + ${PSN}).val() : 0) && ((${pkSame}) || ${d('pk', "''")} == ${d('pc', "''")} || !root.child('pkh/' + data.child('pk').val()).exists()) && ${cbSame} && ${sameAr} && ${sameAb} && ${baitNoUp} && ${gearSame} && ${i4Only} && ${dlSame})`;
+  const betPoker = `(${bIs('poker')} && newData.child('pk').isString() && (${PSN} == 'a' || ${PSN} == 'b') && ${PHN}.child(${PSN}).val() == auth.uid && ${dS} == ${PHN}.child('p' + ${PSN}).val() - (${PH0}.child('p' + ${PSN}).exists() ? ${PH0}.child('p' + ${PSN}).val() : 0) && ((${pkSame}) || ${d('pk', "''")} == ${d('pc', "''")} || !root.child('pkh/' + data.child('pk').val()).exists()) && ${sameAr} && ${sameAb} && ${baitNoUp} && ${gearSame} && ${i4Only} && ${dlSame})`;
   const spend = `(${noSpend} || (${dS} > 0 && newData.child('b').isString() && (${buyBait} || ${buyScroll} || ${buyBat} || ${buyDark} || ${feed} || ${craft} || ${pickUp} || ${buyOne} || ${bet} || ${betInstant} || ${betDuel} || ${betPoker})))`;
   // 성(rs)을 올리려면 명품 낚싯대를 가지고 있어야 한다 (킹 성 ks 는 킹 낚싯대). 성이 그대로인 쓰기에는 묻지 않는다:
   //  예전엔 "성 > 0 이면 보유"를 모든 쓰기에 물어서, 낚싯대 없이 성만 남은 지갑은 코인 획득·구매까지 전부 거부됐다 (2026-11-11 실제 발생)
@@ -190,7 +184,7 @@ function walletValidate(pre = '') {
   // 관리자 지급(관리자 페이지의 코인 지급/회수): 관리자가 쓰는 지갑은 형식만 보고 나머지 검사를 건너뛴다. 지급 표시 gf 는 관리자만 바꿀 수 있다
   const admin = `root.child('admins/' + auth.uid).val() === true`;
   const gfSame = `newData.child('gf/at').val() == data.child('gf/at').val() && newData.child('gf/n').val() == data.child('gf/n').val()`;
-  return `${base} && (${admin} || (${mono} && ${balance} && ((${krSame}) ? (${roulette} || ${normal} || ${race} || ${instantWin} || ${duelWin} || ${pokerWin}) : ${derbyClaim}) && (${kSame} || (${bIs('derby')} && ${dS} > 0)) && (${pxSame} || (${bIs('petfood')} && ${dS} > 0)) && ${spend} && ${rodOwned} && ${gfSame}))`;
+  return `${base} && (${admin} || (${mono} && ${balance} && ((${krSame}) ? (${roulette} || ${normal} || ${instantWin} || ${duelWin} || ${pokerWin}) : ${derbyClaim}) && (${kSame} || (${bIs('derby')} && ${dS} > 0)) && (${pxSame} || (${bIs('petfood')} && ${dS} > 0)) && ${spend} && ${rodOwned} && ${gfSame}))`;
 }
 
 const q = (s) => JSON.stringify(s);
@@ -217,13 +211,9 @@ function walletBlock(pre, ind) {
       child('rd', 'newData.isNumber() || (newData.isString() && newData.val().length == 8)'),
       child('b', 'newData.isString() && newData.val().length <= 20'),
       child('gt', 'newData.isString() && newData.val().length <= 40'), // 선물 받는 사람 uid
-      child('cb', 'newData.isString() && newData.val().length <= 32'),  // 경마: 마지막 배팅 라운드
-      child('ch', 'newData.isNumber()'),                                 // 경마: 말 번호
-      child('ca', 'newData.isNumber()'),                                 // 경마: 금액
-      child('cr', 'newData.isString() && newData.val().length <= 32'),  // 경마: 배당 받은 마지막 라운드
-      child('md', 'newData.isNumber()'),                                 // (예전) 신화 보상 받은 날. 2026-11-10 부터 안 씀
-      child('wt', 'newData.isNumber()'),                                 // (예전) 10분 창 시작. 2026-11-10 부터 안 씀
-      child('we', 'newData.isNumber()'),                                 // (예전) 10분 창 합계. 2026-11-10 부터 안 씀
+      // 옛 5마리 경마의 칸 (2026-12-01 에 판·규칙을 걷어 냈다): 지갑에 남아 있는 값은 그대로 두거나 지우기만 된다. 새로 만들거나 바꿀 수 없다.
+      //  이 네 줄을 없애려면 먼저 모든 지갑에서 이 칸을 지워야 한다 (지갑은 모르는 칸을 막는다: 남아 있으면 그 지갑을 통째로 쓰는 구매·강화가 거부된다)
+      ...['cb', 'ch', 'ca', 'cr'].map((k) => child(k, 'newData.val() === data.val()')),
       `${K}"px": { "$pet": { ".validate": "newData.isNumber() && newData.val() >= 0" } }`, // 펫별 누적 먹이 (2026-11-10)
       child('pp', 'newData.isString() && newData.val().length <= 20'),  // 마지막으로 먹인 펫
       child('es', 'newData.isNumber() && newData.val() >= 0 && newData.val() <= 999'), // 강화 주문서 개수
@@ -620,7 +610,7 @@ if (mode === 'sandbox') {
     must(at > 0 && at < t.indexOf('        "push": {', plAt), 'players 검증 끝을 못 찾음');
     t = t.slice(0, at) + pvNew + t.slice(at + pvOld.length);
   }
-  // 5) 인디언 포커 블록(pkh · pkc · pkt): 있으면 지우고 casino 블록 앞에 다시 만들어 넣는다
+  // 5) 인디언 포커 블록(pkh · pkc · pkt): 있으면 지우고 rooms 블록 앞에 다시 만들어 넣는다 (2026-12-01 까지는 casino 블록 앞이었다: 그 블록을 지웠다)
   for (const key of ['pkh', 'pkc', 'pkt']) {
     const at = t.indexOf(`\n    "${key}": {`);
     if (at < 0) continue;
@@ -628,10 +618,10 @@ if (mode === 'sandbox') {
     if (t[e] === ',') e++;
     t = t.slice(0, at) + t.slice(e);
   }
-  const casAt = t.indexOf('\n    "casino": {');
-  must(casAt >= 0, 'casino 블록을 못 찾음');
+  const casAt = t.indexOf('\n    "rooms": {');
+  must(casAt >= 0, 'rooms 블록을 못 찾음');
   t = t.slice(0, casAt + 1) + pokerBlocks('    ') + ',\n' + t.slice(casAt + 1);
-  // 6) 경마공원 블록(race · raceData · raceSecret): 있으면 지우고 casino 블록 앞에 다시 만들어 넣는다
+  // 6) 경마공원 블록(race · raceData · raceSecret): 있으면 지우고 rooms 블록 앞에 다시 만들어 넣는다
   for (const key of ['race', 'raceData', 'raceSecret']) {
     const at = t.indexOf(`\n    "${key}": {`);
     if (at < 0) continue;
@@ -639,7 +629,7 @@ if (mode === 'sandbox') {
     if (t[e] === ',') e++;
     t = t.slice(0, at) + t.slice(e);
   }
-  const casAt2 = t.indexOf('\n    "casino": {');
+  const casAt2 = t.indexOf('\n    "rooms": {');
   t = t.slice(0, casAt2 + 1) + derbyBlocks('    ') + ',\n' + t.slice(casAt2 + 1);
 } else must(mode === 'strip', 'mode 는 sandbox|final|strip');
 
