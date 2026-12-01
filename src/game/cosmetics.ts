@@ -5,7 +5,10 @@ import { NAME_COLORS, TITLES, TITLE_NEEDS, CUSTOM_TITLE_ID } from '../shared/sho
 
 // ---- 모자 ----
 // 16px 너비 픽셀 아트. 문자는 팔레트 키, '.' 은 투명. 맨 아랫줄이 머리 꼭대기(첫 불투명 줄)보다 overlap 만큼 아래에 온다
-interface HatArt { rows: string[]; pal: Record<string, string>; overlap: number }
+// back: 뒤를 볼 때의 그림 (줄 수·너비는 rows 와 같다. 없으면 rows 를 그대로).
+// at: 머리 꼭대기 대신 프레임 안의 이 줄에 그림의 첫 줄을 맞춘다 (손에 쥔 것: 캐릭터의 키와 상관없이 손 높이에. 이때 overlap 은 줄 수보다 크게 적어 머리 위로 솟지 않는 것으로 친다).
+// flip: 옆을 볼 때 몸 앞에 그린다 (side 만큼 몸 쪽으로 당기고, 왼쪽을 볼 때는 좌우를 뒤집는다. 안 그러면 등 뒤에 든 것처럼 보인다)
+interface HatArt { rows: string[]; pal: Record<string, string>; overlap: number; back?: string[]; at?: number; flip?: boolean; side?: number }
 const HAT_ART: Record<string, HatArt> = {
   straw: { overlap: 3, pal: { y: '#e9cb62', d: '#b8963a', r: '#c0392b' }, rows: [
     '......yyyy......',
@@ -261,40 +264,153 @@ Object.assign(HAT_ART, {
     '..................rw....',
     '..................wr....',
   ] },
+  // 크리스마스 한정 셋째 묶음 (2026-12-01, 저장소 주인 요청): 모자 셋 · 손에 드는 것 둘
+  // 모자 셋은 머리를 감싼다: 18칸 너비(사람 머리 16칸을 양옆 한 칸씩 넘긴다)에 overlap 7(머리카락 줄 전부, 눈 바로 위까지). back 은 뒤를 볼 때의 그림 (얼굴이 뒤통수에 보이지 않게)
+  treehat: { overlap: 7, pal: { y: '#ffd84d', g: '#2f9e55', d: '#1c7a3e', c: '#e3342b', b: '#4fb3ff' }, rows: [
+    '........yy........',
+    '.......yyyy.......',
+    '........gg........',
+    '.......gggg.......',
+    '......ggcggg......',
+    '.....dddddddd.....',
+    '......gggggg......',
+    '.....ggggbggg.....',
+    '....gygggggggg....',
+    '...dddddddddddd...',
+    '...gggggggggggg...',
+    '..gggcgggggggygg..',
+    '.gggggggbggggggcg.',
+    'ggygggggggggcggggg',
+    'gggggggggggggggggg',
+    'dddddddddddddddddd',
+  ] },
+  snowmanhat: { overlap: 7, pal: { w: '#ffffff', s: '#cfd9e6', k: '#2b2b33', o: '#ff8a2a' }, rows: [
+    '......wwwwww......',
+    '....wwwwwwwwws....',
+    '...wwwwwwwwwwws...',
+    '..wwwwwwwwwwwwws..',
+    '.wwwwkkwwwwkkwwws.',
+    '.wwwwkkwwwwkkwwws.',
+    '.wwwwwwwooowwwwws.',
+    '.wwwkwwwwwwwwkwws.',
+    '.wwwwkwkwwkwkwwws.',
+    '.wwwwwwwwwwwwwwws.',
+    '..ssssssssssssss..',
+  ], back: [
+    '......wwwwww......',
+    '....wwwwwwwwws....',
+    '...wwwwwwwwwwws...',
+    '..wwwwwwwwwwwwws..',
+    '.wwwwwwwwwwwwwwws.',
+    '.wwwwwwwwwwwwwwws.',
+    '.wwwwwwwwwwwwwwws.',
+    '.wwwwwwwwwwwwwwws.',
+    '.wwwwwwwwwwwwwwws.',
+    '.wwwwwwwwwwwwwwws.',
+    '..ssssssssssssss..',
+  ] },
+  snowsanta: { overlap: 7, pal: { w: '#ffffff', s: '#cfd9e6', k: '#2b2b33', o: '#ff8a2a', r: '#d6342c', g: '#2f9e55', b: '#7a4a22' }, rows: [
+    '.........rr.......',
+    '.......rrrrww.....',
+    '......rrrrrrww....',
+    '.....ssssssss.....',
+    '.....wwwwwwww.....',
+    '.....wkwwwwkw.....',
+    '.....wwwoowww.....',
+    '......wwwwww......',
+    '....gggggggggg....',
+    '.b..wwwwwwwggw..b.',
+    '..bwwwwwkwwwggwb..',
+    '..wwwwwwwwwwwwws..',
+    '.wwwwwwwkwwwwwwws.',
+    'wwwwwwwwwwwwwwwwws',
+    'wwwwwwwwkwwwwwwwws',
+    'wwwwwwwwwwwwwwwwws',
+    '.ssssssssssssssss.',
+  ], back: [
+    '.........rr.......',
+    '.......rrrrww.....',
+    '......rrrrrrww....',
+    '.....ssssssss.....',
+    '.....wwwwwwww.....',
+    '.....wwwwwwww.....',
+    '.....wwwwwwww.....',
+    '......wwwwww......',
+    '....gggggggggg....',
+    '.b..wggwwwwwww..b.',
+    '..bwwggwwwwwwwwb..',
+    '..wwwwwwwwwwwwws..',
+    '.wwwwwwwwwwwwwwws.',
+    'wwwwwwwwwwwwwwwwws',
+    'wwwwwwwwwwwwwwwwws',
+    'wwwwwwwwwwwwwwwwws',
+    '.ssssssssssssssss.',
+  ] },
+  // 선물 상자·양말은 손을 가리는 자리에 든다 (풍선·지팡이 사탕처럼 손 위에 뜨지 않는다): at = 프레임 안의 줄 (사람 캐릭터의 손은 23번째 줄, 오른쪽 17~18번째 칸),
+  // flip = 옆을 볼 때 몸 앞에 들고(side 만큼 몸 쪽으로) 왼쪽을 볼 때는 좌우를 뒤집는다
+  giftbox: { overlap: 99, at: 17, flip: true, side: -3, pal: { r: '#e3342b', d: '#a82420', y: '#ffd84d' }, rows: [
+    '.................yy.yy..',
+    '..................yyy...',
+    '................rrryrrr.',
+    '................dddyddd.',
+    '................rrryrrr.',
+    '................yyyyyyy.',
+    '................rrryrrr.',
+    '................rrryrrr.',
+    '................dddyddd.',
+  ] },
+  stocking: { overlap: 99, at: 22, flip: true, side: -3, pal: { r: '#e3342b', w: '#ffffff', g: '#35b563' }, rows: [
+    '................wwwww...',
+    '................wwwww...',
+    '.................rrrr...',
+    '.................rggr...',
+    '.................rrrr...',
+    '.................rrrr...',
+    '.................rrrrrr.',
+    '.................wrrrrrw',
+    '..................rrrrww',
+  ] },
 } satisfies Record<string, HatArt>);
 export const HAT_IDS = Object.keys(HAT_ART);
 
 const hatCache = new Map<string, HTMLCanvasElement>();
-function hatCanvas(id: string): HTMLCanvasElement | null {
+function hatCanvas(id: string, back = false): HTMLCanvasElement | null {
   const art = HAT_ART[id];
   if (!art) return null;
-  let cv = hatCache.get(id);
+  const rows = back && art.back ? art.back : art.rows, key = rows === art.rows ? id : id + '|back';
+  let cv = hatCache.get(key);
   if (!cv) {
     cv = document.createElement('canvas');
     cv.width = Math.max(16, ...art.rows.map((r) => r.length)); cv.height = art.rows.length; // 보통 16. 풍선·날개는 24
     const c = cv.getContext('2d')!;
-    art.rows.forEach((row, y) => {
+    rows.forEach((row, y) => {
       for (let x = 0; x < row.length; x++) { const k = row[x]; if (k !== '.' && art.pal[k]) { c.fillStyle = art.pal[k]; c.fillRect(x, y, 1, 1); } }
     });
-    hatCache.set(id, cv);
+    hatCache.set(key, cv);
   }
   return cv;
 }
 
 // dx, dy = 스프라이트 프레임 좌상단(월드 px), top = 프레임 안 첫 불투명 줄. 옆을 볼 때는 1px 그쪽으로
 export function drawHat(ctx: CanvasRenderingContext2D, id: string, dx: number, dy: number, top: number, dir: Dir): void {
-  const cv = hatCanvas(id);
+  const cv = hatCanvas(id, dir === 3);
   if (!cv) return;
   const art = HAT_ART[id];
-  const sx = dx + Math.floor((FRAME_W - cv.width) / 2) + (dir === 1 ? -1 : dir === 2 ? 1 : 0);
-  ctx.drawImage(cv, sx, dy + top - cv.height + art.overlap);
+  const base = Math.floor((FRAME_W - cv.width) / 2), y = art.at !== undefined ? dy + art.at : dy + top - cv.height + art.overlap;
+  if (art.flip && (dir === 1 || dir === 2)) {
+    const lx = base + 1 + (art.side ?? 0);
+    if (dir === 2) ctx.drawImage(cv, dx + lx, y);
+    else { ctx.save(); ctx.translate(dx + FRAME_W, 0); ctx.scale(-1, 1); ctx.drawImage(cv, lx, y); ctx.restore(); }
+    return;
+  }
+  ctx.drawImage(cv, dx + base + (dir === 1 ? -1 : dir === 2 ? 1 : 0), y);
 }
 // 모자가 스프라이트의 첫 불투명 줄보다 위로 솟는 픽셀 수 (머리 위 말풍선·이모트 위치용)
 export function hatAbove(id: string): number { const art = HAT_ART[id]; return art ? Math.max(0, art.rows.length - art.overlap) : 0; }
 
 // ---- 펫 (2026-11-09) ----
 // 12px 너비 픽셀 아트(정면). 주인의 한 칸 뒤 타일에 그린다. 걸을 때는 통통 튀고, 가만히 있으면 숨 쉬듯 1px 들썩인다
-interface PetArt { rows: string[]; pal: Record<string, string> }
+interface PetArt { rows: string[]; pal: Record<string, string>; eyes?: { row: number; x0: number; x1: number } } // eyes: 눈의 자리를 직접 적는다 (눈이 가장 어두운 빛깔이 아닌 그림. 안경·모자 자리의 기준)
 const PET_ART: Record<string, PetArt> = {
   petdog: { pal: { b: '#b8763a', d: '#8a5423', w: '#f6e7cf', k: '#222222', n: '#3a2415', p: '#ff9aa8' }, rows: [
     '.dd......dd.',
@@ -393,6 +509,21 @@ const PET_ART: Record<string, PetArt> = {
     '..bggggggb..',
     '...oo..oo...',
   ] },
+  // 진저브레드 (2026-12-01, 크리스마스 한정): 저장소 주인이 직접 그려 보낸 그림을 칸 그대로 옮겼다 (9 × 11. 다른 펫은 12 × 10). 흰 아이싱 눈 둘과 웃는 입, 분홍 볼, 손·발의 흰 아이싱, 흰 단추 둘.
+  // 눈이 가장 어두운 빛깔이 아니라서 눈 자리(eyes)를 직접 적는다 (펫 안경·모자 자리의 기준)
+  petginger: { pal: { b: '#cd8021', w: '#ffffff', p: '#ffaec9' }, eyes: { row: 2, x0: 2, x1: 6 }, rows: [
+    '..bbbbb..',
+    '.bbbbbbb.',
+    'bbwbbbwbb',
+    'bpbwbwbpb',
+    '.bbwwwbb.',
+    '..bbbbb..',
+    'wbbbwbbbw',
+    'wbbbbbbbw',
+    '..bbwbb..',
+    'wbbbbbbbw',
+    'wbbb.bbbw',
+  ] },
 };
 const petCache = new Map<string, HTMLCanvasElement>();
 export function petCanvas(id: string): HTMLCanvasElement | null {
@@ -401,7 +532,7 @@ export function petCanvas(id: string): HTMLCanvasElement | null {
   let cv = petCache.get(id);
   if (!cv) {
     cv = document.createElement('canvas');
-    cv.width = 12; cv.height = art.rows.length;
+    cv.width = Math.max(...art.rows.map((r) => r.length)); cv.height = art.rows.length; // 보통 12칸. 진저브레드는 9칸 (그림 너비대로라 타일 가운데에 온다)
     const c = cv.getContext('2d')!;
     art.rows.forEach((row, y) => {
       for (let x = 0; x < row.length; x++) { const k = row[x]; if (k !== '.' && art.pal[k]) { c.fillStyle = art.pal[k]; c.fillRect(x, y, 1, 1); } }
@@ -411,7 +542,7 @@ export function petCanvas(id: string): HTMLCanvasElement | null {
   return cv;
 }
 // (x, y) = 펫이 있는 타일 좌표(소수 가능, 보간 중). moving 이면 통통, hopAt 이 최근이면 점프(벌레 잡기). 타일 아래쪽 가운데에 선다
-// scale: 레벨에 따른 크기 (2026-11-10, 1 = 12×10 픽셀). ride 면 주인 발밑(그림자는 주인 것을 쓰므로 생략)
+// scale: 레벨에 따른 크기 (2026-11-10, 1 = 그림 그대로: 보통 12×10 픽셀)
 // 선글라스 자리 (클럽, 2026-11-18): 펫 그림에서 가장 어두운 색이 한 줄에 둘 이상 찍힌 첫 줄을 눈으로 본다 (그림마다 눈 색 글자가 달라 그림에서 찾는다)
 const shadesCache = new Map<string, { row: number; x0: number; x1: number } | null>();
 // deep: 그림의 아래쪽 줄까지 찾는다 (루돌프 코 자리. 거북이는 얼굴이 등껍질 아래에 있어 위쪽 일곱 줄에서는 눈을 못 찾는다).
@@ -420,8 +551,8 @@ function petShades(id: string, deep = false): { row: number; x0: number; x1: num
   const key = deep ? id + '|deep' : id;
   if (shadesCache.has(key)) return shadesCache.get(key)!;
   const art = PET_ART[id];
-  let out: { row: number; x0: number; x1: number } | null = null;
-  if (art) {
+  let out: { row: number; x0: number; x1: number } | null = art?.eyes ?? null;
+  if (art && !out) {
     const lum = (hex: string) => { const n = parseInt(hex.slice(1), 16); return ((n >> 16) & 255) * 0.3 + ((n >> 8) & 255) * 0.59 + (n & 255) * 0.11; };
     const dark = Object.entries(art.pal).sort((a, b) => lum(a[1]) - lum(b[1]))[0]?.[0];
     for (let r = 1; r < (deep ? art.rows.length - 1 : Math.min(7, art.rows.length)) && !out && dark; r++) {
@@ -474,7 +605,7 @@ function petHeadTop(id: string): number {
   const art = PET_ART[id], g = petShades(id);
   let top = 0;
   if (art && g) {
-    const x0 = Math.max(0, g.x0 - 1), x1 = Math.min(11, g.x1 + 1), need = Math.min(4, x1 - x0);
+    const x0 = Math.max(0, g.x0 - 1), x1 = Math.min(art.rows[0].length - 1, g.x1 + 1), need = Math.min(4, x1 - x0);
     for (let r = 0; r < art.rows.length; r++) {
       let n = 0;
       for (let x = x0; x <= x1; x++) if (art.rows[r][x] && art.rows[r][x] !== '.') n++;
@@ -493,24 +624,24 @@ function drawPetHat(ctx: CanvasRenderingContext2D, hat: string, cx: number, top:
   else if (hat === 'ph_santa') { R(-3, -1, 6, 1, '#ffffff'); R(-2, -2, 4, 1, '#d6342c'); R(-1.5, -3, 3, 1, '#d6342c'); R(-0.5, -4, 2, 1, '#d6342c'); R(1.5, -4, 1, 1, '#ffffff'); } // 크리스마스 한정 (2026-11-21)
   else if (hat === 'ph_crown') { R(-3, -2, 6, 2, '#ffd84d'); R(-3, -3, 1, 1, '#ffd84d'); R(-0.5, -3, 1, 1, '#ffd84d'); R(2, -3, 1, 1, '#ffd84d'); R(-0.5, -1.5, 1, 1, '#e74c3c'); R(-3, -0.5, 6, 0.5, '#c9952a'); }
 }
-export function drawPet(ctx: CanvasRenderingContext2D, id: string, x: number, y: number, tile: number, now: number, moving: boolean, moveT: number, hopAt: number, dir: Dir, scale = 1, ride = false, shades = false, look?: PetLook | null): void {
+export function drawPet(ctx: CanvasRenderingContext2D, id: string, x: number, y: number, tile: number, now: number, moving: boolean, moveT: number, hopAt: number, dir: Dir, scale = 1, shades = false, look?: PetLook | null): void {
   const cv = id === 'petslime' ? slimeCanvas(now) : petCanvas(id);
   if (!cv) return;
-  const hide = !!look?.hide && !ride, still = !!look?.sleep || hide;
+  const hide = !!look?.hide, still = !!look?.sleep || hide;
   const hop = now - hopAt;
   let dy = 0;
   if (hop >= 0 && hop < 350) dy -= Math.round(Math.sin((hop / 350) * Math.PI) * 7);
   else if (moving) dy -= Math.round(Math.abs(Math.sin(moveT * Math.PI * 2)) * (id === 'petrabbit' ? 6 : 2)); // 토끼는 높이 깡충깡충
   else if (!still) dy -= Math.floor(now / 600) % 2;
-  const w = Math.round(cv.width * scale * (look?.puff && !ride ? 1.3 : 1)), h = Math.round(cv.height * scale * (hide ? 0.55 : 1)); // 햄스터 볼 빵빵 · 거북이 등껍질 속으로
+  const w = Math.round(cv.width * scale * (look?.puff ? 1.3 : 1)), h = Math.round(cv.height * scale * (hide ? 0.55 : 1)); // 햄스터 볼 빵빵 · 거북이 등껍질 속으로
   const px = Math.round(x * tile + (tile - w) / 2);
-  const py = Math.round(y * tile + tile - h - (ride ? 1 : 3) + dy);
+  const py = Math.round(y * tile + tile - h - 3 + dy);
   // 옆을 볼 때는 좌우로 뒤집는다 (오른쪽 = 기본)
   if (dir === 1) { ctx.save(); ctx.translate(px + w, py); ctx.scale(-1, 1); ctx.drawImage(cv, 0, 0, w, h); ctx.restore(); }
   else ctx.drawImage(cv, px, py, w, h);
   const g = petShades(id);
-  const glass = shades ? 'pg_sun' : ride ? null : look?.glass;
-  const hat = ride ? null : look?.hat;
+  const glass = shades ? 'pg_sun' : look?.glass;
+  const hat = look?.hat;
   if (g && !hide && (glass || hat)) {
     const k = w / cv.width, ky = h / cv.height;
     const e0 = dir === 1 ? cv.width - 1 - g.x1 : g.x0, e1 = dir === 1 ? cv.width - 1 - g.x0 : g.x1; // 뒤집어 그렸으면 눈 자리도 뒤집는다
@@ -540,13 +671,13 @@ export function drawPet(ctx: CanvasRenderingContext2D, id: string, x: number, y:
     }
     if (hat) { const cArt = (g.x0 + g.x1) / 2 + 0.5; drawPetHat(ctx, hat, px + (dir === 1 ? cv.width - cArt : cArt) * k, py + petHeadTop(id) * ky, Math.max(1, k)); }
   }
-  if (!ride && look?.sleep) {
+  if (look?.sleep) {
     // 졸기: 작은 z 둘이 머리 옆에서 올라간다
     const zx = px + w - 1, zy = py - 2 - (Math.floor(now / 500) % 3);
     ctx.fillStyle = '#ffffff';
     for (const [ox, oy] of [[0, 0], [4, -5]] as const) { ctx.fillRect(zx + ox, zy + oy, 3, 1); ctx.fillRect(zx + ox + 1, zy + oy + 1, 1, 1); ctx.fillRect(zx + ox, zy + oy + 2, 3, 1); }
   }
-  if (!ride && look?.say) {
+  if (look?.say) {
     ctx.save();
     ctx.font = 'bold 7px "Malgun Gothic", "Apple SD Gothic Neo", sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'bottom';
     const tx = px + w / 2, ty = py - 2 - (hat ? Math.round(4 * scale) : 0);
@@ -555,420 +686,10 @@ export function drawPet(ctx: CanvasRenderingContext2D, id: string, x: number, y:
     ctx.restore();
   }
   // 그림자
-  if (!ride && !look?.perch) { ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.beginPath(); ctx.ellipse(x * tile + tile / 2, y * tile + tile - 2, 5 * scale, 2 * scale, 0, 0, Math.PI * 2); ctx.fill(); }
+  if (!look?.perch) { ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.beginPath(); ctx.ellipse(x * tile + tile / 2, y * tile + tile - 2, 5 * scale, 2 * scale, 0, 0, Math.PI * 2); ctx.fill(); }
 }
 
-// ---- 탑승 (2026-11-10 저녁) ----
-// Lv10 펫은 따라오지 않고 주인 발밑에 "탈것" 그림으로 바뀐다. 처음엔 12px 펫을 2.6배로 키워 깔았는데 캐릭터(1배 픽셀)와 도트 크기가 섞여 이상했다.
-// 그래서 캐릭터 150종 탑승 포즈 대신, 펫 6종의 탈것 그림(옆·앞·뒤, 1배 픽셀)만 새로 그리고 캐릭터는 다리 아래쪽을 가려 앉은 것처럼 보이게 한다 (render.ts).
-// seat: 그림 위에서 몇 번째 줄에 캐릭터의 (가려진) 아랫단이 오는가. ox: 옆모습일 때 캐릭터를 몸통 중심 쪽으로 미는 픽셀 (오른쪽 볼 때 기준, 왼쪽은 부호 반대)
-// 안장(r/R)은 모든 펫 공통 색. 물속에서는 탈것을 그리지 않는다 (render.ts: 펫은 물밑에 있는 셈)
-interface MountArt { side: string[]; front: string[]; back: string[]; seat: number; ox: number }
-const SADDLE = { r: '#b3402e', R: '#e8b04a' };
-const MOUNT_ART: Record<string, MountArt> = {
-  petdog: { seat: 4, ox: -2,
-    side: [
-      '..............................',
-      '....................dd..dd....',
-      '...................dbbddbbd...',
-      '..dd.....rrrrrrr...dbbbbbbd...',
-      '..dbd..ddrRRRRRrdd.dbbkbbbbd..',
-      '...dbdbbbrrrrrrrbbbdbbbbbwwwd.',
-      '....dbbbbbbbbbbbbbbbbbbbbwnnd.',
-      '....bbbbbbbbbbbbbbbbbbbbbwwww.',
-      '....bbbbbbbbbbbbbbbbbbbbbbwp..',
-      '....dbbbbbbbbbbbbbbbbbbbbd....',
-      '....dbbbbbbbbbbbbbbbbbbdd.....',
-      '.....bbb..bbb....bbb..bbb.....',
-      '.....bbb..bbb....bbb..bbb.....',
-      '.....ddd..ddd....ddd..ddd.....',
-    ],
-    front: [
-      '........................',
-      '......dbbbbbbbbbbd......',
-      '.....dbbbbbbbbbbbbd.....',
-      '.....rbbbbbbbbbbbbr.....',
-      '....bbbbbbbbbbbbbbbb....',
-      '...dd.bbbbbbbbbbbb.dd...',
-      '...dbbbbbbbbbbbbbbbbd...',
-      '...dbbbbkbbbbbbkbbbbd...',
-      '....bbbbbbwwwwbbbbbb....',
-      '....bbbbbwwnnwwbbbbb....',
-      '.....bbb.wwpww..bbb.....',
-      '.....ddd........ddd.....',
-    ],
-    back: [
-      '........................',
-      '......dbbbbbbbbbbd......',
-      '.....dbbbbbbbbbbbbd.....',
-      '.....rbbbbbbbbbbbbr.....',
-      '....bbbbbbbbbbbbbbbb....',
-      '....bbbbbbbbbbbbbbbb....',
-      '....bbbbbbbbbbbbbbbb....',
-      '....dbbbbbbbddbbbbbd....',
-      '.....bbbbbbddbbbbbb.....',
-      '.....dbbbbbddbbbbbd.....',
-      '.....bbb..dd...bbb......',
-      '.....ddd.......ddd......',
-    ] },
-  petcat: { seat: 4, ox: -2,
-    side: [
-      '..............................',
-      '....................g...g.....',
-      '...................gpg.gpg....',
-      '.g.......rrrrrrr...ggggggg....',
-      '.gg....ddrRRRRRrdd.ggggggg....',
-      '..gg..gggrrrrrrrggggggykgggd..',
-      '...ggggggggggggggggggggpgggd..',
-      '....gggggggggggggggggggggggd..',
-      '....ggggggggggggggggggggggd...',
-      '....dgggggggggggggggggggggd...',
-      '....dgggggggggggggggggggdd....',
-      '.....ggg..ggg....ggg..ggg.....',
-      '.....ggg..ggg....ggg..ggg.....',
-      '.....ddd..ddd....ddd..ddd.....',
-    ],
-    front: [
-      '........................',
-      '......dggggggggggd......',
-      '.....dggggggggggggd.....',
-      '.....rggggggggggggr.....',
-      '....gggggggggggggggg....',
-      '...g.gggggggggggggg.g...',
-      '...gpggggggggggggggpg...',
-      '...gggykggggggggkyggg...',
-      '....gggggggppggggggg....',
-      '....gggggggggggggggg....',
-      '.....ggg........ggg.....',
-      '.....ddd........ddd.....',
-    ],
-    back: [
-      '........................',
-      '......dggggggggggd......',
-      '.....dggggggggggggd.....',
-      '.....rggggggggggggr.....',
-      '....gggggggggggggggg....',
-      '....gggggggggggggggg....',
-      '....gggggggggggggggg....',
-      '....dgggggggggggggggd...',
-      '.....gggggggggggggg.....',
-      '.....dgggggggggggggd....',
-      '.....ggg..gg....ggg.....',
-      '.....ddd...gg...ddd.....',
-    ] },
-  petchick: { seat: 4, ox: -1,
-    side: [
-      '..............................',
-      '...........yy.................',
-      '.........yyyyyyyyyyy..........',
-      '.......yyyrrrrrrryyyyy........',
-      '......yyyrRRRRRRRryyyyy.......',
-      '.....yyyyyrrrrrrryyyyykyy.....',
-      '.....yyyyyyyyyyyyyyyyyyyooo...',
-      '....yyyyyyyyyyyyyyyyyyyyooo...',
-      '....yyyyyyyyyyyyyyyyyyyyy.....',
-      '....yyywwyyyyyyyyyyyyyyy......',
-      '.....yyyyyyyyyyyyyyyyyy.......',
-      '......yyyyyyyyyyyyyyyy........',
-      '.........oo.......oo..........',
-      '........ooo......ooo..........',
-    ],
-    front: [
-      '........................',
-      '.......yyyyyyyyyy.......',
-      '.....yyyyyyyyyyyyyy.....',
-      '.....ryyyyyyyyyyyyr.....',
-      '....yyyyyyyyyyyyyyyy....',
-      '....yyyyyyyyyyyyyyyy....',
-      '....yyyyykyyyyyykyyyy...',
-      '....yyyyyyyyyyyyyyyy....',
-      '....yyyyyyyooyyyyyyy....',
-      '.....yyyyyyooyyyyyy.....',
-      '......yyy.yyyy.yyy......',
-      '.......oo......oo.......',
-    ],
-    back: [
-      '........................',
-      '.......yyyyyyyyyy.......',
-      '.....yyyyyyyyyyyyyy.....',
-      '.....ryyyyyyyyyyyyr.....',
-      '....yyyyyyyyyyyyyyyy....',
-      '....yyyyyyyyyyyyyyyy....',
-      '....yyyyyyyyyyyyyyyy....',
-      '....yyyyyyyyyyyyyyyy....',
-      '.....yyyyyyyyyyyyyy.....',
-      '......yyyyyyyyyyyy......',
-      '.......yy.yyyy.yy.......',
-      '.......oo......oo.......',
-    ] },
-  petrabbit: { seat: 4, ox: 0,
-    side: [
-      '...................ww.ww......',
-      '...................wpw.wpw....',
-      '...................wpwwwpw....',
-      '.........rrrrrrr....wwwwww....',
-      '.......wwrRRRRRrww.wwwwwwww...',
-      '..ww..wwwrrrrrrrwwwwwwkwwwww..',
-      '.wwww.wwwwwwwwwwwwwwwwwwwppw..',
-      '..ww.wwwwwwwwwwwwwwwwwwwwwww..',
-      '.....wwwwwwwwwwwwwwwwwwwwww...',
-      '....gwwwwwwwwwwwwwwwwwwwwwg...',
-      '....gwwwwwwwwwwwwwwwwwwwwgg...',
-      '.....www..www....www..www.....',
-      '.....www..www....www..www.....',
-      '.....ggg..ggg....ggg..ggg.....',
-    ],
-    front: [
-      '.....ww..........ww.....',
-      '.....wpw........wpw.....',
-      '.....wpw........wpw.....',
-      '.....rwwwwwwwwwwwwr.....',
-      '....wwwwwwwwwwwwwwww....',
-      '....wwwwwwwwwwwwwwww....',
-      '....wwwwkwwwwwwwkwwww...',
-      '....wwwwwwwwwwwwwwww....',
-      '.....wwwwwwppwwwwww.....',
-      '.....wwwwwwwwwwwwww.....',
-      '......www.wwww.www......',
-      '......ggg......ggg......',
-    ],
-    back: [
-      '.....ww..........ww.....',
-      '.....wpw........wpw.....',
-      '.....wpw........wpw.....',
-      '.....rwwwwwwwwwwwwr.....',
-      '....wwwwwwwwwwwwwwww....',
-      '....wwwwwwwwwwwwwwww....',
-      '....wwwwwwwwwwwwwwww....',
-      '....wwwwwwwwwwwwwwww....',
-      '.....wwwwwwwwwwwwww.....',
-      '.....wwwwwwwwwwwwww.....',
-      '......www.wwww.www......',
-      '......ggg......ggg......',
-    ] },
-  petslime: { seat: 5, ox: 0,
-    side: [
-      '..............................',
-      '..............................',
-      '..........gggggggggg..........',
-      '.......gggwwrrrrrrrggg........',
-      '.....ggggwwrRRRRRRRrgggg......',
-      '....gggggggrrrrrrrrrggggg.....',
-      '...gggggggggggggggggggggg.....',
-      '..ggggggggggggggggggggkgggkg..',
-      '..gggggggggggggggggggggggggg..',
-      '.ggggggggggggggggggggggggkkgg.',
-      '.gggggggggggggggggggggggggggg.',
-      '.gggggggggggggggggggggggggggg.',
-      '..dddddddddddddddddddddddddd..',
-      '...dddddddddddddddddddddddd...',
-    ],
-    front: [
-      '........................',
-      '........................',
-      '.......gggggggggg.......',
-      '.....ggrrrrrrrrrrgg.....',
-      '....gggggggggggggggg....',
-      '...gggggggggggggggggg...',
-      '...gggggkggggggkggggg...',
-      '..gggggggggggggggggggg..',
-      '..ggggggggggkkgggggggg..',
-      '..gggggggggggggggggggg..',
-      '..gggggggggggggggggggg..',
-      '...dddddddddddddddddd...',
-    ],
-    back: [
-      '........................',
-      '........................',
-      '.......gggggggggg.......',
-      '.....ggrrrrrrrrrrgg.....',
-      '....gggggggggggggggg....',
-      '...gggggggggggggggggg...',
-      '...gggggggggggggggggg...',
-      '..gggggggggggggggggggg..',
-      '..gggggggggggggggggggg..',
-      '..gggggggggggggggggggg..',
-      '..gggggggggggggggggggg..',
-      '...dddddddddddddddddd...',
-    ] },
-  petturtle: { seat: 3, ox: -1,
-    side: [
-      '..............................',
-      '..............................',
-      '...........rrrrrrr............',
-      '........dddrRRRRRrddd.........',
-      '......ddssdrrrrrrrdssddd......',
-      '.....dsddssddssddssddsdd......',
-      '....ddssddssddssddssddssd.....',
-      '....dsddssddssddssddssddd.....',
-      '....ddssddssddssddssddssd.gggg',
-      '.....dddddddddddddddddddd.gkgg',
-      '..g..yyyyyyyyyyyyyyyyyyyygggg.',
-      '..gggggggg..gggg...gggg.ggg...',
-      '....ggg....gggg....gggg.......',
-      '....ddd....dddd....dddd.......',
-    ],
-    front: [
-      '........................',
-      '........................',
-      '.......rrrrrrrrrr.......',
-      '.....ddssddssddssdd.....',
-      '....dsddssddssddssdd....',
-      '....ddssddssddssddss....',
-      '....dddddddddddddddd....',
-      '....yyyyyyyyyyyyyyyy....',
-      '..gg...gggggggggg...gg..',
-      '..gg...ggggkggkggg..gg..',
-      '..dd...ggggggggggg..dd..',
-      '........gggggggg........',
-    ],
-    back: [
-      '........................',
-      '........................',
-      '.......rrrrrrrrrr.......',
-      '.....ddssddssddssdd.....',
-      '....dsddssddssddssdd....',
-      '....ddssddssddssddss....',
-      '....dddddddddddddddd....',
-      '....yyyyyyyyyyyyyyyy....',
-      '..gg.......gg......gg...',
-      '..gg.......gg......gg...',
-      '..dd.......g.......dd...',
-      '........................',
-    ] },
-  pethamster: { seat: 4, ox: -2,
-    side: [
-      '..............................',
-      '....................bb...bb...',
-      '...................bpbbbbbpb..',
-      '.........rrrrrrr..bbbbbbbbbbb.',
-      '......bbbrRRRRRrbbbbbbbbbkbbb.',
-      '....bbbbbrrrrrrrbbbbbbbbbbbwwp',
-      '...bbbbbbbbbbbbbbbbbbbbbwwwwww',
-      '..bbbbbbbbbbbbbbbbbbbbbbwwwww.',
-      '.pbbbbbbbbbbbbbbbbbbbbbbbwww..',
-      '..bbbbbbbbbbwwwwwwwwwwbbbb....',
-      '...bbbbbbbwwwwwwwwwwwwbbb.....',
-      '....dbbbbwwwwwwwwwwwwbbd......',
-      '.....pp...pp.....pp...pp......',
-      '.....pp...pp.....pp...pp......',
-    ],
-    front: [
-      '........................',
-      '......dbbbbbbbbbbd......',
-      '.....dbbbbbbbbbbbbd.....',
-      '.....rbbbbbbbbbbbbr.....',
-      '...bb.bbbbbbbbbbbb.bb...',
-      '..bpbbbbbbbbbbbbbbbbpb..',
-      '..bbbbbkbbbbbbbbkbbbbb..',
-      '..bwwwbbbbbppbbbbbwwwb..',
-      '..bwwwwwbbbbbbbbwwwwwb..',
-      '...bwwwwwwwwwwwwwwwwb...',
-      '....bbwwwwwwwwwwwwbb....',
-      '.....pp..........pp.....',
-    ],
-    back: [
-      '........................',
-      '......dbbbbbbbbbbd......',
-      '.....dbbbbbbbbbbbbd.....',
-      '.....rbbbbbbbbbbbbr.....',
-      '...bb.bbbbbbbbbbbb.bb...',
-      '..bpbbbbbbbddbbbbbbbpb..',
-      '..bbbbbbbbbddbbbbbbbbb..',
-      '..bbbbbbbbbddbbbbbbbbb..',
-      '..bbbbbbbbbddbbbbbbbbb..',
-      '...bbbbbbbbbbbbbbbbbb...',
-      '....bbbbbbbbppbbbbbb....',
-      '.....pp..........pp.....',
-    ] },
-  petparrot: { seat: 4, ox: -1,
-    side: [
-      '..............................',
-      '....................cc........',
-      '.........ggggggggggcccccc.....',
-      '.......gggrrrrrrrggccccccc....',
-      '......gggrRRRRRRRrgccwkwccoo..',
-      '.....gggggrrrrrrrggccwwwcoooo.',
-      '....gggggggggggggggggcccc.oo..',
-      '.bbbgggbbbbbbbbbggggggggg.....',
-      'cbbbggbbbbbbbbbbbgggyyyy......',
-      '.cbbbggbbbbbbbbbggggyyyy......',
-      '..cbb.ggggggggggggyyyyy.......',
-      '........ggggggggggyyy.........',
-      '...........oo.......oo........',
-      '..........ooo......ooo........',
-    ],
-    front: [
-      '........................',
-      '..........cccc..........',
-      '.......cccccccccc.......',
-      '.....rccccccccccccr.....',
-      '....cwwwccccccccwwwc....',
-      '....cwkwccccccccwkwc....',
-      '....gwwwcccoocccwwwg....',
-      '...bgggggggoogggggggb...',
-      '...bbggggyyyyyyggggbb...',
-      '....bbgggyyyyyygggbb....',
-      '......ggg.yyyy.ggg......',
-      '.......oo......oo.......',
-    ],
-    back: [
-      '........................',
-      '..........cccc..........',
-      '.......cccccccccc.......',
-      '.....rccccccccccccr.....',
-      '....cccccccccccccccc....',
-      '....gggggggggggggggg....',
-      '....ggbbbbbggbbbbbgg....',
-      '...gggbbbbbggbbbbbggg...',
-      '....ggbbbbbggbbbbbgg....',
-      '.....ggbbbbccbbbbgg.....',
-      '.......gg.cbbc.gg.......',
-      '.......oo..cc..oo.......',
-    ] },
-};
-export type MountView = 'side' | 'front' | 'back';
-const mountCache = new Map<string, HTMLCanvasElement>();
-export function mountCanvas(id: string, view: MountView): HTMLCanvasElement | null {
-  const art = MOUNT_ART[id], pal = PET_ART[id]?.pal;
-  if (!art || !pal) return null;
-  const key = id + '/' + view;
-  let cv = mountCache.get(key);
-  if (!cv) {
-    const rows = art[view];
-    cv = document.createElement('canvas');
-    cv.width = Math.max(...rows.map((r) => r.length)); cv.height = rows.length;
-    const c = cv.getContext('2d')!;
-    const colors: Record<string, string> = { ...pal, ...SADDLE };
-    rows.forEach((row, y) => { for (let x = 0; x < row.length; x++) { const k = row[x]; if (k !== '.' && colors[k]) { c.fillStyle = colors[k]; c.fillRect(x, y, 1, 1); } } });
-    mountCache.set(key, cv);
-  }
-  return cv;
-}
-export const mountView = (dir: Dir): MountView => (dir === 0 ? 'front' : dir === 3 ? 'back' : 'side');
-// 탈것 크기·앉는 줄 (render.ts 가 캐릭터를 어디에 앉힐지 계산할 때)
-export function mountInfo(id: string, dir: Dir): { w: number; h: number; seat: number; ox: number } | null {
-  const art = MOUNT_ART[id];
-  if (!art) return null;
-  const rows = art[mountView(dir)];
-  return { w: Math.max(...rows.map((r) => r.length)), h: rows.length, seat: art.seat, ox: mountView(dir) === 'side' ? (dir === 1 ? -art.ox : art.ox) : 0 };
-}
-// (x, y) 타일에 선 탈것을 그리고, 캐릭터의 (가려진) 아랫단이 올 화면 y 와 가로 보정을 돌려준다. 걸을 때 1~2px 들썩, 벌레를 잡으면(hopAt) 폴짝
-export function drawMount(ctx: CanvasRenderingContext2D, id: string, x: number, y: number, tile: number, now: number, moving: boolean, moveT: number, hopAt: number, dir: Dir): { seatY: number; ox: number } | null {
-  const view = mountView(dir);
-  const cv = mountCanvas(id, view), info = mountInfo(id, dir);
-  if (!cv || !info) return null;
-  const hop = now - hopAt;
-  let dy = 0;
-  if (hop >= 0 && hop < 350) dy -= Math.round(Math.sin((hop / 350) * Math.PI) * 5);
-  else if (moving) dy -= Math.round(Math.abs(Math.sin(moveT * Math.PI * 2)) * 2);
-  else dy -= Math.floor(now / 700) % 2;
-  const px = Math.round(x * tile + (tile - cv.width) / 2);
-  const py = Math.round(y * tile + tile - 2 - cv.height + dy);
-  if (dir === 1) { ctx.save(); ctx.translate(px + cv.width, py); ctx.scale(-1, 1); ctx.drawImage(cv, 0, 0); ctx.restore(); }
-  else ctx.drawImage(cv, px, py);
-  return { seatY: py + info.seat, ox: info.ox };
-}
+// (탑승: Lv10 펫을 타고 다니던 그림 MOUNT_ART 와 그리는 함수는 2026-12-01 에 지웠다. 저장소 주인 결정: 타는 사람이 없었다)
 
 // ---- 이름표 색 ----
 export interface NameStyle { color: string; bg: string; border?: string } // color 가 흐르는 빛깔 이름(LABEL_FLOWS: rainbow·flame·neon·puregold)이면 drawLabel 이 그라데이션으로 칠한다
@@ -1172,7 +893,7 @@ export function drawFxGlow(ctx: CanvasRenderingContext2D, now: number, camX: num
 export function petLookCanvas(id: string, look: PetLook, zoom = 3): HTMLCanvasElement {
   const base = document.createElement('canvas'); base.width = 32; base.height = 32;
   const c = base.getContext('2d')!; c.imageSmoothingEnabled = false;
-  drawPet(c, id, 0, 0, 32, 0, false, 0, -1e9, 2, 1.7, false, false, look);
+  drawPet(c, id, 0, 0, 32, 0, false, 0, -1e9, 2, 1.7, false, look);
   const out = document.createElement('canvas'); out.width = 32 * zoom; out.height = 26 * zoom;
   const o = out.getContext('2d')!; o.imageSmoothingEnabled = false;
   o.drawImage(base, 0, 6, 32, 26, 0, 0, out.width, out.height);

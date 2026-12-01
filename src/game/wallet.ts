@@ -736,6 +736,7 @@ export class WalletMgr {
   // 풍선·머리핀·날개가 모자 칸에 들어가던 때(v60)에 착용한 것을 제 칸으로 옮긴다 (2026-11-26, v61. 접속할 때 한 번, 접속 표시를 올리기 전에).
   // 옮기지 않으면 모자 칸이 그 품목으로 차 있어서 모자와 같이 쓸 수 없고, 상점의 모자 구역에는 그 품목이 없어 벗을 길도 없다
   fixSlots(): void {
+    this.dropRideMark();
     const p = this.w.profile, eq = p.eq, id = eq?.h, it = id ? itemById(id) : undefined;
     if (!eq || !id || !it || (it.kind !== 'pin' && it.kind !== 'wing' && it.kind !== 'hand')) return;
     const key = EQUIP_KEY[it.kind], uid = this.w.uid;
@@ -744,6 +745,15 @@ export class WalletMgr {
     if (!eq[key]) { next[key] = id; upd[`users/${uid}/eq/${key}`] = id; } // 그 칸이 비어 있을 때만 (이미 다른 것을 꽂았으면 모자 칸만 비운다)
     p.eq = next;
     void update(ref(db), upd).catch(() => {});
+  }
+  // 탑승을 없앴다 (2026-12-01): 옛 "내려서 데리고 다니기" 칸(eq.nr)이 남아 있으면 지운다. 규칙에서도 그 칸을 뺐기 때문에,
+  // 남겨 두면 착용 칸을 통째로 쓰는 쓰기가 "모르는 칸"으로 거부된다 (칸 하나만 쓰는 쓰기는 상관없다). 접속할 때 한 번
+  private dropRideMark(): void {
+    const eq = this.w.profile.eq as (Equip & { nr?: unknown }) | undefined;
+    if (!eq || eq.nr === undefined || eq.nr === null) return;
+    const next = { ...eq }; delete next.nr;
+    this.w.profile.eq = next;
+    void update(ref(db), { [`users/${this.w.uid}/eq/nr`]: null }).catch(() => {});
   }
   equipped(kind: CosmeticKind): string | null { const v = this.w.profile.eq?.[EQUIP_KEY[kind]]; return typeof v === 'string' ? v : null; }
   // 착용/해제: 프로필과 presence 에 같이 쓴다 (규칙: 가진 것만)
@@ -793,14 +803,6 @@ export class WalletMgr {
     return true;
   }
   // 갑옷 입기/벗기 (철벽 pa, 푹신 ta): 프로필과 presence 에 같이. 벗으면 키를 지운다
-  // 만렙 펫을 탈지(기본) 내려서 데리고 다닐지. 프로필과 presence 에 같이 쓴다 (타는 쪽이 기본이라 그때는 칸을 지운다)
-  rideOn(): boolean { return !this.w.profile.eq?.nr; }
-  async setRide(on: boolean): Promise<void> {
-    const p = this.w.profile;
-    p.eq = { ...(p.eq || {}), nr: on ? null : true };
-    await update(ref(db), { [`users/${this.w.uid}/eq/nr`]: on ? null : true, [`players/${this.w.uid}/nr`]: on ? null : true }).catch(() => {});
-    this.listeners.forEach((f) => f());
-  }
   armorOn(key: ToggleKey): boolean { return !!this.w.profile.eq?.[key]; }
   // 스키 장갑(sg)은 프로필에만 쓴다: 눈 뭉치기·던지기 상태를 남에게 보이려고 presence 를 쓰지 않는다 (규칙이 던질 때 프로필의 sg 를 본다)
   async setArmor(key: ToggleKey, on: boolean): Promise<void> {

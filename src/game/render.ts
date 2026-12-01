@@ -16,7 +16,7 @@ import type { SnowView } from './winterplay';
 import { snowActive, SNOW_PENALTY_TITLE } from '../shared/snowpenalty';
 import { LABEL_FADE, standsBelow, inRowBelow } from '../shared/overlap';
 import { hasBubbleSkin, paintBubble } from './bubbles';
-import { drawHat, hatAbove, nameStyle, titleStyle, isLabelFlow, labelFlow, spawnFx, drawFx, drawFxGlow, drawPet, drawMount, mountInfo, drawAfterimages, AFTERIMAGE_FX } from './cosmetics';
+import { drawHat, hatAbove, nameStyle, titleStyle, isLabelFlow, labelFlow, spawnFx, drawFx, drawFxGlow, drawPet, drawAfterimages, AFTERIMAGE_FX } from './cosmetics';
 
 export type BubbleKind = 'near' | 'all' | 'w';
 export interface Bubble { text: string; kind: BubbleKind; at: number }
@@ -64,8 +64,8 @@ export interface Entity {
 }
 // 마피아 시체: 죽은 자리에 누운 아바타
 export interface BodyView { uid: string; avatar: string; nick: string; x: number; y: number }
-// 펫 표시: 타일 좌표(보간), 이동 중 여부·진행, 마지막 점프(벌레 잡기) 시각. scale: 레벨에 따른 크기 (2026-11-10), ride: 주인이 타고 있다 (주인 발밑에 그린다)
-export interface PetView { id: string; x: number; y: number; moving: boolean; moveT: number; hopAt: number; dir: Dir; scale: number; ride: boolean; look?: import('./cosmetics').PetLook | null; drawX?: number; drawTop?: number } // look: 꾸미기·이름·고유 동작 (2026-11-20)
+// 펫 표시: 타일 좌표(보간), 이동 중 여부·진행, 마지막 점프(벌레 잡기) 시각. scale: 레벨에 따른 크기 (2026-11-10. 탑승은 2026-12-01 에 없앴다)
+export interface PetView { id: string; x: number; y: number; moving: boolean; moveT: number; hopAt: number; dir: Dir; scale: number; look?: import('./cosmetics').PetLook | null; drawX?: number; drawTop?: number } // look: 꾸미기·이름·고유 동작 (2026-11-20)
 // 마피아 미션 자리 표시 (2026-11-10): 테두리(mine 이면 금색 깜빡임, 아니면 흐리게) + 화면 밖이면 가장자리 화살표(mine 일 때만)
 export interface TaskMark { x: number; y: number; w: number; h: number; label: string }
 
@@ -264,51 +264,41 @@ export function render(eng: Engine, st: RenderState): void {
     // 몸에 붙는 꾸미기를 그리는 순서: 날개 → 모자 → 머리핀 → 손에 드는 것 (머리핀이 모자 챙에 가리지 않게 모자 뒤에 그린다)
     const wear = [e.wing, e.hat, e.pin, e.hand].filter((x): x is string => !!x);
     const above = wear.length ? Math.max(0, Math.max(...wear.map(hatAbove)) - spriteTop(spr)) : 0;
-    // 탑승 (2026-11-10 저녁): 물 밖에서만 탈것(MOUNT_ART)을 그리고 캐릭터는 다리 아래 hide 줄을 가려 앉은 모양으로. 물속에선 펫을 아예 안 그린다 (물밑에 있는 셈, 평소 수영 모습)
-    const ride = !!e.pet?.ride, rideShown = ride && depth <= 0;
-    let hide = 0, lift = 0;
-    if (rideShown && e.pet) {
-      const mi = mountInfo(e.pet.id, e.dir);
-      if (mi) { hide = Math.min(9, Math.round((FRAME_H - spriteTop(spr)) * 0.3)); lift = 2 + mi.h - mi.seat - hide; }
-    }
+    let hide = 0; // 앉았을 때 가리는 다리 줄 수
     // 앉은 모습 (2026-11-19 수정, 사용자 제보: 앉는 위치가 어색하다): 엉덩이가 가구의 앉는 면에 오게 올려 그린다.
     // 전에는 다리 8줄을 가리고 5px 내려 그려서 가구 앞 바닥에 주저앉은 것처럼 보였다 (보이는 아랫단이 의자 다리 높이에 왔다).
     // 다리는 몸 높이의 30% 만큼만 가린다 (탑승과 같은 식: 키 작은 동물·음식 캐릭터가 반쯤 잘리지 않게).
     // 옆을 보는 가구면 등받이 반대쪽(앉는 면)으로 조금 옮기고, 뒤를 보는 가구면 등받이 뒤에 그려 머리만 보이게 한다
     let sitOff = 0, sitBack = false;
-    if (e.sit && depth <= 0 && !rideShown) {
+    if (e.sit && depth <= 0) {
       hide = Math.min(8, Math.round((FRAME_H - spriteTop(spr)) * 0.3));
       sitBack = e.dir === 3;
       sitOff = (sitBack ? SEAT_BACK_Y : SEAT_Y) - TILE + hide;
       py += sitOff; ox += e.dir === 1 ? -SEAT_SIDE_X : e.dir === 2 ? SEAT_SIDE_X : 0;
     }
-    posByUid.set(e.uid, { sink: sink - lift + sitOff, feet: sink + visibleH - FRAME_H, above });
+    posByUid.set(e.uid, { sink: sink + sitOff, feet: sink + visibleH - FRAME_H, above });
     // 찌는 물 타일 위에, 캐릭터보다 뒤에 그린다
     if (e.fishing) { const fv = e.fishing; items.push({ sortY: fv.y + 0.5, order: 1, draw: () => drawBobber(ctx, e, fv, st.now) }); }
     // 펫: 자기 타일의 y 순서로 (주인과 겹치면 주인보다 앞뒤가 자연스럽게)
-    if (e.pet && !ride) {
+    if (e.pet) {
       const p = e.pet;
       if (p.look?.perch && e.sit && depth <= 0) {
         // 주인이 앉아 있으면 머리 위에 올라앉는다 (2026-11-20 사용자 요청). 주인(과 모자) 바로 다음에 그린다. drawX·drawTop: 이름표 자리 (월드 좌표)
         const headY = Math.round(py) + sink + spriteTop(spr) - above, hcx = Math.round(px + ox) + FRAME_W / 2;
         p.drawX = hcx; p.drawTop = headY + 3 - Math.round(10 * p.scale);
-        items.push({ sortY: e.y + (sitBack ? 0.86 : 1.01), order: 1, draw: () => drawPet(ctx, p.id, (hcx - TILE / 2) / TILE, (headY + 6 - TILE) / TILE, TILE, st.now, false, 0, p.hopAt, e.dir, p.scale, false, !!st.club, p.look) });
-      } else items.push({ sortY: p.y + 0.95, order: 1, draw: () => { if (e.faint) ctx.globalAlpha = FAINT_ALPHA; drawPet(ctx, p.id, p.x, p.y, TILE, st.now, p.moving, p.moveT, p.hopAt, p.dir, p.scale, false, !!st.club, p.look); ctx.globalAlpha = 1; } }); // 구경꾼의 펫도 같이 흐리게
+        items.push({ sortY: e.y + (sitBack ? 0.86 : 1.01), order: 1, draw: () => drawPet(ctx, p.id, (hcx - TILE / 2) / TILE, (headY + 6 - TILE) / TILE, TILE, st.now, false, 0, p.hopAt, e.dir, p.scale, !!st.club, p.look) });
+      } else items.push({ sortY: p.y + 0.95, order: 1, draw: () => { if (e.faint) ctx.globalAlpha = FAINT_ALPHA; drawPet(ctx, p.id, p.x, p.y, TILE, st.now, p.moving, p.moveT, p.hopAt, p.dir, p.scale, !!st.club, p.look); ctx.globalAlpha = 1; } }); // 구경꾼의 펫도 같이 흐리게
     }
     items.push({
       sortY: e.y + (sitBack ? 0.85 : 1), order: 1, draw: () => { // 뒤를 보는 가구에 앉았으면 그 가구(y + 0.9)보다 먼저 그린다
         const cx = e.x * TILE + TILE / 2;
-        if (e.faint) ctx.globalAlpha = FAINT_ALPHA; // 구경꾼: 그림자·탈것·몸·모자를 통째로 흐리게 (끝에서 1 로 되돌린다)
+        if (e.faint) ctx.globalAlpha = FAINT_ALPHA; // 구경꾼: 그림자·몸·모자를 통째로 흐리게 (끝에서 1 로 되돌린다)
         if (depth < 1 && !e.sit) { // 앉아 있을 때는 바닥 그림자를 그리지 않는다 (가구 밑에 깔린다)
           ctx.fillStyle = `rgba(0,0,0,${0.22 * (1 - depth)})`;
-          ctx.beginPath(); ctx.ellipse(cx, e.y * TILE + TILE - 2, rideShown ? 13 : 9, rideShown ? 4.5 : 3.5, 0, 0, Math.PI * 2); ctx.fill();
-          if (e.isMe) { ctx.strokeStyle = `rgba(255,255,255,${0.35 * (1 - depth)})`; ctx.lineWidth = 1; ctx.beginPath(); ctx.ellipse(cx, e.y * TILE + TILE - 2, rideShown ? 15 : 11, rideShown ? 5.5 : 4.5, 0, 0, Math.PI * 2); ctx.stroke(); }
+          ctx.beginPath(); ctx.ellipse(cx, e.y * TILE + TILE - 2, 9, 3.5, 0, 0, Math.PI * 2); ctx.fill();
+          if (e.isMe) { ctx.strokeStyle = `rgba(255,255,255,${0.35 * (1 - depth)})`; ctx.lineWidth = 1; ctx.beginPath(); ctx.ellipse(cx, e.y * TILE + TILE - 2, 11, 4.5, 0, 0, Math.PI * 2); ctx.stroke(); }
         }
-        let dx = Math.round(px + ox), dy = Math.round(py) + sink;
-        if (rideShown && e.pet) {
-          const mp = drawMount(ctx, e.pet.id, e.x, e.y, TILE, st.now, e.moving, e.moveT, e.pet.hopAt, e.dir);
-          if (mp) { dx += mp.ox; dy = mp.seatY - (FRAME_H - hide) + (Math.round(py) - (e.y * TILE + TILE - FRAME_H)); } // 포즈(점프 등)로 움직인 만큼은 그대로
-        }
+        const dx = Math.round(px + ox), dy = Math.round(py) + sink;
         // 샤샤샥: 지나온 자리의 잔상을 먼저 그리고 그 위에 캐릭터 (물속·마피아 유령은 제외)
         if (e.fx === AFTERIMAGE_FX && depth <= 0 && !e.ghost) drawAfterimages(ctx, e.uid, st.now, e.moving, spr, dx, dy, FRAME_H - hide, wear, spriteTop(spr), ddir);
         if (e.ghost) ctx.globalAlpha = 0.45 + 0.1 * Math.sin(st.now / 400);
@@ -341,11 +331,11 @@ export function render(eng: Engine, st: RenderState): void {
     const beat = 60000 / st.club.bpm;
     st.club.dancers.forEach((p, i) => {
       const off = (i % 2) * (beat / 2), k = Math.floor((st.now + off) / beat);
-      items.push({ sortY: p.y + 0.95, order: 1, draw: () => drawPet(ctx, p.id, p.x, p.y, TILE, st.now, false, 0, k * beat - off, ((k + i) % 4 < 2 ? 2 : 1) as Dir, p.scale, false, true) });
+      items.push({ sortY: p.y + 0.95, order: 1, draw: () => drawPet(ctx, p.id, p.x, p.y, TILE, st.now, false, 0, k * beat - off, ((k + i) % 4 < 2 ? 2 : 1) as Dir, p.scale, true) });
     });
   }
   // 집 안을 돌아다니는 펫: 따라다니는 펫과 같은 그림, 자기 칸의 y 순서로
-  for (const p of st.roamers ?? []) items.push({ sortY: p.y + 0.95, order: 1, draw: () => drawPet(ctx, p.id, p.x, p.y, TILE, st.now, p.moving, p.moveT, p.hopAt, p.dir, p.scale, false, false, p.look) });
+  for (const p of st.roamers ?? []) items.push({ sortY: p.y + 0.95, order: 1, draw: () => drawPet(ctx, p.id, p.x, p.y, TILE, st.now, p.moving, p.moveT, p.hopAt, p.dir, p.scale, false, p.look) });
   // 눈덩이·눈사람: 칸 아랫줄 기준으로 정렬해 사람과 앞뒤가 맞는다
   for (const sv of st.snow || []) {
     if (!eng.isTileVisible(sv.x, sv.y, TILE)) continue;
@@ -414,7 +404,7 @@ export function render(eng: Engine, st: RenderState): void {
   // 주인 머리 위에 올라앉은 펫은 아래가 주인 얼굴이라 펫 위에 그린다.
   // 펫 바로 아래 칸에 누가 서 있을 때도 위에 그린다 (같은 날 밤 사용자 제보: 펫이 주인의 북쪽에 있으면 이름이 주인 얼굴을 덮었다. shared/overlap.ts)
   for (const p of [...st.entities.map((e) => e.pet), ...(st.roamers ?? [])]) {
-    if (!p || p.ride || !p.look?.name) continue;
+    if (!p || !p.look?.name) continue;
     if (p.drawX !== undefined && p.drawTop !== undefined) { const [nx, ny] = eng.worldToScreen(p.drawX, p.drawTop - (p.look.hat ? Math.round(4 * p.scale) : 0)); drawLabel(ctx, p.look.name, nx, ny - 2, '#fff7d6', 'rgba(0,0,0,0.45)', 9); continue; }
     if (st.entities.some((e) => standsBelow(p.x, p.y, e.x, e.y))) {
       const [ax, ay] = eng.worldToScreen((p.x + 0.5) * TILE, (p.y + 1) * TILE - 3 - Math.round(10 * p.scale) - (p.look.hat ? Math.round(4 * p.scale) : 0)); // 펫(과 모자)의 머리 꼭대기

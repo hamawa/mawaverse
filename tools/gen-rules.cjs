@@ -19,7 +19,7 @@ const priceB = `root.child('config/prices/' + newData.child('b').val()).val()`;
 const sameAr = `${n('ar')} == ${d('ar')}`, sameAb = `${n('ab')} == ${d('ab')}`, baitNoUp = `${n('bait')} <= ${d('bait')}`;
 const bIs = (id) => `newData.child('b').val() == '${id}'`;
 // 펫 종류 (shared/shop.ts 의 PET_IDS 와 같아야 한다). 먹이 쓰기에서 pp 에 적은 펫만 px 가 오르고 나머지는 그대로
-const PET_IDS = ['petdog', 'petcat', 'petchick', 'petrabbit', 'petslime', 'petturtle', 'pethamster', 'petparrot'];
+const PET_IDS = ['petdog', 'petcat', 'petchick', 'petrabbit', 'petslime', 'petturtle', 'pethamster', 'petparrot', 'petginger'];
 const PET_FOOD_STEP = 4;  // 먹이 하나마다 다음 먹이 +4 코인 (shared/shop.ts 의 PET_FOOD_STEP 과 같아야 한다)
 const pxSame = PET_IDS.map((id) => `${n('px/' + id)} == ${d('px/' + id)}`).join(' && ');
 // 강화 주문서(es)·성(rs): 안 사면 es 는 늘 수 없고, rs 는 "es 가 1 줄어드는 쓰기"에서만 +1 또는 0 으로 바뀐다 (2026-11-10)
@@ -508,7 +508,6 @@ function ownEqLines(pre, ind) {
     `${ind}  "pa": { ".validate": ${q(armorEq(pre, 'pusharmor'))} },`,
     `${ind}  "ta": { ".validate": ${q(armorEq(pre, 'tossarmor'))} },`,
     `${ind}  "sg": { ".validate": ${q(armorEq(pre, 'skigloves'))} },`, // 스키 장갑 낌 (프로필에만. 보유해야 켤 수 있다. 던지기 규칙이 이 칸을 본다)
-    `${ind}  "nr": { ".validate": "newData.isBoolean()" },`, // 만렙 펫을 타지 않고 데리고 다닌다 (2026-11-12)
     `${ind}  "ph": { ".validate": ${q(ownsStr(pre))} },`, // 펫 모자 (2026-11-20)
     `${ind}  "pg": { ".validate": ${q(ownsStr(pre))} },`, // 펫 안경
     `${ind}  "pns": { "$pet": { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 8" } },`, // 펫 이름 (펫 id → 이름)

@@ -767,7 +767,8 @@ await expect('게시판: 일반 사용자가 패치 노트 알림 칸 읽기', '
   await seed(S);
   await expect('벌칙 중 프로필: 닉네임·아바타 바꾸기', 'allow', () => ok.ref().update({ 'users/OK/nick': '바뀐닉', 'users/OK/avatar': 'm-2' }));
   await expect('벌칙 중 프로필: 닉네임이 너무 짧음은 평소처럼 거부', 'deny', () => ok.ref('users/OK/nick').set('가'));
-  await expect('벌칙 중 프로필: 꾸미기 착용 칸', 'allow', () => ok.ref('users/OK/eq/nr').set(true));
+  await expect('벌칙 중 프로필: 꾸미기 착용 칸', 'allow', () => ok.ref('users/OK/eq/h').remove());
+  await expect('프로필: 탑승 칸(eq.nr)은 없앴다 (모르는 칸)', 'deny', () => ok.ref('users/OK/eq/nr').set(true));
   await expect('벌칙 중 프로필: 접속 시각', 'allow', () => ok.ref('users/OK').update({ lastLoginAt: TS }));
   await expect('벌칙 중 프로필: 마지막 위치', 'allow', () => ok.ref('users/OK/lastPos').set({ x: 3, y: 4, d: 0 }));
   await expect('벌칙 중 프로필: 선물 받은 칸을 남이 쓰는 경로는 그대로 막힘', 'deny', () => other.ref('users/OK/own/hat1').set(true));

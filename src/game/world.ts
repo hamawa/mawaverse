@@ -67,7 +67,7 @@ import { fmtGold } from '../shared/mine';
 import { openDigMap } from './digui';
 import { fmtLeft } from '../shared/contest';
 import { openShop } from './shopui';
-import { MAWAPHONE_ID, batResultText, BAT_CHECK_MS, type BatKind, PET_NAME_FEE, PET_NAME_MAX, cleanPetName, rodTierOf, ROD_GOODS, fmtCoins, AVATAR_FEE, NICK_FEE, AVATAR_TICKET, NICK_TICKET, priceOf, PUSH_COOLDOWN_BY_TIER, pushTierOf, itemById, PET_IDS, petLevel, petRiding, petGuard, guardedOf, guardBrokenOf, assignBats, GUARD_BREAK_MS, SKI_GLOVES_ID, SKI_GLOVES_EQ, CUSTOM_TITLE_ID, TITLE_NAME_FEE, TITLE_NAME_MAX, cleanTitleName, titleNameError } from '../shared/shop';
+import { MAWAPHONE_ID, batResultText, BAT_CHECK_MS, type BatKind, PET_NAME_FEE, PET_NAME_MAX, cleanPetName, rodTierOf, ROD_GOODS, fmtCoins, AVATAR_FEE, NICK_FEE, AVATAR_TICKET, NICK_TICKET, priceOf, PUSH_COOLDOWN_BY_TIER, pushTierOf, itemById, PET_IDS, petLevel, petGuard, guardedOf, guardBrokenOf, assignBats, GUARD_BREAK_MS, SKI_GLOVES_ID, SKI_GLOVES_EQ, CUSTOM_TITLE_ID, TITLE_NAME_FEE, TITLE_NAME_MAX, cleanTitleName, titleNameError } from '../shared/shop';
 import { SnowfightState, snowGateAt, snowfightAction, SNOW_PACK_HINT, SNOW_THROW_HINT, type SnowGate } from './snowfight';
 import { TASK_FOOTPRINT, FOG_RADIUS, MAFIA_VIEW } from '../shared/mafia';
 import { dirVec, frontTiles } from './area';
@@ -583,7 +583,7 @@ export class World implements WorldCtx {
       moveT: me.moving ? Math.min(1, (now - me.moveStart) / me.moveDur) : 0, pose: myDance ? 'dance' : me.pose, poseAt: myDance ? now : me.poseAt, emoteId: myDance ? 0 : me.emoteId, dance: myDance || undefined, bubble: me.bubble,
       isMe: true, pushAt: me.pushAt, pushDir: me.pushDir, hitAt: me.hitAt, blockAt: me.blockAt,
       fishing: this.fishing.view(), hat: this.profile.eq?.h || null, pin: this.wearing('hp'), wing: this.wearing('wg'), hand: this.wearing('bl'), nameColor: this.profile.eq?.nc || null, fx: this.myFx(now), title: this.profile.eq?.tt && this.profile.own?.[this.profile.eq.tt] ? this.profile.eq.tt : null, titleText: this.profile.eq?.tt === CUSTOM_TITLE_ID ? this.wallet.titleName() || null : null, bubbleSkin: this.profile.eq?.bb && this.profile.own?.[this.profile.eq.bb] ? this.profile.eq.bb : null,
-      pet: this.pets.view(this.uid, loose ? null : this.myPet(), { x: me.x, y: me.y, fromX: me.fromX, fromY: me.fromY, moveStart: me.moveStart, moveDur: me.moveDur, moving: me.moving, dir: me.dir }, now, this.petRide.xp(), !!this.profile.eq?.nr),
+      pet: this.pets.view(this.uid, loose ? null : this.myPet(), { x: me.x, y: me.y, fromX: me.fromX, fromY: me.fromY, moveStart: me.moveStart, moveDur: me.moveDur, moving: me.moving, dir: me.dir }, now, this.petRide.xp()),
       ghost: iGhost, mining: this.mine.active, snowBrokenAt: this.snowBrokenAt, snowReady: this.snowfight.packed,
       progress: this.home.chopProgress(now) ?? this.mine.progress(now), // 나무·금을 캐는 중: 머리 위 진행 막대 (2026-11-18)
     }];
@@ -602,15 +602,15 @@ export class World implements WorldCtx {
         pushAt: rp.pushAt, pushDir: rp.pushDir, hitAt: rp.hitAt, blockAt: rp.blockAt,
         fishing: rp.st.f && bobberNear(rp.toX, rp.toY, rp.st.f.x, rp.st.f.y) ? { x: rp.st.f.x, y: rp.st.f.y, bite: false, since: rp.fishAt, auto: !!rp.st.f.a, rod: rp.st.f.r || 0, stars: rp.st.f.s || 0 } : null,
         hat: rp.st.h || null, pin: rp.st.hp || null, wing: rp.st.wg || null, hand: rp.st.bl || null, nameColor: rp.st.nc || null, fx: rp.st.fx || null, title: rp.st.tt || null, titleText: rp.st.tt === CUSTOM_TITLE_ID ? this.titleTextOf(rp.st.ttn) : null, bubbleSkin: rp.st.bb || null,
-        pet: this.pets.view(rp.uid, loose ? null : rp.st.pt, { x: rp.toX, y: rp.toY, fromX: rp.prevX, fromY: rp.prevY, moveStart: rp.moveStart, moveDur: rp.moveDur, moving: rp.moveStart > 0, dir: rp.st.d ?? 0 }, now, rp.st.pl || 0, !!rp.st.nr),
+        pet: this.pets.view(rp.uid, loose ? null : rp.st.pt, { x: rp.toX, y: rp.toY, fromX: rp.prevX, fromY: rp.prevY, moveStart: rp.moveStart, moveDur: rp.moveDur, moving: rp.moveStart > 0, dir: rp.st.d ?? 0 }, now, rp.st.pl || 0),
         ghost, mining: !!rp.st.mn, snowBrokenAt: rp.st.sn || 0,
         faint: watching && !this.mafia.isParticipant(rp.uid), // 내가 마피아 게임에 끼어 있는 동안 구경꾼은 흐리게 그린다 (2026-11-28 건의)
       });
     }
     for (const e of list) {
       // 앉은 사람의 펫은 머리 위에 올라앉는다 (2026-11-20 사용자 요청). 집 안에서는 돌아다니던 펫이 올라온다 (roamers 에서 그동안 뺀다)
-      if (loose && e.sit && !e.pet) { const id = e.uid === this.uid ? this.myPet() : this.players.get(e.uid)?.st.pt; if (id) e.pet = { id, x: e.x, y: e.y, moving: false, moveT: 0, hopAt: -1e9, dir: e.dir, scale: 1, ride: false }; }
-      if (e.pet && !e.pet.ride) { e.pet.look = this.petLook(e, now); if (e.sit) e.pet.look.perch = true; }
+      if (loose && e.sit && !e.pet) { const id = e.uid === this.uid ? this.myPet() : this.players.get(e.uid)?.st.pt; if (id) e.pet = { id, x: e.x, y: e.y, moving: false, moveT: 0, hopAt: -1e9, dir: e.dir, scale: 1 }; }
+      if (e.pet) { e.pet.look = this.petLook(e, now); if (e.sit) e.pet.look.perch = true; }
     }
     return list;
   }
@@ -681,7 +681,7 @@ export class World implements WorldCtx {
     const ox = me.x, oy = me.y;
     if (pushedDir !== undefined || opts) this.winter.resetSlide(); // 밀림·끌림·갈고리 같은 바깥 걸음은 관성을 끊는다 (방향키 걸음만 tick 이 다시 건다)
     me.fromX = me.x; me.fromY = me.y; me.x = nx; me.y = ny; me.moveStart = performance.now(); me.moving = true;
-    // Shift 를 누른 채 이동하면 2배 속도. 펫 탑승 중 걷기는 25% 빠름 (2026-11-10). 밀려난 경우는 보통 속도. 갈고리처럼 여러 칸이면 dur 로 받는다
+    // Shift 를 누른 채 이동하면 2배 속도. 펫이 있으면 레벨마다 걷기가 빨라진다 (Lv10 25%. 2026-11-10). 밀려난 경우는 보통 속도. 갈고리처럼 여러 칸이면 dur 로 받는다
     me.moveDur = opts?.dur ?? (pushedDir === undefined ? (this.mafia.inPlay() ? STEP_MS : this.input.running ? STEP_MS / 2 : this.petRide.walkMs()) : STEP_MS); // 펫 레벨마다 걷기 2.5% 빠름 (Lv10 128ms). 마피아 게임 중의 살아 있는 참가자는 모두 같은 걸음이다 (달리기·펫 속도 없음. 2026-11-28 건의)
     this.net.step(nx, ny, me.dir, ox, oy).then((ok) => {
       if (!ok && me.x === nx && me.y === ny) {
@@ -962,7 +962,7 @@ export class World implements WorldCtx {
   // 단추를 누를 때 딸깍 (소리 단추 자신은 켜짐 알림음이 난다)
   private onUiClick = (e: MouseEvent): void => { const b = (e.target as HTMLElement | null)?.closest?.('button'); if (b && !b.hasAttribute('data-quiet')) sfx('ui', { vol: 0.6 }); };
   // ---- 클럽 (2026-11-18, 사용자 제안): 춤추는 펫(선글라스), 색 조명, 이모트 1~9 가 전부 춤 ----
-  private clubPets: import('./render').PetView[] = CLUB_DANCERS.map((p, i) => ({ id: PET_IDS[i % PET_IDS.length], x: p.x, y: p.y, moving: false, moveT: 0, hopAt: -1e9, dir: 0, scale: 1.3, ride: false }));
+  private clubPets: import('./render').PetView[] = CLUB_DANCERS.map((p, i) => ({ id: PET_IDS[i % PET_IDS.length], x: p.x, y: p.y, moving: false, moveT: 0, hopAt: -1e9, dir: 0, scale: 1.3 }));
   private clubView(): { x: number; y: number; w: number; h: number; bpm: number; dancers: import('./render').PetView[] } | null {
     return this.mapId === CLUB_MAP_ID ? { ...CLUB_FLOOR, bpm: CLUB_BPM, dancers: this.clubPets } : null;
   }
@@ -1739,8 +1739,6 @@ export class World implements WorldCtx {
       { label: '📈 거래소', onClick: () => this.openStock() },
       { label: this.home.tier ? `🏠 내 집 (${homeTier(this.home.tier)?.name})` : '🏠 내 집 짓기', onClick: () => openHome(this) },
       ...(isHomeMapId(this.mapId) ? [{ label: homeOwnerOf(this.mapId) === this.uid ? '📖 내 집 방명록' : '📖 이 집 방명록 쓰기', onClick: () => openGuestbook(this, homeOwnerOf(this.mapId)) }] : []),
-      // 만렙 펫: 타고 다닐지 내려서 데리고 다닐지 (2026-11-12 건의 반영). 모습만 바뀌고 펫 효과는 같다
-      ...(this.petRide.canRide() ? [{ label: this.wallet.rideOn() ? '🐾 펫에서 내리기 (데리고 다니기)' : '🏇 펫 타기', onClick: () => { const on = !this.wallet.rideOn(); void this.wallet.setRide(on); this.toast(on ? '🏇 펫을 탔습니다.' : '🐾 펫에서 내렸습니다. 뒤에서 따라옵니다.'); } }] : []),
       { label: this.wallet.rouletteDoneToday() ? '🎰 오늘의 룰렛 (돌렸음)' : '🎰 오늘의 룰렛', onClick: () => this.openRoulette() },
       { label: '🗺 오늘의 보물 지도', onClick: () => { if (this.mapId !== MAIN_MAP_ID) { this.toast('보물 지도는 광장 맵에서만 볼 수 있어요.', true); return; } openDigMap(this.mainMap, this.dig.spots, this.dig.dug, { x: this.me.x, y: this.me.y }); } },
       { label: '🏠 리스폰 (시작 지점으로)', onClick: () => this.respawnFlow() },
@@ -2034,7 +2032,7 @@ export class World implements WorldCtx {
     const esc = (t: string) => t.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
     const pet = rp?.st.pt ? itemById(rp.st.pt) : null;
     const pn = cleanPetName(rp?.st.pn);
-    const petTxt = pet ? `펫: ${pet.icon} ${pet.name}${pn ? ` “${esc(pn)}”` : ''} Lv.${petLevel(rp?.st.pl || 0)}${petRiding(rp?.st.pl || 0, rp?.st.nr) ? ' (탑승 중)' : petGuard(rp?.st.pl || 0) ? ' (방어)' : ''}<br>` : '';
+    const petTxt = pet ? `펫: ${pet.icon} ${pet.name}${pn ? ` “${esc(pn)}”` : ''} Lv.${petLevel(rp?.st.pl || 0)}${petGuard(rp?.st.pl || 0) ? ' (방어)' : ''}<br>` : '';
     const tier = rodTierOf(own), rod = tier > 0 ? ROD_GOODS[tier - 1] : null, rs = typeof rp?.st.rs === 'number' ? rp.st.rs : 0;
     const rodTxt = `낚싯대: ${rod ? `${rod.icon} ${rod.name}${rs > 0 ? ` ★${rs}` : ''}` : '기본 낚싯대'}${own.iceRod ? ' · 🧊 얼음 낚싯대' : ''}<br>`;
     const title = rp?.st.tt ? itemById(rp.st.tt) : null, home = homeTier(ht);

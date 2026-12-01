@@ -2,10 +2,10 @@ import { el } from '../shared/util';
 import { modal, withCloseX, confirmModal } from './ui';
 import { getSprite, FRAME_W, FRAME_H } from './sprites';
 import { spriteTop, drawLabel, drawBubble } from './render';
-import { drawHat, nameStyle, titleStyle, petCanvas, mountCanvas, petLookCanvas } from './cosmetics';
+import { drawHat, nameStyle, titleStyle, petCanvas, petLookCanvas } from './cosmetics';
 import {
   HATS, PINS, WINGS, HANDS, NAME_COLORS, FX, TITLES, BUBBLES, GOLD_COST, PET_GOODS, PET_HATS, PET_GLASSES, FISH_GOODS, PUSH_GOODS, GEAR_GOODS, ROD_GOODS, NET_GOODS, TOGGLE_KEY, SKI_GLOVES, SKI_GLOVES_EQ, GIFT_MSG_MAX, priceOf, fmtCoins, autoItemMs, autoKindOf, type ShopItem, type CosmeticKind,
-  PET_FOOD, PET_MAX_LEVEL, PET_RANGE_LEVEL, PET_GUARD_LEVEL, PET_SPEED_PER_LEVEL, PET_LEVEL_XP, petLevel, petNextXp, petScale, petCanRide, petGuard, foodPrice, foodCost, SCROLL, ROD_MAX_STARS, enhanceChance, starFactor,
+  PET_FOOD, PET_RANGE_LEVEL, PET_GUARD_LEVEL, PET_SPEED_PER_LEVEL, PET_LEVEL_XP, petLevel, petNextXp, petScale, petGuard, foodPrice, foodCost, SCROLL, ROD_MAX_STARS, enhanceChance, starFactor,
   BAT, DARK_BAT, AVATAR_TICKET, NICK_TICKET, ICE_ROD, KING_ROD_ID, KING_CRAFT_GOLD, KING_ENHANCE_GOLD, KING_NEED_STARS, KING_BASE_STARS, KING_MAX_STARS, kingChance, isXmasItem, TITLE_NEEDS, SELL_PCT, sellPrice, CUSTOM_TITLE_ID, TITLE_NAME_FEE,
 } from '../shared/shop';
 import { xmasSeason } from '../shared/season';
@@ -66,15 +66,12 @@ function giftPicker(h: ShopHost, item: ShopItem, price: number): Promise<{ to: {
 type Tab = 'hat' | 'name' | 'fx' | 'title' | 'bubble' | 'pet' | 'fish' | 'gear';
 const TABS: { id: Tab; label: string }[] = [{ id: 'hat', label: '🎩 모자' }, { id: 'name', label: '🏷 이름표' }, { id: 'fx', label: '✨ 이펙트' }, { id: 'title', label: '🎖 칭호' }, { id: 'bubble', label: '💬 말풍선' }, { id: 'pet', label: '🐾 펫' }, { id: 'fish', label: '🎒 용품' }, { id: 'gear', label: '⚔ 장비' }];
 
-// 펫 미리보기 (4배 × 레벨 크기). 탑승 레벨이면 탈것 옆모습(3배)
-function petPreview(id: string, scale = 1, ride = false): HTMLElement {
-  const src = ride ? mountCanvas(id, 'side') : petCanvas(id);
+// 펫 미리보기 (4배 × 레벨 크기)
+function petPreview(id: string, scale = 1): HTMLElement {
+  const src = petCanvas(id);
   const cv = document.createElement('canvas');
   cv.width = 120; cv.height = 84;
-  if (src && ride) {
-    const c = cv.getContext('2d')!; c.imageSmoothingEnabled = false;
-    c.drawImage(src, 0, 0, src.width, src.height, Math.round((cv.width - src.width * 3) / 2), cv.height - src.height * 3 - 6, src.width * 3, src.height * 3);
-  } else if (src) {
+  if (src) {
     const c = cv.getContext('2d')!; c.imageSmoothingEnabled = false;
     const fit = Math.min(scale, (cv.width - 4) / (src.width * 4), (cv.height - 4) / (src.height * 4));
     const w = Math.round(src.width * 4 * fit), h = Math.round(src.height * 4 * fit);
@@ -130,7 +127,7 @@ export function openShop(h: ShopHost): void {
   const head = el('div', { class: 'shop-head' });
   const tabs = el('div', { class: 'tabs' });
   const pane = el('div', { class: 'shop-pane' });
-  const xnote = el('div', { class: 'muted', style: 'font-size:12px;margin:0 0 6px', text: '🎄 크리스마스 한정 품목은 12월 25일까지 팔아요: 모자(손에 드는 것) · 이름표 · 이펙트 · 칭호 · 말풍선 · 펫 꾸미기 (꼬마 트리는 집 창의 꾸미기에서)' });
+  const xnote = el('div', { class: 'muted', style: 'font-size:12px;margin:0 0 6px', text: '🎄 크리스마스 한정 품목은 12월 25일까지 팔아요: 모자(손에 드는 것) · 이름표 · 이펙트 · 칭호 · 말풍선 · 펫 · 펫 꾸미기 (꼬마 트리는 집 창의 꾸미기에서)' });
   body.append(head, xnote, tabs, pane);
   // 크리스마스 한정 (2026-11-21): 그 철(12/1~12/25)에만 판다. 철에는 맨 앞에 놓고, 철이 지나면 가진 사람에게만 보인다 (착용·해제는 계속 할 수 있어야 한다)
   const xmasNow = (): boolean => xmasSeason(serverNow());
@@ -175,17 +172,16 @@ export function openShop(h: ShopHost): void {
     const eq = h.wallet.equipped(kind) === item.id;
     const card = el('div', { class: 'shop-card' + (eq ? ' eq' : '') });
     const xp = kind === 'pet' ? h.wallet.petXp(item.id) : 0;
-    const riding = kind === 'pet' && petCanRide(xp) && h.wallet.rideOn(); // 만렙이고 타기를 고른 상태 (내려서 데리고 다니면 보통 모습)
     if (kind === 'hat' || kind === 'pin' || kind === 'wing' || kind === 'hand') card.append(hatPreview(h.profile.avatar, item.id));
     else if (kind === 'name') card.append(namePreview(h.profile.nick, item.id));
     else if (kind === 'title') card.append(titlePreview(item.id, item.id === CUSTOM_TITLE_ID ? h.wallet.titleName() || '내가 짓는 칭호' : undefined)); // 작명 칭호: 지은 글자(없으면 보기 글자)
     else if (kind === 'bubble') card.append(bubblePreview(item.id));
-    else if (kind === 'pet') card.append(petPreview(item.id, petScale(xp), riding));
+    else if (kind === 'pet') card.append(petPreview(item.id, petScale(xp)));
     else if (kind === 'pethat' || kind === 'petglass') card.append(petLookCanvas(h.wallet.equipped('pet') || 'petdog', kind === 'pethat' ? { hat: item.id } : { glass: item.id })); // 데리고 있는 펫(없으면 강아지)에게 입혀 본 모습
     else card.append(el('div', { class: 'ic', text: item.icon }));
     const lv = petLevel(xp);
     const petNm = kind === 'pet' ? h.wallet.petName(item.id) : '';
-    card.append(el('div', { class: 'nm', text: kind === 'pet' ? `${item.name}${petNm ? ` “${petNm}”` : ''} Lv.${lv}${riding ? ' 🏇' : ''}` : item.name }));
+    card.append(el('div', { class: 'nm', text: kind === 'pet' ? `${item.name}${petNm ? ` “${petNm}”` : ''} Lv.${lv}` : item.name }));
     // 이펙트 미리보기 (2026-11-19 건의): 상점을 닫고 내 캐릭터에 잠깐 입혀 걸어 본다. 사지 않아도 볼 수 있다
     if (kind === 'fx' && h.previewFx) {
       const pv = el('button', { class: 'btn small', text: '👀 미리보기' });
@@ -198,12 +194,11 @@ export function openShop(h: ShopHost): void {
       const bar = el('div', { class: 'pet-xp' });
       const prev = PET_LEVEL_XP[lv - 1] || 0;
       bar.append(el('div', { class: 'fill', style: `width:${next ? Math.round(((xp - prev) / (next - prev)) * 100) : 100}%` }));
-      card.append(bar, el('div', { class: 'ds', text: next ? `먹이 ${xp}/${next}개 → Lv.${lv + 1}` : `최고 레벨 · ${h.wallet.rideOn() ? '타고 다니는 중' : '데리고 다니는 중'}` }));
+      card.append(bar, el('div', { class: 'ds', text: next ? `먹이 ${xp}/${next}개 → Lv.${lv + 1}` : '최고 레벨' }));
       // 효과는 펫 종류와 상관없이 같다 (2026-11-10 밤)
       card.append(el('div', { class: 'ds', text: `걷기 +${Math.round(PET_SPEED_PER_LEVEL * lv * 100)}% (레벨마다 +${PET_SPEED_PER_LEVEL * 100}%)` }));
       card.append(el('div', { class: 'ds', text: `${lv >= PET_RANGE_LEVEL ? '✅' : `Lv${PET_RANGE_LEVEL}`} 채집 2칸 · 달려도 벌레 안 도망` }));
       card.append(el('div', { class: 'ds', text: `${petGuard(xp) ? '✅' : `Lv${PET_GUARD_LEVEL}`} 채집 3칸 · 밀치기·말랑이·끌기 100% 막고 80% 되받아침` }));
-      card.append(el('div', { class: 'ds', text: `${petCanRide(xp) ? '✅' : `Lv${PET_MAX_LEVEL}`} 타고 다니기` }));
       if (owned && eq && next) {
         // 먹이 주기 칸: 카드 폭(150px)에 가로로 안 들어가서 위아래로 쌓는다. 가격은 먹인 수에 따라 오르므로 지금 값을 보여 준다 (2026-11-10)
         const fp = priceOf(PET_FOOD, prices);
@@ -218,7 +213,7 @@ export function openShop(h: ShopHost): void {
             const before = petLevel(h.wallet.petXp(item.id));
             const ok = await h.wallet.feedPet(item.id, fp, n);
             if (!ok) h.toast('코인이 모자랍니다.', true);
-            else { const after = petLevel(h.wallet.petXp(item.id)); if (after > before) h.toast(`${item.icon} ${item.name} Lv.${after}! 몸집이 커졌다.${petCanRide(h.wallet.petXp(item.id)) ? ' 이제 타고 다닙니다!' : ''}`); }
+            else { const after = petLevel(h.wallet.petXp(item.id)); if (after > before) h.toast(`${item.icon} ${item.name} Lv.${after}! 몸집이 커졌다.`); }
             render(`[data-pet="${item.id}"][data-feed="${n}"]`); // 연타할 수 있게 같은 자리의 새 버튼에 포커스를 돌려준다
           };
           b.dataset.pet = item.id; b.dataset.feed = String(n);
@@ -268,13 +263,6 @@ export function openShop(h: ShopHost): void {
         render();
       };
       card.append(el('div', { class: 'row', style: 'justify-content:center;margin-top:4px' }, [sb]));
-    }
-    // 만렙 펫을 데리고 있으면: 타고 다닐지 내려서 데리고 다닐지 고른다 (2026-11-12 건의 반영)
-    if (pet && owned && eq && petCanRide(xp)) {
-      const rb = el('button', { class: 'btn small', text: h.wallet.rideOn() ? '🐾 내려서 데리고 다니기' : '🏇 타고 다니기', style: 'margin-top:4px' });
-      rb.dataset.ride = item.id;
-      rb.onclick = async () => { rb.disabled = true; await h.wallet.setRide(!h.wallet.rideOn()); render(`[data-ride="${item.id}"]`); };
-      card.append(rb);
     }
     // 펫 이름 짓기 (2026-11-20 건의): 가진 펫마다
     if (pet && owned && h.namePet) {
@@ -597,7 +585,7 @@ export function openShop(h: ShopHost): void {
       }
       if (tab === 'pet') {
         // 펫 꾸미기 (2026-11-20 건의): 모자·안경. 데리고 다니는 펫이 쓴다
-        pane.append(el('div', { style: 'font-weight:700;margin:14px 0 6px', text: '🎀 펫 꾸미기 · 데리고 다니는 펫이 써요 (탈 때는 안 보여요)' }));
+        pane.append(el('div', { style: 'font-weight:700;margin:14px 0 6px', text: '🎀 펫 꾸미기 · 데리고 다니는 펫이 써요' }));
         const g2 = el('div', { class: 'shop-grid' });
         for (const it of onShelf(PET_HATS)) g2.append(cosmeticCard(it, 'pethat'));
         for (const it of onShelf(PET_GLASSES)) g2.append(cosmeticCard(it, 'petglass'));

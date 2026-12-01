@@ -65,7 +65,7 @@ export class HomePets {
     while (w.slot < slot) { w.slot++; this.step(w); }
     const t = Math.min(1, (into - slot * ROAM_SLOT_MS) / ROAM_WALK_MS);
     const moving = t < 1 && (w.px !== w.x || w.py !== w.y);
-    return { id, x: moving ? w.px + (w.x - w.px) * t : w.x, y: moving ? w.py + (w.y - w.py) * t : w.y, moving, moveT: moving ? t : 0, hopAt: -1e9, dir: w.dir, scale: 1, ride: false };
+    return { id, x: moving ? w.px + (w.x - w.px) * t : w.x, y: moving ? w.py + (w.y - w.py) * t : w.y, moving, moveT: moving ? t : 0, hopAt: -1e9, dir: w.dir, scale: 1 };
   }
 
   // slot 번째 간격의 움직임: 제자리 또는 옆 칸

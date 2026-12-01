@@ -197,19 +197,22 @@ test('어둠의 빠따: 있으면 보통 빠따보다 먼저 쓰고, 다 쓰면 
   assert.ok(rules.wallet.$uid['.validate'].includes("'darkbat'"));
 });
 
-// ---- 만렙 펫: 타고 다닐지 데리고 다닐지 (2026-11-12 건의 반영) ----
-test('펫 탑승: 만렙(먹이 300)이고 내리기를 고르지 않았을 때만 탄다', async () => {
-  const { petRiding, petCanRide, petSpeedMul, petGuard } = await import('../src/shared/shop.ts');
-  assert.equal(petRiding(299), false);
-  assert.equal(petRiding(300), true);           // 기본은 지금까지처럼 탄다
-  assert.equal(petRiding(300, null), true);
-  assert.equal(petRiding(300, false), true);
-  assert.equal(petRiding(300, true), false);    // 내려서 데리고 다니기
-  assert.equal(petRiding(100, true), false);
-  // 내려도 탈 수 있는 레벨이라는 사실과 펫 효과(속도·방어)는 그대로다: 모습만 바뀐다
-  assert.equal(petCanRide(300), true);
+// ---- 만렙 펫: 탑승은 없앴다 (2026-12-01). 크기는 Lv10 에 1.5배, 효과(속도·방어)는 그대로 ----
+test('펫: 탑승이 없고, 크기는 Lv1 1배에서 Lv10 1.5배까지 고르게 커진다', async () => {
+  const shop = await import('../src/shared/shop.ts');
+  const { petScale, petSpeedMul, petGuard, PET_SCALE_MAX, PET_LEVEL_XP } = shop;
+  for (const gone of ['petRiding', 'petCanRide', 'PET_RIDE_XP']) assert.equal(gone in shop, false, gone);
+  assert.equal(PET_SCALE_MAX, 1.5);
+  assert.equal(petScale(0), 1);
+  assert.equal(petScale(300), 1.5);
+  assert.equal(petScale(9999), 1.5);
+  let prev = 0;
+  for (const xp of PET_LEVEL_XP) { const s = petScale(xp); assert.ok(s > prev && s <= 1.5, `xp ${xp}: ${s}`); prev = s; }
   assert.equal(petSpeedMul(300), 1.25);
   assert.equal(petGuard(300), true);
+  // 화면 코드에 탈것 그림·그리기가 남아 있지 않다
+  const cos = readFileSync(new URL('../src/game/cosmetics.ts', import.meta.url), 'utf8');
+  for (const gone of ['const MOUNT_ART', 'function drawMount', 'function mountCanvas']) assert.equal(cos.includes(gone), false, gone);
 });
 
 // ---- MineMgr: F 한 번에 단계+1 번, 그다음 멈춤 ----
@@ -404,10 +407,12 @@ test('펫 목록이 규칙 생성기와 같고, 햄스터 캐릭터는 기존 �
   assert.ok(m, 'gen-rules.cjs 에서 PET_IDS 를 찾지 못함');
   assert.deepEqual(m[1].split(',').map((s) => s.trim().replace(/'/g, '')), PET_IDS);
   assert.ok(PET_IDS.includes('pethamster') && itemById('pethamster')?.kind === 'pet');
-  assert.equal(new Set(PET_GOODS.map((p) => p.price)).size, 1, '펫 값은 모두 같다');
+  assert.equal(new Set(PET_GOODS.filter((p) => p.id !== 'petginger').map((p) => p.price)).size, 1, '보통 펫 값은 모두 같다');
+  assert.equal(itemById('petginger')?.price, 20000, '진저브레드는 크리스마스 한정이라 2만 (2026-12-01, 저장소 주인 결정)');
   const rules = readFileSync(new URL('../database.rules.json', import.meta.url), 'utf8');
   assert.ok(rules.includes("px/pethamster"), '규칙 원본에 새 펫이 들어 있어야 한다 (node tools/gen-rules.cjs final)');
   assert.ok(PET_IDS.includes('petparrot') && rules.includes("px/petparrot"), '앵무새도 규칙 원본에 들어 있어야 한다');
+  assert.ok(PET_IDS.includes('petginger') && rules.includes("px/petginger"), '진저브레드도 규칙 원본에 들어 있어야 한다');
   const { PRESETS, presetById } = await import('../src/game/sprites/presets.ts');
   assert.equal(PRESETS.length, 161);
   assert.ok(PRESETS.slice(0, 150).every((p) => p.params.kind !== 'creature' || p.params.species !== 'hamster'), '앞 150종은 그대로');

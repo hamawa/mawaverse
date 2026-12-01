@@ -433,11 +433,11 @@ if (!ONLY_WALLET) {
   if (after.rs !== 0 || after.es !== 2 || after.b !== undefined || ownAfter !== null) { fail++; console.log('  FAIL 부서진 뒤 상태가 기대와 다름', JSON.stringify(after), ownAfter); } else pass++;
   await expect('deny', 'Q249 부서진 명품 낚싯대를 값 안 내고 다시 보유 등록', () => userDb.ref(`${UP}/own/rod2`).set(true));
 }
-// R. 만렙 펫을 타지 않고 데리고 다니기 (2026-11-12): 프로필 eq.nr 는 참·거짓만, 접속 노드 nr 은 true 만
+// R. 탑승은 없앴다 (2026-12-01): 프로필 eq.nr 은 이제 모르는 칸이다 (옛 값을 지우는 것은 된다)
 if (!ONLY_WALLET) {
-  await expect('allow', 'R260 펫에서 내리기 (프로필 eq.nr = true)', () => userDb.ref(`${UP}/eq/nr`).set(true));
+  await expect('deny', 'R260 프로필 eq.nr = true (없앤 칸)', () => userDb.ref(`${UP}/eq/nr`).set(true));
   await expect('deny', 'R261 eq.nr 에 문자열', () => userDb.ref(`${UP}/eq/nr`).set('yes'));
-  await expect('allow', 'R262 다시 타기 (eq.nr 삭제)', () => userDb.ref(`${UP}/eq/nr`).remove());
+  await expect('allow', 'R262 옛 eq.nr 삭제', () => userDb.ref(`${UP}/eq/nr`).remove());
   await expect('deny', 'R263 프로필 eq 에 모르는 칸', () => userDb.ref(`${UP}/eq/zz`).set(true));
 }
 // S. 곡괭이 업그레이드 (코인 전용·확정): b='pick', pi 가 정확히 +1(최대 10), 사용액이 정확히 1000·pi². 채광 보너스는 내 지갑의 pi 로 본다: 한 번에 최대 3 + floor(pi/2)

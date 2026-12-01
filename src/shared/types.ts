@@ -62,13 +62,12 @@ export interface PlayerState {
   pg?: string | null;   // 펫 안경
   pn?: string | null;   // 데리고 다니는 펫의 이름 (8자까지)
   rs?: number | null;   // 낚싯대 강화 성 (보이는 성: 킹이면 킹 성. 2026-11-20 프로필 표시용. 규칙이 지갑과 대조하지는 않는다)
-  pl?: number | null;   // 그 펫의 누적 먹이(경험치). 남들이 크기·탑승·방어(Lv8 이상이면 밀치기 무효)를 보는 데 쓴다 (규칙: 지갑 px 이하)
+  pl?: number | null;   // 그 펫의 누적 먹이(경험치). 남들이 크기·방어(Lv8 이상이면 밀치기 무효)를 보는 데 쓴다 (규칙: 지갑 px 이하)
   pa?: boolean | null;  // 철벽 갑옷 입는 중 (밀치기 무효)
   ta?: boolean | null;  // 푹신 갑옷 입는 중 (말랑이 무효)
   z?: boolean | null;   // 탭이 뒤에 있어 자리 비움 (💤 표시)
   v?: number;           // 클라이언트 버전 (CLIENT_VERSION). 규칙이 입장할 때 config/minVersion 이상인지 본다
   m?: string | null;    // 있는 맵 id (shared/maps.ts). 없으면 기본 맵 (옛 클라이언트와 같다)
-  nr?: boolean | null;  // 만렙 펫을 타지 않고 데리고 다닌다 (없으면 탄다)
   mn?: boolean | null;  // 금광에서 채광 중 (곡괭이질이 남에게 보이게. 곡괭이질마다 쓰지 않고 켜고 끌 때만)
   nd?: boolean | null;  // 내기 신청을 받지 않는다 (2026-11-12. 신청하는 쪽이 보고 미리 막는다)
   sn?: number | null;   // 눈사람을 부순 서버 시각 (users/{uid}/snowBrokenAt 과 같은 값. SNOW_PENALTY_MS 동안은 갑옷·펫 방어가 없고, 벌칙 중에는 규칙이 이 칸을 빼지 못하게 한다)

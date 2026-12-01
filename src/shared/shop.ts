@@ -24,6 +24,9 @@ export const HATS: ShopItem[] = [
   { id: 'propeller', kind: 'hat', name: '프로펠러 모자', price: 30000, icon: '🚁', desc: '알록달록한 모자 위에 프로펠러가 달렸다.' },
   // 크리스마스 한정 (2026-11-21. 아래 XMAS_IDS)
   { id: 'santa', kind: 'hat', name: '산타 모자', price: 20000, icon: '🎅', desc: '하얀 방울이 달린 빨간 모자. 크리스마스 한정.' },
+  { id: 'treehat', kind: 'hat', name: '트리 모자', price: 20000, icon: '🎄', desc: '머리를 덮는 크리스마스트리. 꼭대기에 별. 크리스마스 한정.' }, // 2026-12-01 셋째 묶음 (XMAS_IDS)
+  { id: 'snowmanhat', kind: 'hat', name: '눈사람 모자', price: 20000, icon: '⛄', desc: '눈사람 얼굴을 머리에 푹 눌러쓴다. 크리스마스 한정.' },
+  { id: 'snowsanta', kind: 'hat', name: '산타 눈사람', price: 20000, icon: '☃', desc: '산타 모자를 쓴 눈사람이 머리 위에. 크리스마스 한정.' },
   { id: 'rudolph', kind: 'hat', name: '루돌프 뿔 머리띠', price: 20000, icon: '🦌', desc: '사슴 뿔이 달린 머리띠. 크리스마스 한정.' },
 ];
 
@@ -70,6 +73,8 @@ export const WINGS: ShopItem[] = [
 export const HANDS: ShopItem[] = [
   { id: 'balloon', kind: 'hand', name: '풍선', price: 30000, icon: '🎈', desc: '손에 쥔 빨간 풍선이 머리 위에 둥실.' },
   { id: 'candycane', kind: 'hand', name: '지팡이 사탕', price: 20000, icon: '🍭', desc: '빨강·하양 줄무늬 지팡이 사탕을 손에 든다. 크리스마스 한정.' }, // 2026-12-01 (XMAS_IDS)
+  { id: 'giftbox', kind: 'hand', name: '선물 상자', price: 20000, icon: '🎁', desc: '금빛 리본을 묶은 빨간 선물 상자를 손에 든다. 크리스마스 한정.' }, // 2026-12-01 셋째 묶음 (XMAS_IDS. 손 높이에 든다: cosmetics.ts HatArt at·flip)
+  { id: 'stocking', kind: 'hand', name: '크리스마스 양말', price: 20000, icon: '🧦', desc: '선물을 기다리는 빨간 양말을 손에 든다. 크리스마스 한정.' },
 ];
 export const FX: ShopItem[] = [
   { id: 'dust', kind: 'fx', name: '먼지', price: 800, icon: '💨', desc: '걸을 때 발밑에서 먼지가 폴폴.' },
@@ -87,7 +92,7 @@ export const FX: ShopItem[] = [
 // 펫 (2026-11-09): 한 칸 뒤를 따라다니고(모두에게 보임), 주인 옆 칸에 벌레가 오면 PET_SWING_MS 마다 대신 잡아 준다 (주인의 잠자리채 등급 적용).
 // 2026-11-10: 쿨타임을 0.1초로 줄였다(사용자 요청. 벌레 등장 속도가 실질적 한계라 자동 채집 아이템은 펫 주인에겐 의미가 없어짐). 한 번에 한 마리 (eq.pt, presence pt)
 export const PET_SWING_MS = 100;
-const PET_DESC = '한 칸 뒤를 졸졸 따라다니며 옆 칸에 온 벌레를 대신 잡아 준다(내 잠자리채 등급 적용). 먹이를 주면 레벨이 올라 몸집이 커지고 걷기가 빨라진다. Lv5 채집 2칸·달려도 벌레 안 도망, Lv8 채집 3칸·밀치기 방어, Lv10 탑승. 효과는 펫 종류와 상관없이 같다. 한 번에 한 마리.';
+const PET_DESC = '한 칸 뒤를 졸졸 따라다니며 옆 칸에 온 벌레를 대신 잡아 준다(내 잠자리채 등급 적용). 먹이를 주면 레벨이 올라 몸집이 커지고 걷기가 빨라진다. Lv5 채집 2칸·달려도 벌레 안 도망, Lv8 채집 3칸·밀치기 방어. 효과는 펫 종류와 상관없이 같다. 한 번에 한 마리.';
 export const PET_GOODS: ShopItem[] = [
   { id: 'petdog', kind: 'pet', name: '강아지', price: 5000, icon: '🐶', desc: PET_DESC },
   { id: 'petcat', kind: 'pet', name: '고양이', price: 5000, icon: '🐱', desc: PET_DESC },
@@ -97,8 +102,9 @@ export const PET_GOODS: ShopItem[] = [
   { id: 'petturtle', kind: 'pet', name: '거북이', price: 5000, icon: '🐢', desc: PET_DESC },
   { id: 'pethamster', kind: 'pet', name: '햄스터', price: 5000, icon: '🐹', desc: PET_DESC }, // 2026-11-16 건의 반영
   { id: 'petparrot', kind: 'pet', name: '앵무새', price: 5000, icon: '🦜', desc: PET_DESC + ' 주인이 한 말을 따라 해요.' }, // 2026-11-19 사용자 요청
+  { id: 'petginger', kind: 'pet', name: '진저브레드', price: 20000, icon: '🍪', desc: PET_DESC + ' 크리스마스 한정.' }, // 2026-12-01 (XMAS_IDS. 저장소 주인이 직접 그린 그림. 지갑 px·규칙 생성기 PET_IDS)
 ];
-// 펫 꾸미기 (2026-11-20 건의): 펫 모자(착용 칸 ph)·펫 안경(pg). 데리고 다니는 펫이 쓴다 (탈 때는 안 보인다). 그림은 cosmetics.ts drawPetHat·drawPet
+// 펫 꾸미기 (2026-11-20 건의): 펫 모자(착용 칸 ph)·펫 안경(pg). 데리고 다니는 펫이 쓴다. 그림은 cosmetics.ts drawPetHat·drawPet
 export const PET_HATS: ShopItem[] = [
   { id: 'ph_ribbon', kind: 'pethat', name: '펫 리본', price: 1000, icon: '🎀', desc: '펫 머리에 분홍 리본.' },
   { id: 'ph_straw', kind: 'pethat', name: '펫 밀짚모자', price: 1000, icon: '👒', desc: '펫에게 밀짚모자.' },
@@ -121,18 +127,18 @@ export const PET_IDS = PET_GOODS.map((p) => p.id); // 규칙 생성기(tools/gen
 // 먹이를 주면 지갑 px/{펫 id} 가 1씩 오른다 (구매 = 먹이기, 한 번에 여러 개 가능). 펫 종류마다 따로 쌓인다.
 // 가격은 그 펫이 먹은 수에 비례해 오른다 (2026-11-10 저녁, 거지 키우기 식): n번째 먹이 = 기본가 + PET_FOOD_STEP × n (n 은 0부터).
 //  기본 100·폭 4 → Lv5 까지 9,900, Lv8 74,460, Lv10 총 209,400 (마지막 먹이 1,296). 규칙은 사용액이 foodCost 와 정확히 같은지 본다.
-// 레벨은 누적 먹이로 계산: PET_LEVEL_XP[n-1] 이상이면 Lv n. Lv10(300개)이 되면 자동으로 타고 다닌다.
-// 크기는 레벨마다 8%씩 (Lv9 = 1.64배). 탑승 중에는 주인 발밑에 2.6배로 그린다. Lv5 부터 채집 범위 2칸
-export const PET_FOOD: ShopItem = { id: 'petfood', kind: 'use', name: '펫 먹이', price: 100, icon: '🍖', desc: '데리고 있는 펫에게 바로 먹인다. 먹일수록 다음 먹이가 조금씩 비싸진다. 먹이 5·15·30·50·80·120·170·230·300개에 Lv2~10. 레벨마다 몸집이 커지고 걷기가 2.5% 빨라진다. Lv5 채집 2칸·달려도 벌레 안 도망, Lv8 채집 3칸·밀치기 방어, Lv10 탑승.' };
+// 레벨은 누적 먹이로 계산: PET_LEVEL_XP[n-1] 이상이면 Lv n (Lv10 = 300개).
+// 크기는 레벨마다 조금씩 커져 Lv10 에 PET_SCALE_MAX 배 (petScale). Lv5 부터 채집 범위 2칸.
+// 탑승(Lv10 에 펫을 타고 다니기)은 2026-12-01 에 없앴다 (저장소 주인 결정): 그날 만렙 펫을 데리고 있던 8명이 모두 "내려서 데리고 다니기"를 골라 타는 사람이 없었다. 되살리지 말 것
+export const PET_FOOD: ShopItem = { id: 'petfood', kind: 'use', name: '펫 먹이', price: 100, icon: '🍖', desc: '데리고 있는 펫에게 바로 먹인다. 먹일수록 다음 먹이가 조금씩 비싸진다. 먹이 5·15·30·50·80·120·170·230·300개에 Lv2~10. 레벨마다 몸집이 커지고 걷기가 2.5% 빨라진다. Lv5 채집 2칸·달려도 벌레 안 도망, Lv8 채집 3칸·밀치기 방어.' };
 export const PET_FOOD_STEP = 4; // 먹이 하나마다 다음 먹이 +4 코인 (tools/gen-rules.cjs 의 PET_FOOD_STEP 과 같아야 한다)
 export function foodPrice(base: number, xp: number): number { return base + PET_FOOD_STEP * xp; } // 지금 xp 인 펫의 다음 먹이 1개 가격
 export function foodCost(base: number, xp: number, n: number): number { return base * n + PET_FOOD_STEP * (n * xp + (n * (n - 1)) / 2); } // 연속 n 개 가격 합
 export const PET_LEVEL_XP = [0, 5, 15, 30, 50, 80, 120, 170, 230, 300]; // Lv(index+1) 이 되는 누적 먹이
 export const PET_MAX_LEVEL = PET_LEVEL_XP.length;
-export const PET_RIDE_XP = PET_LEVEL_XP[PET_MAX_LEVEL - 1]; // 300: 이 이상이면 탑승
 // 펫 효과는 종류와 상관없이 똑같다 (2026-11-10 밤, 사용자 결정 "종류별 밸런스 맞추기 어려우니 하나로 퉁치자". 그 전의 Q 스킬 6종은 삭제):
-//  - 레벨마다 걷기 +2.5% (Lv10 +25% = 탑승 속도. 달리기는 그대로)   - Lv5 채집 2칸 + 달려도 벌레가 안 도망감
-//  - Lv8 채집 3칸 + 갑옷처럼 밀치기·장풍·말랑이·끌기·갈고리 100% 막고, 보통 밀치기·말랑이는 80% 확률로 되받아침   - Lv10 탑승 그림
+//  - 레벨마다 걷기 +2.5% (Lv10 +25%. 달리기는 그대로)   - Lv5 채집 2칸 + 달려도 벌레가 안 도망감
+//  - Lv8 채집 3칸 + 갑옷처럼 밀치기·장풍·말랑이·끌기·갈고리 100% 막고, 보통 밀치기·말랑이는 80% 확률로 되받아침
 export const PET_RANGE_LEVEL = 5;        // 채집 2칸
 export const PET_CALM_LEVEL = 5;         // 달려도 벌레 안 도망
 export const PET_RANGE2_LEVEL = 8;       // 채집 3칸
@@ -149,10 +155,9 @@ export function parrotEcho(text: string): string {
 }
 export function petLevel(xp: number): number { let lv = 1; for (let i = 1; i < PET_LEVEL_XP.length; i++) if (xp >= PET_LEVEL_XP[i]) lv = i + 1; return lv; }
 export function petNextXp(xp: number): number | null { const lv = petLevel(xp); return lv >= PET_MAX_LEVEL ? null : PET_LEVEL_XP[lv]; }
-export function petScale(xp: number): number { return 1 + 0.08 * (petLevel(xp) - 1); } // 따라다닐 때 크기 (Lv10 1.72배). 탑승 모습은 cosmetics MOUNT_ART 가 따로
-export function petCanRide(xp: number): boolean { return xp >= PET_RIDE_XP; }
-// 실제로 타고 있나: 탈 수 있는 레벨이고, 내려서 데리고 다니기(nr)를 고르지 않았을 때
-export function petRiding(xp: number, noRide?: boolean | null): boolean { return petCanRide(xp) && !noRide; }
+// 따라다닐 때 크기: Lv1 1배에서 고르게 커져 Lv10 에 PET_SCALE_MAX 배. 2026-12-01 에 1.72배(레벨마다 +8%)에서 줄였다 (저장소 주인: 만렙이 너무 커서 덜 귀엽다. 1.36 · 1.5 · 1.2 가운데 1.5 를 골랐다)
+export const PET_SCALE_MAX = 1.5;
+export function petScale(xp: number): number { return 1 + ((PET_SCALE_MAX - 1) * (petLevel(xp) - 1)) / (PET_MAX_LEVEL - 1); }
 export function petBugRange(xp: number): number { const lv = petLevel(xp); return lv >= PET_RANGE2_LEVEL ? 3 : lv >= PET_RANGE_LEVEL ? 2 : 1; }
 export function petCalm(xp: number): boolean { return petLevel(xp) >= PET_CALM_LEVEL; }
 export function petGuard(xp: number): boolean { return xp >= PET_GUARD_XP; }
@@ -444,7 +449,7 @@ export const NICK_TICKET: ShopItem = { id: 'nickticket', kind: 'ticket', name: '
 // 값은 건의대로 "적당히 비싸게": 그때 라이브 지갑 중앙 4.9만, 하루 만에 1만~4만짜리 말풍선을 21명 중 5명이 샀다. 품목을 더하면 여기와 라이브 config/prices/{id}
 // 2026-12-01 둘째 묶음 (저장소 주인이 시안에서 고름): 지팡이 사탕·펫 루돌프 코·크리스마스 이름표. 산타 모자와 같이 쓸 수 있는 칸으로 골랐다
 // (루돌프 뿔은 산타 모자와 같은 칸이라 가진 4명 가운데 1명만 썼다). 그날 라이브: 한정 품목을 가진 사람 8/25명이 거의 전부를 샀다
-export const XMAS_IDS: ReadonlySet<string> = new Set(['santa', 'rudolph', 'ph_santa', 'snowfx', 'bb-xmas', 'tt-xmas', 'fn54', 'candycane', 'pg_rudolph', 'ncxmas']);
+export const XMAS_IDS: ReadonlySet<string> = new Set(['santa', 'rudolph', 'ph_santa', 'snowfx', 'bb-xmas', 'tt-xmas', 'fn54', 'candycane', 'pg_rudolph', 'ncxmas', 'treehat', 'snowmanhat', 'snowsanta', 'giftbox', 'stocking', 'petginger']); // 끝의 여섯은 셋째 묶음 (2026-12-01, v72)
 export const isXmasItem = (id: string): boolean => XMAS_IDS.has(id);
 // 지금 내놓는 품목인가 (xmas: 크리스마스 철인가). 철이 아니어도 이미 가진 사람에게는 보여야 착용·해제를 할 수 있다: 그건 부르는 쪽이 본다
 export const onSale = (id: string, xmas: boolean): boolean => xmas || !XMAS_IDS.has(id);
@@ -497,11 +502,11 @@ export interface Wallet { c: number; e: number; sp?: number; bait?: number; ar?:
 export interface GiftMark { f: string; fn: string; i: string; m?: string; at: number }
 export const GIFT_MSG_MAX = 40;
 // users/{uid}/eq: 착용 중인 모자(h), 이름표 색(nc), 이동 이펙트(fx), 펫(pt), 철벽 갑옷(pa), 푹신 갑옷(ta). players/{uid} 에도 같은 키로 실린다
-export interface Equip { h?: string | null; hp?: string | null; wg?: string | null; bl?: string | null; nc?: string | null; fx?: string | null; tt?: string | null; ttn?: string | null; bb?: string | null; pt?: string | null; pa?: boolean | null; ta?: boolean | null; nr?: boolean | null; sg?: boolean | null; ph?: string | null; pg?: string | null; pns?: Record<string, string> | null }
+export interface Equip { h?: string | null; hp?: string | null; wg?: string | null; bl?: string | null; nc?: string | null; fx?: string | null; tt?: string | null; ttn?: string | null; bb?: string | null; pt?: string | null; pa?: boolean | null; ta?: boolean | null; sg?: boolean | null; ph?: string | null; pg?: string | null; pns?: Record<string, string> | null }
 // ttn: 작명 칭호의 글자 (2026-11-27. 8자까지. presence 에는 작명 칭호를 달고 있을 때만 싣는다)
 // ph·pg: 펫 모자·안경 (2026-11-20). pns: 펫 이름 (펫 id → 이름. presence 에는 데리고 있는 펫의 이름만 pn 으로 싣는다)
 // sg: 스키 장갑을 낀 상태 (프로필에만. presence 에는 안 싣는다. 규칙: 보유해야 켤 수 있다)
-// nr: 만렙(Lv10) 펫을 타지 않고 데리고 다닌다 (2026-11-12 건의 반영. 없으면 지금까지처럼 탄다). 걷기 속도 등 펫 효과는 타든 안 타든 같다: 모습만 바뀐다
+// (nr: 만렙 펫을 타지 않고 데리고 다닌다는 칸이었다. 탑승을 없애면서 2026-12-01 에 뺐다. 옛 값은 접속할 때 지운다: wallet.ts fixSlots)
 // hp 머리핀 · wg 날개 · bl 손에 드는 것(풍선): 2026-11-26. 모자(h)와 따로 쓴다
 export const EQUIP_KEY: Record<CosmeticKind, 'h' | 'hp' | 'wg' | 'bl' | 'nc' | 'fx' | 'tt' | 'bb' | 'pt' | 'ph' | 'pg'> = { hat: 'h', pin: 'hp', wing: 'wg', hand: 'bl', name: 'nc', fx: 'fx', title: 'tt', bubble: 'bb', pet: 'pt', pethat: 'ph', petglass: 'pg' }; // tt: 칭호 (2026-11-18)
 

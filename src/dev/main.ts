@@ -87,7 +87,7 @@ if (mode === 'gallery') {
   const me: Entity = {
     uid: 'me', nick: '테스터', avatar: 'f03', x: map.spawn.x, y: map.spawn.y, dir: 0, moving: false, moveT: 0, pose: 'none', poseAt: 0, emoteId: 0,
     bubble: null, isMe: true, pushAt: -1, pushDir: 0, hitAt: -1e9, blockAt: -1e9, fishing: null, hat: null, nameColor: null, fx: null,
-    pet: { id: 'petdog', x: map.spawn.x, y: map.spawn.y + 1, moving: false, moveT: 0, hopAt: -1e9, dir: 0, scale: 1.3, ride: false }, // 미리보기: 강아지 Lv5 크기
+    pet: { id: 'petdog', x: map.spawn.x, y: map.spawn.y + 1, moving: false, moveT: 0, hopAt: -1e9, dir: 0, scale: 1.3 }, // 미리보기: 강아지 Lv5 크기
   };
   const others: Entity[] = [];
   const names = ['철수', '영희', '민수', '지은', '고양이씨'];

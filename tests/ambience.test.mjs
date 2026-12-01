@@ -993,10 +993,10 @@ test('크리스마스 철: 한국 날짜 12월 1일~25일', async () => {
   assert.equal(xmasSeason(kst(2026, 11, 21)), false);
 });
 
-test('크리스마스 한정 품목: 열 가지 (2026-12-01 에 셋을 더했다), 전부 보관함 품목이고 그리기가 있으며 그 철에만 판다', async () => {
+test('크리스마스 한정 품목: 열여섯 가지 (2026-12-01 에 셋, 같은 날 여섯을 더했다), 전부 보관함 품목이고 그리기가 있으며 그 철에만 판다', async () => {
   const shop = await import('../src/shared/shop.ts');
   const { XMAS_IDS, isXmasItem, onSale, itemById, isOwnItem, ALL_ITEMS, HATS, FX, TITLES, BUBBLES, PET_HATS, HOME_GOODS, GOLD_COST, HANDS, PET_GLASSES, NAME_COLORS } = shop;
-  assert.deepEqual([...XMAS_IDS].sort(), ['bb-xmas', 'candycane', 'fn54', 'ncxmas', 'pg_rudolph', 'ph_santa', 'rudolph', 'santa', 'snowfx', 'tt-xmas']);
+  assert.deepEqual([...XMAS_IDS].sort(), ['bb-xmas', 'candycane', 'fn54', 'giftbox', 'ncxmas', 'petginger', 'pg_rudolph', 'ph_santa', 'rudolph', 'santa', 'snowfx', 'snowmanhat', 'snowsanta', 'stocking', 'treehat', 'tt-xmas']);
   for (const id of XMAS_IDS) {
     const it = itemById(id);
     assert.ok(it, id); assert.ok(isOwnItem(id), `${id}: 보관함 품목이어야 기존 구매·선물 규칙을 쓴다`);
@@ -1180,7 +1180,7 @@ test('건의 꾸미기: 모자 칸 여덟 가지와 음표 이펙트는 그림�
     assert.equal(it.price, price, id);
     assert.equal(canSell(it), true, id);
   }
-  assert.deepEqual([PINS.length, WINGS.length, HANDS.length], [4, 2, 2], '손에 드는 것은 풍선과 지팡이 사탕 (크리스마스 한정, 2026-12-01)');
+  assert.deepEqual([PINS.length, WINGS.length, HANDS.length], [4, 2, 4], '손에 드는 것은 풍선 · 지팡이 사탕 · 선물 상자 · 양말 (뒤의 셋은 크리스마스 한정, 2026-12-01)');
   assert.ok(!HATS.some((h) => h.id in where && h.id !== 'propeller'), '모자 목록에는 프로펠러 모자만 남는다');
   const notes = itemById('notes');
   assert.ok(notes && FX.includes(notes) && notes.price === 50000);
@@ -1261,4 +1261,47 @@ test('작명 칭호: 150만 칭호 품목 하나와 글자 바꾸기 요금, 글
   assert.ok(net.indexOf('const hadTitle = w.wallet?.titleName();') < net.indexOf('w.profile = { ...w.profile, ...v };'), '바뀌기 전의 글자를 먼저 적어 둔다');
   // 안 되는 글자면 창을 닫지 않고 적던 글자로 다시 묻는다
   assert.ok(flow.includes('draft = v;') && flow.includes('for (;;) {'));
+});
+
+test('크리스마스 한정 셋째 묶음 (2026-12-01, v72): 머리를 감싸는 모자 셋 · 손 높이에 드는 것 둘 · 진저브레드 펫', async () => {
+  const { itemById, HATS, HANDS, PET_GOODS, PET_IDS, XMAS_IDS, isOwnItem } = await import('../src/shared/shop.ts');
+  for (const [list, id, kind] of [[HATS, 'treehat', 'hat'], [HATS, 'snowmanhat', 'hat'], [HATS, 'snowsanta', 'hat'], [HANDS, 'giftbox', 'hand'], [HANDS, 'stocking', 'hand'], [PET_GOODS, 'petginger', 'pet']]) {
+    const it = itemById(id);
+    assert.ok(it && it.kind === kind && list.includes(it), id);
+    assert.equal(it.price, 20000, `${id}: 전부 2만 (저장소 주인 결정)`);
+    assert.ok(XMAS_IDS.has(id) && isOwnItem(id), id);
+  }
+  assert.ok(PET_IDS.includes('petginger'));
+  const cos = readFileSync(new URL('../src/game/cosmetics.ts', import.meta.url), 'utf8').split('\r').join('');
+  const rowsOf = (s) => [...s.matchAll(/'([.a-zA-Z]+)',/g)].map((x) => x[1]);
+  const art = (id, head) => {
+    const a = cos.indexOf(`\n  ${id}: {${head}`);
+    assert.ok(a >= 0, `${id}: 그림이 없다`);
+    const body = cos.slice(a, cos.indexOf('\n  ] },', a)), parts = body.split('], back: [');
+    return { line: body.split('\n')[1], rows: rowsOf(parts[0].slice(parts[0].indexOf('rows: ['))), back: parts[1] ? rowsOf(parts[1]) : null };
+  };
+  // 모자 셋: 18칸 너비(사람 머리 16칸을 양옆으로 넘긴다)에 overlap 7 (머리카락 줄 전부). 얼굴이 있는 둘은 뒤를 볼 때의 그림이 따로 있다
+  for (const id of ['treehat', 'snowmanhat', 'snowsanta']) {
+    const a = art(id, ' overlap: 7,');
+    assert.ok(a.rows.length >= 11 && a.rows.every((r) => r.length === 18), `${id}: 한 줄 18칸`);
+    if (id === 'treehat') continue;
+    assert.ok(a.back && a.back.length === a.rows.length && a.back.every((r) => r.length === 18), `${id}: 뒷모습`);
+    assert.ok(!a.back.join('').includes('k') && !a.back.join('').includes('o'), `${id}: 뒷모습에는 얼굴(눈·코)이 없다`);
+  }
+  // 손에 드는 것 둘: 머리 꼭대기가 아니라 프레임의 손 높이(at)에 붙박고, 옆을 볼 때는 몸 앞에 든다(flip). 손(23번째 줄)을 덮고 발(34) 위에서 끝난다
+  for (const [id, at] of [['giftbox', 17], ['stocking', 22]]) {
+    const a = art(id, ` overlap: 99, at: ${at}, flip: true,`);
+    assert.ok(a.rows.length >= 6 && a.rows.every((r) => r.length === 24), `${id}: 한 줄 24칸`);
+    assert.ok(at <= 23 && at + a.rows.length > 23 && at + a.rows.length <= 34, `${id}: 손을 덮는 높이`);
+  }
+  for (const s of ['art.at !== undefined ? dy + art.at', 'if (art.flip && (dir === 1 || dir === 2))', 'hatCanvas(id, dir === 3)']) assert.ok(cos.includes(s), s);
+  // 진저브레드 펫: 저장소 주인이 그린 그림 그대로 (9 × 11). 눈이 흰빛이라 눈 자리를 직접 적는다. 캔버스 너비는 그림대로
+  const pet = art('petginger', ' pal: {');
+  assert.deepEqual(pet.rows, ['..bbbbb..', '.bbbbbbb.', 'bbwbbbwbb', 'bpbwbwbpb', '.bbwwwbb.', '..bbbbb..', 'wbbbwbbbw', 'wbbbbbbbw', '..bbwbb..', 'wbbbbbbbw', 'wbbb.bbbw']);
+  assert.ok(pet.line.includes('eyes: { row: 2, x0: 2, x1: 6 }'));
+  for (const s of ['cv.width = Math.max(...art.rows.map((r) => r.length)); cv.height = art.rows.length;', 'art?.eyes ?? null', 'Math.min(art.rows[0].length - 1, g.x1 + 1)']) assert.ok(cos.includes(s), s);
+  // 규칙: 지갑의 펫 먹이 칸에 진저브레드가 있고, 탑승 칸(nr)은 없다
+  const rulesTxt = readFileSync(new URL('../database.rules.json', import.meta.url), 'utf8');
+  assert.ok(rulesTxt.includes('px/petginger'), '규칙 원본에 새 펫 (node tools/gen-rules.cjs final)');
+  assert.equal(rulesTxt.includes('"nr"'), false, '탑승 칸은 규칙에서 뺐다');
 });

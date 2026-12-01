@@ -131,7 +131,7 @@ export function openKeyGuide(): void {
         <b>Alt+2</b><span>귓속말 열기</span>
         <b>/w 닉네임 메시지</b><span>귓속말</span>
         <b>/r 메시지</b><span>마지막 귓속말에 답장</span>
-        <b>🐾</b><span>펫은 레벨마다 걷기가 2.5% 빨라지고, Lv5 부터 달려도 벌레가 안 도망가며, Lv8 부터 밀치기·말랑이·끌기를 막고 80% 로 되받아친다. Lv10 이면 타고 다닌다</span>
+        <b>🐾</b><span>펫은 레벨마다 걷기가 2.5% 빨라지고, Lv5 부터 달려도 벌레가 안 도망가며, Lv8 부터 밀치기·말랑이·끌기를 막고 80% 로 되받아친다</span>
         <b>1 ~ 9</b><span>이모트</span>
         <b>E · R</b><span>밀치기 · 끌기 (쿨타임 공유)</span>
       </div>
