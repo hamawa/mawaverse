@@ -8,8 +8,8 @@ import { objectAt, O_FARM_PLOT } from './map';
 import { homeOwnerOf, isHomeMapId } from '../shared/maps';
 import { tierOf, HOME_MAX_TIER } from '../shared/home';
 import {
-  type FarmData, type CropDef, type PlantBlock, type WorkKind, WORK_MS, WORK_SLACK_MS,
-  pointsOf, expansionsOf, plotSpots, plotAtTile, plotView, plantBlock, harvestReward, nextExpansion, plotUsable,
+  type FarmData, type CropDef, type PlantBlock, type PlotAction, type WorkKind, WORK_MS, WORK_SLACK_MS,
+  pointsOf, expansionsOf, plotSpots, plotAtTile, plotView, plantBlock, plotAction, harvestReward, nextExpansion, plotUsable,
 } from '../shared/farm';
 import type { WorldCtx } from './state';
 import type { HomeMgr } from './home';
@@ -21,6 +21,7 @@ export type WorkStart = 'ok' | 'busy' | 'locked' | 'state' | 'fail';
 // 하고 있는 일 (화면에만 있다. 서버에는 farms/{uid}/j 가 시작 시각을 들고 있다). x·y·dir·mapId: 시작한 자리 (벗어나면 접는다)
 interface Work { i: number; kind: WorkKind; startedAt: number; x: number; y: number; dir: number; mapId: string }
 const WORK_TICK_MS = 200;
+const WORK_PARTS = 6; // 머리 위 막대의 눈금 칸 수 (30초 일이라 5초마다)
 const WORK_NAME: Record<WorkKind, string> = { t: '밭 갈기', w: '물 주기' };
 
 export class FarmMgr {
@@ -64,6 +65,10 @@ export class FarmMgr {
   // 지금 하는 일 (갈기·물주기). 화면 표시용
   get work(): { i: number; kind: WorkKind } | null { return this.job ? { i: this.job.i, kind: this.job.kind } : null; }
   workProgress(now = serverNow()): number { return this.job ? Math.max(0, Math.min(1, (now - this.job.startedAt) / WORK_MS)) : 0; }
+  // 머리 위 진행 막대 (나무 캐기와 같은 막대. 2026-12-01 저장소 주인 요청). 일을 안 하는 중이면 undefined. 눈금은 5초마다
+  progress(now = serverNow()): { p: number; parts: number } | undefined { return this.job ? { p: this.workProgress(now), parts: WORK_PARTS } : undefined; }
+  // 그 밭 앞에서 F 가 하는 일 (shared/farm.ts plotAction)
+  action(i: number, now = serverNow()): PlotAction { return plotAction(this.home.inMine(), this.usable(i), plotView(this.shown(), i, now), this.job?.i === i); }
   // 그 밭을 쓸 수 있나 (집 단계의 밭과 산 확장 안). 남의 집이면 그 집의 것
   usable(i: number): boolean { return plotUsable(tierOf(this.home.here()), this.shown(), i); }
 

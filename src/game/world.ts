@@ -53,7 +53,7 @@ import { MineMgr } from './mine';
 import { HomeMgr, homeOpen } from './home';
 import { openHome, openFurniturePicker, openFurnitureEdit, openGuestbook } from './homeui';
 import { FarmMgr } from './farm';
-import { openFarm } from './farmui';
+import { farmInteract } from './farmui';
 import { ChristmasMgr, treeTaken } from './christmas';
 import { openChristmasPanel } from './christmasui';
 import { StockMgr } from './stock';
@@ -592,7 +592,7 @@ export class World implements WorldCtx {
       fishing: this.fishing.view(), hat: this.profile.eq?.h || null, pin: this.wearing('hp'), wing: this.wearing('wg'), hand: this.wearing('bl'), nameColor: this.profile.eq?.nc || null, fx: this.myFx(now), title: this.profile.eq?.tt && this.profile.own?.[this.profile.eq.tt] ? this.profile.eq.tt : null, titleText: this.profile.eq?.tt === CUSTOM_TITLE_ID ? this.wallet.titleName() || null : null, bubbleSkin: this.profile.eq?.bb && this.profile.own?.[this.profile.eq.bb] ? this.profile.eq.bb : null,
       pet: this.pets.view(this.uid, loose ? null : this.myPet(), { x: me.x, y: me.y, fromX: me.fromX, fromY: me.fromY, moveStart: me.moveStart, moveDur: me.moveDur, moving: me.moving, dir: me.dir }, now, this.petRide.xp()),
       ghost: iGhost, mining: this.mine.active, snowBrokenAt: this.snowBrokenAt, snowReady: this.snowfight.packed,
-      progress: this.home.chopProgress(now) ?? this.mine.progress(now), // 나무·금을 캐는 중: 머리 위 진행 막대 (2026-11-18)
+      progress: this.home.chopProgress(now) ?? this.mine.progress(now) ?? this.farm.progress(), // 나무·금을 캐는 중, 밭을 갈거나 물을 주는 중: 머리 위 진행 막대 (2026-11-18 · 2026-12-01)
     }];
     const sNow = serverNow(); // 방어가 깨진 사람은 이름 옆에 💥 (빠따 gb 또는 눈사람 벌칙 sn. 내 이름은 guardBroken() 이 둘 다 본다)
     for (const rp of this.players.values()) {
@@ -1559,7 +1559,7 @@ export class World implements WorldCtx {
     else if (ch.kind === 'chop') { if (!this.input.interactRepeat && this.home.beginChop()) this.doEmote(13); } // 도끼질은 삽질 동작으로 남에게도 보인다
     else if (ch.kind === 'bed') this.home.beginSleep();
     else if (ch.kind === 'xmastree') { this.input.releaseAll(); this.christmas.interact(this.me.x, this.me.y); }
-    else if (ch.kind === 'farm') { const fm = this.farm.facing(); if (fm) { this.input.releaseAll(); openFarm(this, fm.i); } }
+    else if (ch.kind === 'farm') { const fm = this.farm.facing(); if (fm && !this.input.interactRepeat) { this.input.releaseAll(); farmInteract(this, fm.i); } } // 밭의 상태에 맞는 일을 바로 한다 (farmui.ts). 누르고 있어 반복된 F 로는 하지 않는다
     else if (ch.kind === 'dj') { this.input.releaseAll(); this.openDj(); }
     else if (ch.kind === 'sit') this.sit();
     else if (ch.kind === 'sitting') this.leaveSeat();

@@ -130,6 +130,19 @@ export function plantBlock(farm: FarmData | null | undefined, i: number, c: Crop
   if (pointsOf(farm) < c.needPoints) return 'points';
   return 'ok';
 }
+// 밭 앞에서 F 가 하는 일 (2026-12-01 저장소 주인 요청: 전에는 어느 밭이든 같은 창이 떠서 거기서 다시 단추를 눌러야 했다).
+//  잠긴 밭 → 밭 늘리기 창 · 안 간 밭 → 바로 갈기(머리 위 막대) · 간 빈 밭 → 심을 작물 고르기 · 다 자란 밭 → 바로 수확 · 물 줄 수 있으면 바로 물 주기 ·
+//  그 밖(자라는 중)과 손님은 밭 보기. 그 밭의 일을 하는 중에는 아무것도 하지 않는다 (움직이면 취소된다)
+export type PlotAction = 'view' | 'buy' | 'till' | 'plant' | 'water' | 'harvest' | 'none';
+export function plotAction(mine: boolean, usable: boolean, v: PlotView, working: boolean): PlotAction {
+  if (!mine) return 'view';
+  if (working) return 'none';
+  if (!usable) return 'buy';
+  if (v.kind === 'raw') return 'till';
+  if (v.kind === 'empty') return 'plant';
+  if (v.kind === 'ready') return 'harvest';
+  return v.canStartWater ? 'water' : 'view';
+}
 // 갈아야 하는 밭 번호 (쓸 수 있는 밭 안에서): 안 간 땅과 수확을 마친 밭
 export function rawPlots(farm: FarmData | null | undefined, homeTierNo: number): number[] {
   const out: number[] = [];

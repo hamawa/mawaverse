@@ -893,3 +893,47 @@ test('날라차기: 장풍·빠따·되받기 칸과 섞이지 않고, 보통 �
   assert.equal(allowedDeep(kickWorld(), { 'players/T/push': ev }), true, '보통 밀치기');
   assert.equal(allowedDeep(kickWorld(), { 'players/T/push': { ...ev, k: 2 } }), false, '모르는 종류');
 });
+
+// ---- 밭 앞에서 F 한 번에 하는 일 (2026-12-01 저장소 주인 요청: 어느 밭이든 같은 창이 떠서 불편했다) ----
+test('밭 F: 잠긴 밭은 늘리기 · 안 간 밭은 갈기 · 간 밭은 심기 · 다 자라면 수확 · 물 줄 때면 물 주기 · 자라는 중과 손님은 보기', async () => {
+  const pl = {
+    0: { t: NOW - H - 1000 },                                   // 갈아 둔 빈 밭
+    1: { t: NOW - H - 1000, c: 3, at: NOW - H },                // 상추: 한 시간 전에 심어 다 자랐다
+    2: { t: NOW - 1000, c: 3, at: NOW - 500 },                  // 상추: 방금 심었다
+    3: { t: NOW - 13 * H - 1000, c: 2, at: NOW - 13 * H },      // 딸기: 물 줄 때(12~36시간)
+  };
+  const brick = mgr({ tier: 3, farm: { pl } });
+  assert.deepEqual([0, 1, 2, 3, 4, 6].map((i) => brick.action(i)), ['plant', 'harvest', 'view', 'water', 'till', 'buy']);
+  const guest = mgr({ tier: 3, farm: { pl }, mine: false });
+  assert.deepEqual([0, 1, 4, 6].map((i) => guest.action(i)), ['view', 'view', 'view', 'view'], '손님은 보기만');
+  // 순수 판정 (shared/farm.ts plotAction): 내 밭이 아니면 무엇이든 보기, 그 밭의 일을 하는 중이면 아무것도 안 한다
+  const raw = F.plotView(null, 0, NOW);
+  assert.equal(F.plotAction(false, true, raw, false), 'view');
+  assert.equal(F.plotAction(true, true, raw, true), 'none');
+  assert.equal(F.plotAction(true, false, raw, false), 'buy');
+  assert.equal(F.plotAction(true, true, raw, false), 'till');
+});
+
+test('밭 F: 일을 시작하면 머리 위 막대가 차고, 그 밭의 F 는 쉬며, 접으면 막대가 사라진다', async () => {
+  const m = mgr({ farm: { pl: {} } });
+  try {
+    assert.equal(m.progress(), undefined, '일을 안 하면 막대가 없다');
+    assert.equal(m.action(0), 'till');
+    assert.equal(await m.startWork(0, 't'), 'ok');
+    assert.deepEqual(m.progress(NOW), { p: 0, parts: 6 });
+    assert.deepEqual(m.progress(NOW + 15000), { p: 0.5, parts: 6 }, '30초 일의 절반');
+    assert.equal(m.action(0), 'none', '하는 중인 밭의 F 는 아무것도 하지 않는다');
+    assert.equal(m.action(1), 'till', '다른 밭은 그대로');
+  } finally { m.cancelWork(); }
+  assert.equal(m.progress(), undefined);
+});
+
+test('밭 F: 화면은 밭의 상태에 맞는 일을 바로 하고, 누르고 있어 반복된 F 로는 하지 않으며, 일의 진행을 머리 위 막대로 넘긴다', () => {
+  const read = (p) => readFileSync(new URL(p, import.meta.url), 'utf8').split('\r').join('');
+  const world = read('../src/game/world.ts'), ui = read('../src/game/farmui.ts');
+  assert.ok(world.includes("if (fm && !this.input.interactRepeat) { this.input.releaseAll(); farmInteract(this, fm.i); }"));
+  assert.ok(world.includes('this.home.chopProgress(now) ?? this.mine.progress(now) ?? this.farm.progress()'));
+  // 갈기·물 주기·수확은 창을 거치지 않는다: 창이 열리는 것은 늘리기·작물 고르기·밭 보기뿐
+  for (const s of ["if (a === 'buy') openPlotShop(w);", "else if (a === 'till') void startWork(w, i, 't');", "else if (a === 'water') void startWork(w, i, 'w');", "else if (a === 'plant') openPlantPicker(w, i);", "else if (a === 'harvest') void harvest(w, i);"]) assert.ok(ui.includes(s), s);
+  assert.equal(/갈기 \(\$\{WORK_MS \/ 1000\}초\)`, 't'\)/.test(ui), false, '창 안의 갈기 단추는 없다');
+});
