@@ -21,7 +21,7 @@ const KST_MS = 9 * 3600_000;
 const kst = (y, m, d) => Date.UTC(y, m - 1, d) - KST_MS;
 
 const CHRISTMAS_RULE_SEASONS = Object.freeze([
-  Object.freeze({ id: 'xmas2026', startsAt: kst(2026, 11, 1), endsAt: kst(2027, 1, 1) }),
+  Object.freeze({ id: 'xmas2026', startsAt: kst(2026, 12, 1), endsAt: kst(2026, 12, 26) }), // 12/1~12/25 (shared/christmas.ts 와 같다)
 ]);
 const CHRISTMAS_RULE_MAPS = Object.freeze(['main', 'portal-garden', 'gold-mine', 'winter']);
 const MATERIAL_KEYS = Object.freeze(['l', 'b', 'r']);

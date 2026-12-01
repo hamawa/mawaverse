@@ -124,6 +124,7 @@ export interface WorldCtx {
   snowBrokenAt: number;                  // 눈사람을 부순 서버 시각 (0 = 없음). guardUntil(빠따)과 별개로 SNOW_PENALTY_MS 동안 방어가 깨진다
   guardBroken(): boolean;                // 지금 방어(갑옷·펫)가 깨져 있나 (빠따 또는 눈사람 벌칙)
   homeSafe(): boolean;                   // 벽돌집 안에 있다: 밀치기·끌기·말랑이가 안 통한다 (2026-11-17, shared/home.ts)
+  kickBarred(uid?: string): boolean;     // 마피아 게임에 낀 사람(기본: 나): 날라차기를 쓰지도 맞지도 않는다 (2026-12-01)
   homeMarks(): { sd?: number; hz?: boolean }; // presence 에 실을 든든함(sd)·겨울잠(hz) 표시
   breakGuard(byNick: string, dark?: boolean): void; // 빠따에 맞았다: GUARD_BREAK_MS 동안 방어 없음. dark: 어둠의 빠따 (누가 쳤는지 알리지 않는다)
   petGuard(): boolean;                   // 펫 Lv8 이상: 밀치기·장풍·말랑이·끌기·갈고리를 갑옷처럼 막는다

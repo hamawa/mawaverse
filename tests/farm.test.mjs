@@ -55,15 +55,15 @@ const NOW = 1_800_000_000_000, H = F.HOUR_MS;
 const [POTATO, STRAWBERRY, LETTUCE] = [1, 2, 3].map((id) => F.cropById(id));
 
 test('작물 표: 감자 20시간 공짜, 딸기 44시간 4P, 상추 1시간 공짜', () => {
-  assert.deepEqual([POTATO.growMs / H, POTATO.needPoints, POTATO.coins, POTATO.points], [20, 0, 3200, 4]);
-  assert.deepEqual([STRAWBERRY.growMs / H, STRAWBERRY.needPoints, STRAWBERRY.coins, STRAWBERRY.points], [44, 4, 5500, 2]);
-  assert.deepEqual([STRAWBERRY.care.fromMs / H, STRAWBERRY.care.toMs / H, STRAWBERRY.care.coins, STRAWBERRY.care.points], [12, 36, 9000, 8]);
-  assert.deepEqual([LETTUCE.growMs / H, LETTUCE.needPoints, LETTUCE.coins, LETTUCE.points], [1, 0, 800, 2]);
+  assert.deepEqual([POTATO.growMs / H, POTATO.needPoints, POTATO.coins, POTATO.points], [20, 0, 1600, 4]);
+  assert.deepEqual([STRAWBERRY.growMs / H, STRAWBERRY.needPoints, STRAWBERRY.coins, STRAWBERRY.points], [44, 4, 2750, 2]);
+  assert.deepEqual([STRAWBERRY.care.fromMs / H, STRAWBERRY.care.toMs / H, STRAWBERRY.care.coins, STRAWBERRY.care.points], [12, 36, 4500, 8]);
+  assert.deepEqual([LETTUCE.growMs / H, LETTUCE.needPoints, LETTUCE.coins, LETTUCE.points], [1, 0, 400, 2]);
   assert.equal(STRAWBERRY.mastery, true);
   assert.equal(POTATO.mastery || LETTUCE.mastery, false);
-  assert.deepEqual(F.harvestReward(STRAWBERRY, false), { coins: 5500, points: 2 });
-  assert.deepEqual(F.harvestReward(STRAWBERRY, true), { coins: 9000, points: 8 });
-  assert.deepEqual(F.harvestReward(POTATO, true), { coins: 3200, points: 4 }, '물주기는 딸기만');
+  assert.deepEqual(F.harvestReward(STRAWBERRY, false), { coins: 2750, points: 2 });
+  assert.deepEqual(F.harvestReward(STRAWBERRY, true), { coins: 4500, points: 8 });
+  assert.deepEqual(F.harvestReward(POTATO, true), { coins: 1600, points: 4 }, '물주기는 딸기만');
 });
 
 test('밭 수: 집 단계마다 2칸 (2·4·6), 벽돌집만 확장 세 번으로 12칸까지, 확장 값은 250k·500k·1m', () => {
@@ -385,36 +385,36 @@ test('규칙: 수확은 다 자란 뒤 한 번, 보상 숫자와 지갑이 는 �
     0: { t: NOW - 21 * H, c: 1, at: NOW - 20 * H }, 1: { t: NOW - 21 * H, c: 1, at: NOW - 20 * H + 1000 }, 2: { t: NOW - 2 * H, c: 3, at: NOW - H },
     3: { t: NOW - 45 * H, c: 2, at: NOW - 44 * H, w: NOW - 30 * H }, 4: { t: NOW - 45 * H, c: 2, at: NOW - 44 * H },
   } }, { homes: { me: { t: 3 } } });
-  assert.equal(allowed(farm(), harvestUpd(0, 3200, 4)), true, '감자 3200 + 4P');
-  assert.equal(allowed(farm(), harvestUpd(1, 3200, 4)), false, '아직 1초 모자란 감자');
-  assert.equal(allowed(farm(), harvestUpd(2, 800, 2)), true, '상추 800 + 2P');
-  assert.equal(allowed(farm(), harvestUpd(3, 9000, 8)), true, '정성 딸기 9000 + 8P');
-  assert.equal(allowed(farm(), harvestUpd(4, 5500, 2)), true, '기본 딸기 5500 + 2P');
-  assert.equal(allowed(farm(), harvestUpd(4, 9000, 8)), false, '물 안 준 딸기가 정성 보상');
-  assert.equal(allowed(farm(), harvestUpd(3, 5500, 2)), false, '물 준 딸기가 기본 보상만 받는 쓰기도 규칙은 숫자가 정확해야 받는다');
+  assert.equal(allowed(farm(), harvestUpd(0, 1600, 4)), true, '감자 1600 + 4P');
+  assert.equal(allowed(farm(), harvestUpd(1, 1600, 4)), false, '아직 1초 모자란 감자');
+  assert.equal(allowed(farm(), harvestUpd(2, 400, 2)), true, '상추 400 + 2P');
+  assert.equal(allowed(farm(), harvestUpd(3, 4500, 8)), true, '정성 딸기 4500 + 8P');
+  assert.equal(allowed(farm(), harvestUpd(4, 2750, 2)), true, '기본 딸기 2750 + 2P');
+  assert.equal(allowed(farm(), harvestUpd(4, 4500, 8)), false, '물 안 준 딸기가 정성 보상');
+  assert.equal(allowed(farm(), harvestUpd(3, 2750, 2)), false, '물 준 딸기가 기본 보상만 받는 쓰기도 규칙은 숫자가 정확해야 받는다');
   assert.equal(allowed(farm(), harvestUpd(0, 9999, 4)), false, '코인을 더');
-  assert.equal(allowed(farm(), harvestUpd(0, 3200, 40)), false, '포인트를 더');
-  const noWallet = harvestUpd(0, 3200, 4); delete noWallet['wallet/me/c']; delete noWallet['wallet/me/e'];
+  assert.equal(allowed(farm(), harvestUpd(0, 1600, 40)), false, '포인트를 더');
+  const noWallet = harvestUpd(0, 1600, 4); delete noWallet['wallet/me/c']; delete noWallet['wallet/me/e'];
   assert.equal(allowed(farm(), noWallet), false, '코인 없이 포인트만 (지갑이 안 늘면 한 묶음이 아니다)');
-  const noCount = harvestUpd(0, 3200, 4); delete noCount['farms/me/fh'];
+  const noCount = harvestUpd(0, 1600, 4); delete noCount['farms/me/fh'];
   assert.equal(allowed(farm(), noCount), false, '횟수 없이');
-  const twice = applyUpdate(farm(), harvestUpd(0, 3200, 4), NOW);
-  assert.equal(allowed(twice, harvestUpd(0, 3200, 4), NOW + 1), false, '같은 작물을 두 번');
+  const twice = applyUpdate(farm(), harvestUpd(0, 1600, 4), NOW);
+  assert.equal(allowed(twice, harvestUpd(0, 1600, 4), NOW + 1), false, '같은 작물을 두 번');
   assert.equal(allowed(farm(), { 'farms/me/fp': 500 }), false, '포인트만 올리기');
   assert.equal(allowed(farm(), { 'farms/me/fh': 50 }), false, '횟수만 올리기');
   assert.equal(allowed(farm(), { [pl(0, 'd')]: '__ts' }), false, '보상 없이 수확 표시만 (포인트·횟수·지갑이 안 맞는다)');
   // 수확하면서 그 밭의 다른 칸을 바꾸는 쓰기: 보상 계산의 근거(작물·심은 시각·물 준 시각·간 시각)를 같이 못 바꾼다
-  assert.equal(allowed(farm(), { ...harvestUpd(4, 9000, 8), [pl(4, 'w')]: '__ts' }), false, '수확하며 물 준 것으로 만들기 (너무 늦은 물)');
-  assert.equal(allowed(farm(), { ...harvestUpd(0, 800, 2), [pl(0, 'c')]: 3 }), false, '수확하며 작물 바꾸기');
-  assert.equal(allowed(farm(), { ...harvestUpd(0, 3200, 4), [pl(0, 'at')]: '__ts' }), false, '수확하며 심은 시각 바꾸기');
-  assert.equal(allowed(farm(), { ...harvestUpd(0, 3200, 4), [pl(0, 't')]: '__ts' }), false, '수확하며 간 시각 바꾸기');
-  const second = { ...harvestUpd(0, 3200, 4), [pl(2, 'd')]: '__ts' };
+  assert.equal(allowed(farm(), { ...harvestUpd(4, 4500, 8), [pl(4, 'w')]: '__ts' }), false, '수확하며 물 준 것으로 만들기 (너무 늦은 물)');
+  assert.equal(allowed(farm(), { ...harvestUpd(0, 400, 2), [pl(0, 'c')]: 3 }), false, '수확하며 작물 바꾸기');
+  assert.equal(allowed(farm(), { ...harvestUpd(0, 1600, 4), [pl(0, 'at')]: '__ts' }), false, '수확하며 심은 시각 바꾸기');
+  assert.equal(allowed(farm(), { ...harvestUpd(0, 1600, 4), [pl(0, 't')]: '__ts' }), false, '수확하며 간 시각 바꾸기');
+  const second = { ...harvestUpd(0, 1600, 4), [pl(2, 'd')]: '__ts' };
   assert.equal(allowed(farm(), second), false, '한 쓰기에서 감자와 상추 두 밭 (코인 합계가 어느 쪽과도 안 맞는다)');
-  assert.equal(allowed(farm(), { ...harvestUpd(0, 3200, 4), [pl(1, 'd')]: '__ts' }), false, '덜 자란 밭을 끼워 넣기');
-  assert.equal(allowed(farm(), { ...harvestUpd(0, 3200, 4), 'farms/me/fp': { inc: -1 } }), false, '수확하며 포인트를 덜 받기: 규칙은 정확한 숫자만');
-  assert.equal(allowedDeep(farm(), { ...harvestUpd(0, 3200, 4), 'farms/me/k': { t: '__ts', u: 'T' } }), false, '수확과 킥 표식을 한 쓰기에');
-  assert.equal(allowed(farm(), { ...harvestUpd(0, 3200, 4), [pl(3, 'c')]: 1 }), false, '수확하며 다른 밭 작물 바꾸기');
-  const afterHarvest = applyUpdate(farm(), harvestUpd(0, 3200, 4), NOW);
+  assert.equal(allowed(farm(), { ...harvestUpd(0, 1600, 4), [pl(1, 'd')]: '__ts' }), false, '덜 자란 밭을 끼워 넣기');
+  assert.equal(allowed(farm(), { ...harvestUpd(0, 1600, 4), 'farms/me/fp': { inc: -1 } }), false, '수확하며 포인트를 덜 받기: 규칙은 정확한 숫자만');
+  assert.equal(allowedDeep(farm(), { ...harvestUpd(0, 1600, 4), 'farms/me/k': { t: '__ts', u: 'T' } }), false, '수확과 킥 표식을 한 쓰기에');
+  assert.equal(allowed(farm(), { ...harvestUpd(0, 1600, 4), [pl(3, 'c')]: 1 }), false, '수확하며 다른 밭 작물 바꾸기');
+  const afterHarvest = applyUpdate(farm(), harvestUpd(0, 1600, 4), NOW);
   assert.equal(allowed(afterHarvest, { [pl(0, 'c')]: 3, [pl(0, 'at')]: '__ts' }, NOW + 1000), false, '수확 직후 갈지 않고 바로 심기');
 });
 
@@ -431,11 +431,11 @@ test('규칙: 한 쓰기에는 실제 심기 한 번, 실제 수확 한 번만 (
   const ripe = () => world({ fp: 0, fh: 0, pl: {
     0: { t: NOW - 22 * H, c: 1, at: NOW - 21 * H }, 1: { t: NOW - 22 * H, c: 1, at: NOW - 21 * H }, 2: { t: NOW - 3 * H, c: 3, at: NOW - 2 * H }, 3: { t: NOW - 3 * H, c: 3, at: NOW - 2 * H },
   } }, { homes: { me: { t: 3 } } });
-  assert.equal(allowed(ripe(), harvestUpd(0, 3200, 4)), true, '감자 한 밭');
-  assert.equal(allowed(ripe(), { ...harvestUpd(0, 3200, 4), [pl(1, 'd')]: '__ts' }), false, '같은 감자 두 밭을 보상 한 번으로');
-  assert.equal(allowed(ripe(), { ...harvestUpd(2, 800, 2), [pl(3, 'd')]: '__ts' }), false, '같은 상추 두 밭을 보상 한 번으로');
+  assert.equal(allowed(ripe(), harvestUpd(0, 1600, 4)), true, '감자 한 밭');
+  assert.equal(allowed(ripe(), { ...harvestUpd(0, 1600, 4), [pl(1, 'd')]: '__ts' }), false, '같은 감자 두 밭을 보상 한 번으로');
+  assert.equal(allowed(ripe(), { ...harvestUpd(2, 400, 2), [pl(3, 'd')]: '__ts' }), false, '같은 상추 두 밭을 보상 한 번으로');
   assert.equal(allowed(ripe(), { ...harvestUpd(0, 6400, 8), 'farms/me/fh': { inc: 2 }, [pl(1, 'd')]: '__ts' }), false, '두 밭 몫을 한 번에 받아도 한 쓰기에는 한 번');
-  assert.equal(allowed(ripe(), harvestUpd(2, 800, 2)), true, '상추 한 밭');
+  assert.equal(allowed(ripe(), harvestUpd(2, 400, 2)), true, '상추 한 밭');
   const planted = applyUpdate(tilled(), plant(0, 3), NOW);
   assert.equal(allowed(planted, plant(1, 3), NOW + 1000), true, '앞선 쓰기에서 심은 밭이 있어도 다음 쓰기의 한 번은 통한다');
 });
@@ -741,9 +741,9 @@ test('쓰기: 수확은 수확 시각·포인트·횟수·지갑 코인을 쓰�
   assert.equal(await m.harvest(1), null, '덜 자랐다');
   assert.equal(FB.updates.length, 0);
   const r = await m.harvest(0);
-  assert.deepEqual([r.coins, r.points, r.name], [9000, 8, '딸기']);
+  assert.deepEqual([r.coins, r.points, r.name], [4500, 8, '딸기']);
   assert.equal(FB.updates.length, 1);
-  assert.deepEqual(last(), { path: '', upd: { 'farms/me/pl/0/d': '__ts', 'farms/me/fp': { inc: 8 }, 'farms/me/fh': { inc: 1 }, 'wallet/me/c': { inc: 9000 }, 'wallet/me/e': { inc: 9000 } } });
+  assert.deepEqual(last(), { path: '', upd: { 'farms/me/pl/0/d': '__ts', 'farms/me/fp': { inc: 8 }, 'farms/me/fh': { inc: 1 }, 'wallet/me/c': { inc: 4500 }, 'wallet/me/e': { inc: 4500 } } });
   const denied = mgr({ farm: { pl: { 0: { t: NOW - 22 * H, c: 1, at: NOW - 21 * H } } } });
   FB.fail = true;
   assert.equal(await denied.harvest(0), null, '규칙이 거부하면 수확하지 않은 것');

@@ -78,11 +78,11 @@ afterEach(() => { for (const m of made.splice(0)) m.stop(); mock.timers.reset();
 const emit = (path, val) => FB.listeners[path]({ val: () => val });
 
 // ---- 순수 규칙 ----
-test('트리 단계: 50·150·300·600·1000 합계에서 오르고 1000 을 넘어도 모양은 5단계, 표시는 1000 에서 멈춘다', () => {
-  const at = [[0, 0], [49, 0], [50, 1], [149, 1], [150, 2], [299, 2], [300, 3], [599, 3], [600, 4], [999, 4], [1000, 5], [5000, 5]];
+test('트리 단계: 500·1500·3000·6000·10000 합계에서 오르고 10000 을 넘어도 모양은 5단계, 표시는 10000 에서 멈춘다', () => {
+  const at = [[0, 0], [499, 0], [500, 1], [1499, 1], [1500, 2], [2999, 2], [3000, 3], [5999, 3], [6000, 4], [9999, 4], [10000, 5], [50000, 5]];
   for (const [total, stage] of at) assert.equal(C.treeStage(total), stage, `total ${total}`);
-  assert.deepEqual(C.treeProgress(120), { stage: 1, shown: 120, cap: 1000, next: 150 });
-  assert.deepEqual(C.treeProgress(1500), { stage: 5, shown: 1000, cap: 1000, next: null });
+  assert.deepEqual(C.treeProgress(1200), { stage: 1, shown: 1200, cap: 10000, next: 1500 });
+  assert.deepEqual(C.treeProgress(15000), { stage: 5, shown: 10000, cap: 10000, next: null });
   assert.deepEqual(C.treeFeatures(0), []);
   assert.equal(C.treeFeatures(3).length, 3);
   assert.equal(C.treeFeatures(9).length, 5);
@@ -116,8 +116,8 @@ test('시즌: 시작은 포함·끝은 미포함, 밖이면 null', () => {
   assert.equal(C.seasonAt(S.startsAt)?.id, S.id);
   assert.equal(C.seasonAt(S.endsAt - 1)?.id, S.id);
   assert.equal(C.seasonAt(S.endsAt), null);
-  assert.equal(S.startsAt, Date.parse('2026-11-01T00:00:00+09:00'));
-  assert.equal(S.endsAt, Date.parse('2027-01-01T00:00:00+09:00'));
+  assert.equal(S.startsAt, Date.parse('2026-12-01T00:00:00+09:00'));
+  assert.equal(S.endsAt, Date.parse('2026-12-26T00:00:00+09:00')); // 12/25 까지 (조명·캐롤·한정 판매와 같은 기간)
 });
 
 test('nextSeasonEdge: 지금 이후 처음 오는 시작·끝 시각, 더 없으면 null', () => {
@@ -312,29 +312,29 @@ test('매니저: 구독은 내 재료 칸 하나와 지금 맵의 트리 칸 하
   assert.equal(Object.keys(FB.listeners).length, 0);
 });
 
-test('매니저: view 는 맵 자리·단계·합계를 주고, 1000 을 넘어도 5단계에 표시는 1000', async () => {
-  const { mgr } = await ready('winter', {}, { l: 40, b: 10, r: 0 });
+test('매니저: view 는 맵 자리·단계·합계를 주고, 10000 을 넘어도 5단계에 표시는 10000', async () => {
+  const { mgr } = await ready('winter', {}, { l: 400, b: 100, r: 0 });
   let v = mgr.view();
   assert.equal(v.x, 18); assert.equal(v.y, 10);
-  assert.equal(v.stage, 1); assert.equal(v.total, 50); assert.equal(v.next, 150);
+  assert.equal(v.stage, 1); assert.equal(v.total, 500); assert.equal(v.next, 1500);
   assert.deepEqual(v.features, ['lights']);
   assert.equal(mgr.view(), v, '바뀌지 않으면 같은 객체');
-  emit(TREE('winter'), { l: 600, b: 500, r: 400 });
+  emit(TREE('winter'), { l: 6000, b: 5000, r: 4000 });
   v = mgr.view();
-  assert.equal(v.stage, 5); assert.equal(v.total, 1500); assert.equal(v.shown, 1000); assert.equal(v.next, null);
+  assert.equal(v.stage, 5); assert.equal(v.total, 15000); assert.equal(v.shown, 10000); assert.equal(v.next, null);
 });
 
 test('매니저: 단계가 오를 때만 알리고 처음 받은 값·맵 이동 직후 첫 값은 알리지 않는다', async () => {
-  const { mgr, log } = await ready('winter', {}, { l: 300 });
+  const { mgr, log } = await ready('winter', {}, { l: 3000 });
   assert.deepEqual(log.toasts, []);
-  emit(TREE('winter'), { l: 310 });
+  emit(TREE('winter'), { l: 3100 });
   assert.deepEqual(log.toasts, []);
-  emit(TREE('winter'), { l: 600 });
+  emit(TREE('winter'), { l: 6000 });
   assert.equal(log.toasts.length, 1);
-  emit(TREE('winter'), { l: 620 });
+  emit(TREE('winter'), { l: 6200 });
   assert.equal(log.toasts.length, 1);
   mgr.enterMap('portal-garden', MAPS['portal-garden']);
-  emit(TREE('portal-garden'), { l: 1000 });
+  emit(TREE('portal-garden'), { l: 10000 });
   assert.equal(log.toasts.length, 1);
 });
 
@@ -416,8 +416,8 @@ test('넣기: 거절당하면 실패 문구를 주고 풀어 준다. 에러로 �
   assert.equal(FB.updates.length, 2);
 });
 
-test('넣기: 1000 을 넘긴 뒤에도 기록은 계속 쌓인다', async () => {
-  const { mgr } = await ready('winter', { l: 9, b: 0, r: 0 }, { l: 1000 });
+test('넣기: 10000 을 넘긴 뒤에도 기록은 계속 쌓인다', async () => {
+  const { mgr } = await ready('winter', { l: 9, b: 0, r: 0 }, { l: 10000 });
   assert.equal(mgr.view().stage, 5);
   assert.equal(await mgr.deposit('lights', 9), null);
   assert.deepEqual(FB.updates[0][`${TREE('winter')}/l`], { inc: 9 });
@@ -562,7 +562,7 @@ const flush = () => new Promise((r) => setImmediate(r));
 function fakeApi(inv, over = {}) {
   const api = {
     calls: [], err: null, hold: null,
-    st: { view: { mapId: 'winter', x: 18, y: 10, stage: 1, total: 60, shown: 60, cap: 1000, next: 150, mats: { l: 30, b: 20, r: 10 }, features: ['lights'], ...over }, inv, busy: false },
+    st: { view: { mapId: 'winter', x: 18, y: 10, stage: 1, total: 600, shown: 600, cap: 10000, next: 1500, mats: { l: 300, b: 200, r: 100 }, features: ['lights'], ...over }, inv, busy: false },
     state() { return this.st; },
     async deposit(mat, count) { this.calls.push([mat, count]); if (this.hold) await this.hold; return this.err; },
     async loadBoard() { return { mine: { l: 1, b: 0, r: 0, t: 1 }, top: [{ uid: 'a', n: '가', t: 9 }, { uid: 'b', n: '나', t: 4 }] }; },
@@ -582,9 +582,9 @@ test('넣기 창: 진행도·단계 문구·맵 합계·내 재료 개수를 보
   const { m } = openUi(fakeApi({ l: 2, b: 0, r: 1 }));
   const t = textsOf(m.body).join('|');
   assert.ok(t.includes('전구 줄에 불이 들어왔어요'));
-  assert.ok(t.includes('모인 재료 60 / 1000'));
-  assert.ok(t.includes('다음 단계까지 90개'));
-  assert.ok(t.includes('💡 30'));
+  assert.ok(t.includes('모인 재료 600 / 10000 ·'));
+  assert.ok(t.includes('다음 단계까지 900개'));
+  assert.ok(t.includes('💡 300'));
   assert.ok(t.includes('전구 ×2') && t.includes('방울 ×0') && t.includes('리본 ×1'));
   assert.ok(!t.includes('내가 단 재료'));
   await flush();
@@ -593,13 +593,13 @@ test('넣기 창: 진행도·단계 문구·맵 합계·내 재료 개수를 보
   assert.ok(after.includes('1. 가 — 9개') && after.includes('2. 나 — 4개'));
 });
 
-test('넣기 창: 완성된 트리는 1000 에서 멈춘 표시와 넘친 개수를 보여 준다', () => {
+test('넣기 창: 완성된 트리는 10000 에서 멈춘 표시와 넘친 개수를 보여 준다', () => {
   reset();
-  const { m } = openUi(fakeApi({ l: 1, b: 0, r: 0 }, { stage: 5, total: 1250, shown: 1000, next: null }));
+  const { m } = openUi(fakeApi({ l: 1, b: 0, r: 0 }, { stage: 5, total: 12500, shown: 10000, next: null }));
   const t = textsOf(m.body).join('|');
   assert.ok(t.includes('트리가 완성됐어요'));
-  assert.ok(t.includes('모인 재료 1000 / 1000'));
-  assert.ok(t.includes('250개 더 모였어요'));
+  assert.ok(t.includes('모인 재료 10000 / 10000 ·'));
+  assert.ok(t.includes('2500개 더 모였어요'));
 });
 
 test('넣기 창: 가진 재료가 있는 첫 종류를 고르고, 개수를 정해 누르면 그 재료·개수로 한 번 넣고 결과 문구를 보인다', async () => {
@@ -659,4 +659,21 @@ test('넣기 창: 닫으면 onClose 가 한 번만 불리고 그 뒤 refresh 는
   assert.equal(closes(), 1);
   api.st.inv = { l: 9, b: 9, r: 9 };
   assert.doesNotThrow(() => h.refresh());
+});
+
+// ---- 저장소 주인이 정한 수정 (2026-12-01. PR #6 을 합치면서) ----
+test('공동 트리: 재료를 얻어도 토스트를 띄우지 않고 낚시 한 줄 소식에 덧붙인다', async () => {
+  const { readFileSync } = await import('node:fs');
+  const fishing = readFileSync(new URL('../src/game/fishing.ts', import.meta.url), 'utf8');
+  assert.ok(fishing.includes('w.note(`${caughtNote} · ${dropTag(m)}`); w.catchLog.add(\'fish\', dropText(m));'));
+  assert.equal(/dropChristmasMaterial\([^\n]*w\.toast\(/.test(fishing), false, '재료마다 토스트를 띄우지 않는다 (자동 낚시에 하루 300번꼴)');
+  const C = await import('../src/shared/christmas.ts');
+  assert.equal(C.dropTag('bells'), '🎄 🔔 방울 +1');
+  // 기간은 조명·캐롤·한정 판매의 크리스마스 철(12/1~12/25)과 같다
+  const { xmasSeason } = await import('../src/shared/season.ts');
+  const S = C.CHRISTMAS_SEASONS[0];
+  for (const t of [S.startsAt, S.startsAt + 86400000 * 10, S.endsAt - 1]) assert.equal(xmasSeason(t), true, new Date(t).toISOString());
+  for (const t of [S.startsAt - 1, S.endsAt]) assert.equal(xmasSeason(t), false, new Date(t).toISOString());
+  assert.deepEqual([...C.TREE_THRESHOLDS], [500, 1500, 3000, 6000, 10000]);
+  assert.equal(C.TREE_CAP, 10000);
 });

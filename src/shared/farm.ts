@@ -14,11 +14,14 @@
 //   간 빈 밭 = t 가 있고 (at 이 없거나 t > at) · 자라는 중/다 자람 = c·at 이 있고 t <= at 이고 수확(d >= at)하지 않음 · 그 밖은 안 간 땅(수확한 밭 포함)
 // - 갈기: 30초 일을 마치면 t 를 서버 시각으로 적는다. 안 간 땅에만, 한 번에 한 밭. 수확할 때마다 다시 갈아야 한다
 // - 심기: 감자·상추는 포인트가 안 든다. 딸기는 필요 농사 포인트 4P 를 내고(fp 가 같은 쓰기에서 줄어든다), 농사 숙련(수확 MASTERY_HARVESTS 번)이 열려야 한다
-// - 물주기: 딸기만. 심고 12~36시간 사이에 한 번 (30초 일). 줬으면 수확이 정성 보상(9000코인 + 8P), 못 줬으면 기본(5500코인 + 2P)
+// - 물주기: 딸기만. 심고 12~36시간 사이에 한 번 (30초 일). 줬으면 수확이 정성 보상(4500코인 + 8P), 못 줬으면 기본(2750코인 + 2P)
 // - 수확: d 를 서버 시각으로 적는 쓰기 한 번에 포인트(fp)·횟수(fh)·지갑 코인(c·e)이 같이 간다. 규칙이 다 자랐는지(서버 시각)·보상 숫자·지갑이 는 만큼을 한 번에 대조하고, 같은 쓰기에서 그 밭의 t·c·at·w 를 바꾸는 것을 막는다
 // - 날라차기(shared/flyingkick.ts): 발동 한 번이 농사 포인트 5P 를 낸다. fp 와 같은 쓰기에 발동 표식 farms/{uid}/k = { t 서버 시각, u 맞춘 사람 }, 규칙이 둘을 묶는다
 import { homeTier, HOME_MAX_TIER } from './home';
 
+// 수확 코인은 PR 의 값의 절반으로 시작한다 (2026-12-01 저장소 주인 결정: 상추 400 · 감자 1,600 · 딸기 2,750 / 물 주면 4,500. 포인트는 그대로).
+//  처음 값(800 · 3,200 · 5,500 / 9,000)이면 벽돌집 6칸에서 상추를 매시간 돌려 하루 4~5만, 12칸이면 8~10만이었다 (그날 낚시 수입의 가운데 값이 하루 9만쯤).
+//  올릴 때는 CROPS 와 규칙 farms/$uid/pl/$i/d 의 숫자를 같이 (tests/farm.test.mjs 가 대조)
 export const HOUR_MS = 3600000;
 export const PLOT_MAX = 12;
 export const MASTERY_HARVESTS = 10;                // 딸기를 심으려면 이만큼 수확해 봐야 한다 (농사 숙련)
@@ -41,9 +44,9 @@ export type CropId = 1 | 2 | 3;
 export interface CropCare { fromMs: number; toMs: number; coins: number; points: number }
 export interface CropDef { id: CropId; key: string; name: string; icon: string; growMs: number; needPoints: number; coins: number; points: number; mastery: boolean; care?: CropCare }
 export const CROPS: readonly CropDef[] = [
-  { id: 1, key: 'potato', name: '감자', icon: '🥔', growMs: 20 * HOUR_MS, needPoints: 0, coins: 3200, points: 4, mastery: false },
-  { id: 2, key: 'strawberry', name: '딸기', icon: '🍓', growMs: 44 * HOUR_MS, needPoints: 4, coins: 5500, points: 2, mastery: true, care: { fromMs: 12 * HOUR_MS, toMs: 36 * HOUR_MS, coins: 9000, points: 8 } },
-  { id: 3, key: 'lettuce', name: '상추', icon: '🥬', growMs: 1 * HOUR_MS, needPoints: 0, coins: 800, points: 2, mastery: false },
+  { id: 1, key: 'potato', name: '감자', icon: '🥔', growMs: 20 * HOUR_MS, needPoints: 0, coins: 1600, points: 4, mastery: false },
+  { id: 2, key: 'strawberry', name: '딸기', icon: '🍓', growMs: 44 * HOUR_MS, needPoints: 4, coins: 2750, points: 2, mastery: true, care: { fromMs: 12 * HOUR_MS, toMs: 36 * HOUR_MS, coins: 4500, points: 8 } },
+  { id: 3, key: 'lettuce', name: '상추', icon: '🥬', growMs: 1 * HOUR_MS, needPoints: 0, coins: 400, points: 2, mastery: false },
 ];
 export function cropById(c: unknown): CropDef | undefined { return CROPS.find((d) => d.id === c); }
 

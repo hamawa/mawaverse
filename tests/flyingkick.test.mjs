@@ -192,3 +192,23 @@ test('맞은 사람은 최대 7칸, 벽·점유 앞에서 멈춘다', () => {
   assert.equal(kickPushDistance(0, 0, 1, 0, row('E..E......')), 2);
   assert.equal(clearRun(0, 0, 1, 0, 3, row('E.........')), 3);
 });
+
+// ---- 저장소 주인이 정한 수정 (2026-12-01. PR #6 을 합치면서) ----
+test('날라차기: 방어에 막히고, 마피아 게임에 낀 사람은 쓰지도 맞지도 않으며, 맞으면 누가 찼는지 알린다', async () => {
+  const { readFileSync } = await import('node:fs');
+  const read = (p) => readFileSync(new URL(p, import.meta.url), 'utf8').split('\r').join('');
+  const net = read('../src/game/net.ts'), world = read('../src/game/world.ts');
+  // 받는 쪽: 마피아 참가자는 무시하고, 방어가 살아 있으면 막고, 날아갔으면 알린다. 충격파도 같다
+  for (const s of ['w.homeSafe() || w.kickBarred()) return;', "if (this.kickGuarded(pusher, '날라차기')) return;", '의 날라차기에 맞았다.', "if (!d || this.kickGuarded(pusher, '날라차기 충격파')) return;"]) assert.ok(net.includes(s), s);
+  assert.equal(net.includes('철벽 갑옷·펫 방어도 뚫는다'), false, 'PR 의 처음 안(방어 무시)이 남아 있지 않다');
+  // 보내는 쪽: 방어 중인 사람·마피아 참가자에게는 값을 내기 전에 그만둔다 (코인·포인트·쿨타임을 쓰지 않는다)
+  const kick = world.slice(world.indexOf('private async kick(): Promise<void> {'), world.indexOf('  doEmote(id: number): void {'));
+  const pay = kick.indexOf('await this.net.kick('), cool = kick.indexOf('me.lastPushAt = now;');
+  assert.ok(pay > 0 && cool > 0);
+  for (const s of ['if (this.kickBarred()) {', 'if (front && this.kickBarred(front.uid)) {', "guardedOf(front.st, 'push', serverNow())"]) {
+    const at = kick.indexOf(s);
+    assert.ok(at >= 0 && at < pay && at < cool, s);
+  }
+  assert.ok(kick.includes('!this.kickBarred(o.uid)'), '충격파 대상에서도 마피아 참가자를 뺀다');
+  assert.ok(world.includes("kickBarred(uid: string = this.uid): boolean { const g = this.mafia.game; return !!g && g.st !== 'lobby' && this.mafia.isParticipant(uid); }"));
+});

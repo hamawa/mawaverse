@@ -272,8 +272,8 @@ test('시즌·맵·재료 칸이 shared/christmas.ts 와 같다', () => {
   assert.deepEqual(G.CHRISTMAS_RULE_SEASONS.map((s) => ({ id: s.id, startsAt: s.startsAt, endsAt: s.endsAt })), C.CHRISTMAS_SEASONS.map((s) => ({ id: s.id, startsAt: s.startsAt, endsAt: s.endsAt })));
   assert.deepEqual([...G.CHRISTMAS_RULE_MAPS].sort(), [...C.CHRISTMAS_MAP_IDS].sort());
   assert.deepEqual([...G.MATERIAL_KEYS], [...C.MAT_KEYS]);
-  assert.equal(S.startsAt, Date.UTC(2026, 10, 1) - 9 * 3600_000);
-  assert.equal(S.endsAt, Date.UTC(2027, 0, 1) - 9 * 3600_000);
+  assert.equal(S.startsAt, Date.UTC(2026, 11, 1) - 9 * 3600_000); // 12/1 00:00 KST (2026-12-01 저장소 주인 결정: 크리스마스 철과 같은 기간)
+  assert.equal(S.endsAt, Date.UTC(2026, 11, 26) - 9 * 3600_000); // 12/25 24:00 KST
   // 규칙 트리가 TS 의 경로 배치와 같은 층에 있다
   for (const p of [C.invPath(S.id, 'me'), C.treePath(S.id, 'main'), C.contribPath(S.id, 'main', 'me')]) {
     const segs = p.split('/');

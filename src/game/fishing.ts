@@ -15,7 +15,7 @@ import {
 import { MYTHIC } from '../shared/collection';
 import { sfx } from './audio';
 import { dropChristmasMaterial } from './christmas';
-import { dropText } from '../shared/christmas';
+import { dropText, dropTag } from '../shared/christmas';
 
 // 뒤쪽 탭에서도 멈추지 않는 주기 타이머 (워커). 워커를 못 만들면 setInterval 로 대신한다
 function makeTicker(ms: number, fn: () => void): () => void {
@@ -226,7 +226,8 @@ export class Fishing {
     const pts = fishPoints(f) * mult;
     const sizeTxt = size ? ` ${fmtSize(size)}` : '';
     // 채팅·말풍선 대신 화면 아래 한 줄 알림 + 내 기록 (2026-11-09)
-    w.catchNote('fish', f.junk ? `🎣 ${f.icon} ${f.name}… 꽝!` : `🎣 ${king ? '👑 킹 사이즈! ' : ''}${f.icon} ${RARITY_NAME[f.rarity]} 등급 ${f.name}${sizeTxt}를 낚았다! (+${pts}점 · 💰+${pts}${mult > 1 ? ' · 대회 ' + mult + '배' : ''})`);
+    const caughtNote = f.junk ? `🎣 ${f.icon} ${f.name}… 꽝!` : `🎣 ${king ? '👑 킹 사이즈! ' : ''}${f.icon} ${RARITY_NAME[f.rarity]} 등급 ${f.name}${sizeTxt}를 낚았다! (+${pts}점 · 💰+${pts}${mult > 1 ? ' · 대회 ' + mult + '배' : ''})`;
+    w.catchNote('fish', caughtNote);
     if (size > 0) w.fishCaught(size); // 낚시 내기 중이면 내 최고 크기로 적힌다
     sfx(f.junk ? 'junk' : 'catch', { k: f.rarity, vol: w.wallet.autoReelActive() ? 0.45 : 1 });
     this.saving = true;
@@ -244,7 +245,8 @@ export class Fishing {
       if (contestPath) Object.assign(upd, tally(contestPath)); // 대회 중 잡은 것만 집계
       try { await update(ref(db), upd); } catch (e) { forgetOwn(bookPath); throw e; } // 기억해 둔 값이 서버와 어긋났을 수 있다: 다음엔 다시 읽는다
       rememberOwn(bookPath, { ...book, f: b?.f || serverNow() });
-      void dropChristmasMaterial(w.uid, !!f.junk).then((m) => { if (m) { const t = dropText(m); w.toast(t); w.catchLog.add('fish', t); } });
+      // 재료를 얻으면 방금 낚은 한 줄 소식 끝에 덧붙이고 내 기록에 남긴다 (토스트는 띄우지 않는다: 자동 낚시에 하루 300번꼴로 뜬다)
+      void dropChristmasMaterial(w.uid, !!f.junk).then((m) => { if (m) { w.note(`${caughtNote} · ${dropTag(m)}`); w.catchLog.add('fish', dropText(m)); } });
       if (contest) w.contest.noteCatch(pts); // 점수판을 보고 있으면 내 줄이 바로 오른다
       if (pts > 0) void w.wallet.earn(pts); // 점수만큼 코인
       if (!b) { const t = f.junk ? `${f.icon} 꽝 컬렉션에 추가: ${f.name}` : `${f.icon} 도감에 새로 등록: ${f.name}`; w.toast(t); w.catchLog.add('fish', t); }

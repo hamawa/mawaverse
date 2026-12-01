@@ -26,6 +26,8 @@ export function rollMaterial(rand: () => number = Math.random): XmasMaterial | n
   if (!(rand() < DROP_CHANCE)) return null;
   return XMAS_MATERIALS[Math.min(XMAS_MATERIALS.length - 1, Math.floor(rand() * XMAS_MATERIALS.length))];
 }
+// 낚시 한 줄 소식 끝에 덧붙이는 짧은 글 (2026-12-01: 재료마다 토스트를 띄우면 자동 낚시에 하루 300번꼴로 뜬다)
+export const dropTag = (m: XmasMaterial): string => `🎄 ${MATERIAL_INFO[m].icon} ${MATERIAL_INFO[m].name} +1`;
 export const dropText = (m: XmasMaterial): string => `🎄 ${MATERIAL_INFO[m].icon} ${MATERIAL_INFO[m].name}을(를) 얻었어요! (트리 장식 재료)`;
 
 // ---- 시즌 ----
@@ -33,7 +35,9 @@ export const dropText = (m: XmasMaterial): string => `🎄 ${MATERIAL_INFO[m].ic
 export interface ChristmasSeason { id: string; startsAt: number; endsAt: number }
 const kst = (y: number, m: number, d: number): number => Date.UTC(y, m - 1, d) - 9 * 3600_000; // 한국 시각 0시
 export const CHRISTMAS_SEASONS: readonly ChristmasSeason[] = [
-  { id: 'xmas2026', startsAt: kst(2026, 11, 1), endsAt: kst(2027, 1, 1) }, // 2026-11-01 00:00 ~ 2026-12-31 24:00 (KST)
+  // 2026-12-01 00:00 ~ 2026-12-25 24:00 (KST). 조명·캐롤·한정 판매의 크리스마스 철(shared/season.ts xmasSeason: 12/1~12/25)과 같은 기간이다
+  //  (2026-12-01 저장소 주인 결정. PR 의 처음 값은 11/1~12/31 이었다). 규칙 생성기(tools/gen-christmas-rules.cjs)에도 같은 값
+  { id: 'xmas2026', startsAt: kst(2026, 12, 1), endsAt: kst(2026, 12, 26) },
 ];
 export function seasonAt(now: number, seasons: readonly ChristmasSeason[] = CHRISTMAS_SEASONS): ChristmasSeason | null {
   return seasons.find((s) => now >= s.startsAt && now < s.endsAt) ?? null;
@@ -45,8 +49,11 @@ export function nextSeasonEdge(now: number, seasons: readonly ChristmasSeason[] 
 }
 
 // ---- 트리 단계 ----
-export const TREE_THRESHOLDS: readonly number[] = [50, 150, 300, 600, 1000]; // 재료 합계 (전구+방울+리본). 1000 이 마지막: 그 뒤로 더 넣어도 기록은 쌓이지만 모양은 그대로
-export const TREE_CAP = 1000;
+// 재료 합계 (전구+방울+리본). 마지막 값이 완성: 그 뒤로 더 넣어도 기록은 쌓이지만 모양은 그대로.
+// 2026-12-01 저장소 주인 결정으로 PR 의 처음 값(50·150·300·600·1000)의 10배: 낚시를 많이 하는 사람이 하루 2,000마리쯤이라 재료가 한 사람당 하루 300개씩 나온다.
+//  처음 값이면 네 곳(4,000개)이 이틀이면 끝났다. 10배면 여럿이 2~3주 걸린다
+export const TREE_THRESHOLDS: readonly number[] = [500, 1500, 3000, 6000, 10000];
+export const TREE_CAP = 10000;
 export const TREE_FEATURES = ['lights', 'bells', 'ribbon', 'star', 'sparkle'] as const; // 단계 n 이면 앞의 n 개 장식이 켜진다 (그리는 쪽 규격). 전구 줄 · 방울 · 리본 · 꼭대기 별과 선물 · 반짝임과 눈
 
 export const emptyMats = (): Mats => ({ l: 0, b: 0, r: 0 });
