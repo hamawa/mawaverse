@@ -130,7 +130,7 @@ export function openShop(h: ShopHost): void {
   const head = el('div', { class: 'shop-head' });
   const tabs = el('div', { class: 'tabs' });
   const pane = el('div', { class: 'shop-pane' });
-  const xnote = el('div', { class: 'muted', style: 'font-size:12px;margin:0 0 6px', text: '🎄 크리스마스 한정 품목은 12월 25일까지 팔아요: 모자 · 이펙트 · 칭호 · 말풍선 · 펫 꾸미기 (꼬마 트리는 집 창의 꾸미기에서)' });
+  const xnote = el('div', { class: 'muted', style: 'font-size:12px;margin:0 0 6px', text: '🎄 크리스마스 한정 품목은 12월 25일까지 팔아요: 모자(손에 드는 것) · 이름표 · 이펙트 · 칭호 · 말풍선 · 펫 꾸미기 (꼬마 트리는 집 창의 꾸미기에서)' });
   body.append(head, xnote, tabs, pane);
   // 크리스마스 한정 (2026-11-21): 그 철(12/1~12/25)에만 판다. 철에는 맨 앞에 놓고, 철이 지나면 가진 사람에게만 보인다 (착용·해제는 계속 할 수 있어야 한다)
   const xmasNow = (): boolean => xmasSeason(serverNow());
@@ -591,7 +591,7 @@ export function openShop(h: ShopHost): void {
         for (const [title, items, kind] of [['💗 머리핀 · 모자와 같이 쓸 수 있어요', PINS, 'pin'], ['👼 날개 · 모자와 같이 쓸 수 있어요', WINGS, 'wing'], ['🎈 손에 드는 것 · 모자와 같이 쓸 수 있어요', HANDS, 'hand']] as const) {
           pane.append(el('div', { style: 'font-weight:700;margin:14px 0 6px', text: title }));
           const g2 = el('div', { class: 'shop-grid' });
-          for (const it of items) g2.append(cosmeticCard(it, kind));
+          for (const it of onShelf(items)) g2.append(cosmeticCard(it, kind));
           pane.append(g2);
         }
       }
@@ -600,7 +600,7 @@ export function openShop(h: ShopHost): void {
         pane.append(el('div', { style: 'font-weight:700;margin:14px 0 6px', text: '🎀 펫 꾸미기 · 데리고 다니는 펫이 써요 (탈 때는 안 보여요)' }));
         const g2 = el('div', { class: 'shop-grid' });
         for (const it of onShelf(PET_HATS)) g2.append(cosmeticCard(it, 'pethat'));
-        for (const it of PET_GLASSES) g2.append(cosmeticCard(it, 'petglass'));
+        for (const it of onShelf(PET_GLASSES)) g2.append(cosmeticCard(it, 'petglass'));
         pane.append(g2);
       }
     }

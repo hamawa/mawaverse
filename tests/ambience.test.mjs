@@ -993,10 +993,10 @@ test('크리스마스 철: 한국 날짜 12월 1일~25일', async () => {
   assert.equal(xmasSeason(kst(2026, 11, 21)), false);
 });
 
-test('크리스마스 한정 품목: 일곱 가지, 전부 보관함 품목이고 그리기가 있으며 그 철에만 판다', async () => {
+test('크리스마스 한정 품목: 열 가지 (2026-12-01 에 셋을 더했다), 전부 보관함 품목이고 그리기가 있으며 그 철에만 판다', async () => {
   const shop = await import('../src/shared/shop.ts');
-  const { XMAS_IDS, isXmasItem, onSale, itemById, isOwnItem, ALL_ITEMS, HATS, FX, TITLES, BUBBLES, PET_HATS, HOME_GOODS, GOLD_COST } = shop;
-  assert.deepEqual([...XMAS_IDS].sort(), ['bb-xmas', 'fn54', 'ph_santa', 'rudolph', 'santa', 'snowfx', 'tt-xmas']);
+  const { XMAS_IDS, isXmasItem, onSale, itemById, isOwnItem, ALL_ITEMS, HATS, FX, TITLES, BUBBLES, PET_HATS, HOME_GOODS, GOLD_COST, HANDS, PET_GLASSES, NAME_COLORS } = shop;
+  assert.deepEqual([...XMAS_IDS].sort(), ['bb-xmas', 'candycane', 'fn54', 'ncxmas', 'pg_rudolph', 'ph_santa', 'rudolph', 'santa', 'snowfx', 'tt-xmas']);
   for (const id of XMAS_IDS) {
     const it = itemById(id);
     assert.ok(it, id); assert.ok(isOwnItem(id), `${id}: 보관함 품목이어야 기존 구매·선물 규칙을 쓴다`);
@@ -1010,10 +1010,25 @@ test('크리스마스 한정 품목: 일곱 가지, 전부 보관함 품목이�
   const kindOf = (id) => itemById(id).kind;
   assert.deepEqual([kindOf('santa'), kindOf('rudolph'), kindOf('ph_santa'), kindOf('snowfx'), kindOf('bb-xmas'), kindOf('tt-xmas'), kindOf('fn54')], ['hat', 'hat', 'pethat', 'fx', 'bubble', 'title', 'home']);
   for (const [list, id] of [[HATS, 'santa'], [HATS, 'rudolph'], [FX, 'snowfx'], [TITLES, 'tt-xmas'], [BUBBLES, 'bb-xmas'], [PET_HATS, 'ph_santa'], [HOME_GOODS, 'fn54']]) assert.ok(list.some((i) => i.id === id), id);
+  // 둘째 묶음 (2026-12-01): 산타 모자와 같이 쓸 수 있는 칸들. 지팡이 사탕 = 손에 드는 것 · 루돌프 코 = 펫 안경 칸 · 이름표 = 이름표 색
+  assert.deepEqual([kindOf('candycane'), kindOf('pg_rudolph'), kindOf('ncxmas')], ['hand', 'petglass', 'name']);
+  for (const [list, id] of [[HANDS, 'candycane'], [PET_GLASSES, 'pg_rudolph'], [NAME_COLORS, 'ncxmas']]) assert.ok(list.some((i) => i.id === id), id);
+  assert.deepEqual([itemById('candycane').price, itemById('pg_rudolph').price, itemById('ncxmas').price], [20000, 10000, 20000]);
   // 그리기
   const read = (p) => readFileSync(new URL(p, import.meta.url), 'utf8');
   const cos = read('../src/game/cosmetics.ts');
-  for (const s of ["  santa: { overlap:", "  rudolph: { overlap:", "hat === 'ph_santa'", "case 'snowfx':", "it.id === 'tt-xmas'"]) assert.ok(cos.includes(s), s);
+  for (const s of ["  santa: { overlap:", "  rudolph: { overlap:", "hat === 'ph_santa'", "case 'snowfx':", "it.id === 'tt-xmas'", "  candycane: { overlap:", "glass === 'pg_rudolph'", "nc === 'ncxmas'"]) assert.ok(cos.includes(s), s);
+  // 루돌프 코는 선글라스 갈래(그 밖의 안경 전부)보다 앞에서 가른다: 뒤에 두면 선글라스로 그려진다
+  assert.ok(cos.indexOf("glass === 'pg_rudolph'") < cos.indexOf('// 선글라스: 두 눈을 덮는 검은 알 둘'));
+  // 지팡이 사탕의 그림: 한 줄 24칸(풍선과 같다), 줄 수가 overlap 을 넘지 않는다 = 머리 위로 솟지 않는다 (말풍선·이모트 자리가 그대로), 발 아래로 내려가지 않는다
+  const cane = /\n  candycane: \{ overlap: (\d+), pal: \{([^}]*)\}, rows: \[\n([\s\S]*?)\n  \] \}/.exec(cos.replace(/\r/g, ''));
+  assert.ok(cane, '지팡이 사탕 그림');
+  const caneRows = [...cane[3].matchAll(/'([^']*)'/g)].map((x) => x[1]), caneKeys = new Set([...cane[2].matchAll(/(\w): '/g)].map((x) => x[1]));
+  assert.ok(caneRows.length >= 8 && caneRows.every((r) => r.length === 24), '한 줄 24칸');
+  assert.ok(caneRows.length <= Number(cane[1]) && Number(cane[1]) <= 26);
+  for (const r of caneRows) for (const ch of r) assert.ok(ch === '.' || caneKeys.has(ch), `팔레트에 없는 글자 ${ch}`);
+  // 크리스마스 이름표는 흐르지 않는 빛깔에 테두리 (흐르는 이름표는 10만부터라 2만에 두지 않는다)
+  assert.ok(/if \(nc === 'ncxmas'\) return \{ color: '#[0-9a-f]{6}', bg: 'rgba\([^']*\)', border: '#[0-9a-f]{6}' \};/.test(cos));
   for (const hat of ['santa', 'rudolph']) { const m = new RegExp(`  ${hat}: \\{[^\\[]*rows: \\[([^\\]]*)\\]`).exec(cos); assert.ok(m, hat); for (const row of m[1].match(/'[^']*'/g)) assert.equal(row.length, 18, `${hat} 그림은 한 줄 16칸: ${row}`); }
   const { hasBubbleSkin } = await import('../src/game/bubbles.ts');
   assert.ok(hasBubbleSkin('bb-xmas'));
@@ -1027,7 +1042,7 @@ test('크리스마스 한정 품목: 일곱 가지, 전부 보관함 품목이�
   // 파는 화면: 철이 아니면 안 가진 사람에게 보이지 않는다
   const shopui = read('../src/game/shopui.ts'), homeui = read('../src/game/homeui.ts');
   assert.ok(shopui.includes('return xmasNow() ? [...x, ...rest] : [...rest, ...x.filter((i) => h.wallet.owns(i.id))];'));
-  assert.equal((shopui.match(/onShelf\(/g) || []).length, 2, '꾸미기 목록과 펫 모자 목록');
+  assert.equal((shopui.match(/onShelf\(/g) || []).length, 4, '꾸미기 목록 · 모자 탭의 머리핀·날개·손에 드는 것 · 펫 모자 · 펫 안경');
   assert.equal((homeui.match(/onOffer\(w, f\)/g) || []).length, 2, '집 창의 고급 가구와 가구 고르기 창');
   // 소나무 조명: 그 철의 바깥 맵에서만, 서 있는 소나무에만
   const render = read('../src/game/render.ts'), world = read('../src/game/world.ts');
@@ -1165,7 +1180,7 @@ test('건의 꾸미기: 모자 칸 여덟 가지와 음표 이펙트는 그림�
     assert.equal(it.price, price, id);
     assert.equal(canSell(it), true, id);
   }
-  assert.deepEqual([PINS.length, WINGS.length, HANDS.length], [4, 2, 1]);
+  assert.deepEqual([PINS.length, WINGS.length, HANDS.length], [4, 2, 2], '손에 드는 것은 풍선과 지팡이 사탕 (크리스마스 한정, 2026-12-01)');
   assert.ok(!HATS.some((h) => h.id in where && h.id !== 'propeller'), '모자 목록에는 프로펠러 모자만 남는다');
   const notes = itemById('notes');
   assert.ok(notes && FX.includes(notes) && notes.price === 50000);

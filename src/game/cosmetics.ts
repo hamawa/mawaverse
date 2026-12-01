@@ -245,6 +245,23 @@ Object.assign(HAT_ART, {
     'k...k......................k...k',
   ] },
 } satisfies Record<string, HatArt>);
+// 크리스마스 한정 둘째 묶음 (2026-12-01, 저장소 주인이 시안에서 고름): 지팡이 사탕 (손에 드는 것. 풍선처럼 손 높이까지 내려온다. 머리 위로 솟지 않는다)
+Object.assign(HAT_ART, {
+  candycane: { overlap: 20, pal: { r: '#e3342b', w: '#ffffff' }, rows: [
+    '...................wrr..',
+    '..................wr..w.',
+    '..................rw..r.',
+    '..................wr....',
+    '..................rw....',
+    '..................wr....',
+    '..................rw....',
+    '..................wr....',
+    '..................rw....',
+    '..................wr....',
+    '..................rw....',
+    '..................wr....',
+  ] },
+} satisfies Record<string, HatArt>);
 export const HAT_IDS = Object.keys(HAT_ART);
 
 const hatCache = new Map<string, HTMLCanvasElement>();
@@ -397,20 +414,23 @@ export function petCanvas(id: string): HTMLCanvasElement | null {
 // scale: 레벨에 따른 크기 (2026-11-10, 1 = 12×10 픽셀). ride 면 주인 발밑(그림자는 주인 것을 쓰므로 생략)
 // 선글라스 자리 (클럽, 2026-11-18): 펫 그림에서 가장 어두운 색이 한 줄에 둘 이상 찍힌 첫 줄을 눈으로 본다 (그림마다 눈 색 글자가 달라 그림에서 찾는다)
 const shadesCache = new Map<string, { row: number; x0: number; x1: number } | null>();
-function petShades(id: string): { row: number; x0: number; x1: number } | null {
-  if (shadesCache.has(id)) return shadesCache.get(id)!;
+// deep: 그림의 아래쪽 줄까지 찾는다 (루돌프 코 자리. 거북이는 얼굴이 등껍질 아래에 있어 위쪽 일곱 줄에서는 눈을 못 찾는다).
+// 선글라스·안경·모자는 전과 같이 위쪽 일곱 줄에서만 찾는다 (자리를 바꾸지 않는다)
+function petShades(id: string, deep = false): { row: number; x0: number; x1: number } | null {
+  const key = deep ? id + '|deep' : id;
+  if (shadesCache.has(key)) return shadesCache.get(key)!;
   const art = PET_ART[id];
   let out: { row: number; x0: number; x1: number } | null = null;
   if (art) {
     const lum = (hex: string) => { const n = parseInt(hex.slice(1), 16); return ((n >> 16) & 255) * 0.3 + ((n >> 8) & 255) * 0.59 + (n & 255) * 0.11; };
     const dark = Object.entries(art.pal).sort((a, b) => lum(a[1]) - lum(b[1]))[0]?.[0];
-    for (let r = 1; r < Math.min(7, art.rows.length) && !out && dark; r++) {
+    for (let r = 1; r < (deep ? art.rows.length - 1 : Math.min(7, art.rows.length)) && !out && dark; r++) {
       const xs = [...art.rows[r]].map((c, i) => (c === dark ? i : -1)).filter((i) => i >= 0);
       if (xs.length >= 2 && xs[xs.length - 1] - xs[0] >= 3) out = { row: r, x0: xs[0], x1: xs[xs.length - 1] };
     }
     if (!out) out = { row: 3, x0: 3, x1: 8 };
   }
-  shadesCache.set(id, out);
+  shadesCache.set(key, out);
   return out;
 }
 // 펫 꾸미기·고유 동작 (2026-11-20, 건의 + 사용자 결정). 이름은 render 가 화면 좌표에 따로 그린다.
@@ -505,6 +525,13 @@ export function drawPet(ctx: CanvasRenderingContext2D, id: string, x: number, y:
           ctx.fillStyle = '#4a2f18'; ctx.fillRect(bx, gy - t, lw, t); ctx.fillRect(bx, gy + gh, lw, t); ctx.fillRect(bx, gy - t, t, gh + t * 2); ctx.fillRect(bx + lw - t, gy - t, t, gh + t * 2);
         }
         ctx.fillStyle = '#4a2f18'; ctx.fillRect(lx + lw, gy, Math.max(0, rx - lx - lw), t);
+      } else if (glass === 'pg_rudolph') {
+        // 루돌프 코 (크리스마스 한정, 2026-12-01): 두 눈 사이 바로 아래의 빨간 코와 밝은 반짝임. 눈은 그림 아래쪽까지 찾는다 (거북이)
+        const f = petShades(id, true) ?? g, f0 = dir === 1 ? cv.width - 1 - f.x1 : f.x0, f1 = dir === 1 ? cv.width - 1 - f.x0 : f.x1;
+        const nw = Math.max(2, Math.round(2.2 * k)), nh = Math.max(2, Math.round(2 * ky));
+        const nx = px + Math.round(((f0 + f1 + 1) / 2) * k - nw / 2), ny = py + Math.round((f.row + 1.2) * ky);
+        ctx.fillStyle = '#e8231a'; ctx.fillRect(nx, ny, nw, nh);
+        ctx.fillStyle = '#ff9a90'; ctx.fillRect(nx, ny, Math.max(1, Math.round(nw / 2)), Math.max(1, Math.round(nh / 2)));
       } else {
         // 선글라스: 두 눈을 덮는 검은 알 둘과 가운데 다리, 왼쪽 알에 흰 반짝임
         ctx.fillStyle = '#0b0b10'; ctx.fillRect(lx, gy, lw, gh); ctx.fillRect(rx, gy, lw, gh); ctx.fillRect(lx, gy, rx + lw - lx, Math.max(1, Math.round(0.5 * k)));
@@ -960,6 +987,8 @@ export function nameStyle(nc: string | null | undefined): NameStyle | null {
   if (nc === 'gggreen') return { color: 'greengold', bg: 'rgba(32, 46, 8, 0.85)', border: '#e6f59a' };
   if (nc === 'ggblack') return { color: 'blackgold', bg: 'rgba(8, 8, 10, 0.92)', border: '#d9a53a' };
   if (nc === 'ggchamp') return { color: 'champgold', bg: 'rgba(58, 48, 30, 0.85)', border: '#fff3d1' };
+  // 크리스마스 이름표 (2026-12-01, 한정): 붉은 글자 · 짙은 초록 바탕 · 금테. 빛깔이 흐르지 않는다 (저장소 주인이 시안에서 고름: 흐르는 이름표는 10만부터라 싸게 둘 수 없다)
+  if (nc === 'ncxmas') return { color: '#ff7a6b', bg: 'rgba(12, 56, 30, 0.85)', border: '#ffd84d' };
   const it = NAME_COLORS.find((x) => x.id === nc);
   return it?.color ? { color: it.color, bg: 'rgba(0, 0, 0, 0.55)' } : null;
 }

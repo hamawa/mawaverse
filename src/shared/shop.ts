@@ -43,6 +43,7 @@ export const NAME_COLORS: ShopItem[] = [
   { id: 'ncflame', kind: 'name', name: '불꽃', price: 100000, icon: '🔥', desc: '타오르듯 일렁이는 글자.' },
   { id: 'ncneon', kind: 'name', name: '네온', price: 200000, icon: '💡', desc: '형광빛이 흐르는 글자.' },
   { id: 'ncdiamond', kind: 'name', name: '다이아', price: 300000, icon: '💎', desc: '얼음빛 글자에 반짝이는 테두리.' },
+  { id: 'ncxmas', kind: 'name', name: '크리스마스', price: 20000, icon: '🎄', desc: '붉은 글자에 짙은 초록 바탕과 금테. 크리스마스 한정.' }, // 2026-12-01 (XMAS_IDS. 빛깔은 cosmetics.ts nameStyle)
   { id: 'ggname', kind: 'name', name: '순금', price: 100000, icon: '⭐', desc: '금덩이를 녹여 만든 이름표. 금덩이 1,000개가 함께 든다.' },
   // 금 이름표 다섯 빛깔 (2026-11-26, 저장소 주인 요청: 금광을 캘 명분). 순금과 같은 짜임에 금의 빛깔만 다르다 (cosmetics.ts nameStyle).
   // 값은 저장소 주인이 골랐다: 금덩이 3,000 + 5만 코인. 금덩이를 순금(1,000)의 세 배로 둔 것은 금덩이가 금방 모여서다
@@ -68,6 +69,7 @@ export const WINGS: ShopItem[] = [
 ];
 export const HANDS: ShopItem[] = [
   { id: 'balloon', kind: 'hand', name: '풍선', price: 30000, icon: '🎈', desc: '손에 쥔 빨간 풍선이 머리 위에 둥실.' },
+  { id: 'candycane', kind: 'hand', name: '지팡이 사탕', price: 20000, icon: '🍭', desc: '빨강·하양 줄무늬 지팡이 사탕을 손에 든다. 크리스마스 한정.' }, // 2026-12-01 (XMAS_IDS)
 ];
 export const FX: ShopItem[] = [
   { id: 'dust', kind: 'fx', name: '먼지', price: 800, icon: '💨', desc: '걸을 때 발밑에서 먼지가 폴폴.' },
@@ -107,6 +109,7 @@ export const PET_HATS: ShopItem[] = [
 export const PET_GLASSES: ShopItem[] = [
   { id: 'pg_round', kind: 'petglass', name: '펫 동그란 안경', price: 1000, icon: '👓', desc: '똑똑해 보이는 안경.' },
   { id: 'pg_sun', kind: 'petglass', name: '펫 선글라스', price: 2000, icon: '🕶', desc: '클럽 밖에서도 선글라스.' },
+  { id: 'pg_rudolph', kind: 'petglass', name: '펫 루돌프 코', price: 10000, icon: '🔴', desc: '펫 얼굴에 반짝이는 빨간 코. 크리스마스 한정.' }, // 2026-12-01 (XMAS_IDS. 안경 칸이라 안경과 같이 쓸 수는 없다)
 ];
 // 펫 이름 (2026-11-20 건의): 펫마다 하나 (users/{uid}/eq/pns/{펫 id}). 지을 때마다 요금을 낸다 (외모·닉네임 변경과 같은 소모품 결제. 이름을 없애는 것은 무료)
 export const PET_NAME_FEE: ShopItem = { id: 'petnamefee', kind: 'use', name: '펫 이름 짓기', price: 2000, icon: '✏', desc: '펫 이름을 지을 때마다 낸다.' };
@@ -439,7 +442,9 @@ export const NICK_TICKET: ShopItem = { id: 'nickticket', kind: 'ticket', name: '
 // 크리스마스 한정 (2026-11-21, 건의 반영): 12월 1일~25일에만 상점·집 창에 나온다 (shared/season.ts xmasSeason). 산 것은 계속 가지고 언제든 착용한다.
 // 기간은 화면이 지킨다: 규칙은 날짜를 보지 않는다 (가격표에 값이 있으면 언제든 사진다. 코인이 걸린 문제가 아니라 그대로 뒀다).
 // 값은 건의대로 "적당히 비싸게": 그때 라이브 지갑 중앙 4.9만, 하루 만에 1만~4만짜리 말풍선을 21명 중 5명이 샀다. 품목을 더하면 여기와 라이브 config/prices/{id}
-export const XMAS_IDS: ReadonlySet<string> = new Set(['santa', 'rudolph', 'ph_santa', 'snowfx', 'bb-xmas', 'tt-xmas', 'fn54']);
+// 2026-12-01 둘째 묶음 (저장소 주인이 시안에서 고름): 지팡이 사탕·펫 루돌프 코·크리스마스 이름표. 산타 모자와 같이 쓸 수 있는 칸으로 골랐다
+// (루돌프 뿔은 산타 모자와 같은 칸이라 가진 4명 가운데 1명만 썼다). 그날 라이브: 한정 품목을 가진 사람 8/25명이 거의 전부를 샀다
+export const XMAS_IDS: ReadonlySet<string> = new Set(['santa', 'rudolph', 'ph_santa', 'snowfx', 'bb-xmas', 'tt-xmas', 'fn54', 'candycane', 'pg_rudolph', 'ncxmas']);
 export const isXmasItem = (id: string): boolean => XMAS_IDS.has(id);
 // 지금 내놓는 품목인가 (xmas: 크리스마스 철인가). 철이 아니어도 이미 가진 사람에게는 보여야 착용·해제를 할 수 있다: 그건 부르는 쪽이 본다
 export const onSale = (id: string, xmas: boolean): boolean => xmas || !XMAS_IDS.has(id);
