@@ -1180,7 +1180,10 @@ test('건의 꾸미기: 모자 칸 여덟 가지와 음표 이펙트는 그림�
     assert.equal(it.price, price, id);
     assert.equal(canSell(it), true, id);
   }
-  assert.deepEqual([PINS.length, HANDS.length], [4, 4], '손에 드는 것은 풍선 · 지팡이 사탕 · 선물 상자 · 양말 (뒤의 셋은 크리스마스 한정, 2026-12-01)');
+  // 기계날개 (2026-12-02 기여자 PR #8): 날개 칸의 셋째. 값은 다른 날개와 같다
+  const mech = itemById('wingmech');
+  assert.ok(mech && WINGS.includes(mech) && mech.kind === 'wing' && mech.price === 100000 && canSell(mech), '기계날개');
+  assert.deepEqual([PINS.length, WINGS.length, HANDS.length], [4, 3, 4], '날개는 천사 · 악마 · 기계날개. 손에 드는 것은 풍선 · 지팡이 사탕 · 선물 상자 · 양말 (뒤의 셋은 크리스마스 한정, 2026-12-01)');
   assert.ok(!HATS.some((h) => h.id in where && h.id !== 'propeller'), '모자 목록에는 프로펠러 모자만 남는다');
   const notes = itemById('notes');
   assert.ok(notes && FX.includes(notes) && notes.price === 50000);
