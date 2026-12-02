@@ -69,6 +69,7 @@ export const PINS: ShopItem[] = [
 export const WINGS: ShopItem[] = [
   { id: 'wingangel', kind: 'wing', name: '천사 날개', price: 100000, icon: '👼', desc: '등 뒤로 늘어뜨린 하얀 날개.' },
   { id: 'wingdevil', kind: 'wing', name: '악마 날개', price: 100000, icon: '😈', desc: '등 뒤에 돋은 보랏빛 날개.' },
+  { id: 'wingmech', kind: 'wing', name: '기계날개', price: 100000, icon: '⚙️', desc: '청록색 불빛이 들어오는 금속 추진판.' },
 ];
 export const HANDS: ShopItem[] = [
   { id: 'balloon', kind: 'hand', name: '풍선', price: 30000, icon: '🎈', desc: '손에 쥔 빨간 풍선이 머리 위에 둥실.' },

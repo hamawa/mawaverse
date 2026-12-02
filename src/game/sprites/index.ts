@@ -1,8 +1,10 @@
 import { drawHuman } from './human';
 import { drawCreature } from './creature';
+import { drawCustom } from './custom';
 import { presetById } from './presets';
 import { OUTLINE, type Pose } from './types';
 import type { Dir } from '../../shared/types';
+import type { PixelBuf } from '../pixel';
 
 export { PRESETS, presetById, DEFAULT_AVATAR, GROUP_NAMES } from './presets';
 export { FRAME_W, FRAME_H } from './types';
@@ -17,10 +19,15 @@ export function getSprite(presetId: string, dir: Dir, frame: number, pose: Pose 
   if (cv) return cv;
   const preset = presetById(presetId);
   const drawDir: Dir = dir === 2 ? 1 : dir;
-  let buf = preset.params.kind === 'human'
-    ? drawHuman(preset.params, drawDir, frame, pose)
-    : drawCreature(preset.params, drawDir, frame, pose);
-  buf = buf.autoShade(-0.16).outline(OUTLINE);
+  let buf: PixelBuf;
+  if (preset.params.kind === 'custom') {
+    buf = drawCustom(preset.params.id, drawDir, frame, pose);
+  } else {
+    buf = (preset.params.kind === 'human'
+      ? drawHuman(preset.params, drawDir, frame, pose)
+      : drawCreature(preset.params, drawDir, frame, pose)
+    ).autoShade(-0.16).outline(OUTLINE);
+  }
   if (dir === 2) buf = buf.mirrorX();
   cv = buf.toCanvas();
   cache.set(key, cv);

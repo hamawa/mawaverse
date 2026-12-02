@@ -1,5 +1,5 @@
 import { seededRandom } from '../../shared/hash';
-import type { Preset, HumanParams, CreatureParams } from './types';
+import type { Preset, HumanParams, CreatureParams, CustomId } from './types';
 
 const SKINS = ['#f8d7b8', '#f1c4a0', '#e0a982', '#c98b64', '#a06a45', '#6e4530', '#ffe3cf'];
 const HAIR_COLORS = ['#2b2b2b', '#4a2c17', '#7a4a24', '#c99250', '#e3c27e', '#b23a2e', '#9a9a9a', '#f2f2f2', '#3f6fd1', '#2e9b5c', '#e86aa6', '#7d4cc9', '#e07b28', '#5c3b8a'];
@@ -109,6 +109,16 @@ const FOODS: [string, string, [string, string, string]][] = [
   ['smokedegg', '훈제 계란', ['#a8703c', '#cf9a62', '#7a4c24']],
 ];
 FOODS.forEach(([species, name, [c1, c2, c3]], i) => PRESETS.push({ id: `x${54 + i}`, group: 'x', name, params: { kind: 'creature', species, c1, c2, c3, eye: '#2b2b2b' } }));
+// 승인된 픽셀 시안 캐릭터 6종 (x62~x67): 풀메탈 아머, 황동 잠수부, 숲의 우편배달부, 종이접기 여우, 밤길 등불지기, 악어
+const CUSTOMS: [string, CustomId, string][] = [
+  ['x62', 'armor', '풀메탈 아머'],
+  ['x63', 'diver', '황동 잠수부'],
+  ['x64', 'post', '숲의 우편배달부'],
+  ['x65', 'fox', '종이접기 여우'],
+  ['x66', 'keeper', '밤길 등불지기'],
+  ['x67', 'croc', '악어'],
+];
+CUSTOMS.forEach(([id, customId, name]) => PRESETS.push({ id, group: 'x', name, params: { kind: 'custom', id: customId } }));
 
 const byId = new Map(PRESETS.map((p) => [p.id, p]));
 export function presetById(id: string): Preset { return byId.get(id) || PRESETS[0]; }

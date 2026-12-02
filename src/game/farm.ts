@@ -21,7 +21,7 @@ export type WorkStart = 'ok' | 'busy' | 'locked' | 'state' | 'fail';
 // 하고 있는 일 (화면에만 있다. 서버에는 farms/{uid}/j 가 시작 시각을 들고 있다). x·y·dir·mapId: 시작한 자리 (벗어나면 접는다)
 interface Work { i: number; kind: WorkKind; startedAt: number; x: number; y: number; dir: number; mapId: string }
 const WORK_TICK_MS = 200;
-const WORK_PARTS = 6; // 머리 위 막대의 눈금 칸 수 (30초 일이라 5초마다)
+const WORK_PARTS = 6; // 머리 위 막대의 눈금 칸 수
 const WORK_NAME: Record<WorkKind, string> = { t: '밭 갈기', w: '물 주기' };
 
 export class FarmMgr {
@@ -65,7 +65,7 @@ export class FarmMgr {
   // 지금 하는 일 (갈기·물주기). 화면 표시용
   get work(): { i: number; kind: WorkKind } | null { return this.job ? { i: this.job.i, kind: this.job.kind } : null; }
   workProgress(now = serverNow()): number { return this.job ? Math.max(0, Math.min(1, (now - this.job.startedAt) / WORK_MS)) : 0; }
-  // 머리 위 진행 막대 (나무 캐기와 같은 막대. 2026-12-01 저장소 주인 요청). 일을 안 하는 중이면 undefined. 눈금은 5초마다
+  // 머리 위 진행 막대 (나무 캐기와 같은 막대). 일을 안 하는 중이면 undefined.
   progress(now = serverNow()): { p: number; parts: number } | undefined { return this.job ? { p: this.workProgress(now), parts: WORK_PARTS } : undefined; }
   // 그 밭 앞에서 F 가 하는 일 (shared/farm.ts plotAction)
   action(i: number, now = serverNow()): PlotAction { return plotAction(this.home.inMine(), this.usable(i), plotView(this.shown(), i, now), this.job?.i === i); }
@@ -110,9 +110,9 @@ export class FarmMgr {
   }
   private path(rel: string): string { return `farms/${this.w.uid}/${rel}`; }
 
-  // 갈기·물주기는 30초 일이다: 시작하면 farms/{uid}/j 에 밭·일·서버 시각을 적고, 그 자리에서 가만히 30초를 채우면 끝내는 쓰기(t 또는 w 를 서버 시각으로, j 는 지움)를 보낸다.
-  // 움직이거나(방향 바꾸기 포함) 맵을 나가거나 탭이 가려지거나 밀려나면 접고 j 를 지운다. 규칙이 s 로부터 30초가 안 지난 끝내기를 거부하므로 앞당길 수 없다.
-  // 탭이 가려지면 타이머가 멈춰 있을 수 있어 visibilitychange 가 바로 접는다 (시작 쓰기가 나가는 동안 가려진 것도). 물주기는 30초 일이 창 안에서 끝날 때만 시작한다
+  // 갈기·물주기를 시작하면 farms/{uid}/j 에 밭·일·서버 시각을 적고, 그 자리에서 일 시간과 서버 시각 여유를 채우면 끝내는 쓰기(t 또는 w 를 서버 시각으로, j 는 지움)를 보낸다.
+  // 움직이거나(방향 바꾸기 포함) 맵을 나가거나 탭이 가려지거나 밀려나면 접고 j 를 지운다. 규칙이 s 로부터 WORK_MS 가 안 지난 끝내기를 거부하므로 앞당길 수 없다.
+  // 탭이 가려지면 타이머가 멈춰 있을 수 있어 visibilitychange 가 바로 접는다 (시작 쓰기가 나가는 동안 가려진 것도). 물주기는 일이 창 안에서 끝날 때만 시작한다
   async startWork(i: number, kind: WorkKind): Promise<WorkStart> {
     const w = this.w, me = w.me;
     if (!this.home.inMine() || w.switching || document.hidden) return 'fail';
@@ -158,8 +158,8 @@ export class FarmMgr {
     this.clearJob();
     void update(ref(db), { [this.path('j')]: null }).catch(() => {});
   }
-  // 일하는 동안 200ms 마다: 자리를 벗어났으면 접고, 30초가 찼으면 끝낸다. 시계는 서버 시각 어림 (인자는 시험용).
-  // 하던 일은 지금 창 안인지(canWater)만 본다: 시작할 때 30초가 들어가는지는 canStartWater 가 이미 봤다
+  // 일하는 동안 200ms 마다: 자리를 벗어났으면 접고, 일 시간과 여유가 찼으면 끝낸다. 시계는 서버 시각 어림 (인자는 시험용).
+  // 하던 일은 지금 창 안인지(canWater)만 본다: 시작할 때 남은 시간이 충분한지는 canStartWater 가 이미 봤다
   tick(now = serverNow()): void {
     const j = this.job;
     if (!j || this.finishing) return;

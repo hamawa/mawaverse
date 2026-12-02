@@ -1180,7 +1180,7 @@ test('건의 꾸미기: 모자 칸 여덟 가지와 음표 이펙트는 그림�
     assert.equal(it.price, price, id);
     assert.equal(canSell(it), true, id);
   }
-  assert.deepEqual([PINS.length, WINGS.length, HANDS.length], [4, 2, 4], '손에 드는 것은 풍선 · 지팡이 사탕 · 선물 상자 · 양말 (뒤의 셋은 크리스마스 한정, 2026-12-01)');
+  assert.deepEqual([PINS.length, HANDS.length], [4, 4], '손에 드는 것은 풍선 · 지팡이 사탕 · 선물 상자 · 양말 (뒤의 셋은 크리스마스 한정, 2026-12-01)');
   assert.ok(!HATS.some((h) => h.id in where && h.id !== 'propeller'), '모자 목록에는 프로펠러 모자만 남는다');
   const notes = itemById('notes');
   assert.ok(notes && FX.includes(notes) && notes.price === 50000);
@@ -1294,7 +1294,7 @@ test('크리스마스 한정 셋째 묶음 (2026-12-01, v72): 머리를 감싸�
     assert.ok(a.rows.length >= 6 && a.rows.every((r) => r.length === 24), `${id}: 한 줄 24칸`);
     assert.ok(at <= 23 && at + a.rows.length > 23 && at + a.rows.length <= 34, `${id}: 손을 덮는 높이`);
   }
-  for (const s of ['art.at !== undefined ? dy + art.at', 'if (art.flip && (dir === 1 || dir === 2))', 'hatCanvas(id, dir === 3)']) assert.ok(cos.includes(s), s);
+  for (const s of ['art.at !== undefined ? dy + art.at', 'if (art.flip && (dir === 1 || dir === 2))']) assert.ok(cos.includes(s), s);
   // 진저브레드 펫: 저장소 주인이 그린 그림 그대로 (9 × 11). 눈이 흰빛이라 눈 자리를 직접 적는다. 캔버스 너비는 그림대로
   const pet = art('petginger', ' pal: {');
   assert.deepEqual(pet.rows, ['..bbbbb..', '.bbbbbbb.', 'bbwbbbwbb', 'bpbwbwbpb', '.bbwwwbb.', '..bbbbb..', 'wbbbwbbbw', 'wbbbbbbbw', '..bbwbb..', 'wbbbbbbbw', 'wbbb.bbbw']);

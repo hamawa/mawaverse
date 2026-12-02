@@ -8,7 +8,57 @@ import { NAME_COLORS, TITLES, TITLE_NEEDS, CUSTOM_TITLE_ID } from '../shared/sho
 // back: 뒤를 볼 때의 그림 (줄 수·너비는 rows 와 같다. 없으면 rows 를 그대로).
 // at: 머리 꼭대기 대신 프레임 안의 이 줄에 그림의 첫 줄을 맞춘다 (손에 쥔 것: 캐릭터의 키와 상관없이 손 높이에. 이때 overlap 은 줄 수보다 크게 적어 머리 위로 솟지 않는 것으로 친다).
 // flip: 옆을 볼 때 몸 앞에 그린다 (side 만큼 몸 쪽으로 당기고, 왼쪽을 볼 때는 좌우를 뒤집는다. 안 그러면 등 뒤에 든 것처럼 보인다)
-interface HatArt { rows: string[]; pal: Record<string, string>; overlap: number; back?: string[]; at?: number; flip?: boolean; side?: number }
+interface HatArt { rows: string[]; pal: Record<string, string>; overlap: number; back?: string[]; sideRows?: string[]; at?: number; flip?: boolean; side?: number; behind?: boolean }
+const mechWingHalf = [
+  'kkk............',
+  'kwwkkk.........',
+  'kswwwhk........',
+  'ksssswhk.......',
+  'kssssswhk......',
+  'khssssswhk.....',
+  'kkhssssswhk....',
+  '.kkhssssswhk...',
+  '..kkhssssswhk..',
+  '...kkccssssshk.',
+  '....kkdccsssshh',
+  '....kkdddccsssh',
+  '...kkksdddsssss',
+  '...khsssddddhhh',
+  '....khsssddddhh',
+  '.....khssssdddh',
+  '......khsssshdh',
+  '.......kcccshkk',
+  '........khssskk',
+  '.........khsshk',
+  '..........kkshk',
+  '............khk',
+  '.............kk',
+];
+const mechWingSide = [
+  '...............',
+  '...............',
+  '...............',
+  'kkkk...........',
+  'kswkk..........',
+  'kkswkkk........',
+  '.kswwkkk.......',
+  '.ksswwkkkk.....',
+  '.kksswwskkk....',
+  '.kkksswwskkk...',
+  '..kkksswwskkk..',
+  '...kkksswwskkk.',
+  '....kkkssswskkk...',
+  '.....kkkssssskkk..',
+  '..kkkkkkkssssskkkk',
+  '...kkhhkccsssssskk',
+  '....kkhhhhcccssskk',
+  '.....kkhhhhhsskkkk',
+  '......kkhhhhhhkkkk',
+  '.......kkhhhhhhkkk',
+  '........kkkhhhhhk.',
+  '..........kkhhhhk.',
+  '............kkkkk.',
+].map((row) => row.padEnd(44, '.'));
 const HAT_ART: Record<string, HatArt> = {
   straw: { overlap: 3, pal: { y: '#e9cb62', d: '#b8963a', r: '#c0392b' }, rows: [
     '......yyyy......',
@@ -247,6 +297,12 @@ Object.assign(HAT_ART, {
     'kk.kp.k..................k.pk.kk',
     'k...k......................k...k',
   ] },
+  wingmech: {
+    overlap: 24, flip: true, side: -1, behind: true,
+    pal: { k: '#262626', w: '#c6d9df', s: '#8399ad', h: '#48586a', d: '#29313f', c: '#63f7e8' },
+    rows: mechWingHalf.map((row) => row + '.'.repeat(14) + [...row].reverse().join('')),
+    sideRows: mechWingSide,
+  },
 } satisfies Record<string, HatArt>);
 // 크리스마스 한정 둘째 묶음 (2026-12-01, 저장소 주인이 시안에서 고름): 지팡이 사탕 (손에 드는 것. 풍선처럼 손 높이까지 내려온다. 머리 위로 솟지 않는다)
 Object.assign(HAT_ART, {
@@ -374,10 +430,11 @@ Object.assign(HAT_ART, {
 export const HAT_IDS = Object.keys(HAT_ART);
 
 const hatCache = new Map<string, HTMLCanvasElement>();
-function hatCanvas(id: string, back = false): HTMLCanvasElement | null {
+function hatCanvas(id: string, dir: Dir): HTMLCanvasElement | null {
   const art = HAT_ART[id];
   if (!art) return null;
-  const rows = back && art.back ? art.back : art.rows, key = rows === art.rows ? id : id + '|back';
+  const rows = dir === 3 && art.back ? art.back : (dir === 1 || dir === 2) && art.sideRows ? art.sideRows : art.rows;
+  const key = rows === art.rows ? id : `${id}|${rows === art.back ? 'back' : 'side'}`;
   let cv = hatCache.get(key);
   if (!cv) {
     cv = document.createElement('canvas');
@@ -393,7 +450,7 @@ function hatCanvas(id: string, back = false): HTMLCanvasElement | null {
 
 // dx, dy = 스프라이트 프레임 좌상단(월드 px), top = 프레임 안 첫 불투명 줄. 옆을 볼 때는 1px 그쪽으로
 export function drawHat(ctx: CanvasRenderingContext2D, id: string, dx: number, dy: number, top: number, dir: Dir): void {
-  const cv = hatCanvas(id, dir === 3);
+  const cv = hatCanvas(id, dir);
   if (!cv) return;
   const art = HAT_ART[id];
   const base = Math.floor((FRAME_W - cv.width) / 2), y = art.at !== undefined ? dy + art.at : dy + top - cv.height + art.overlap;
@@ -407,6 +464,12 @@ export function drawHat(ctx: CanvasRenderingContext2D, id: string, dx: number, d
 }
 // 모자가 스프라이트의 첫 불투명 줄보다 위로 솟는 픽셀 수 (머리 위 말풍선·이모트 위치용)
 export function hatAbove(id: string): number { const art = HAT_ART[id]; return art ? Math.max(0, art.rows.length - art.overlap) : 0; }
+export function hatBehind(id?: string | null): boolean { return !!(id && HAT_ART[id]?.behind); }
+export function hatPadX(id?: string | null): number {
+  const art = id ? HAT_ART[id] : undefined;
+  if (!art) return 0;
+  return Math.max(0, Math.ceil((Math.max(16, ...art.rows.map((r) => r.length)) - FRAME_W) / 2));
+}
 
 // ---- 펫 (2026-11-09) ----
 // 12px 너비 픽셀 아트(정면). 주인의 한 칸 뒤 타일에 그린다. 걸을 때는 통통 튀고, 가만히 있으면 숨 쉬듯 1px 들썩인다
@@ -759,7 +822,7 @@ export function rainbowGradient(ctx: CanvasRenderingContext2D, x0: number, x1: n
 export const AFTERIMAGE_FX = 'shasha';
 const GHOST_GAP_MS = 45, GHOST_LIFE_MS = 380, GHOST_MAX = 9;
 const GHOST_PAD_X = 6, GHOST_PAD_TOP = 16; // 모자가 캐릭터 틀 밖으로 나가는 만큼의 여백 (옆: 천사 날개 6px · 위: 풍선 12px)
-interface Ghost { x: number; y: number; at: number; h: number; cv: HTMLCanvasElement }
+interface Ghost { x: number; y: number; at: number; h: number; px: number; cv: HTMLCanvasElement }
 const ghostTrail = new Map<string, { list: Ghost[]; pool: HTMLCanvasElement[] }>();
 
 // 캐릭터를 그리기 직전에 부른다. spr 을 (dx, dy)에 높이 h 만큼 그릴 참이다 (h: 탑승으로 아래가 잘렸으면 그만큼 짧다)
@@ -769,7 +832,7 @@ export function drawAfterimages(ctx: CanvasRenderingContext2D, uid: string, now:
     while (tr.list.length && now - tr.list[0].at > GHOST_LIFE_MS) tr.pool.push(tr.list.shift()!.cv);
     for (const g of tr.list) {
       ctx.globalAlpha = 0.55 * (1 - (now - g.at) / GHOST_LIFE_MS);
-      ctx.drawImage(g.cv, 0, 0, g.cv.width, GHOST_PAD_TOP + g.h, g.x - GHOST_PAD_X, g.y - GHOST_PAD_TOP, g.cv.width, GHOST_PAD_TOP + g.h);
+      ctx.drawImage(g.cv, 0, 0, g.cv.width, GHOST_PAD_TOP + g.h, g.x - g.px, g.y - GHOST_PAD_TOP, g.cv.width, GHOST_PAD_TOP + g.h);
     }
     ctx.globalAlpha = 1;
   }
@@ -778,17 +841,19 @@ export function drawAfterimages(ctx: CanvasRenderingContext2D, uid: string, now:
   const last = tr.list[tr.list.length - 1];
   if (last && now - last.at < GHOST_GAP_MS) return;
   if (tr.list.length >= GHOST_MAX) tr.pool.push(tr.list.shift()!.cv);
+  const padX = Math.max(GHOST_PAD_X, ...hats.map(hatPadX));
   const cv = tr.pool.pop() || document.createElement('canvas');
-  cv.width = FRAME_W + GHOST_PAD_X * 2; cv.height = FRAME_H + GHOST_PAD_TOP; // 크기를 다시 넣으면 내용이 지워진다
+  cv.width = FRAME_W + padX * 2; cv.height = FRAME_H + GHOST_PAD_TOP; // 크기를 다시 넣으면 내용이 지워진다
   const c = cv.getContext('2d')!;
-  c.drawImage(spr, GHOST_PAD_X, GHOST_PAD_TOP);
-  for (const id of hats) drawHat(c, id, GHOST_PAD_X, GHOST_PAD_TOP, top, dir); // 모자 · 머리핀 · 날개 · 손에 드는 것
+  for (const id of hats) if (hatBehind(id)) drawHat(c, id, padX, GHOST_PAD_TOP, top, dir);
+  c.drawImage(spr, padX, GHOST_PAD_TOP);
+  for (const id of hats) if (!hatBehind(id)) drawHat(c, id, padX, GHOST_PAD_TOP, top, dir); // 모자 · 머리핀 · 날개 · 손에 드는 것
   // 그린 부분만 어둡게 덮는다
   c.globalCompositeOperation = 'source-atop';
   c.fillStyle = 'rgba(24, 20, 44, 0.6)';
   c.fillRect(0, 0, cv.width, cv.height);
   c.globalCompositeOperation = 'source-over';
-  tr.list.push({ x: dx, y: dy, at: now, h, cv });
+  tr.list.push({ x: dx, y: dy, at: now, h, px: padX, cv });
 }
 
 // ---- 이동 이펙트 (파티클) ----

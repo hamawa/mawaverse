@@ -1502,7 +1502,7 @@ await expect('게시판: 일반 사용자가 패치 노트 알림 칸 읽기', '
   // 쓰기는 늘 루트에서 칸마다 전체 경로로 (화면과 같다: FarmMgr.write)
   const farm = (db, upd) => db.ref().update(Object.fromEntries(Object.entries(upd).map(([k, v]) => [`farms/OK/${k}`, v])));
   const harvest = (plot, coins, points, extra = {}) => ok.ref().update({ [`farms/OK/pl/${plot}/d`]: SV, 'farms/OK/fp': inc(points), 'farms/OK/fh': inc(1), 'wallet/OK/c': inc(coins), 'wallet/OK/e': inc(coins), ...extra });
-  // 갈기·물주기: 30초 일 (farms/{uid}/j). 시작 시각은 서버 시각이어야 하므로 끝난 일은 관리자 쓰기로 옛 시각을 넣어 만든다. 집 단계와 산 확장이 밭 수를 정한다
+  // 갈기·물주기: 5초 일 (farms/{uid}/j). 시작 시각은 서버 시각이어야 하므로 끝난 일은 관리자 쓰기로 옛 시각을 넣어 만든다. 집 단계와 산 확장이 밭 수를 정한다
   const SEC = 1000;
   const seedJob = (i, k, ago) => root.ref('farms/OK/j').set({ i: String(i), k, s: Date.now() - ago });
   const tillDone = (i) => farm(ok, { [`pl/${i}/t`]: SV, j: null });
@@ -1514,15 +1514,15 @@ await expect('게시판: 일반 사용자가 패치 노트 알림 칸 읽기', '
   await expect('농장: 남의 일 쓰기', 'deny', () => other.ref('farms/OK/j').set({ i: '0', k: 't', s: SV }));
   await expect('농장: 일 접기', 'allow', () => farm(ok, { j: null }));
   await expect('농장: 일 없이 밭 갈기', 'deny', () => farm(ok, { 'pl/0/t': SV }));
-  await seedJob(0, 't', 10 * SEC);
-  await expect('농장: 30초가 안 찬 일로 갈기', 'deny', () => tillDone(0));
+  await seedJob(0, 't', 0);
+  await expect('농장: 5초가 안 찬 일로 갈기', 'deny', () => tillDone(0));
   await seedJob(0, 't', 60 * SEC);
   await expect('농장: 일을 지우지 않고 갈기', 'deny', () => farm(ok, { 'pl/0/t': SV }));
   await expect('농장: 다른 밭 번호로 끝내기', 'deny', () => tillDone(1));
   await expect('농장: 물주기 일로 갈기', 'deny', () => { return seedJob(0, 'w', 60 * SEC).then(() => tillDone(0)); });
-  await seedJob(0, 't', 60 * SEC);
+  await seedJob(0, 't', 5 * SEC);
   await expect('농장: 한 일로 두 밭 갈기', 'deny', () => farm(ok, { 'pl/0/t': SV, 'pl/1/t': SV, j: null }));
-  await expect('농장: 30초 일을 마치고 밭 한 칸 갈기', 'allow', () => tillDone(0));
+  await expect('농장: 5초 일을 마치고 밭 한 칸 갈기', 'allow', () => tillDone(0));
   await expect('농장: 이미 간 밭을 또 갈기', 'deny', () => seedJob(0, 't', 60 * SEC).then(() => tillDone(0)));
   await seedJob(0, 't', 400 * SEC);
   await expect('농장: 버려진 일 (5분 넘음)', 'deny', () => tillDone(0));
@@ -1566,13 +1566,13 @@ await expect('게시판: 일반 사용자가 패치 노트 알림 칸 읽기', '
   await expect('농장: 1시간째 물주기', 'deny', () => waterDone(1));
   await reset({ pl: { 1: { t: Date.now() - 14 * H, c: 2, at: Date.now() - 13 * H } } });
   await expect('농장: 일 없이 13시간째 물주기', 'deny', () => farm(ok, { 'pl/1/w': SV }));
-  await seedJob(1, 'w', 10 * SEC);
-  await expect('농장: 30초가 안 찬 물주기 일', 'deny', () => waterDone(1));
+  await seedJob(1, 'w', 0);
+  await expect('농장: 5초가 안 찬 물주기 일', 'deny', () => waterDone(1));
   await seedJob(1, 't', 60 * SEC);
   await expect('농장: 갈기 일로 물주기', 'deny', () => waterDone(1));
-  await seedJob(1, 'w', 60 * SEC);
+  await seedJob(1, 'w', 5 * SEC);
   await expect('농장: 일을 지우지 않고 물주기', 'deny', () => farm(ok, { 'pl/1/w': SV }));
-  await expect('농장: 30초 일을 마치고 13시간째 물주기', 'allow', () => waterDone(1));
+  await expect('농장: 5초 일을 마치고 13시간째 물주기', 'allow', () => waterDone(1));
   await expect('농장: 한 번 더 물주기', 'deny', () => seedJob(1, 'w', 60 * SEC).then(() => waterDone(1)));
   await reset({ pl: { 1: { t: Date.now() - 38 * H, c: 2, at: Date.now() - 37 * H } } });
   await expect('농장: 36시간이 지난 뒤 물주기', 'deny', () => seedJob(1, 'w', 60 * SEC).then(() => waterDone(1)));
