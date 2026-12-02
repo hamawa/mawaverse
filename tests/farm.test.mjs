@@ -246,7 +246,7 @@ test('규칙: 쓰기는 주인만, 밭 칸·표식을 지우는 쓰기는 막고
   assert.equal(writable(world({}, { admins: { ADMIN: true } }), { 'farms/me': null }, 'ADMIN'), true, '관리자 삭제');
 });
 
-// 일(갈기·물주기)은 farms/{uid}/j 를 서버 시각으로 쓰고 30초 뒤에 끝내는 쓰기가 j 를 지우며 t 또는 w 를 쓴다
+// 일(갈기·물주기)은 farms/{uid}/j 를 서버 시각으로 쓰고 5초 뒤에 끝내는 쓰기가 j 를 지우며 t 또는 w 를 쓴다
 const SEC = 1000;
 const job = (i, k, ago, extra = {}) => ({ j: { i: String(i), k, s: NOW - ago, ...extra } });
 const tillDone = (i) => ({ [pl(i, 't')]: '__ts', 'farms/me/j': null });
@@ -266,9 +266,9 @@ test('규칙: 일 시작은 서버 시각으로 한 번에 하나, 모르는 칸
   assert.equal(writable(world(), start(0, 't'), 'other'), false, '남의 농장');
 });
 
-test('규칙: 갈기는 30초 일을 마친 뒤에만, 일 하나가 밭 하나, 일은 쓰면 사라진다', () => {
-  assert.equal(allowed(world(job(0, 't', 30 * SEC)), tillDone(0)), true, '정확히 30초');
-  assert.equal(allowed(world(job(0, 't', 29 * SEC)), tillDone(0)), false, '1초 일찍');
+test('규칙: 갈기는 5초 일을 마친 뒤에만, 일 하나가 밭 하나, 일은 쓰면 사라진다', () => {
+  assert.equal(allowed(world(job(0, 't', 5 * SEC)), tillDone(0)), true, '정확히 5초');
+  assert.equal(allowed(world(job(0, 't', 5 * SEC - 1)), tillDone(0)), false, '1ms 일찍');
   assert.equal(allowed(world(job(0, 't', 1)), tillDone(0)), false, '시작하자마자');
   assert.equal(allowed(world(), { [pl(0, 't')]: '__ts' }), false, '일 없이 바로 갈기');
   assert.equal(allowed(world(job(0, 't', 60 * SEC)), { [pl(0, 't')]: '__ts' }), false, '일을 지우지 않고 갈기 (한 일로 여러 번 갈기)');
@@ -359,12 +359,12 @@ test('규칙: 심기는 서버 시각으로, 수확한 밭이나 빈 밭에만. 
   assert.equal(allowed(rich(10), { [pl(0, 'c')]: 2, [pl(0, 'at')]: '__ts', 'farms/me/fp': { inc: -4 } }), true);
 });
 
-test('규칙: 물주기는 딸기만, 심고 12~36시간 사이 한 번, 30초 일을 마친 뒤에만', () => {
+test('규칙: 물주기는 딸기만, 심고 12~36시간 사이 한 번, 5초 일을 마친 뒤에만', () => {
   const at = NOW - 13 * H, J = job(0, 'w', 40 * SEC);
   const base = { pl: { 0: { t: at - H, c: 2, at } }, ...J };
   assert.equal(allowed(world(base), waterDone(0)), true);
-  assert.equal(allowed(world({ pl: { 0: { t: at - H, c: 2, at } }, ...job(0, 'w', 30 * SEC) }), waterDone(0)), true, '정확히 30초');
-  assert.equal(allowed(world({ pl: { 0: { t: at - H, c: 2, at } }, ...job(0, 'w', 29 * SEC) }), waterDone(0)), false, '1초 일찍');
+  assert.equal(allowed(world({ pl: { 0: { t: at - H, c: 2, at } }, ...job(0, 'w', 5 * SEC) }), waterDone(0)), true, '정확히 5초');
+  assert.equal(allowed(world({ pl: { 0: { t: at - H, c: 2, at } }, ...job(0, 'w', 5 * SEC - 1) }), waterDone(0)), false, '1ms 일찍');
   assert.equal(allowed(world({ pl: { 0: { t: at - H, c: 2, at } } }), { [pl(0, 'w')]: '__ts' }), false, '일 없이 바로 물주기');
   assert.equal(allowed(world(base), { [pl(0, 'w')]: '__ts' }), false, '일을 지우지 않고 (한 일로 여러 번)');
   assert.equal(allowed(world({ pl: { 0: { t: at - H, c: 2, at } }, ...job(0, 't', 40 * SEC) }), waterDone(0)), false, '갈기 일로 물주기');
@@ -464,22 +464,22 @@ const mgr = ({ farm = null, tier = 2, mine = true, balance = 1_000_000 } = {}) =
   return m;
 };
 const last = () => FB.updates[FB.updates.length - 1];
-const WORK_END = F.WORK_MS + F.WORK_SLACK_MS;
+const WORK_END = 6 * SEC;
 
-test('일: 갈기는 시작하면 j 를 쓰고 30초 동안 진행이 오르며, 30초가 차야 갈기 쓰기가 나가고 j 가 지워진다', async () => {
+test('일: 갈기는 5초 동안 진행이 오르고 1초 여유 뒤에 갈기 쓰기와 j 삭제가 나간다', async () => {
   const m = mgr({ farm: { pl: {} } });
   try {
     assert.equal(await m.startWork(0, 't'), 'ok');
     assert.deepEqual(last(), { path: '', upd: { 'farms/me/j': { i: '0', k: 't', s: '__ts' } } });
     assert.deepEqual(m.work, { i: 0, kind: 't' });
     assert.equal(m.workProgress(NOW), 0);
-    assert.equal(m.workProgress(NOW + 15000), 0.5, '진행이 보인다');
-    FB.now = NOW + 15000;
-    assert.match(m.hintText(0), /15\/30초/, '화면 안내에도 진행');
+    assert.equal(m.workProgress(NOW + 2500), 0.5, '진행이 보인다');
+    FB.now = NOW + 2500;
+    assert.match(m.hintText(0), /2\/5초/, '화면 안내에도 진행');
     m.tick();
     assert.equal(FB.updates.length, 1, '절반에는 갈기 쓰기가 없다');
-    FB.now = NOW + F.WORK_MS; m.tick();
-    assert.equal(FB.updates.length, 1, '30초 정각에도 서버 시각 어림의 여유가 지나기 전에는 안 보낸다');
+    FB.now = NOW + WORK_END - 1; m.tick();
+    assert.equal(FB.updates.length, 1, '서버 시각 어림의 여유가 지나기 전에는 안 보낸다');
     FB.now = NOW + WORK_END; m.tick();
     await new Promise((r) => setImmediate(r));
     assert.deepEqual(last(), { path: '', upd: { 'farms/me/pl/0/t': '__ts', 'farms/me/j': null } });
@@ -488,7 +488,7 @@ test('일: 갈기는 시작하면 j 를 쓰고 30초 동안 진행이 오르며,
   } finally { m.stop(); }
 });
 
-test('일: 딸기 물주기도 30초 일이다 (w 와 j 삭제가 한 쓰기)', async () => {
+test('일: 딸기 물주기도 5초 일과 1초 여유 뒤에 끝난다 (w 와 j 삭제가 한 쓰기)', async () => {
   const at = NOW - 13 * H, m = mgr({ farm: { pl: { 0: { t: at - H, c: 2, at } } } });
   try {
     assert.equal(await m.startWork(0, 'w'), 'ok');
@@ -628,40 +628,40 @@ test('일: 시작 쓰기가 거부되면 되풀이하지 않고 감시를 푼다
   assert.equal(m.work, null);
 });
 
-test('물주기 시작: 남은 창이 30초 일과 끝내기 여유(31초)에 못 미치면 시작하지 않고 안내도 물주기가 아니다', async () => {
+test('물주기 시작: 남은 창이 5초 일과 끝내기 여유(합계 6초)에 못 미치면 시작하지 않고 안내도 물주기가 아니다', async () => {
   const waterFarm = (leftMs) => ({ pl: { 0: { t: NOW - 40 * H, c: 2, at: NOW - 36 * H + leftMs } } });
-  assert.equal(F.plotView(waterFarm(31000), 0, NOW).canStartWater, true, '정확히 31초 남음');
-  assert.equal(F.plotView(waterFarm(30999), 0, NOW).canWater, true);
-  assert.equal(F.plotView(waterFarm(30999), 0, NOW).canStartWater, false, '1ms 모자람');
+  assert.equal(F.plotView(waterFarm(WORK_END), 0, NOW).canStartWater, true, '정확히 6초 남음');
+  assert.equal(F.plotView(waterFarm(WORK_END - 1), 0, NOW).canWater, true);
+  assert.equal(F.plotView(waterFarm(WORK_END - 1), 0, NOW).canStartWater, false, '1ms 모자람');
   assert.equal(F.plotView(waterFarm(5000), 0, NOW).canStartWater, false);
   assert.equal(F.plotView({ pl: { 0: { t: NOW - 40 * H, c: 2, at: NOW - 13 * H } } }, 0, NOW).canStartWater, true, '창 한가운데');
-  let m = mgr({ farm: waterFarm(30999) });
+  let m = mgr({ farm: waterFarm(WORK_END - 1) });
   assert.equal(await m.startWork(0, 'w'), 'state');
   assert.equal(FB.updates.length, 0, '아무것도 쓰지 않는다');
   assert.ok(!m.hintText(0).includes('물 주기'));
-  m = mgr({ farm: waterFarm(31000) });
+  m = mgr({ farm: waterFarm(WORK_END) });
   try {
     assert.ok(m.hintText(0).includes('물 주기'));
     assert.equal(await m.startWork(0, 'w'), 'ok');
   } finally { m.stop(); }
 });
 
-test('물주기 일: 하던 일은 지금 창 안인지만 본다 (창이 31초보다 좁아져도 끝낸다), 창이 닫히면 접는다', async () => {
-  const farm = { pl: { 0: { t: NOW - 40 * H, c: 2, at: NOW - 36 * H + 31000 } } }, m = mgr({ farm });
+test('물주기 일: 하던 일은 지금 창 안인지만 본다 (창이 6초보다 좁아져도 끝낸다), 창이 닫히면 접는다', async () => {
+  const farm = { pl: { 0: { t: NOW - 40 * H, c: 2, at: NOW - 36 * H + WORK_END } } }, m = mgr({ farm });
   try {
     assert.equal(await m.startWork(0, 'w'), 'ok');
-    FB.now = NOW + 15000; m.tick();
+    FB.now = NOW + 2500; m.tick();
     assert.equal(F.plotView(farm, 0, FB.now).canStartWater, false, '지금 새로 시작할 수는 없지만');
     assert.deepEqual(m.work, { i: 0, kind: 'w' }, '하던 일은 그대로');
     FB.updates.length = 0;
-    FB.now = NOW + 31000; m.tick();
+    FB.now = NOW + WORK_END; m.tick();
     await new Promise((r) => setImmediate(r));
     assert.deepEqual(last().upd, { 'farms/me/pl/0/w': '__ts', 'farms/me/j': null }, '창이 닫히는 순간에도 끝낸다');
   } finally { m.stop(); }
   const closed = mgr({ farm });
   try {
     assert.equal(await closed.startWork(0, 'w'), 'ok');
-    FB.now = NOW + 31001; closed.tick();
+    FB.now = NOW + WORK_END + 1; closed.tick();
     assert.equal(closed.work, null, '창이 닫히면 접는다');
     assert.deepEqual(last().upd, { 'farms/me/j': null });
   } finally { closed.stop(); }
@@ -921,7 +921,7 @@ test('밭 F: 일을 시작하면 머리 위 막대가 차고, 그 밭의 F 는 �
     assert.equal(m.action(0), 'till');
     assert.equal(await m.startWork(0, 't'), 'ok');
     assert.deepEqual(m.progress(NOW), { p: 0, parts: 6 });
-    assert.deepEqual(m.progress(NOW + 15000), { p: 0.5, parts: 6 }, '30초 일의 절반');
+    assert.deepEqual(m.progress(NOW + 2500), { p: 0.5, parts: 6 }, '5초 일의 절반');
     assert.equal(m.action(0), 'none', '하는 중인 밭의 F 는 아무것도 하지 않는다');
     assert.equal(m.action(1), 'till', '다른 밭은 그대로');
   } finally { m.cancelWork(); }

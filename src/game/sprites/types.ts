@@ -26,7 +26,14 @@ export interface CreatureParams {
   eye: string;
 }
 
-export type SpriteParams = HumanParams | CreatureParams;
+export type CustomId = 'armor' | 'diver' | 'post' | 'fox' | 'keeper' | 'croc';
+
+export interface CustomParams {
+  kind: 'custom';
+  id: CustomId;
+}
+
+export type SpriteParams = HumanParams | CreatureParams | CustomParams;
 
 export interface Preset {
   id: string;

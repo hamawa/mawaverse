@@ -20,7 +20,7 @@ import type { SnowView } from './winterplay';
 import { snowActive, SNOW_PENALTY_TITLE } from '../shared/snowpenalty';
 import { LABEL_FADE, standsBelow, inRowBelow } from '../shared/overlap';
 import { hasBubbleSkin, paintBubble } from './bubbles';
-import { drawHat, hatAbove, nameStyle, titleStyle, isLabelFlow, labelFlow, spawnFx, drawFx, drawFxGlow, drawPet, drawAfterimages, AFTERIMAGE_FX } from './cosmetics';
+import { drawHat, hatAbove, hatBehind, nameStyle, titleStyle, isLabelFlow, labelFlow, spawnFx, drawFx, drawFxGlow, drawPet, drawAfterimages, AFTERIMAGE_FX } from './cosmetics';
 
 export type BubbleKind = 'near' | 'all' | 'w';
 export interface Bubble { text: string; kind: BubbleKind; at: number }
@@ -329,9 +329,11 @@ export function render(eng: Engine, st: RenderState): void {
           for (const f of kickFlame) { ctx.globalAlpha = f.a; ctx.fillStyle = f.color; ctx.beginPath(); ctx.arc(cx + f.x + ox, e.y * TILE + TILE - 10 + f.y, f.r, 0, Math.PI * 2); ctx.fill(); }
           ctx.globalAlpha = e.faint ? FAINT_ALPHA : 1;
         }
+        const top = spriteTop(spr);
         // 샤샤샥: 지나온 자리의 잔상을 먼저 그리고 그 위에 캐릭터 (물속·마피아 유령은 제외)
-        if (e.fx === AFTERIMAGE_FX && depth <= 0 && !e.ghost) drawAfterimages(ctx, e.uid, st.now, e.moving, spr, dx, dy, FRAME_H - hide, wear, spriteTop(spr), ddir);
+        if (e.fx === AFTERIMAGE_FX && depth <= 0 && !e.ghost) drawAfterimages(ctx, e.uid, st.now, e.moving, spr, dx, dy, FRAME_H - hide, wear, top, ddir);
         if (e.ghost) ctx.globalAlpha = 0.45 + 0.1 * Math.sin(st.now / 400);
+        for (const id of wear) if (hatBehind(id)) drawHat(ctx, id, dx, dy, top, ddir);
         if (depth <= 0) { if (hide) ctx.drawImage(spr, 0, 0, FRAME_W, FRAME_H - hide, dx, dy, FRAME_W, FRAME_H - hide); else ctx.drawImage(spr, dx, dy); }
         else {
           // 물에 잠긴 아랫부분은 그리지 않는다
@@ -348,7 +350,7 @@ export function render(eng: Engine, st: RenderState): void {
           ctx.strokeStyle = `rgba(124,196,240,${0.6 * depth})`;
           ctx.beginPath(); ctx.ellipse(cx, wy + 1, 14 * pulse, 5.5 * pulse, 0, 0, Math.PI); ctx.stroke();
         }
-        for (const id of wear) drawHat(ctx, id, dx, dy, spriteTop(spr), ddir);
+        for (const id of wear) if (!hatBehind(id)) drawHat(ctx, id, dx, dy, top, ddir);
         if (e.fishing) drawRod(ctx, e, e.fishing, st.now);
         if (e.mining) drawPickaxe(ctx, e, st.now);
         if (e.snowReady) { const [hx, hy] = handPos(e); snowOrb(ctx, hx, hy + 4, 3); }

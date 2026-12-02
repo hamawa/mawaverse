@@ -2,7 +2,7 @@ import { el } from '../shared/util';
 import { modal, withCloseX, confirmModal } from './ui';
 import { getSprite, FRAME_W, FRAME_H } from './sprites';
 import { spriteTop, drawLabel, drawBubble } from './render';
-import { drawHat, nameStyle, titleStyle, petCanvas, petLookCanvas } from './cosmetics';
+import { drawHat, hatBehind, hatPadX, nameStyle, titleStyle, petCanvas, petLookCanvas } from './cosmetics';
 import {
   HATS, PINS, WINGS, HANDS, NAME_COLORS, FX, TITLES, BUBBLES, GOLD_COST, PET_GOODS, PET_HATS, PET_GLASSES, FISH_GOODS, PUSH_GOODS, GEAR_GOODS, ROD_GOODS, NET_GOODS, TOGGLE_KEY, SKI_GLOVES, SKI_GLOVES_EQ, GIFT_MSG_MAX, priceOf, fmtCoins, autoItemMs, autoKindOf, type ShopItem, type CosmeticKind,
   PET_FOOD, PET_RANGE_LEVEL, PET_GUARD_LEVEL, PET_SPEED_PER_LEVEL, PET_LEVEL_XP, petLevel, petNextXp, petScale, petGuard, foodPrice, foodCost, SCROLL, ROD_MAX_STARS, enhanceChance, starFactor,
@@ -87,13 +87,16 @@ function petPreview(id: string, scale = 1): HTMLElement {
 const HAT_PAD_X = 6, HAT_PAD_TOP = 12;
 function hatPreview(avatar: string, hat: string | null): HTMLCanvasElement {
   const spr = getSprite(avatar, 0, 0, 'none');
+  const padX = Math.max(HAT_PAD_X, hatPadX(hat));
   const cv = document.createElement('canvas');
-  cv.width = (FRAME_W + HAT_PAD_X * 2) * 2; cv.height = (FRAME_H + HAT_PAD_TOP) * 2;
+  cv.width = (FRAME_W + padX * 2) * 2; cv.height = (FRAME_H + HAT_PAD_TOP) * 2;
   const c = cv.getContext('2d')!;
   c.imageSmoothingEnabled = false;
   c.scale(2, 2);
-  c.drawImage(spr, HAT_PAD_X, HAT_PAD_TOP);
-  if (hat) drawHat(c, hat, HAT_PAD_X, HAT_PAD_TOP, spriteTop(spr), 0);
+  const top = spriteTop(spr);
+  if (hat && hatBehind(hat)) drawHat(c, hat, padX, HAT_PAD_TOP, top, 0);
+  c.drawImage(spr, padX, HAT_PAD_TOP);
+  if (hat && !hatBehind(hat)) drawHat(c, hat, padX, HAT_PAD_TOP, top, 0);
   return cv;
 }
 // 이름표 미리보기

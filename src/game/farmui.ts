@@ -13,7 +13,7 @@ import type { World } from './world';
 // 앞마당 밭 앞에서 F (2026-12-01 저장소 주인 요청. 무엇을 할지는 shared/farm.ts plotAction 이 정한다).
 //  전에는 어느 밭이든 같은 창이 떠서 거기서 다시 단추를 눌러야 했다. 지금은 밭의 상태에 맞는 일을 바로 한다:
 //  잠긴 밭 → 밭 늘리기 창 · 안 간 밭 → 바로 갈기 · 간 빈 밭 → 심을 작물 고르기 · 다 자란 밭 → 바로 수확 · 물 줄 때가 된 딸기 → 바로 물 주기.
-//  갈기·물 주기(30초 일)의 진행은 머리 위 막대(world.entities 의 progress)와 F 안내 글자에 나온다. 자라는 중인 밭과 손님은 밭 보기 창
+//  갈기·물 주기의 진행은 머리 위 막대(world.entities 의 progress)와 F 안내 글자에 나온다. 자라는 중인 밭과 손님은 밭 보기 창
 export function farmInteract(w: World, i: number): void {
   const a = w.farm.action(i);
   if (a === 'none') return; // 그 밭의 일을 하는 중: 가만히 있으면 끝난다 (움직이면 취소)
@@ -136,7 +136,7 @@ function openFarm(w: World, i: number): void {
       if (v.kind === 'growing') { leftEl = el('div', { text: leftText() }); body.append(leftEl); }
       if (c.care) {
         const r = c.care;
-        body.append(line(v.cared ? '💧 물을 줬어요: 정성 보상을 받아요.' : v.kind === 'ready' ? '물을 못 줘서 기본 보상이에요.' : v.canStartWater ? '💧 지금 물을 줄 수 있어요!' : v.canWater ? '💧 물 줄 시간이 곧 끝나서 30초 일을 마칠 수 없어요: 기본 보상이에요.' : now < v.waterFromMs ? `💧 ${fmtLeft(v.waterFromMs - now)} 뒤부터 물을 줄 수 있어요. (그때 밭 앞에서 F · ${WORK_MS / 1000}초)` : '💧 물 줄 시간이 지났어요: 기본 보상이에요.', true));
+        body.append(line(v.cared ? '💧 물을 줬어요: 정성 보상을 받아요.' : v.kind === 'ready' ? '물을 못 줘서 기본 보상이에요.' : v.canStartWater ? '💧 지금 물을 줄 수 있어요!' : v.canWater ? `💧 물 줄 시간이 곧 끝나서 ${WORK_MS / 1000}초 일을 마칠 수 없어요: 기본 보상이에요.` : now < v.waterFromMs ? `💧 ${fmtLeft(v.waterFromMs - now)} 뒤부터 물을 줄 수 있어요. (그때 밭 앞에서 F · ${WORK_MS / 1000}초)` : '💧 물 줄 시간이 지났어요: 기본 보상이에요.', true));
         body.append(line(`물 주기는 드는 것이 없어요 (${WORK_MS / 1000}초). 심고 ${r.fromMs / HOUR_MS}~${r.toMs / HOUR_MS}시간 사이에 한 번 주면 수확이 ${gainText(r.coins, r.points)}, 못 주면 ${gainText(c.coins, c.points)}`, true));
       }
       const r = harvestReward(c, v.cared);
