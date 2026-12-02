@@ -11,7 +11,7 @@ const STAGE_TEXT = ['장식을 달아 주세요', '금빛 줄이 둘렸어요', 
 export function openChristmasPanel(api: PanelApi, onClose: () => void): PanelHandle {
   let sel: XmasMaterial = 'lights', board: Board | null = null, closed = false;
   const head = el('div');
-  const matsRow = el('div', { style: 'display:flex;gap:8px;flex-wrap:wrap;margin:10px 0' });
+  const matsRow = el('div', { style: 'display:flex;gap:8px;flex-wrap:wrap;margin:4px 0 10px' });
   const input = el('input', { type: 'number', min: '1', value: '1', style: 'width:72px' });
   const dep = el('button', { class: 'btn primary', type: 'button', text: '🎄 장식 달기' });
   const msg = el('div', { class: 'muted', style: 'min-height:1.4em;margin-top:6px' });
@@ -24,7 +24,8 @@ export function openChristmasPanel(api: PanelApi, onClose: () => void): PanelHan
     return b;
   };
   const row = el('div', { style: 'display:flex;gap:6px;align-items:center;flex-wrap:wrap' }, [input, quick('1', () => 1), quick('10', () => 10), quick('전부', have), dep]);
-  const body = el('div', {}, [head, matsRow, row, msg, boardEl]);
+  const mineLabel = el('div', { style: 'margin-top:10px', text: '내 재료 (달면 그만큼 줄어요)' });
+  const body = el('div', {}, [head, mineLabel, matsRow, row, msg, boardEl]);
 
   const paint = () => {
     const st = api.state(), v = st.view;
@@ -37,7 +38,7 @@ export function openChristmasPanel(api: PanelApi, onClose: () => void): PanelHan
       el('div', { text: `🎄 ${STAGE_TEXT[v.stage]}` }),
       bar,
       el('div', { class: 'muted', text: `모인 재료 ${v.shown} / ${TREE_CAP} · ${left}` }),
-      el('div', { class: 'muted', text: XMAS_MATERIALS.map((m) => `${MATERIAL_INFO[m].icon} ${v.mats[matKeyOf(m)]}`).join('  ') }),
+      el('div', { class: 'muted', text: `트리에 달린 장식: ${XMAS_MATERIALS.map((m) => `${MATERIAL_INFO[m].icon} ${v.mats[matKeyOf(m)]}`).join('  ')}` }),
       el('div', { class: 'muted', text: '달 때마다 트리에 장식이 늘어나요.' }),
     );
     matsRow.replaceChildren(...XMAS_MATERIALS.map((m) => {

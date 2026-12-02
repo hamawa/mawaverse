@@ -6,7 +6,7 @@ import { drawHat, nameStyle, titleStyle, petCanvas, petLookCanvas } from './cosm
 import {
   HATS, PINS, WINGS, HANDS, NAME_COLORS, FX, TITLES, BUBBLES, GOLD_COST, PET_GOODS, PET_HATS, PET_GLASSES, FISH_GOODS, PUSH_GOODS, GEAR_GOODS, ROD_GOODS, NET_GOODS, TOGGLE_KEY, SKI_GLOVES, SKI_GLOVES_EQ, GIFT_MSG_MAX, priceOf, fmtCoins, autoItemMs, autoKindOf, type ShopItem, type CosmeticKind,
   PET_FOOD, PET_RANGE_LEVEL, PET_GUARD_LEVEL, PET_SPEED_PER_LEVEL, PET_LEVEL_XP, petLevel, petNextXp, petScale, petGuard, foodPrice, foodCost, SCROLL, ROD_MAX_STARS, enhanceChance, starFactor,
-  BAT, DARK_BAT, KICK_GEAR, kickCoinPrice, AVATAR_TICKET, NICK_TICKET, ICE_ROD, KING_ROD_ID, KING_CRAFT_GOLD, KING_ENHANCE_GOLD, KING_NEED_STARS, KING_BASE_STARS, KING_MAX_STARS, kingChance, isXmasItem, TITLE_NEEDS, SELL_PCT, sellPrice, CUSTOM_TITLE_ID, TITLE_NAME_FEE,
+  BAT, DARK_BAT, KICK_GEAR, kickCoinPrice, kickCostText, AVATAR_TICKET, NICK_TICKET, ICE_ROD, KING_ROD_ID, KING_CRAFT_GOLD, KING_ENHANCE_GOLD, KING_NEED_STARS, KING_BASE_STARS, KING_MAX_STARS, kingChance, isXmasItem, TITLE_NEEDS, SELL_PCT, sellPrice, CUSTOM_TITLE_ID, TITLE_NAME_FEE,
 } from '../shared/shop';
 import { xmasSeason } from '../shared/season';
 import { KICK_SPEND_POINTS } from '../shared/flyingkick';
@@ -23,7 +23,7 @@ export interface ShopHost {
   lookupId?: (id: string) => Promise<{ uid: string; nick: string } | null>; // 아이디로 찾기
   namePet?: (id: string) => void;                                      // 펫 이름 짓기 (2026-11-20)
   nameTitle?: () => void;                                              // 작명 칭호의 글자 짓기 (2026-11-27)
-  kick?: { on: () => boolean; set: (on: boolean) => void };             // 날라차기 장착 (배우는 값 없음. 쓸 때마다 드는 값만 보여 준다)
+  kick?: { on: () => boolean; set: (on: boolean) => void; points?: () => number };             // 날라차기 장착 (배우는 값 없음. 쓸 때마다 드는 값만 보여 준다)
   previewFx?: (id: string) => void;                                  // 이펙트를 잠깐 입혀 본다 (2026-11-19 건의. 내 화면에만)
   catchTotals?: () => Promise<{ fish: number; bug: number }>;          // 내 누적 낚시·채집 마릿수 (달성 칭호의 조건. 2026-11-25)
 }
@@ -427,7 +427,7 @@ export function openShop(h: ShopHost): void {
       const row = el('div', { class: 'shop-good' });
       row.append(el('div', { class: 'ic', text: KICK_GEAR.icon }), el('div', { class: 'txt' }, [
         el('div', { class: 'nm', text: KICK_GEAR.name + (on ? ' · 장착 중' : '') }),
-        el('div', { class: 'ds', text: `사용할 때마다 농사 포인트 ${KICK_SPEND_POINTS}P + ${fmtCoins(kickCoinPrice(prices))}` }),
+        el('div', { class: 'ds', text: `${kickCostText(KICK_SPEND_POINTS, kickCoinPrice(prices))}${k.points ? ` · 가진 농사 포인트 ${k.points()}P` : ''}` }),
       ]));
       const b = el('button', { class: 'btn small' + (on ? '' : ' primary'), text: on ? '해제' : '장착' });
       b.dataset.gear = 'kick';

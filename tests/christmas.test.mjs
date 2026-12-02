@@ -722,3 +722,12 @@ test('큰 트리: 철 동안 분수 대신 그리고, 내가 가지 뒤에 서�
   assert.ok(render.includes('if (behind) ctx.globalAlpha = 0.4;'));
   assert.equal(render.includes('function drawXmasTree('), false);
 });
+
+test('넣기 창: 트리에 달린 장식과 내 재료를 이름을 붙여 구별한다 (2026-12-02: 숫자 두 줄이 이름 없이 나란히 있었다)', () => {
+  reset();
+  const { m } = openUi(fakeApi({ l: 2, b: 0, r: 1 }));
+  const texts = textsOf(m.body);
+  assert.ok(texts.some((t) => t.startsWith('트리에 달린 장식: ') && t.includes('💡 300')), '트리 합계');
+  assert.ok(texts.includes('내 재료 (달면 그만큼 줄어요)'), '내 재료');
+  assert.ok(texts.indexOf('내 재료 (달면 그만큼 줄어요)') < texts.findIndex((t) => t.includes('전구 ×2')), '내 재료 이름이 단추보다 앞에 있다');
+});

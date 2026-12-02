@@ -173,7 +173,7 @@ export class FarmMgr {
     this.finishing = false;
     if (this.job !== j) return;
     this.clearJob();
-    if (ok) this.w.toast(j.kind === 't' ? '🌱 밭을 갈았어요!' : '💧 물을 줬어요!');
+    if (ok) this.w.toast(j.kind === 't' ? '🌱 밭을 갈았어요!' : '💧 물을 줬어요! 수확할 때 더 많이 받아요.');
     else { void update(ref(db), { [this.path('j')]: null }).catch(() => {}); this.w.toast(`${WORK_NAME[j.kind]}을(를) 마치지 못했습니다. 다시 해 주세요.`, true); }
   }
   // 심기: 필요 농사 포인트는 같은 쓰기에서 줄어든다

@@ -3,9 +3,10 @@ import { modal, withCloseX } from './ui';
 import { serverNow } from '../firebase/db';
 import { fmtCoins } from '../shared/shop';
 import {
-  CROPS, MASTERY_HARVESTS, HOUR_MS, WORK_MS, PLOT_MAX, PLOT_EXPAND_STEP, plotView, plantBlock, harvestReward, pointsOf, harvestsOf, plotCount, expansionsOf, nextExpansion, fmtPoints, fmtLeft,
+  CROPS, MASTERY_HARVESTS, HOUR_MS, WORK_MS, PLOT_MAX, PLOT_EXPAND_STEP, plotView, plantBlock, harvestReward, pointsOf, harvestsOf, plotCount, expansionsOf, nextExpansion, fmtPoints, fmtLeft, gainText, plantCostText,
   type WorkKind,
 } from '../shared/farm';
+import { KICK_SPEND_POINTS } from '../shared/flyingkick';
 import { HOME_MAX_TIER } from '../shared/home';
 import type { World } from './world';
 
@@ -31,7 +32,7 @@ async function startWork(w: World, i: number, kind: WorkKind): Promise<void> {
 async function harvest(w: World, i: number): Promise<void> {
   if (w.farm.working) return; // 앞의 쓰기가 나가는 중에 또 누른 F
   const r = await w.farm.harvest(i);
-  if (r) w.toast(`${r.icon} ${r.name} 수확! ${fmtCoins(r.coins)} + ${r.points}P`); else w.toast('수확하지 못했습니다. 잠시 후 다시 시도하세요.', true);
+  if (r) w.toast(`${r.icon} ${r.name} 수확! ${gainText(r.coins, r.points)}`); else w.toast('수확하지 못했습니다. 잠시 후 다시 시도하세요.', true);
 }
 
 const line = (text: string, dim = false): HTMLElement => el('div', { style: dim ? 'opacity:.75;font-size:12px' : '', text });
@@ -81,10 +82,10 @@ function openPlantPicker(w: World, i: number): void {
     const now = serverNow(), fd = f.data;
     if (plotView(fd, i, now).kind !== 'empty') { opened?.close(); return; }
     body.innerHTML = '';
-    body.append(line(`${i + 1}번 밭 · 농사 포인트 ${fmtPoints(pointsOf(fd))} · 수확 ${harvestsOf(fd)}번`, true));
+    body.append(line(`${i + 1}번 밭 · 가진 농사 포인트 ${fmtPoints(pointsOf(fd))} · 지금까지 수확 ${harvestsOf(fd)}번`, true));
     for (const c of CROPS) {
       const blk = plantBlock(fd, i, c, now);
-      const why = blk === 'mastery' ? `수확 ${MASTERY_HARVESTS}회 후 심을 수 있어요` : blk === 'points' ? `농사 포인트가 모자라요 (${pointsOf(fd)}P)` : '';
+      const why = blk === 'mastery' ? `🔒 수확을 ${MASTERY_HARVESTS}번 해 본 뒤에 심을 수 있어요 (지금 ${harvestsOf(fd)}번)` : blk === 'points' ? `🔒 농사 포인트가 모자라요 (가진 것 ${pointsOf(fd)}P · 심을 때 ${c.needPoints}P 소모)` : '';
       const b = el('button', { class: 'btn small', text: `${c.icon} ${c.name} 심기` });
       b.disabled = blk !== 'ok' || planting || f.working;
       b.onclick = async () => {
@@ -92,12 +93,15 @@ function openPlantPicker(w: World, i: number): void {
         planting = true; render();
         const r = await f.plant(i, c);
         planting = false;
-        if (r === 'ok') { w.toast(`🌱 ${c.icon} ${c.name} 심기 완료! ${fmtLeft(c.growMs)} 뒤에 다 자라요.`); opened?.close(); return; }
+        if (r === 'ok') { w.toast(`🌱 ${c.icon} ${c.name} 심기 완료!${c.needPoints ? ` (농사 포인트 -${c.needPoints}P)` : ''} ${fmtLeft(c.growMs)} 뒤에 다 자라요.`); opened?.close(); return; }
         w.toast(r === 'fail' ? '심지 못했습니다. 잠시 후 다시 시도하세요.' : why || '지금은 심을 수 없어요.', true);
         render();
       };
-      body.append(row(b, line(`${c.growMs / HOUR_MS}시간 · 수확 ${fmtCoins(c.coins)} + ${c.points}P${c.needPoints ? ` · 심을 때 ${c.needPoints}P` : ''}`, true)));
-      if (c.care) body.append(line(`심고 ${c.care.fromMs / HOUR_MS}~${c.care.toMs / HOUR_MS}시간 사이에 한 번 물을 주면 ${fmtCoins(c.care.coins)} + ${c.care.points}P`, true));
+      // 드는 것과 얻는 것을 줄을 나눠 적는다 (shared/farm.ts gainText 머리말)
+      body.append(row(b, line(`${c.growMs / HOUR_MS}시간 뒤 수확`, true)));
+      body.append(line(`심을 때: ${plantCostText(c)}`, true));
+      body.append(line(`수확하면: ${gainText(c.coins, c.points)}`, true));
+      if (c.care) body.append(line(`💧 물을 주고 수확하면: ${gainText(c.care.coins, c.care.points)}`, true), line(`(물 주기: 심고 ${c.care.fromMs / HOUR_MS}~${c.care.toMs / HOUR_MS}시간 사이에 한 번 · 드는 것 없음)`, true));
       if (why) body.append(line(why, true));
     }
   };
@@ -133,14 +137,15 @@ function openFarm(w: World, i: number): void {
       if (c.care) {
         const r = c.care;
         body.append(line(v.cared ? '💧 물을 줬어요: 정성 보상을 받아요.' : v.kind === 'ready' ? '물을 못 줘서 기본 보상이에요.' : v.canStartWater ? '💧 지금 물을 줄 수 있어요!' : v.canWater ? '💧 물 줄 시간이 곧 끝나서 30초 일을 마칠 수 없어요: 기본 보상이에요.' : now < v.waterFromMs ? `💧 ${fmtLeft(v.waterFromMs - now)} 뒤부터 물을 줄 수 있어요. (그때 밭 앞에서 F · ${WORK_MS / 1000}초)` : '💧 물 줄 시간이 지났어요: 기본 보상이에요.', true));
-        body.append(line(`심고 ${r.fromMs / HOUR_MS}~${r.toMs / HOUR_MS}시간 사이에 한 번 물을 주면 ${fmtCoins(r.coins)} + ${r.points}P, 못 주면 ${fmtCoins(c.coins)} + ${c.points}P`, true));
+        body.append(line(`물 주기는 드는 것이 없어요 (${WORK_MS / 1000}초). 심고 ${r.fromMs / HOUR_MS}~${r.toMs / HOUR_MS}시간 사이에 한 번 주면 수확이 ${gainText(r.coins, r.points)}, 못 주면 ${gainText(c.coins, c.points)}`, true));
       }
       const r = harvestReward(c, v.cared);
-      body.append(line(`${v.kind === 'ready' ? '보상' : '지금대로면 수확'}: ${fmtCoins(r.coins)} + ${r.points}P`, v.kind !== 'ready'));
+      body.append(line(`${v.kind === 'ready' ? '수확하면' : '지금대로 수확하면'}: ${gainText(r.coins, r.points)}`, v.kind !== 'ready'));
     }
     if (mine) {
       body.append(el('div', { style: 'font-weight:700;margin:12px 0 4px', text: '🌾 내 농장' }));
-      body.append(line(`농사 포인트 ${fmtPoints(pointsOf(fd))} · 수확 ${harvestsOf(fd)}번`));
+      body.append(line(`가진 농사 포인트 ${fmtPoints(pointsOf(fd))} · 지금까지 수확 ${harvestsOf(fd)}번`));
+      body.append(line(`농사 포인트는 수확하면 쌓이고, ${CROPS.filter((c) => c.needPoints).map((c) => `${c.name}를 심을 때(-${c.needPoints}P)`).join('·')}와 날라차기를 쓸 때(-${KICK_SPEND_POINTS}P) 줄어요.`, true));
       const tier = w.home.tier;
       body.append(line(`🌱 밭 ${plotCount(tier, expansionsOf(fd))}/${PLOT_MAX}칸${tier < HOME_MAX_TIER ? ' · 벽돌집이 되면 밭을 늘릴 수 있어요' : nextExpansion(tier, fd) ? ' · 잠긴 밭 앞에서 F 를 누르면 늘릴 수 있어요' : ''}`));
     }

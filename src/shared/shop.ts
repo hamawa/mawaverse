@@ -242,6 +242,8 @@ export type BatKind = 0 | 1 | 2; // 0 안 씀 · 1 빠따 · 2 어둠의 빠따 
 export const BAT_CHECK_MS = 1500;
 // 날라차기 (상점 장비 칸에서 장착만 한다. 배우는 값 없음): 발동 한 번마다 농사 포인트와 함께 어둠의 빠따 가격(기본 3000코인)을 낸다. 규칙은 config/prices/darkbat 을 본다
 export const KICK_GEAR = { icon: '🦶', name: '날라차기' };
+// 쓸 때마다 드는 것 (상점 줄·장착 알림이 같은 글을 쓴다. 2026-12-02: "농사 포인트 5P + 💰 3,000" 은 얻는 것인지 드는 것인지 애매했다)
+export const kickCostText = (points: number, coins: number): string => `쓸 때마다 농사 포인트 -${points}P · 코인 -${Math.floor(coins).toLocaleString('ko-KR')} (빗나가도 나가요)`;
 // 규칙(tools/gen-rules.cjs KICK_PRICE · database.rules.json farms/$uid/k/t)과 같은 판정: 가격표 칸이 1 이상의 정수일 때만 그 값, 아니면(없음·0·음수·소수) 기본 3000
 export function kickCoinPrice(prices?: Record<string, number> | null): number {
   const p = prices?.[DARK_BAT.id];

@@ -937,3 +937,24 @@ test('밭 F: 화면은 밭의 상태에 맞는 일을 바로 하고, 누르고 �
   for (const s of ["if (a === 'buy') openPlotShop(w);", "else if (a === 'till') void startWork(w, i, 't');", "else if (a === 'water') void startWork(w, i, 'w');", "else if (a === 'plant') openPlantPicker(w, i);", "else if (a === 'harvest') void harvest(w, i);"]) assert.ok(ui.includes(s), s);
   assert.equal(/갈기 \(\$\{WORK_MS \/ 1000\}초\)`, 't'\)/.test(ui), false, '창 안의 갈기 단추는 없다');
 });
+
+// ---- 문구: 드는 것과 얻는 것 (2026-12-02 저장소 주인 요청: "포인트가 소모되는 건지 아닌지 애매하다") ----
+test('문구: 얻는 것은 +, 드는 것은 - 로 적고 무엇의 숫자인지 이름을 붙인다', async () => {
+  assert.equal(F.gainText(400, 2), '코인 +400 · 농사 포인트 +2P');
+  assert.equal(F.gainText(4500, 8), '코인 +4,500 · 농사 포인트 +8P');
+  const byKey = Object.fromEntries(F.CROPS.map((c) => [c.key, c]));
+  assert.equal(F.plantCostText(byKey.lettuce), '드는 것 없음');
+  assert.equal(F.plantCostText(byKey.potato), '드는 것 없음');
+  assert.equal(F.plantCostText(byKey.strawberry), '농사 포인트 -4P (소모)');
+  const S = await import('../src/shared/shop.ts');
+  assert.equal(S.kickCostText(5, 3000), '쓸 때마다 농사 포인트 -5P · 코인 -3,000 (빗나가도 나가요)');
+  const read = (p) => readFileSync(new URL(p, import.meta.url), 'utf8').split('\r').join('');
+  const ui = read('../src/game/farmui.ts'), shop = read('../src/game/shopui.ts'), world = read('../src/game/world.ts');
+  // 부호·이름 없이 "💰 400 + 2P" · "필요 4P" 처럼 적던 글이 남아 있지 않다
+  assert.equal(/\+ \$\{[a-z.]*points\}P/.test(ui), false, '밭 창: 부호 없는 "+ nP"');
+  assert.equal(ui.includes('필요 농사 포인트'), false);
+  assert.equal(shop.includes('사용할 때마다 농사 포인트'), false, '상점의 날라차기 줄');
+  for (const s of ['심을 때: ${plantCostText(c)}', '수확하면: ${gainText(c.coins, c.points)}', '가진 농사 포인트 ${fmtPoints(pointsOf(fd))} · 지금까지 수확 ${harvestsOf(fd)}번', '수확! ${gainText(r.coins, r.points)}']) assert.ok(ui.includes(s), s);
+  assert.ok(shop.includes('kickCostText(KICK_SPEND_POINTS, kickCoinPrice(prices))'));
+  assert.ok(world.includes('날라차기를 장착했습니다. ${kickCostText(KICK_SPEND_POINTS, kickCoinPrice(this.config.prices))}'), '장착할 때 드는 것을 알린다');
+});

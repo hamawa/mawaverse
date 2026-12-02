@@ -71,7 +71,7 @@ import { fmtGold } from '../shared/mine';
 import { openDigMap } from './digui';
 import { fmtLeft } from '../shared/contest';
 import { openShop } from './shopui';
-import { MAWAPHONE_ID, batResultText, BAT_CHECK_MS, type BatKind, PET_NAME_FEE, PET_NAME_MAX, cleanPetName, rodTierOf, ROD_GOODS, fmtCoins, AVATAR_FEE, NICK_FEE, AVATAR_TICKET, NICK_TICKET, priceOf, PUSH_COOLDOWN_BY_TIER, pushTierOf, itemById, PET_IDS, petLevel, petGuard, guardedOf, kickCoinPrice, guardBrokenOf, assignBats, GUARD_BREAK_MS, SKI_GLOVES_ID, SKI_GLOVES_EQ, CUSTOM_TITLE_ID, TITLE_NAME_FEE, TITLE_NAME_MAX, cleanTitleName, titleNameError } from '../shared/shop';
+import { MAWAPHONE_ID, batResultText, BAT_CHECK_MS, type BatKind, PET_NAME_FEE, PET_NAME_MAX, cleanPetName, rodTierOf, ROD_GOODS, fmtCoins, AVATAR_FEE, NICK_FEE, AVATAR_TICKET, NICK_TICKET, priceOf, PUSH_COOLDOWN_BY_TIER, pushTierOf, itemById, PET_IDS, petLevel, petGuard, guardedOf, kickCoinPrice, kickCostText, guardBrokenOf, assignBats, GUARD_BREAK_MS, SKI_GLOVES_ID, SKI_GLOVES_EQ, CUSTOM_TITLE_ID, TITLE_NAME_FEE, TITLE_NAME_MAX, cleanTitleName, titleNameError } from '../shared/shop';
 import { SnowfightState, snowGateAt, snowfightAction, SNOW_PACK_HINT, SNOW_THROW_HINT, type SnowGate } from './snowfight';
 import { TASK_FOOTPRINT, FOG_RADIUS, MAFIA_VIEW } from '../shared/mafia';
 import { dirVec, frontTiles } from './area';
@@ -1611,7 +1611,7 @@ export class World implements WorldCtx {
   setKick(on: boolean): void {
     this.kickOn = on;
     try { localStorage.setItem('mv-kick', on ? '1' : '0'); } catch { /* ignore */ }
-    this.toast(on ? '🦶 날라차기를 장착했습니다.' : '👊 날라차기를 해제했습니다. 밀치기로 돌아왔습니다.');
+    this.toast(on ? `🦶 날라차기를 장착했습니다. ${kickCostText(KICK_SPEND_POINTS, kickCoinPrice(this.config.prices))}` : '👊 날라차기를 해제했습니다. 밀치기로 돌아왔습니다.');
   }
   private kicking = false;
   // 마피아 게임에 낀 사람(유령 포함)은 날라차기를 쓰지도 맞지도 않는다 (2026-12-01 저장소 주인 결정): 구경꾼이 참가자를 날려 판을 흔들거나,
@@ -1645,7 +1645,7 @@ export class World implements WorldCtx {
     const cd = PUSH_COOLDOWN_BY_TIER[pushTierOf(this.profile.own)] ?? PUSH_COOLDOWN_MS;
     if (now - me.lastPushAt < cd) { this.toast(`밀치기는 ${Math.ceil((cd - (now - me.lastPushAt)) / 1000)}초 후에 가능합니다.`, true); return; }
     const price = kickCoinPrice(this.config.prices);
-    if (this.farm.points < KICK_SPEND_POINTS) { this.toast('농사 포인트가 모자랍니다.', true); return; }
+    if (this.farm.points < KICK_SPEND_POINTS) { this.toast(`농사 포인트가 모자랍니다. 날라차기는 한 번에 ${KICK_SPEND_POINTS}P 가 듭니다. (가진 것 ${this.farm.points}P)`, true); return; }
     if (this.wallet.balance < price) { this.toast(`코인이 모자랍니다. 날라차기는 한 번에 ${fmtCoins(price)}가 듭니다.`, true); return; }
     const [dx, dy] = dirVec(me.dir);
     const plan = planKick(me.x, me.y, dx, dy, this.kickProbe);
@@ -2007,7 +2007,7 @@ export class World implements WorldCtx {
       uid: this.uid, profile: this.profile, wallet: this.wallet, config: this.config, toast: (m, e) => this.toast(m, e),
       onlineList: () => [...this.players.values()].map((p) => ({ uid: p.uid, nick: p.st.n })),
       previewFx: (id) => this.previewFx(id),
-      kick: { on: () => this.kickOn, set: (on) => this.setKick(on) },
+      kick: { on: () => this.kickOn, set: (on) => this.setKick(on), points: () => this.farm.points },
       namePet: (id) => { void this.petNameFlow(id); },
       nameTitle: () => { void this.titleNameFlow(); },
       // 달성 칭호의 조건 (2026-11-25): 내 도감의 마릿수를 더한다. 칭호 탭을 처음 열 때 한 번 읽는다
