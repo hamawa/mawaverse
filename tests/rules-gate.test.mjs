@@ -1765,6 +1765,18 @@ await expect('게시판: 일반 사용자가 패치 노트 알림 칸 읽기', '
   await root.ref().update({ users: null, wallet: null, 'fish/contest': null, 'fish/cprize': null, 'fish/defs': null, 'bug/defs': null, 'approved/THIRD': null, 'approved/OTHER': null });
 }
 
+// ---------- 보물 지도 (2026-12-03, v79: 코인 20배): 한 자리의 기록은 보물 상자(2,000)까지, 한 번만, 내 것만 ----------
+{
+  const SV = { '.sv': 'timestamp' };
+  await root.ref().update({ 'approved/OK': true, 'approved/OTHER': true, 'config/hoursBlock': null, dig: null });
+  await expect('보물 지도: 보물 상자 2,000', 'allow', () => ok.ref('dig/20261203/OK/0').set({ c: 2000, at: SV }));
+  await expect('보물 지도: 동전 주머니 1,000', 'allow', () => ok.ref('dig/20261203/OK/1').set({ c: 1000, at: SV }));
+  await expect('보물 지도: 2,000 넘게', 'deny', () => ok.ref('dig/20261203/OK/2').set({ c: 2001, at: SV }));
+  await expect('보물 지도: 같은 자리를 다시', 'deny', () => ok.ref('dig/20261203/OK/0').set({ c: 10, at: SV }));
+  await expect('보물 지도: 남의 기록', 'deny', () => other.ref('dig/20261203/OK/3').set({ c: 10, at: SV }));
+  await root.ref().update({ dig: null, 'approved/OTHER': null });
+}
+
 // ---------- 치장템 판매 (2026-11-26): 보관함 칸을 false 로 내리면서 환불을 받는다 (shop.ts sellPrice, wallet.ts sellItem) ----------
 {
   await setNow('2026-11-14 12:00:00');

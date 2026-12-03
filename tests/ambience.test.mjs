@@ -1353,3 +1353,25 @@ test('크리스마스 한정 셋째 묶음 (2026-12-01, v72): 머리를 감싸�
   assert.ok(rulesTxt.includes('px/petginger'), '규칙 원본에 새 펫 (node tools/gen-rules.cjs final)');
   assert.equal(rulesTxt.includes('"nr"'), false, '탑승 칸은 규칙에서 뺐다');
 });
+
+// 보물 지도·룰렛 20배 (2026-12-03, v79, 저장소 주인 요청: "소소하게 돈 버는 느낌"): 화면의 값과 규칙의 상한이 같아야 한다
+//  (규칙의 상한보다 크게 주면 보물 기록·룰렛 쓰기가 통째로 거부된다)
+test('보물 지도·룰렛: 화면의 값과 규칙의 상한이 같다', async () => {
+  const read = (p) => readFileSync(new URL(p, import.meta.url), 'utf8');
+  const { ROULETTE, ROULETTE_MAX, ROULETTE_ANNOUNCE } = await import('../src/shared/roulette.ts');
+  const top = Math.max(...ROULETTE.map((s) => s.v));
+  assert.equal(top, ROULETTE_MAX, '룰렛의 가장 큰 칸 = ROULETTE_MAX');
+  assert.equal(Number(/const ROULETTE_MAX = (\d+);/.exec(read('../tools/gen-rules.cjs'))[1]), ROULETTE_MAX, '지갑 규칙 생성기의 룰렛 상한');
+  assert.ok(read('../database.rules.json').includes(`<= ${ROULETTE_MAX} &&`), '규칙 원본에 룰렛 상한 (node tools/gen-rules.cjs final)');
+  assert.ok(ROULETTE_ANNOUNCE >= 500, '룰렛 공지는 규칙(roulette/feed)이 500 이상만 받는다');
+  const ev = ROULETTE.reduce((s, x) => s + x.v * x.w, 0) / ROULETTE.reduce((s, x) => s + x.w, 0);
+  assert.ok(ev > 800 && ev < 1000, `룰렛 기대값 약 912 (지금 ${ev})`);
+  // 보물 지도: dig.ts 는 Firebase 를 불러서 글자로 읽는다
+  const dig = read('../src/game/dig.ts');
+  const num = (name) => Number(new RegExp(`${name} = (\\d+)`).exec(dig)[1]);
+  const box = num('DIG_BOX_COINS'), max = num('DIG_COIN_MAX');
+  assert.equal(box, 2000);
+  assert.ok(max <= box, '동전 주머니는 보물 상자보다 작다');
+  const digRule = JSON.parse(read('../database.rules.json')).rules.dig.$day.$uid.$i['.validate'];
+  assert.ok(digRule.includes(`newData.child('c').val() <= ${box} `), '규칙 dig/$day/$uid/$i 의 코인 상한 = 보물 상자');
+});

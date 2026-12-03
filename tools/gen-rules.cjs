@@ -21,6 +21,7 @@ const bIs = (id) => `newData.child('b').val() == '${id}'`;
 // 펫 종류 (shared/shop.ts 의 PET_IDS 와 같아야 한다). 먹이 쓰기에서 pp 에 적은 펫만 px 가 오르고 나머지는 그대로
 const PET_IDS = ['petdog', 'petcat', 'petchick', 'petrabbit', 'petslime', 'petturtle', 'pethamster', 'petparrot', 'petginger'];
 const PET_FOOD_STEP = 4;  // 먹이 하나마다 다음 먹이 +4 코인 (shared/shop.ts 의 PET_FOOD_STEP 과 같아야 한다)
+const ROULETTE_MAX = 20000; // 룰렛 한 번의 최고 당첨 (shared/roulette.ts 의 ROULETTE_MAX 와 같아야 한다. tests/ambience.test.mjs 가 대조)
 const pxSame = PET_IDS.map((id) => `${n('px/' + id)} == ${d('px/' + id)}`).join(' && ');
 // 강화 주문서(es)·성(rs): 안 사면 es 는 늘 수 없고, rs 는 "es 가 1 줄어드는 쓰기"에서만 +1 또는 0 으로 바뀐다 (2026-11-10)
 const esNoUp = `${n('es')} <= ${d('es')}`, rsSame = `${n('rs')} == ${d('rs')}`;
@@ -81,10 +82,10 @@ function walletValidate(pre = '') {
   // 잔액 증가 ≤ 획득 − 사용
   const balance = `newData.child('c').val() - ${d('c')} <= ${dE} - ${dS}`;
   // 획득 (2026-11-10 속도 상한 삭제: 한 번 200·10분 3000 상한과 신화 md 분기를 없앴다. 정상 플레이에서 지급이 막히는 일이 있어서. 옛 wt/we/md 칸은 숫자면 그대로 둔다)
-  //  - 룰렛: 날짜(rd)가 오늘로 바뀌는 쓰기 한 번에 1000 까지
+  //  - 룰렛: 날짜(rd)가 오늘로 바뀌는 쓰기 한 번에 ROULETTE_MAX 까지 (shared/roulette.ts 와 같은 값. 2026-12-03 v79 에 1000 → 20000)
   //  - 보통 획득: rd 가 그대로인 쓰기 (금액 제한 없음)
   //  (옛 5마리 경마의 배당 수령 갈래와 cr·cb·ch·ca 조건은 2026-12-01 에 뺐다: 판은 11-24 에 없앴고 안 받은 배당이 없었다)
-  const roulette = `(${n('rd')} != ${d('rd')} && ${n('rd')} == ${TODAY} && ${dE} <= 1000 && ${icSame})`;
+  const roulette = `(${n('rd')} != ${d('rd')} && ${n('rd')} == ${TODAY} && ${dE} <= ${ROULETTE_MAX} && ${icSame})`;
   const normal = `(${n('rd')} == ${d('rd')} && ${icSame})`;
   // 즉석 게임 정산 (2026-11-12): ic 가 그 판의 it 로 바뀌는 쓰기 한 번. 받는 돈은 it 에서 계산한 결과와 정확히 같아야 한다 (꽝이면 0).
   //  잭팟이면 쌓인 금액을 통째로 받고, 같은 쓰기에서 slot/jp 를 시작 금액으로 되돌려야 한다

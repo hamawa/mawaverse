@@ -11,9 +11,10 @@ import { sfx } from './audio';
 export const DIG_SPOTS = 5;          // 하루 자리 수
 export const DIG_MS = 1500;          // 삽질 시간
 export const DIG_HINT_RADIUS = 4;    // 지도에 표시하는 원 반경 (칸)
-export const DIG_BOX_COINS = 100;    // 보물 상자
+// 코인은 2026-12-03 (v79, 저장소 주인 요청: "소소하게 돈 버는 느낌")에 20배로 올렸다 (전에는 상자 100 · 동전 10~50). 다 파면 하루 약 3,900
+export const DIG_BOX_COINS = 2000;   // 보물 상자. 규칙의 dig/$day/$uid/$i 가 이 값까지만 받는다 (tests/ambience 가 대조)
 export const DIG_JUNK_CHANCE = 0.2;  // 꽝 확률 (보물 상자 자리 제외)
-export const DIG_COIN_MIN = 10, DIG_COIN_MAX = 50;
+export const DIG_COIN_MIN = 200, DIG_COIN_MAX = 1000;
 
 export interface DigSpot { i: number; x: number; y: number; box: boolean; cx: number; cy: number } // cx,cy = 지도에 그리는 원의 중심 (자리에서 조금 비켜 있다)
 export interface DigRecord { c: number; at: number }                                             // dig/{day}/{uid}/{i}: 받은 코인, 시각
@@ -42,7 +43,7 @@ export function dailySpots(m: MapData, day = dayKey()): DigSpot[] {
   return spots;
 }
 
-// 보물 지도: 매일 5곳. 그 칸에 서서 F → 1.5초 삽질 → 코인(10~50) / 꽝 / 보물 상자(100 + 전체 공지). 각자 하루 한 번씩
+// 보물 지도: 매일 5곳. 그 칸에 서서 F → 1.5초 삽질 → 코인(DIG_COIN_MIN~MAX) / 꽝 / 보물 상자(DIG_BOX_COINS + 전체 공지). 각자 하루 한 번씩
 export class DigMgr {
   spots: DigSpot[] = [];
   dug = new Set<number>();
@@ -57,7 +58,7 @@ export class DigMgr {
     void this.refresh();
     this.feedUnsub = onNewChild('dig/feed', serverNow(), 5, (s) => {
       const e = s.val() as DigFeed;
-      this.w.events.emit('log', { channel: 'notice', from: '', text: `💎 ${e.n} 님이 오늘의 보물 상자를 찾았습니다! (+${DIG_BOX_COINS}코인)`, ts: e.ts || serverNow() });
+      this.w.events.emit('log', { channel: 'notice', from: '', text: `💎 ${e.n} 님이 오늘의 보물 상자를 찾았습니다! (+${DIG_BOX_COINS.toLocaleString('ko-KR')}코인)`, ts: e.ts || serverNow() });
     });
   }
   stop(): void { this.feedUnsub?.(); this.feedUnsub = null; this.digging = null; }
@@ -104,9 +105,9 @@ export class DigMgr {
     const w = this.w;
     this.dug.add(s.i);
     let coins = 0, text = '';
-    if (s.box) { coins = DIG_BOX_COINS; text = `💎 보물 상자! +${coins}코인`; }
+    if (s.box) { coins = DIG_BOX_COINS; text = `💎 보물 상자! +${coins.toLocaleString('ko-KR')}코인`; }
     else if (Math.random() < DIG_JUNK_CHANCE) { coins = 0; text = ['🪱 지렁이만 나왔다… 꽝!', '🥾 누가 묻어둔 장화. 꽝!', '📎 녹슨 클립 한 개. 꽝!'][Math.floor(Math.random() * 3)]; }
-    else { coins = DIG_COIN_MIN + Math.floor(Math.random() * (DIG_COIN_MAX - DIG_COIN_MIN + 1)); text = `💰 동전 주머니! +${coins}코인`; }
+    else { coins = DIG_COIN_MIN + Math.floor(Math.random() * (DIG_COIN_MAX - DIG_COIN_MIN + 1)); text = `💰 동전 주머니! +${coins.toLocaleString('ko-KR')}코인`; }
     w.setBubble(w.uid, { text: s.box ? '💎!' : coins ? '💰' : '🪱', kind: 'near', at: performance.now() });
     sfx(s.box ? 'win' : coins ? 'coin' : 'junk', { k: 2 });
     w.events.emit('log', { channel: 'sys', from: '', text: `⛏ ${text} (오늘 ${this.dug.size}/${this.spots.length}곳)`, ts: serverNow() });

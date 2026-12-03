@@ -63,9 +63,12 @@ await expect('deny', 'A9 옛 칸(wt/we/md)을 그대로 둔 채 획득: 2026-12-
 await seed({ c: 0, e: 0 });
 await expect('deny', 'D13 날짜를 엉뚱한 값으로 바꾸며 +1000', () => W({ c: 1000, e: 1000, rd: kstToday() + 86400000 }));
 await expect('deny', 'D14 날짜를 문자열로 바꾸며 +1000', () => W({ c: 1000, e: 1000, rd: 'aaaaaaaa' }));
+await expect('deny', 'D15a 오늘 룰렛 +20001 (상한 20,000: shared/roulette.ts ROULETTE_MAX)', () => W({ c: 20001, e: 20001, rd: kstToday() }));
 await expect('allow', 'D15 오늘 룰렛 +1000', () => W({ c: 1000, e: 1000, rd: kstToday() }));
 w = await cur();
 await expect('allow', 'D16 같은 날 rd 그대로 +1000 (2026-11-10 획득 상한이 없어져 보통 획득과 구분 못 함. 룰렛 중복은 클라이언트가 rd 로 막는다)', () => W({ ...w, c: 2000, e: 2000 }));
+await seed({ c: 0, e: 0 });
+await expect('allow', 'D15b 오늘 룰렛 +20000 (2026-12-03 v79 의 가장 큰 칸)', () => W({ c: 20000, e: 20000, rd: kstToday() }));
 await seed({ c: 0, e: 0, rd: '20261105' });
 await expect('allow', 'D17 옛 문자열 날짜에서 오늘로 (+500)', () => W({ c: 500, e: 500, rd: kstToday() }));
 // E. 사용

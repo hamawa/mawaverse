@@ -1,10 +1,11 @@
-// 하루 한 번 룰렛: 꽝 없음, 5~500코인, 아주 드물게 1000. 기대값 약 46코인/일 (DOM/Firebase 의존 없음)
+// 하루 한 번 룰렛: 꽝 없음, 100~10,000코인, 아주 드물게 20,000. 기대값 약 912코인/일 (DOM/Firebase 의존 없음)
+// 2026-12-03 (v79, 저장소 주인 요청: "소소하게 돈 버는 느낌"): 칸마다 20배. 확률은 그대로다 (전에는 5~1,000, 기대값 약 46)
 export interface RouletteSeg { v: number; w: number }
 export const ROULETTE: RouletteSeg[] = [
-  { v: 5, w: 30 }, { v: 10, w: 25 }, { v: 20, w: 18 }, { v: 50, w: 12 }, { v: 100, w: 8 }, { v: 200, w: 4.5 }, { v: 500, w: 2 }, { v: 1000, w: 0.5 },
+  { v: 100, w: 30 }, { v: 200, w: 25 }, { v: 400, w: 18 }, { v: 1000, w: 12 }, { v: 2000, w: 8 }, { v: 4000, w: 4.5 }, { v: 10000, w: 2 }, { v: 20000, w: 0.5 },
 ];
-export const ROULETTE_MAX = 1000;          // 지갑 규칙: 룰렛 날짜가 바뀌는 쓰기 한 번만 이만큼까지 증가 허용
-export const ROULETTE_ANNOUNCE = 500;      // 이 이상이면 전체 공지
+export const ROULETTE_MAX = 20000;         // 지갑 규칙: 룰렛 날짜가 바뀌는 쓰기 한 번만 이만큼까지 증가 허용 (tools/gen-rules.cjs 의 roulette 와 같은 값)
+export const ROULETTE_ANNOUNCE = 10000;    // 이 이상이면 전체 공지 (규칙의 roulette/feed 는 500 이상만 본다)
 
 // 가중치로 칸 하나를 고른다 (인덱스)
 export function rollRoulette(rand = Math.random): number {

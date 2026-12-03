@@ -13,11 +13,11 @@ export interface RouletteHost { uid: string; nick: string; wallet: WalletMgr; to
 
 const COLORS = ['#3f6b4a', '#5a4a2f', '#2f4f6b', '#6b2f5a', '#4a6b2f', '#6b5a2f', '#2f6b66', '#7a3b2f'];
 
-// 500 이상 당첨 공지 구독 (입장 뒤의 것만)
+// 큰 당첨 공지 구독 (입장 뒤의 것만. 룰렛은 ROULETTE_ANNOUNCE 이상, 슬롯 잭팟·트리플 세븐도 같은 자리로 온다)
 export function watchRouletteFeed(w: WorldCtx): () => void {
   return onNewChild('roulette/feed', serverNow(), 5, (s) => {
     const e = s.val() as RouletteFeed;
-    const text = e.k === 'jp' ? `💎 ${e.n} 님이 슬롯 잭팟 ${Math.floor(e.v).toLocaleString('ko-KR')}코인을 터뜨렸습니다!` : e.k === '777' ? `7️⃣ ${e.n} 님이 슬롯에서 트리플 세븐! ${Math.floor(e.v).toLocaleString('ko-KR')}코인` : `🎰 ${e.n} 님이 오늘의 룰렛에서 ${e.v}코인을 뽑았습니다!`;
+    const text = e.k === 'jp' ? `💎 ${e.n} 님이 슬롯 잭팟 ${Math.floor(e.v).toLocaleString('ko-KR')}코인을 터뜨렸습니다!` : e.k === '777' ? `7️⃣ ${e.n} 님이 슬롯에서 트리플 세븐! ${Math.floor(e.v).toLocaleString('ko-KR')}코인` : `🎰 ${e.n} 님이 오늘의 룰렛에서 ${Math.floor(e.v).toLocaleString('ko-KR')}코인을 뽑았습니다!`;
     w.events.emit('log', { channel: 'notice', from: '', text, ts: e.ts || serverNow() });
   });
 }
@@ -42,8 +42,8 @@ export function openRoulette(h: RouletteHost): void {
       c.fillStyle = i === hi ? '#ffd84d' : COLORS[i % COLORS.length]; c.fill();
       c.strokeStyle = 'rgba(255,255,255,0.25)'; c.lineWidth = 1; c.stroke();
       c.save(); c.translate(cx, cy); c.rotate(a0 + seg / 2); c.textAlign = 'right'; c.textBaseline = 'middle';
-      c.fillStyle = i === hi ? '#2b2200' : '#fff'; c.font = `bold ${ROULETTE[i].v >= 1000 ? 15 : 14}px sans-serif`;
-      c.fillText(String(ROULETTE[i].v), r - 10, 0); c.restore();
+      c.fillStyle = i === hi ? '#2b2200' : '#fff'; c.font = `bold ${ROULETTE[i].v >= ROULETTE_ANNOUNCE ? 15 : 14}px sans-serif`;
+      c.fillText(ROULETTE[i].v.toLocaleString('ko-KR'), r - 10, 0); c.restore();
     }
     c.beginPath(); c.arc(cx, cy, 22, 0, Math.PI * 2); c.fillStyle = '#16211b'; c.fill(); c.strokeStyle = '#ffd84d'; c.lineWidth = 2; c.stroke();
     c.fillStyle = '#ffd84d'; c.font = 'bold 12px sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('코인', cx, cy);
@@ -51,7 +51,7 @@ export function openRoulette(h: RouletteHost): void {
     c.beginPath(); c.moveTo(cx - 10, 2); c.lineTo(cx + 10, 2); c.lineTo(cx, 20); c.closePath(); c.fillStyle = '#ff6b6b'; c.fill(); c.strokeStyle = '#fff'; c.stroke();
   };
   draw(0);
-  const info = el('div', { class: 'muted', style: 'text-align:center;margin:8px 0 6px', text: '하루에 한 번, 꽝 없음. 5코인부터 1,000코인까지!' });
+  const info = el('div', { class: 'muted', style: 'text-align:center;margin:8px 0 6px', text: `하루에 한 번, 꽝 없음. ${ROULETTE[0].v.toLocaleString('ko-KR')}코인부터 ${ROULETTE[ROULETTE.length - 1].v.toLocaleString('ko-KR')}코인까지!` });
   const btn = el('button', { class: 'btn primary', style: 'display:block;margin:0 auto', text: '돌리기' });
   const result = el('div', { class: 'roulette-result' });
   body.append(cv, info, btn, result);
@@ -81,10 +81,10 @@ export function openRoulette(h: RouletteHost): void {
       const ok = await h.wallet.claimRoulette(prize);
       if (!ok) { result.textContent = '오늘은 이미 돌렸어요. 내일 다시!'; btn.textContent = '오늘은 돌렸어요'; return; }
       result.textContent = `🎉 ${fmtCoins(prize)} 당첨!`;
-      sfx('win', { k: prize >= 500 ? 2 : 0 });
+      sfx('win', { k: prize >= ROULETTE_ANNOUNCE ? 2 : 0 });
       btn.textContent = '내일 또 만나요';
-      h.toast(`🎰 룰렛 ${prize}코인 당첨!`);
-      h.log(`🎰 오늘의 룰렛: ${prize}코인 (지갑 ${fmtCoins(h.wallet.balance)})`);
+      h.toast(`🎰 룰렛 ${prize.toLocaleString('ko-KR')}코인 당첨!`);
+      h.log(`🎰 오늘의 룰렛: ${prize.toLocaleString('ko-KR')}코인 (지갑 ${fmtCoins(h.wallet.balance)})`);
       h.stat('roulette');
       if (prize >= ROULETTE_ANNOUNCE) {
         const feed: RouletteFeed = { u: h.uid, n: h.nick, v: prize, ts: serverTimestamp() as unknown as number };
