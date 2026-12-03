@@ -117,6 +117,12 @@ const CUSTOMS: [string, CustomId, string][] = [
   ['x65', 'fox', '종이접기 여우'],
   ['x66', 'keeper', '밤길 등불지기'],
   ['x67', 'croc', '악어'],
+  // 2026-12-03 시트로 받은 캐릭터 5종 (sprites/sheets.ts). 시트 파일 이름은 x62~x66 이었지만 그 번호는 위의 캐릭터가 쓰고 있어 x68~x72 로 붙였다
+  ['x68', 'raccoon', '너구리'],
+  ['x69', 'shark', '상어'],
+  ['x70', 'sunfish', '개복치'],
+  ['x71', 'snowman', '눈사람'],
+  ['x72', 'nugget', '금덩이'],
 ];
 CUSTOMS.forEach(([id, customId, name]) => PRESETS.push({ id, group: 'x', name, params: { kind: 'custom', id: customId } }));
 

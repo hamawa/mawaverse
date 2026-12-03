@@ -26,7 +26,9 @@ export interface CreatureParams {
   eye: string;
 }
 
-export type CustomId = 'armor' | 'diver' | 'post' | 'fox' | 'keeper' | 'croc';
+// 시트로 받은 캐릭터 (sprites/sheets.ts. 그림을 글자로 옮겨 둔 것)
+export type SheetId = 'raccoon' | 'shark' | 'sunfish' | 'snowman' | 'nugget';
+export type CustomId = 'armor' | 'diver' | 'post' | 'fox' | 'keeper' | 'croc' | SheetId;
 
 export interface CustomParams {
   kind: 'custom';

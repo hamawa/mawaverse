@@ -1,6 +1,7 @@
 import { PixelBuf } from '../pixel';
 import { FRAME_W, FRAME_H, type CustomId, type Pose } from './types';
 import type { Dir } from '../../shared/types';
+import { drawSheet, isSheetId } from './sheets';
 
 const INK = '#262626';
 
@@ -34,8 +35,9 @@ function poly(b: PixelBuf, c: string, points: ReadonlyArray<Pt>, dx = 0, dy = 0)
 }
 
 export function drawCustom(id: CustomId, dir: Dir, frame: number, pose: Pose): PixelBuf {
-  const b = new PixelBuf(FRAME_W, FRAME_H);
   const d: Dir = dir === 2 ? 1 : dir;
+  if (isSheetId(id)) return drawSheet(id, d, frame, pose); // 시트로 받은 캐릭터 (sheets.ts)
+  const b = new PixelBuf(FRAME_W, FRAME_H);
   const side = d === 1, back = d === 3;
   frame = frame & 3;
   const step = frame === 1 ? 1 : frame === 3 ? -1 : 0;

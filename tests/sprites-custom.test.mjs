@@ -398,3 +398,83 @@ test('기계날개는 월드 렌더와 잔상에서 캐릭터 몸 뒤로 그려�
   );
   assert.ok(hexAt(ghostWing._pixels, padWing - 8, 16 + 6, ghostWing.width) !== null, '잔상에서도 바깥쪽 기계날개가 그려진다');
 });
+
+// ---- 시트로 받은 캐릭터 5종 (2026-12-03, sprites/sheets.ts): 원본 시트를 글자로 옮긴 그림 ----
+const SHEET_EXPECTED = [
+  ['x68', 'raccoon', '너구리'],
+  ['x69', 'shark', '상어'],
+  ['x70', 'sunfish', '개복치'],
+  ['x71', 'snowman', '눈사람'],
+  ['x72', 'nugget', '금덩이'],
+];
+
+test('시트 캐릭터 5종: x68~x72 로 고를 수 있고 글자 그림의 모양이 맞다 (36줄 · 줄마다 세 칸 · 팔레트에 있는 글자만)', async () => {
+  const { SHEET_IDS, sheetArt } = await import('../src/game/sprites/sheets.ts');
+  assert.deepEqual([...SHEET_IDS].sort(), SHEET_EXPECTED.map(([, s]) => s).sort());
+  for (const [id, sid, name] of SHEET_EXPECTED) {
+    const p = presetById(id);
+    assert.equal(p.id, id);
+    assert.equal(p.group, 'x');
+    assert.equal(p.name, name);
+    assert.deepEqual(p.params, { kind: 'custom', id: sid });
+    const art = sheetArt(sid);
+    for (const c of Object.values(art.pal)) assert.match(c, /^#[0-9a-f]{6}$/, `${sid} 빛깔 ${c}`);
+    assert.equal(art.pal.k, '#262626', `${sid} 외곽선`);
+    for (const key of ['front', 'side', 'back']) {
+      const rows = art[key];
+      assert.equal(rows.length, FRAME_H, `${sid} ${key} 줄 수`);
+      for (const [y, line] of rows.entries()) {
+        assert.equal(line.length, FRAME_W * 3 + 2, `${sid} ${key} ${y}줄 길이`);
+        assert.equal(line[FRAME_W], ' ');
+        assert.equal(line[FRAME_W * 2 + 1], ' ');
+        for (const ch of line.replaceAll(' ', '')) assert.ok(ch === '.' || ch in art.pal, `${sid} ${key} ${y}줄의 '${ch}'`);
+      }
+      assert.ok(rows.some((l) => /[^. ]/.test(l)), `${sid} ${key} 비어 있음`);
+    }
+  }
+});
+
+test('시트 캐릭터: 걸음 2 는 서 있기와 같고 1·3 은 서로 다르며, 점프는 잘리지 않고 위로 올라간다', () => {
+  const top = (b) => { for (let y = 0; y < FRAME_H; y++) for (let x = 0; x < FRAME_W; x++) if (b.get(x, y)) return y; return -1; };
+  for (const [, sid] of SHEET_EXPECTED) {
+    const front = drawCustom(sid, 0, 0, 'none'), side = drawCustom(sid, 1, 0, 'none'), back = drawCustom(sid, 3, 0, 'none');
+    assert.equal(front.w, FRAME_W);
+    assert.equal(front.h, FRAME_H);
+    assert.ok(opaqueCount(front) > 100 && opaqueCount(side) > 100 && opaqueCount(back) > 100, sid);
+    assert.notDeepEqual(front.data, side.data);
+    assert.notDeepEqual(front.data, back.data);
+    assert.notDeepEqual(side.data, back.data);
+    assert.deepEqual(drawCustom(sid, 2, 0, 'none').data, side.data, '오른쪽(2)은 왼쪽 그림을 받는다 (뒤집기는 getSprite)');
+    for (const dir of [0, 1, 3]) {
+      const f0 = drawCustom(sid, dir, 0, 'none'), f1 = drawCustom(sid, dir, 1, 'none'), f2 = drawCustom(sid, dir, 2, 'none'), f3 = drawCustom(sid, dir, 3, 'none');
+      assert.deepEqual(f2.data, f0.data, `${sid} dir=${dir} 걸음 2`);
+      assert.notDeepEqual(f1.data, f0.data, `${sid} dir=${dir} 걸음 1`);
+      assert.notDeepEqual(f3.data, f0.data, `${sid} dir=${dir} 걸음 3`);
+      assert.notDeepEqual(f1.data, f3.data, `${sid} dir=${dir} 걸음 1/3`);
+      const jp = drawCustom(sid, dir, 0, 'jump');
+      assert.notDeepEqual(jp.data, f0.data, `${sid} dir=${dir} 점프`);
+      assert.equal(opaqueCount(jp), opaqueCount(f0), `${sid} dir=${dir} 점프에 잘린 칸이 없다`);
+      assert.ok(top(f0) - top(jp) >= 1 && top(f0) - top(jp) <= 2, `${sid} dir=${dir} 점프 높이`);
+    }
+    // 다른 포즈(잠·하트 등)는 서 있는 모습 그대로다 (표정이 없는 그림)
+    assert.deepEqual(drawCustom(sid, 0, 0, 'sleep').data, front.data);
+  }
+});
+
+test('시트 캐릭터: getSprite 가 빛깔·외곽선을 바꾸지 않고(자동 음영 없음), 오른쪽은 왼쪽을 뒤집은 그림이다', () => {
+  const restore = installCanvasStub();
+  try {
+    clearSpriteCache();
+    for (const [id, sid] of SHEET_EXPECTED) {
+      for (const dir of [0, 1, 3]) {
+        const want = drawCustom(sid, dir, 0, 'none'), got = getSprite(id, dir, 0, 'none')._pixels;
+        for (let y = 0; y < FRAME_H; y++) for (let x = 0; x < FRAME_W; x++) assert.equal(hexAt(got, x, y), want.get(x, y), `${id} dir=${dir} (${x},${y})`);
+      }
+      const lp = getSprite(id, 1, 1, 'none')._pixels, rp = getSprite(id, 2, 1, 'none')._pixels;
+      for (let y = 0; y < FRAME_H; y++) for (let x = 0; x < FRAME_W; x++) assert.equal(hexAt(rp, FRAME_W - 1 - x, y), hexAt(lp, x, y), `${id} 뒤집기 (${x},${y})`);
+      assert.equal(getThumb(id), getSprite(id, 0, 0, 'none'));
+    }
+  } finally {
+    restore();
+  }
+});
