@@ -1,0 +1,78 @@
+// 음식·술 캐릭터 둘째 묶음 (2026-12-04, x73~x97) 시험: 목록 자리, 모든 방향·걸음·포즈 그리기, 종마다 그림이 따로 있는지
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { registerHooks, stripTypeScriptTypes } from 'node:module';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+
+registerHooks({
+  resolve(spec, ctx, next) {
+    try { return next(spec, ctx); } catch (e) {
+      if (spec.startsWith('.') && !/\.[cm]?[jt]s$/.test(spec)) {
+        try { return next(`${spec}.ts`, ctx); } catch {}
+        return next(`${spec}/index.ts`, ctx);
+      }
+      throw e;
+    }
+  },
+  load(url, ctx, next) {
+    if (!url.startsWith('file:') || !url.endsWith('.ts')) return next(url, ctx);
+    return { format: 'module', source: stripTypeScriptTypes(readFileSync(fileURLToPath(url), 'utf8'), { mode: 'transform' }), shortCircuit: true };
+  },
+});
+
+const { PRESETS, presetById } = await import('../src/game/sprites/presets.ts');
+const { drawCreature } = await import('../src/game/sprites/creature.ts');
+const { FRAME_W, FRAME_H, OUTLINE } = await import('../src/game/sprites/types.ts');
+
+// 저장소 주인이 적어 준 순서 (체리·딸기·망고·보드카·위스키·와인은 시안을 보고 뺐다. 양파는 노란 것과 자색 둘)
+const EXPECTED = [
+  ['pizza', '피자'], ['burger', '햄버거'], ['fries', '감자튀김'], ['hotdog', '핫도그'], ['avocado', '아보카도'], ['chestnut', '밤'],
+  ['bread', '식빵'], ['croissant', '크루아상'], ['baguette', '바게트'], ['onion', '양파'], ['onion', '자색 양파'], ['garlic', '마늘'],
+  ['peanut', '땅콩'], ['broccoli', '브로콜리'], ['eggplant', '가지'], ['tomato', '토마토'], ['apple', '사과'], ['apple', '풋사과'],
+  ['beer', '맥주'], ['pear', '배'], ['peach', '복숭아'], ['pineapple', '파인애플'], ['banana', '바나나'], ['cheese', '치즈'], ['soju', '소주'],
+];
+const POSES = ['none', 'wave', 'sleep', 'cry', 'angry', 'laugh', 'yawn', 'jump', 'heart', 'dance', 'push'];
+const filled = (b) => b.data.filter(Boolean).length;
+const sig = (b) => b.data.map((c) => c || '.').join(',');
+
+test('음식 캐릭터 둘째 묶음: 맨 뒤에 x73~x97 로 붙는다 (앞 번호는 그대로)', () => {
+  const tail = PRESETS.slice(172);
+  assert.equal(tail.length, EXPECTED.length);
+  tail.forEach((p, i) => {
+    assert.equal(p.id, `x${73 + i}`);
+    assert.equal(p.group, 'x');
+    assert.equal(p.params.kind, 'creature');
+    assert.deepEqual([p.params.species, p.name], EXPECTED[i]);
+  });
+  assert.equal(presetById('x72').params.id, 'nugget', '시트 캐릭터의 마지막 번호는 그대로');
+  assert.equal(new Set(PRESETS.map((p) => p.id)).size, PRESETS.length);
+});
+
+test('음식 캐릭터 둘째 묶음: 모든 방향·걸음·포즈를 그리고, 얼굴은 앞·옆에만 있다', () => {
+  for (const p of PRESETS.slice(172)) {
+    for (const dir of [0, 1, 3]) for (let frame = 0; frame < 4; frame++) for (const pose of POSES) {
+      const b = drawCreature(p.params, dir, frame, pose);
+      assert.equal(b.w, FRAME_W); assert.equal(b.h, FRAME_H);
+      assert.ok(filled(b) > 120, `${p.name} ${dir}/${frame}/${pose}: 너무 작다`);
+      b.autoShade(-0.16).outline(OUTLINE);
+    }
+    const front = drawCreature(p.params, 0, 0, 'none'), back = drawCreature(p.params, 3, 0, 'none');
+    assert.ok(front.data.includes('#222'), `${p.name}: 앞모습에 눈이 있어야 한다`);
+    assert.ok(drawCreature(p.params, 1, 0, 'none').data.includes('#222'), `${p.name}: 옆모습에 눈이 있어야 한다`);
+    assert.ok(!back.data.includes('#222'), `${p.name}: 뒷모습에는 눈이 없어야 한다`);
+    assert.ok(back.data.slice(31 * FRAME_W).some(Boolean), `${p.name}: 발이 아래쪽에 있어야 한다`);
+  }
+});
+
+test('음식 캐릭터 둘째 묶음: 종마다 그림이 따로 있다 (모르는 종의 기본 그림으로 떨어지지 않는다)', () => {
+  const plain = sig(drawCreature({ kind: 'creature', species: '-', c1: '#e23b3b', c2: '#4d9a3a', c3: '#6b4423', eye: '#2b2b2b' }, 0, 0, 'none'));
+  const seen = new Map();
+  for (const p of PRESETS.slice(172)) {
+    const s = sig(drawCreature(p.params, 0, 0, 'none'));
+    assert.notEqual(sig(drawCreature({ ...p.params, species: '-' }, 0, 0, 'none')), s, `${p.name}: 기본 그림과 같다`);
+    assert.ok(!seen.has(s), `${p.name} 와 ${seen.get(s)} 의 그림이 같다`);
+    seen.set(s, p.name);
+  }
+  assert.ok(plain.length > 0);
+});

@@ -56,6 +56,19 @@ export function drawCreature(p: CreatureParams, dir: Dir, frame: number, pose: P
       b.hline(12 - half, y, half * 2, color);
     }
   };
+  // ---- 음식·술 둘째 묶음(2026-12-03)에서 쓰는 도구 ----
+  // 눈·입·볼을 한 번에 (입은 눈 4줄 아래, 볼은 2줄 아래)
+  const face = (y: number, mc: string) => { eyes(9, y, 14, '#222'); mouth(11, y + 4, mc); blush(y + 2); };
+  // 가운데(11|12 사이)를 기준으로 좌우 대칭인 한 줄
+  const row = (y: number, half: number, color: string) => b.hline(12 - half, y, half * 2, color);
+  const dots = (pts: number[][], color: string) => { for (const [x, y] of pts) b.px(x, y, color); };
+  // 이미 칠한 칸에만 타원 모양으로 덧칠한다 (과일의 붉은 빛·윤기. 몸 밖으로 번지지 않게)
+  const tint = (cx: number, cy: number, rx: number, ry: number, color: string) => {
+    for (let y = Math.floor(cy - ry); y <= Math.ceil(cy + ry); y++) for (let x = Math.floor(cx - rx); x <= Math.ceil(cx + rx); x++) {
+      const dx = (x - cx) / rx, dy = (y - cy) / ry;
+      if (dx * dx + dy * dy <= 1 && b.get(x, y)) b.px(x, y, color);
+    }
+  };
   const headBody = (headColor = c1, bodyColor = c1) => {
     b.ellipse(12, by + 6, 7, 6, bodyColor);
     b.circle(12, hy + 8, 8, headColor);
@@ -337,6 +350,280 @@ export function drawCreature(p: CreatureParams, dir: Dir, frame: number, pose: P
       for (const [x, y] of [[16, hy + 11], [18, hy + 17], [5, hy + 20], [15, hy + 24], [8, hy + 25]]) b.px(x, y, c3);
       eyes(9, hy + 13, 14, '#222'); mouth(11, hy + 17, c3); blush(hy + 15);
       feet(c3);
+      break;
+    }
+    // ---- 음식·술 캐릭터 둘째 묶음 (2026-12-03 저장소 주인 요청). c1 몸 · c2 포인트 · c3 보조. 병·잔에는 상표 글자를 넣지 않는다 ----
+    case 'pizza': {
+      // 피자 한 조각: 위가 두툼한 테두리, 아래로 좁아지는 치즈와 페퍼로니. 뒤는 노릇한 밑면
+      for (let j = 0; j < 22; j++) row(hy + 6 + j, Math.max(2, Math.round(9 - j * 0.36)), back ? shade(c3, 0.3) : c1);
+      if (!back) {
+        for (const [x, y, r] of [[6, hy + 9.5, 1.5], [17.5, hy + 8.5, 1.5], [12, hy + 19, 1.8]]) b.circle(x, y, r, c2);
+        dots([[5, hy + 9], [17, hy + 8], [11, hy + 18]], shade(c2, 0.3));
+        dots([[4, hy + 12], [19, hy + 11], [8, hy + 22]], c1l);
+      }
+      b.rrect(2, hy + 1, 20, 6, 3, c3); b.hline(5, hy + 2, 14, shade(c3, 0.25));
+      face(hy + 11, shade(c1, -0.5));
+      feet(shade(c3, -0.2));
+      break;
+    }
+    case 'burger': {
+      // 햄버거: 깨 뿌린 윗빵에 얼굴, 그 아래 상추·치즈·고기·아랫빵
+      b.rrect(3, hy + 22, 18, 6, 2, c1);
+      b.rrect(2, hy + 18, 20, 5, 2, c3);
+      b.hline(3, hy + 17, 18, '#f7c531'); dots([[4, hy + 18], [5, hy + 18], [5, hy + 19], [16, hy + 18], [16, hy + 19], [17, hy + 18]], '#f7c531');
+      b.rect(2, hy + 15, 20, 2, c2); for (let x = 3; x < 21; x += 3) b.px(x, hy + 17, c2);
+      for (let y = hy + 4; y <= hy + 14; y++) { const t = (y - hy - 14) / 10; row(y, Math.max(3, Math.round(10 * Math.sqrt(1 - t * t))), c1); }
+      dots([[7, hy + 6], [11, hy + 5], [15, hy + 5], [18, hy + 8], [5, hy + 9], [12, hy + 7]], '#fff3d6');
+      face(hy + 9, shade(c1, -0.5));
+      feet(shade(c3, -0.1));
+      break;
+    }
+    case 'fries': {
+      // 감자튀김: 빨간 종이 상자 위로 감자가 삐죽삐죽. 앞면은 가운데가 파여 감자가 보인다
+      [hy + 6, hy + 2, hy + 4, hy + 1, hy + 3, hy + 2, hy + 5, hy + 4].forEach((t, i) => { b.rect(4 + i * 2, t, 2, hy + 16 - t, i % 2 ? c1 : shade(c1, -0.12)); b.hline(4 + i * 2, t, 2, c1l); });
+      const lip = (x: number) => { const dx = (x - 11.5) / 8; return hy + 12 + (back ? 0 : Math.round(3 * (1 - dx * dx))); };
+      for (let y = hy + 12; y <= hy + 27; y++) {
+        const half = Math.round(8 - (y - hy - 12) * 2 / 15);
+        for (let x = 12 - half; x < 12 + half; x++) if (y >= lip(x)) b.px(x, y, y === lip(x) ? shade(c2, 0.25) : c2);
+      }
+      face(hy + 18, shade(c2, -0.55));
+      feet(shade(c2, -0.35));
+      break;
+    }
+    case 'hotdog': {
+      // 핫도그: 갈라진 빵 사이에 소시지, 위에 머스터드. 얼굴은 앞쪽 빵에
+      b.rrect(2, hy + 12, 20, 7, 3, shade(c1, -0.08));
+      b.rrect(0, hy + 15, 24, 6, 3, c2); b.hline(3, hy + 16, 18, shade(c2, 0.2));
+      for (let x = 3; x <= 20; x++) b.px(x, hy + 15 + ((x >> 1) & 1), c3);
+      b.rrect(2, hy + 18, 20, 11, 4, c1); b.hline(5, hy + 19, 14, c1l);
+      face(hy + 21, shade(c1, -0.5));
+      feet(shade(c1, -0.35));
+      break;
+    }
+    case 'avocado': {
+      // 반 자른 아보카도: 진한 껍질 테두리, 연두 과육, 갈색 씨. 뒤는 껍질뿐
+      egg(hy + 19, 9, 15, 10, c3);
+      if (!back) { egg(hy + 19, 8, 14, 9, c2); egg(hy + 19, 7, 13, 8, c1); b.circle(12, hy + 21, 3.5, '#8a5a32'); dots([[10, hy + 20], [11, hy + 19]], '#b98656'); }
+      else dots([[8, hy + 10], [15, hy + 13], [7, hy + 19], [16, hy + 22], [11, hy + 25], [12, hy + 15]], shade(c3, 0.2));
+      face(hy + 11, shade(c1, -0.55));
+      feet(shade(c3, -0.2));
+      break;
+    }
+    case 'chestnut': {
+      // 밤: 윤기 나는 갈색에 위가 뾰족하고, 아래는 둥글고 통통한 연한 밑동
+      egg(hy + 19, 10, 13, 10, c2);
+      egg(hy + 18, 10, 12, 5, c1);
+      row(hy + 6, 2, c1); row(hy + 5, 1, c1); row(hy + 4, 1, c2);
+      dots([[8, hy + 10], [7, hy + 11], [7, hy + 12], [8, hy + 9]], c1l);
+      dots([[5, hy + 24], [9, hy + 26], [14, hy + 25], [18, hy + 23], [12, hy + 27], [16, hy + 27]], c3);
+      face(hy + 14, shade(c1, -0.55));
+      feet(shade(c1, -0.3));
+      break;
+    }
+    case 'bread': {
+      // 식빵 한 장: 봉긋한 윗머리, 갈색 테두리와 하얀 속
+      b.rrect(3, hy + 2, 18, 12, 5, c3); b.rect(5, hy + 10, 14, 18, c3);
+      b.rrect(4, hy + 3, 16, 10, 4, c1); b.rect(6, hy + 11, 12, 16, c1);
+      dots([[8, hy + 6], [15, hy + 7], [12, hy + 22], [8, hy + 24], [16, hy + 20], [13, hy + 5]], shade(c1, -0.08));
+      face(hy + 12, shade(c3, -0.25));
+      feet(shade(c3, -0.25));
+      break;
+    }
+    case 'croissant': {
+      // 크루아상: 가운데가 통통하고 양 끝이 아래로 휘는 초승달. 마디마다 진한 결
+      const seg = (cx: number, cy: number, rx: number, ry: number) => { b.ellipse(cx, cy, rx, ry, c3); b.ellipse(cx, cy, rx - 1, ry - 1, c1); b.ellipse(cx, cy - ry * 0.5, Math.max(1, rx * 0.5), 1, c2); };
+      seg(2.5, hy + 24.5, 2.2, 3); seg(21.5, hy + 24.5, 2.2, 3);
+      seg(6.5, hy + 22, 3.5, 5); seg(17.5, hy + 22, 3.5, 5);
+      seg(12, hy + 21.5, 5, 7);
+      face(hy + 20, shade(c1, -0.5));
+      feet(shade(c3, -0.1));
+      break;
+    }
+    case 'baguette': {
+      // 바게트: 종이봉투에 바게트 두 개가 비스듬히 꽂혀 있다 (얼굴은 봉투에). 길이·기울기를 다르게 해서 귀처럼 보이지 않게
+      const loaf = (x0: number, y0: number, x1: number, y1: number, cut: number) => {
+        for (let i = 0; i <= 24; i++) { const t = i / 24; b.circle(x0 + (x1 - x0) * t, y0 + (y1 - y0) * t, t < 0.75 ? 2.6 : Math.max(1.2, 2.6 - (t - 0.75) * 6), c1); }
+        for (const t of [0.35, 0.55, 0.75]) { const cx = Math.round(x0 + (x1 - x0) * t), cy = Math.round(y0 + (y1 - y0) * t); dots([[cx - 1, cy + cut], [cx, cy], [cx + 1, cy - cut]], c2); }
+      };
+      loaf(15, hy + 16, 21, hy + 6, -1); loaf(9, hy + 17, 5, hy + 1, 1);
+      b.rect(4, hy + 13, 16, 16, c3);
+      for (let x = 4; x < 20; x += 2) b.px(x, hy + 13, null);
+      b.vline(5, hy + 15, 13, shade(c3, -0.1)); b.vline(18, hy + 15, 13, shade(c3, -0.1)); b.hline(6, hy + 14, 12, shade(c3, 0.2));
+      face(hy + 19, shade(c3, -0.5));
+      feet(shade(c3, -0.35));
+      break;
+    }
+    case 'onion': {
+      // 양파: 넓적하고 둥근 알에 위로 가늘어지는 목과 마른 꼭지, 옅은 세로 결, 아래 잔뿌리
+      egg(hy + 20, 10, 11, 9, c1);
+      row(hy + 9, 2, c1); row(hy + 8, 1, c1); row(hy + 7, 1, c1); b.rect(11, hy + 4, 2, 3, c3);
+      for (let y = hy + 11; y <= hy + 27; y++) {
+        const t = (y - hy - 20) / (y < hy + 20 ? 11 : 9), h = 10 * Math.sqrt(1 - t * t);
+        for (const f of [0.45, 0.8]) { const k = Math.round(h * f); b.px(12 - k, y, c1d); b.px(11 + k, y, c1d); }
+      }
+      tint(6.5, hy + 15, 1, 2, c1l);
+      dots([[10, hy + 28], [11, hy + 28], [12, hy + 28], [13, hy + 28]], c2);
+      face(hy + 16, shade(c1, -0.55));
+      feet(shade(c1, -0.3));
+      break;
+    }
+    case 'garlic': {
+      // 마늘: 쪽이 볼록볼록 나뉜 흰 통마늘, 짧은 줄기 끝, 납작한 밑동과 잔뿌리, 쪽 아래쪽이 보랏빛
+      b.rect(11, hy + 5, 2, 6, c1); b.px(11, hy + 5, c3); b.vline(12, hy + 6, 4, c3); row(hy + 10, 2, c1);
+      const clove = (cx: number, cy: number, rx: number, ry: number) => { b.ellipse(cx, cy, rx, ry, c3); b.ellipse(cx, cy, rx - 1, ry - 1, c1); tint(cx, cy + ry * 0.55, rx - 1, ry * 0.3, c2); };
+      clove(3.5, hy + 21, 2.5, 5.5); clove(20.5, hy + 21, 2.5, 5.5);
+      clove(7, hy + 20, 4, 7.5); clove(17, hy + 20, 4, 7.5);
+      clove(12, hy + 19, 5, 8.5);
+      for (let x = 2; x < 22; x++) if (b.get(x, hy + 28)) b.px(x, hy + 28, null);
+      b.hline(6, hy + 27, 12, c3); dots([[9, hy + 28], [11, hy + 28], [13, hy + 28], [15, hy + 28]], c3);
+      face(hy + 16, shade(c3, -0.45));
+      feet(shade(c3, -0.25));
+      break;
+    }
+    case 'peanut': {
+      // 땅콩 (껍질째): 위아래 두 덩이가 잘록하게 이어지고 그물 무늬. 위 덩이가 얼굴
+      b.circle(12, hy + 21, 7.5, c1); b.circle(12, hy + 9, 6.5, c1);
+      for (let y = hy + 3; y <= hy + 28; y++) for (let x = 4; x < 21; x++) {
+        if (b.get(x, y) !== c1 || (x >= 8 && x <= 16 && y >= hy + 7 && y <= hy + 12)) continue;
+        if ((x * 3 + y * 2) % 7 === 0) b.px(x, y, c3);
+      }
+      face(hy + 8, shade(c1, -0.5));
+      feet(shade(c1, -0.3));
+      break;
+    }
+    case 'broccoli': {
+      // 브로콜리: 몽글몽글한 초록 송이와 연둣빛 줄기 (얼굴은 줄기에)
+      b.rrect(7, hy + 13, 10, 16, 3, c2);
+      for (const [x, y, r] of [[6, hy + 8, 4], [18, hy + 8, 4], [12, hy + 5, 5], [8.5, hy + 11, 3.5], [15.5, hy + 11, 3.5], [8, hy + 4, 3.5], [16, hy + 4, 3.5]]) b.circle(x, y, r, c1);
+      dots([[5, hy + 6], [9, hy + 2], [13, hy + 3], [17, hy + 5], [11, hy + 8], [20, hy + 8]], c1l);
+      dots([[7, hy + 9], [12, hy + 11], [16, hy + 9], [4, hy + 10], [19, hy + 11]], c1d);
+      face(hy + 17, shade(c2, -0.55));
+      feet(shade(c2, -0.3));
+      break;
+    }
+    case 'eggplant': {
+      // 가지: 아래가 통통한 보라 몸, 위에 초록 꼭지
+      b.ellipse(12, hy + 20, 8, 8.5, c1); b.ellipse(12, hy + 11, 5.5, 7, c1);
+      tint(6.5, hy + 21, 0.8, 3.5, c1l);
+      b.rrect(8, hy + 3, 8, 4, 2, c2); dots([[7, hy + 6], [7, hy + 7], [16, hy + 6], [16, hy + 7], [10, hy + 7], [13, hy + 7]], c2); b.rect(11, hy, 2, 4, shade(c2, -0.2));
+      face(hy + 15, '#2a1640');
+      feet(shade(c1, -0.35));
+      break;
+    }
+    case 'tomato': {
+      // 토마토: 동그란 빨간 몸에 초록 별 꼭지
+      b.ellipse(12, hy + 18, 10, 9.5, c1);
+      tint(7, hy + 13, 1.3, 1.6, c1l);
+      b.rect(11, hy + 5, 2, 4, shade(c2, -0.15));
+      dots([[7, hy + 10], [8, hy + 10], [9, hy + 9], [10, hy + 9], [13, hy + 9], [14, hy + 9], [15, hy + 10], [16, hy + 10], [11, hy + 10], [12, hy + 10], [11, hy + 11], [9, hy + 8], [14, hy + 8]], c2);
+      face(hy + 16, shade(c1, -0.55));
+      feet(shade(c1, -0.35));
+      break;
+    }
+    case 'apple': {
+      // 사과 (풋사과는 빛깔만 다르다): 위가 살짝 파인 둥근 몸, 꼭지와 잎
+      b.circle(8, hy + 14, 6, c1); b.circle(16, hy + 14, 6, c1); b.ellipse(12, hy + 19, 9.5, 9, c1);
+      tint(6, hy + 13, 1.3, 1.8, c1l);
+      b.rect(11, hy + 5, 2, 5, c3); b.ellipse(15, hy + 5, 2.5, 1.3, c2);
+      face(hy + 16, shade(c1, -0.55));
+      feet(shade(c1, -0.35));
+      break;
+    }
+    case 'beer': {
+      // 생맥주 잔: 노란 맥주에 넘치는 거품, 유리 손잡이 (뒤를 보면 손잡이가 반대쪽)
+      const hx = back ? 1 : 18;
+      b.rrect(hx, hy + 12, 5, 11, 2, c3); b.rect(back ? hx + 2 : hx + 1, hy + 14, 2, 7, null);
+      b.rrect(5, hy + 8, 14, 21, 2, c1);
+      b.vline(back ? 17 : 6, hy + 12, 14, c1l);
+      dots([[9, hy + 24], [15, hy + 22], [12, hy + 26], [16, hy + 25], [8, hy + 20]], c1l);
+      b.rect(4, hy + 6, 16, 4, c2); b.circle(7, hy + 5, 3, c2); b.circle(12, hy + 4, 3.5, c2); b.circle(16.5, hy + 5, 3, c2);
+      b.rect(6, hy + 10, 2, 2, c2); b.px(6, hy + 12, c2);
+      dots([[9, hy + 7], [14, hy + 8], [17, hy + 6]], shade(c2, -0.08));
+      face(hy + 15, shade(c1, -0.55));
+      feet(shade(c1, -0.35));
+      break;
+    }
+    case 'pear': {
+      // 배 (한국 배): 둥글고 누런 껍질에 잔점, 짧은 꼭지와 잎
+      b.ellipse(12, hy + 19, 10, 9, c1);
+      dots([[6, hy + 14], [9, hy + 12], [17, hy + 13], [5, hy + 20], [18, hy + 19], [7, hy + 25], [12, hy + 26], [16, hy + 25], [14, hy + 12], [4, hy + 17], [19, hy + 22]], c3);
+      tint(6.5, hy + 14, 1.2, 1.6, c1l);
+      b.rect(11, hy + 6, 1, 5, '#6b4423'); b.ellipse(14.5, hy + 7, 2.3, 1.1, c2);
+      face(hy + 16, shade(c1, -0.55));
+      feet(shade(c1, -0.35));
+      break;
+    }
+    case 'peach': {
+      // 복숭아: 위가 뾰족한 둥근 몸, 붉게 물든 볼, 골, 잎
+      b.ellipse(12, hy + 19, 9.5, 9, c1); row(hy + 9, 2, c1); row(hy + 8, 1, c1);
+      tint(16, hy + 22, 7, 7, c2);
+      dots([[12, hy + 9], [12, hy + 10], [11, hy + 11], [11, hy + 12]], shade(c1, -0.15));
+      b.ellipse(16, hy + 8, 2.5, 1.2, c3); b.px(13, hy + 8, '#6b4423');
+      face(hy + 16, shade(c2, -0.5));
+      feet(shade(c2, -0.3));
+      break;
+    }
+    case 'pineapple': {
+      // 파인애플: 다이아몬드 무늬의 노란 몸에 뾰족한 초록 잎
+      b.ellipse(12, hy + 19, 8, 9.5, c1);
+      for (let y = hy + 10; y <= hy + 28; y++) for (let x = 4; x <= 20; x++) {
+        if (b.get(x, y) !== c1 || (x >= 8 && x <= 16 && y >= hy + 15 && y <= hy + 21)) continue;
+        if ((x + y) % 4 === 0 || (x - y + 40) % 4 === 0) b.px(x, y, c3);
+      }
+      const leaf = (pts: number[][], color: string) => { for (const [x, y] of pts) { b.px(x, y, color); b.px(x + 1, y, color); } };
+      leaf([[4, hy + 3], [5, hy + 4], [6, hy + 5], [7, hy + 6], [8, hy + 7], [9, hy + 8]], shade(c2, -0.15));
+      leaf([[18, hy + 3], [17, hy + 4], [16, hy + 5], [15, hy + 6], [14, hy + 7], [13, hy + 8]], shade(c2, -0.15));
+      leaf([[8, hy], [8, hy + 1], [9, hy + 2], [9, hy + 3], [9, hy + 4], [10, hy + 5], [10, hy + 6], [10, hy + 7]], c2);
+      leaf([[14, hy], [14, hy + 1], [13, hy + 2], [13, hy + 3], [13, hy + 4], [12, hy + 5], [12, hy + 6], [12, hy + 7]], c2);
+      b.rect(11, hy - 2, 2, 11, shade(c2, 0.15));
+      face(hy + 16, shade(c1, -0.55));
+      feet(shade(c3, -0.2));
+      break;
+    }
+    case 'banana': {
+      // 바나나 한 개: "(" 모양으로 휜 노란 몸, 위는 갈색 꼭지, 아래 끝도 갈색
+      const P = [[17, hy + 2], [7, hy + 14], [13, hy + 29]];
+      const at = (t: number) => [0, 1].map((k) => (1 - t) * (1 - t) * P[0][k] + 2 * (1 - t) * t * P[1][k] + t * t * P[2][k]);
+      for (let i = 0; i <= 40; i++) { const t = i / 40, [x, y] = at(t); b.circle(x, y, 1.3 + 4.2 * Math.sin(Math.PI * t), c1); }
+      for (let i = 6; i <= 34; i++) { const t = i / 40, [x, y] = at(t); b.px(Math.round(x - (1.3 + 4.2 * Math.sin(Math.PI * t)) * 0.45), Math.round(y), c1l); }
+      b.rect(17, hy, 2, 3, c3); b.px(16, hy + 2, c3);
+      const [ex, ey] = at(1); b.px(Math.round(ex), Math.round(ey), c3);
+      face(hy + 14, shade(c1, -0.55));
+      feet(shade(c1, -0.35));
+      break;
+    }
+    case 'cheese': {
+      // 치즈 한 조각 (저장소 주인이 보낸 그림처럼): 낮고 넓은 쐐기. 왼쪽 위는 둥근 껍질, 오른쪽으로 비탈이 내려가 뾰족해진다.
+      // 밝은 윗면 · 진한 앞면 · 구멍과 파인 가장자리 (뒤를 보면 좌우가 바뀐다)
+      const m = (x: number) => (back ? 23 - x : x);
+      const topEdge = (x: number) => Math.round(hy + 16 + (x - 1) * 4 / 21);
+      for (let x = 1; x <= 22; x++) {
+        for (let y = topEdge(x); y <= Math.round(hy + 26 + (x - 1) * 2 / 21); y++) b.px(m(x), y, c1);
+        const dx = (12 - x) / 11;
+        const top = x <= 12 ? Math.round(hy + 16 - 5 * Math.sqrt(Math.max(0, 1 - dx * dx))) : Math.round(hy + 11 + (x - 12) * 9 / 10);
+        for (let y = top; y < topEdge(x); y++) b.px(m(x), y, c2);
+      }
+      for (const [x, y, rx, ry] of [[6.5, hy + 14.5, 1.3, 0.7], [13, hy + 14, 1.8, 1]]) b.ellipse(m(x), y, rx, ry, shade(c2, -0.12));
+      // 구멍: 크기마다 모서리를 깎은 네모 (작은 원을 그리면 + 모양이 된다)
+      for (const [x, y, w, h] of [[3, hy + 21, 2, 2], [6, hy + 17, 2, 2], [16, hy + 23, 4, 4], [8, hy + 25, 2, 1]]) { for (let yy = 0; yy < h; yy++) for (let xx = 0; xx < w; xx++) if (!(w > 2 && h > 2 && (xx === 0 || xx === w - 1) && (yy === 0 || yy === h - 1))) b.px(m(x + xx), y + yy, c3); }
+      // 가장자리가 동그랗게 파인 자리 (앞면 오른쪽 끝, 윗면 비탈)
+      for (const [x, y, r] of [[23, hy + 23.5, 1.8], [19, hy + 16.5, 1.4]]) for (let yy = Math.floor(y - r); yy <= Math.ceil(y + r); yy++) for (let xx = Math.floor(x - r); xx <= Math.ceil(x + r); xx++) {
+        if ((xx - x) ** 2 + (yy - y) ** 2 <= r * r) b.px(m(xx), yy, null);
+      }
+      face(hy + 20, shade(c1, -0.55));
+      feet(shade(c3, -0.2));
+      break;
+    }
+    case 'soju': {
+      // 소주병 (상표 없는 초록 병): 초록 뚜껑, 가는 목, 흰 띠 (얼굴은 띠에)
+      b.rect(10, hy - 1, 4, 3, c3); b.hline(10, hy, 4, shade(c3, 0.2));
+      b.rect(10, hy + 2, 4, 7, c1); row(hy + 9, 3, c1); row(hy + 10, 4, c1); row(hy + 11, 5, c1);
+      b.rrect(6, hy + 12, 12, 17, 2, c1);
+      b.vline(8, hy + 13, 14, c1l); b.vline(11, hy + 3, 5, c1l);
+      if (back) b.rect(6, hy + 17, 12, 5, c2);
+      else { b.rect(6, hy + 16, 12, 8, c2); b.hline(6, hy + 16, 12, shade(c2, -0.12)); b.hline(6, hy + 23, 12, shade(c2, -0.12)); }
+      face(hy + 18, '#55705c');
+      feet(shade(c1, -0.4));
       break;
     }
     case 'hamster': {

@@ -125,6 +125,35 @@ const CUSTOMS: [string, CustomId, string][] = [
   ['x72', 'nugget', '금덩이'],
 ];
 CUSTOMS.forEach(([id, customId, name]) => PRESETS.push({ id, group: 'x', name, params: { kind: 'custom', id: customId } }));
+// 음식·술 캐릭터 둘째 묶음 (2026-12-04 저장소 주인 요청, 시안 두 번으로 정했다. 그림은 creature.ts). 위와 같은 이유로 맨 뒤에 새 id(x73~x97)로 붙인다
+const FOODS2: [string, string, [string, string, string]][] = [
+  ['pizza', '피자', ['#f6c94a', '#c9392b', '#d48a3c']],
+  ['burger', '햄버거', ['#e3a24f', '#6cc04a', '#6b3b22']],
+  ['fries', '감자튀김', ['#f6c443', '#d9392f', '#b02a22']],
+  ['hotdog', '핫도그', ['#e6aa5c', '#c0432a', '#f6cc2c']],
+  ['avocado', '아보카도', ['#e4efa4', '#a6c95a', '#3d6b2c']],
+  ['chestnut', '밤', ['#9a5428', '#e6cc9a', '#c49a5e']],
+  ['bread', '식빵', ['#fdeccb', '#f0d59c', '#c87d36']],
+  ['croissant', '크루아상', ['#e2a24c', '#f6cf80', '#8f5022']],
+  ['baguette', '바게트', ['#cf8a3c', '#f3d7a0', '#e2c79a']],
+  ['onion', '양파', ['#e9b45f', '#efe3c4', '#8f5e2a']],
+  ['onion', '자색 양파', ['#a3528e', '#efe3c4', '#6b4a2a']],
+  ['garlic', '마늘', ['#f7f2e8', '#dcbfe0', '#cdbfa4']],
+  ['peanut', '땅콩', ['#d8aa6b', '#c99556', '#b5864a']],
+  ['broccoli', '브로콜리', ['#3f8f3a', '#b6d77a', '#2e6b2a']],
+  ['eggplant', '가지', ['#6a3f96', '#4f8a3a', '#4a2a6e']],
+  ['tomato', '토마토', ['#e8402f', '#3e8c36', '#b02a1e']],
+  ['apple', '사과', ['#e23b3b', '#4d9a3a', '#6b4423']],
+  ['apple', '풋사과', ['#9fd356', '#3d8a2e', '#6b4423']],
+  ['beer', '맥주', ['#f2b233', '#fffaf0', '#dce9ec']],
+  ['pear', '배', ['#d9b25e', '#5fa04a', '#f0dba4']],
+  ['peach', '복숭아', ['#ffc2ad', '#ff8a80', '#5fa04a']],
+  ['pineapple', '파인애플', ['#f5bf35', '#3f9a3e', '#c9831e']],
+  ['banana', '바나나', ['#f7d23e', '#fff6d2', '#6b4a1c']],
+  ['cheese', '치즈', ['#f9a90c', '#ffd84a', '#e57a06']],
+  ['soju', '소주', ['#4bb06a', '#eef5ee', '#2c7a3f']],
+];
+FOODS2.forEach(([species, name, [c1, c2, c3]], i) => PRESETS.push({ id: `x${73 + i}`, group: 'x', name, params: { kind: 'creature', species, c1, c2, c3, eye: '#2b2b2b' } }));
 
 const byId = new Map(PRESETS.map((p) => [p.id, p]));
 export function presetById(id: string): Preset { return byId.get(id) || PRESETS[0]; }

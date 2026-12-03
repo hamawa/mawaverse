@@ -420,8 +420,9 @@ test('펫 목록이 규칙 생성기와 같고, 햄스터 캐릭터는 기존 �
   assert.deepEqual(PRESETS.slice(153, 161).map((p) => [p.id, p.params.species]), [['x54', 'shrimpfry'], ['x55', 'shrimp'], ['x56', 'bungeoppang'], ['x57', 'onigiri'], ['x58', 'mandu'], ['x59', 'eggfry'], ['x60', 'boiledegg'], ['x61', 'smokedegg']]);
   // 직접 그린 캐릭터 6종 (2026-12-02 기여자 PR #8): 음식 뒤에 x62~x67. 개수 확인은 PR 이 지운 것을 되살렸다 (목록이 늘면 숫자를 고칠 것)
   // 시트로 받은 캐릭터 5종 (2026-12-03): 그 뒤에 x68~x72
-  assert.equal(PRESETS.length, 172);
-  assert.deepEqual(PRESETS.slice(161).map((p) => [p.id, p.params.kind, p.params.id]), [['x62', 'custom', 'armor'], ['x63', 'custom', 'diver'], ['x64', 'custom', 'post'], ['x65', 'custom', 'fox'], ['x66', 'custom', 'keeper'], ['x67', 'custom', 'croc'],
+  // 음식·술 캐릭터 둘째 묶음 25종 (2026-12-04): 그 뒤에 x73~x97 (자세한 시험은 tests/sprites-food.test.mjs)
+  assert.equal(PRESETS.length, 197);
+  assert.deepEqual(PRESETS.slice(161, 172).map((p) => [p.id, p.params.kind, p.params.id]), [['x62', 'custom', 'armor'], ['x63', 'custom', 'diver'], ['x64', 'custom', 'post'], ['x65', 'custom', 'fox'], ['x66', 'custom', 'keeper'], ['x67', 'custom', 'croc'],
     ['x68', 'custom', 'raccoon'], ['x69', 'custom', 'shark'], ['x70', 'custom', 'sunfish'], ['x71', 'custom', 'snowman'], ['x72', 'custom', 'nugget']]);
   assert.equal(new Set(PRESETS.map((p) => p.id)).size, PRESETS.length);
   // 종 목록에 끼워 넣지 않았는지: 맨 앞·맨 뒤 동물의 종이 그대로다
