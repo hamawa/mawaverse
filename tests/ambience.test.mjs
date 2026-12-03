@@ -413,17 +413,27 @@ test('이름표: 닉네임 앞뒤의 표시는 따로 넘기고, 이름표 효�
   assert.ok(render.includes("color: e.isMe ? '#ffe9a8' : '#ffffff' } : undefined;"), '표시는 기본 빛깔');
 });
 
-test('별가루·눈송이: 낮밤 덧칠 뒤에 한 번 더 얹는다 (밤에 어두워지지 않게)', () => {
+test('별가루·눈송이·선물 뿌리기: 낮밤 덧칠 뒤에 한 번 더 얹는다 (밤에 어두워지지 않게)', () => {
   const read = (p) => readFileSync(new URL(p, import.meta.url), 'utf8');
   const cos = read('../src/game/cosmetics.ts'), render = read('../src/game/render.ts');
   assert.ok(/export function drawFxGlow\([^)]*lamp: number\): void \{\s*if \(lamp <= 0\.02\) return;/.test(cos), '낮에는 아무것도 하지 않는다');
-  // 밤에 빛나는 이펙트는 별가루와 눈송이 (눈송이는 2026-12-01 건의: 별가루와 같은 세기의 흰빛). 다른 이펙트는 그대로 어두워진다
-  assert.ok(cos.includes("export const GLOW_FX: ReadonlySet<string> = new Set(['stardust', 'snowfx']);"));
+  // 밤에 빛나는 이펙트는 별가루와 눈송이 (눈송이는 2026-12-01 건의: 별가루와 같은 세기의 흰빛), 선물 뿌리기 (2026-12-03). 다른 이펙트는 그대로 어두워진다
+  assert.ok(cos.includes("export const GLOW_FX: ReadonlySet<string> = new Set(['stardust', 'snowfx', 'giftfx']);"));
   assert.ok(cos.includes('if (!GLOW_FX.has(p.kind)) continue;'), '빛나는 이펙트만');
   const glow = cos.slice(cos.indexOf('export function drawFxGlow'), cos.indexOf('// 펫에게 모자·안경을 입혀 본 그림'));
   assert.equal(glow.split('${0.4 * a})').length - 1, 2, '둘레 빛의 세기는 별가루와 눈송이가 같다');
   assert.ok(glow.includes("Math.sin((now - p.born) / 140 + p.hue) * 2.5") && cos.split("Math.sin((now - p.born) / 140 + p.hue) * 2.5").length - 1 === 2, '눈송이는 낮의 그림과 같은 자리에 얹는다 (살랑이는 식이 같다)');
   assert.ok(/drawNight\(eng, map, vis, st\.night, st\.fires, xmasLights\); drawFxGlow\(ctx, st\.now, eng\.cam\.x, eng\.cam\.y, eng\.scale \* eng\.dpr, st\.night\.lamp\);/.test(render), '덧칠 바로 뒤');
+  // 선물 뿌리기 (저장소 주인 요청: 은은하게, 빨강·초록으로): 둘레 빛은 별가루보다 약하고, 상자마다 빨강·초록이 번갈아 나온다
+  const gift = glow.slice(glow.indexOf("if (p.kind === 'giftfx') {"), glow.indexOf("if (p.kind === 'snowfx') {"));
+  assert.ok(gift.length > 0, '눈송이 갈래보다 앞에서 가른다');
+  const strength = Number(/const GIFT_GLOW = ([\d.]+);/.exec(cos)?.[1]);
+  assert.ok(strength > 0.2 && strength < 0.4, `둘레 빛의 세기 ${strength}: 별가루(0.4)보다 약하게`);
+  assert.ok(gift.includes('${GIFT_GLOW * a})') && gift.includes("p.hue % 2 ? '255, 84, 72' : '84, 226, 128'"), '빨강·초록이 번갈아');
+  // 상자는 더해서(lighter) 그리지 않는다: 빨강이 분홍으로, 초록이 민트로 뜬다. 덮어 그리고 나서 되돌린다
+  const over = gift.indexOf("ctx.globalCompositeOperation = 'source-over'"), box = gift.indexOf('ctx.drawImage(gp.cv'), back = gift.indexOf("ctx.globalCompositeOperation = 'lighter'");
+  assert.ok(over >= 0 && over < box && box < back, '상자는 제 빛깔 그대로');
+  assert.equal(cos.split('giftAt(p, now)').length - 1, 2, '낮의 그림과 같은 자리에 얹는다 (자리 계산이 하나다)');
 });
 
 test('낚시: 찌를 기다리는 중에 옆에 벌레가 있으면 F 는 벌레를 잡는다 (입질이 오면 당기기)', () => {
@@ -916,6 +926,25 @@ test('입력: 게임에서 나가면 키 리스너를 뗀다 (나간 게임은 F
   assert.ok(/private syncTv\(\): void \{\r?\n    if \(this\.stopped\) return;/.test(world), '나간 게임은 유튜브 창을 다시 띄우지도, 방송을 다시 구독하지도 않는다');
 });
 
+// 2026-12-03 제보: 집의 사진 창을 띄워 둔 채 F 를 계속 누르면 같은 창이 겹겹이 떴다 (창이 떠 있어도 키 입력은 살아 있다)
+test('F 로 여는 창: 다른 창이 떠 있으면 그 위에 또 열지 않는다', () => {
+  const world = readFileSync(new URL('../src/game/world.ts', import.meta.url), 'utf8');
+  const body = world.slice(world.indexOf('  interact(): void {'), world.indexOf('  // 바깥 게임 오락기 가운데 가장 가까운 것'));
+  const guard = /if \(modalOpen\(\) && \[([^\]]+)\]\.includes\(ch\.kind\)\) return;/.exec(body);
+  assert.ok(guard, '창을 여는 F 앞에 "떠 있는 창이 있는가"를 본다');
+  assert.ok(body.indexOf(guard[0]) < body.indexOf("if (ch.kind === 'mafia')"), '갈래들보다 앞에서 본다');
+  const listed = guard[1].split(',').map((s) => s.trim().replace(/'/g, '')).sort();
+  // 그 줄에서 바로 창을 여는 갈래 전부가 목록에 있어야 한다. 뺀 것: 포탈(제 창이 하나만 뜨게 따로 지키고 행선지가 하나면 창 없이 간다) · 마권 창구(창이 아니라 판이다).
+  // 밭·가구 손보기처럼 창을 열 때도 있고 바로 일할 때도 있는 갈래는 제 창이 하나만 뜨게 따로 지킨다 (farmui·homeui 의 opened·picker)
+  const opens = [...body.matchAll(/ch\.kind === '(\w+)'\)(.*)/g)].filter(([, k, rest]) => k !== 'portal' && k !== 'teller' && /\bopen[A-Z]\w*\(|christmas\.interact\(/.test(rest)).map(([, k]) => k).sort();
+  assert.deepEqual(opens, listed, 'F 로 창을 여는 갈래를 더하면 목록에도 넣는다');
+  assert.ok(listed.includes('photo') && listed.includes('board') && listed.includes('sign') && listed.includes('link'), '제보의 사진 창과, 같은 길로 겹치던 게시판·도감·오락기 창');
+  assert.ok(/a\.kind === 'button'\) \{ if \(modalOpen\(\)\) return; if \(await confirmModal\(/.test(world), '긴급 소집 확인 창도 겹치지 않는다');
+  assert.ok(/private openDj\(\): void \{\r?\n    if \(modalOpen\(\)\) return;/.test(world), '노래 예약 창은 Y 로도 열린다: 여는 쪽에서 본다');
+  const ui = readFileSync(new URL('../src/game/ui.ts', import.meta.url), 'utf8');
+  assert.ok(ui.includes('export function modalOpen(): boolean { return modalStack.length > 0; }'));
+});
+
 // ---- 2026-11-20: 말풍선 꾸미기 ----
 test('말풍선 꾸미기: 품목·착용 칸·그리기가 서로 맞고, 글꼴은 바꾸지 않는다', async () => {
   const { BUBBLES, EQUIP_KEY, isOwnItem, itemById, ALL_ITEMS } = await import('../src/shared/shop.ts');
@@ -993,15 +1022,17 @@ test('크리스마스 철: 한국 날짜 12월 1일~25일', async () => {
   assert.equal(xmasSeason(kst(2026, 11, 21)), false);
 });
 
-test('크리스마스 한정 품목: 열여섯 가지 (2026-12-01 에 셋, 같은 날 여섯을 더했다), 전부 보관함 품목이고 그리기가 있으며 그 철에만 판다', async () => {
+test('크리스마스 한정 품목: 열일곱 가지 (2026-12-01 에 셋, 같은 날 여섯, 2026-12-03 에 선물 뿌리기를 더했다), 전부 보관함 품목이고 그리기가 있으며 그 철에만 판다', async () => {
   const shop = await import('../src/shared/shop.ts');
   const { XMAS_IDS, isXmasItem, onSale, itemById, isOwnItem, ALL_ITEMS, HATS, FX, TITLES, BUBBLES, PET_HATS, HOME_GOODS, GOLD_COST, HANDS, PET_GLASSES, NAME_COLORS } = shop;
-  assert.deepEqual([...XMAS_IDS].sort(), ['bb-xmas', 'candycane', 'fn54', 'giftbox', 'ncxmas', 'petginger', 'pg_rudolph', 'ph_santa', 'rudolph', 'santa', 'snowfx', 'snowmanhat', 'snowsanta', 'stocking', 'treehat', 'tt-xmas']);
+  assert.deepEqual([...XMAS_IDS].sort(), ['bb-xmas', 'candycane', 'fn54', 'giftbox', 'giftfx', 'ncxmas', 'petginger', 'pg_rudolph', 'ph_santa', 'rudolph', 'santa', 'snowfx', 'snowmanhat', 'snowsanta', 'stocking', 'treehat', 'tt-xmas']);
   for (const id of XMAS_IDS) {
     const it = itemById(id);
     assert.ok(it, id); assert.ok(isOwnItem(id), `${id}: 보관함 품목이어야 기존 구매·선물 규칙을 쓴다`);
     assert.equal(ALL_ITEMS.filter((o) => o.id === id).length, 1, `${id} 는 하나뿐`);
-    assert.ok(it.price >= 10000 && it.price <= 30000, `${id}: 적당히 비싸게 (1만~3만)`);
+    // 선물 뿌리기만 5만이다 (저장소 주인 결정: 음표와 같은 값. 눈송이 3만보다 위. 이펙트 칸은 하나라 눈송이와 같이 쓸 수 없다)
+    if (id === 'giftfx') assert.equal(it.price, 50000);
+    else assert.ok(it.price >= 10000 && it.price <= 30000, `${id}: 적당히 비싸게 (1만~3만)`);
     assert.ok(it.desc.includes('크리스마스 한정'), `${id} 설명`);
     assert.ok(!id.startsWith('gg') && !(id in GOLD_COST), `${id}: 금덩이 품목이 아니다`);
     assert.ok(isXmasItem(id) && onSale(id, true) && !onSale(id, false));
@@ -1017,7 +1048,21 @@ test('크리스마스 한정 품목: 열여섯 가지 (2026-12-01 에 셋, 같�
   // 그리기
   const read = (p) => readFileSync(new URL(p, import.meta.url), 'utf8');
   const cos = read('../src/game/cosmetics.ts');
-  for (const s of ["  santa: { overlap:", "  rudolph: { overlap:", "hat === 'ph_santa'", "case 'snowfx':", "it.id === 'tt-xmas'", "  candycane: { overlap:", "glass === 'pg_rudolph'", "nc === 'ncxmas'"]) assert.ok(cos.includes(s), s);
+  for (const s of ["  santa: { overlap:", "  rudolph: { overlap:", "hat === 'ph_santa'", "case 'snowfx':", "case 'giftfx':", "it.id === 'tt-xmas'", "  candycane: { overlap:", "glass === 'pg_rudolph'", "nc === 'ncxmas'"]) assert.ok(cos.includes(s), s);
+  // 선물 뿌리기 (2026-12-03 건의): 이펙트 칸, 눈송이와 같은 양(55ms 마다 하나)·같은 수명(700ms), 상자 크기 셋 × 빛깔 셋
+  assert.equal(kindOf('giftfx'), 'fx'); assert.ok(FX.some((i) => i.id === 'giftfx'));
+  assert.ok(cos.includes("kind === 'giftfx' || kind === 'snowfx' || kind === 'notes' ? 700"), '수명은 눈송이와 같다');
+  assert.equal(cos.split('if (now - last < 55) return;').length - 1, 1, '양은 눈송이와 같다 (선물만 드문드문 내보내는 갈래가 없다)');
+  const giftSrc = cos.replace(/\r/g, '');
+  const giftArt = /\nconst GIFT_ART: [^\n]*\[\n([\s\S]*?)\n\];/.exec(giftSrc)[1].split('\n').map((l) => [...l.replace(/\/\/.*$/, '').matchAll(/'([^']*)'/g)].map((m) => m[1]));
+  assert.deepEqual(giftArt.map((rows) => rows[0].length), [3, 5, 7], '크기 셋 (가운데 맞춤이 되게 홀수 너비)');
+  for (const rows of giftArt) { assert.ok(rows.every((r) => r.length === rows[0].length && /^[.rdg]+$/.test(r)), rows.join('|')); assert.ok(rows.length <= 7, '발밑 알갱이 크기를 넘지 않는다'); }
+  const giftPals = /\nconst GIFT_PALS: [^\n]*\[\n([\s\S]*?)\n\];/.exec(giftSrc)[1].split('\n').map((l) => Object.fromEntries([...l.replace(/\/\/.*$/, '').matchAll(/(\w): '(#[0-9a-f]{6})'/g)].map((m) => [m[1], m[2]])));
+  assert.equal(giftPals.length, 3, '빛깔 셋을 차례로 섞는다');
+  for (const pal of giftPals) assert.deepEqual(Object.keys(pal).sort(), ['d', 'g', 'r']);
+  assert.equal(giftPals[0].r, '#e3342b', '기본은 빨간 상자 (손에 드는 선물 상자와 같은 빨강)');
+  const greenish = (hex) => { const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)); return g > r && g > b; };
+  assert.ok(greenish(giftPals[0].g), '빨간 상자의 리본은 초록 (저장소 주인이 정한 빛깔)');
   // 루돌프 코는 선글라스 갈래(그 밖의 안경 전부)보다 앞에서 가른다: 뒤에 두면 선글라스로 그려진다
   assert.ok(cos.indexOf("glass === 'pg_rudolph'") < cos.indexOf('// 선글라스: 두 눈을 덮는 검은 알 둘'));
   // 지팡이 사탕의 그림: 한 줄 24칸(풍선과 같다), 줄 수가 overlap 을 넘지 않는다 = 머리 위로 솟지 않는다 (말풍선·이모트 자리가 그대로), 발 아래로 내려가지 않는다

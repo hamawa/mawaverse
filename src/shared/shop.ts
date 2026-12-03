@@ -87,6 +87,7 @@ export const FX: ShopItem[] = [
   { id: 'stardust', kind: 'fx', name: '별가루', price: 200000, icon: '🌟', desc: '금빛 별이 반짝이며 따라온다.' },
   { id: 'notes', kind: 'fx', name: '음표', price: 50000, icon: '🎵', desc: '색색의 음표가 살랑살랑 떠오른다.' }, // 2026-11-26 건의
   { id: 'snowfx', kind: 'fx', name: '눈송이', price: 30000, icon: '❄', desc: '걸을 때 눈송이가 흩날린다. 크리스마스 한정.' }, // 2026-11-21 (XMAS_IDS)
+  { id: 'giftfx', kind: 'fx', name: '선물 뿌리기', price: 50000, icon: '🎁', desc: '걸을 때 작은 선물 상자를 뿌린다. 밤에는 은은하게 빛난다. 크리스마스 한정.' }, // 2026-12-03 건의 (XMAS_IDS. 그림은 cosmetics.ts GIFT_ART)
   { id: 'shasha', kind: 'fx', name: '샤샤샥', price: 10000, icon: '👥', desc: '움직일 때 내 모습의 잔상이 줄줄이 남는다.' }, // 파티클이 아니라 캐릭터 잔상 (cosmetics.ts drawAfterimages, 2026-11-11)
 ];
 
@@ -459,7 +460,7 @@ export const NICK_TICKET: ShopItem = { id: 'nickticket', kind: 'ticket', name: '
 // 값은 건의대로 "적당히 비싸게": 그때 라이브 지갑 중앙 4.9만, 하루 만에 1만~4만짜리 말풍선을 21명 중 5명이 샀다. 품목을 더하면 여기와 라이브 config/prices/{id}
 // 2026-12-01 둘째 묶음 (저장소 주인이 시안에서 고름): 지팡이 사탕·펫 루돌프 코·크리스마스 이름표. 산타 모자와 같이 쓸 수 있는 칸으로 골랐다
 // (루돌프 뿔은 산타 모자와 같은 칸이라 가진 4명 가운데 1명만 썼다). 그날 라이브: 한정 품목을 가진 사람 8/25명이 거의 전부를 샀다
-export const XMAS_IDS: ReadonlySet<string> = new Set(['santa', 'rudolph', 'ph_santa', 'snowfx', 'bb-xmas', 'tt-xmas', 'fn54', 'candycane', 'pg_rudolph', 'ncxmas', 'treehat', 'snowmanhat', 'snowsanta', 'giftbox', 'stocking', 'petginger']); // 끝의 여섯은 셋째 묶음 (2026-12-01, v72)
+export const XMAS_IDS: ReadonlySet<string> = new Set(['santa', 'rudolph', 'ph_santa', 'snowfx', 'bb-xmas', 'tt-xmas', 'fn54', 'candycane', 'pg_rudolph', 'ncxmas', 'treehat', 'snowmanhat', 'snowsanta', 'giftbox', 'stocking', 'petginger', 'giftfx']); // petginger 까지의 여섯은 셋째 묶음 (2026-12-01, v72), giftfx 는 2026-12-03 건의 (v76)
 export const isXmasItem = (id: string): boolean => XMAS_IDS.has(id);
 // 지금 내놓는 품목인가 (xmas: 크리스마스 철인가). 철이 아니어도 이미 가진 사람에게는 보여야 착용·해제를 할 수 있다: 그건 부르는 쪽이 본다
 export const onSale = (id: string, xmas: boolean): boolean => xmas || !XMAS_IDS.has(id);

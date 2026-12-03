@@ -23,7 +23,7 @@ import type { DerbyWhere } from './derbyui';
 import { Net } from './net';
 import { Chat } from './chat';
 import { Rooms } from './rooms';
-import { Hud, toast, catchNote, banner, contextMenu, modal, promptModal, confirmModal, avatarPicker, closeMenu, toggleKeyGuide, type MenuItem } from './ui';
+import { Hud, toast, catchNote, banner, contextMenu, modal, modalOpen, promptModal, confirmModal, avatarPicker, closeMenu, toggleKeyGuide, type MenuItem } from './ui';
 import { CatchLog } from './catchlog';
 import { Pets } from './pets';
 import { PetRide } from './petride';
@@ -1548,6 +1548,9 @@ export class World implements WorldCtx {
     const ch = this.canvasHint();
     if (ch?.kind !== 'snowman') this.smash = null; // 눈사람 확인은 연달아 누른 F 두 번만 이어진다: 다른 F 가 끼면 처음부터
     if (!ch) return;
+    // 창을 여는 F 는 다른 창이 떠 있으면 하지 않는다 (2026-12-03, 제보: 집의 사진 창을 띄워 둔 채 F 를 계속 누르면 같은 창이 겹겹이 떴다. 22개까지).
+    // 창이 떠 있어도 키 입력은 살아 있어서 같은 자리의 F 가 그 창을 또 열었다 (게시판·도감 표지판·바깥 게임 오락기의 창도 여는 쪽에 막는 것이 없어 같은 길이다). F 로 창을 여는 일을 더하면 이 목록에 넣을 것
+    if (modalOpen() && ['board', 'xmastree', 'dj', 'chest', 'decoPlace', 'arcade', 'sign', 'link', 'photo'].includes(ch.kind)) return;
     if (ch.kind === 'mafia') { void this.mafiaInteract(); return; }
     if (ch.kind === 'portal') { const z = portalNear(this.map, this.me.x, this.me.y); if (z) this.openPortal(z); return; }
     if (ch.kind === 'board') { this.input.releaseAll(); openBoard({ uid: this.uid, nick: this.profile.nick, isAdmin: this.isAdmin }); }
@@ -1603,7 +1606,7 @@ export class World implements WorldCtx {
     else if (a.kind === 'task') this.mafia.beginTask(a.spot, a.fake);
     else if (a.kind === 'fire') this.mafia.beginFire(a.spot, a.i);
     else if (a.kind === 'report') { if (await this.mafia.report(a.uid)) this.toast('🩸 시체를 신고했습니다! 회의가 열립니다.'); }
-    else if (a.kind === 'button') { if (await confirmModal('긴급 소집을 할까요? 한 게임에 한 번만 쓸 수 있어요.')) { if (await this.mafia.callMeeting()) this.toast('🚨 긴급 소집!'); } }
+    else if (a.kind === 'button') { if (modalOpen()) return; if (await confirmModal('긴급 소집을 할까요? 한 게임에 한 번만 쓸 수 있어요.')) { if (await this.mafia.callMeeting()) this.toast('🚨 긴급 소집!'); } }
   }
   // 밀치기 키·버튼: 날라차기를 장착해 두었으면 그것으로, 아니면 보통 밀치기. 다른 곳이 부르는 doEmote(10)(마피아 처치 등)은 그대로 보통 동작이다
   private userEmote(id: number): void { if (id === 10 && this.kickOn) void this.kick(); else this.doEmote(id); }
@@ -1924,6 +1927,7 @@ export class World implements WorldCtx {
     this.setTvOff(false);
   }
   private openDj(): void {
+    if (modalOpen()) return; // 다른 창 위에 또 열지 않는다 (예약 창을 띄워 둔 채 Y 를 누르면 하나 더 떴다)
     const dj = this.dj;
     const nowEl = el('div', { class: 'dj-now' }), listEl = el('div', { class: 'dj-list' }), subEl = el('div', { class: 'dj-sub', text: '예약 목록' });
     const input = el('input', { type: 'text', maxlength: '200', placeholder: 'https://youtu.be/…' });

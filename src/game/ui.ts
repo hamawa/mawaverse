@@ -97,6 +97,10 @@ export function modal(title: string, body: HTMLElement, actions: ModalAction[] =
   return { close, root: box };
 }
 
+// 떠 있는 창이 있는가. 창이 떠 있어도 게임의 키 입력은 살아 있다(걷기·낚시 당기기는 그대로 된다):
+// 키로 창을 여는 곳은 이것을 보고 그 위에 또 열지 않는다 (world.interact. 키 가이드의 Space 도 같은 규칙이다)
+export function modalOpen(): boolean { return modalStack.length > 0; }
+
 // 모달 우측 상단에 작은 X 닫기 버튼을 단다
 export function withCloseX(m: { close: () => void; root: HTMLElement }): void {
   const x = el('button', { class: 'modal-x', title: '닫기 (Esc)', text: '✕' });

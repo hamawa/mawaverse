@@ -862,6 +862,42 @@ interface Particle { x: number; y: number; vx: number; vy: number; born: number;
 const parts: Particle[] = [];
 const lastSpawn = new Map<string, number>();
 
+// 선물 뿌리기 (2026-12-03 건의, 크리스마스 한정): 발밑에서 작은 선물 상자가 톡 튀어 올라 옆에 떨어지고, 잠깐 놓여 있다가 사라진다.
+// 저장소 주인이 시안에서 고른 것: 빛깔 셋을 차례로 섞는다(빨간 상자에 초록 리본이 기본) · 양과 수명은 눈송이와 같다 · 크기는 세 가지.
+// 밤에는 낮밤 덧칠 뒤에 제 빛깔로 다시 그리고 둘레에 빨강·초록 빛을 번갈아 은은하게 깐다 (drawFxGlow)
+const GIFT_GLOW = 0.34; // 밤 둘레 빛의 세기 (별가루·눈송이는 0.4)
+const GIFT_ART: readonly (readonly string[])[] = [
+  ['.g.', 'rgr', 'rgr', 'dgd'], // 가장 작은 것은 리본을 세로 한 줄만 (가로까지 두르면 상자 빛깔이 안 보인다)
+  ['.g.g.', 'rrgrr', 'ggggg', 'rrgrr', 'ddgdd'],
+  ['.gg.gg.', '..ggg..', 'rrrgrrr', 'ggggggg', 'rrrgrrr', 'rrrgrrr', 'dddgddd'],
+];
+const GIFT_PALS: readonly Record<string, string>[] = [
+  { r: '#e3342b', d: '#a82420', g: '#178a3e' }, // 빨간 상자 · 초록 리본 (풀밭 위에서도 리본이 보이게 풀보다 진한 초록)
+  { r: '#1f9448', d: '#166f36', g: '#e3342b' }, // 초록 상자 · 빨간 리본
+  { r: '#f4f4f0', d: '#c9cbc4', g: '#e3342b' }, // 흰 상자 · 빨간 리본
+];
+const giftSeq = new Map<string, number>(); // 사람마다 몇 번째 상자인가: 빛깔과 밤의 둘레 빛이 차례로 돈다 (hue 칸에 싣는다)
+const giftCache = new Map<number, HTMLCanvasElement>();
+// 상자 그림 (크기 셋 × 빛깔 셋을 한 번씩만 만들어 둔다: 알갱이마다 칸을 하나씩 칠하지 않게)
+function giftSprite(size: number, pal: number): HTMLCanvasElement {
+  const key = size * GIFT_PALS.length + pal;
+  let cv = giftCache.get(key);
+  if (!cv) {
+    const art = GIFT_ART[size], colors = GIFT_PALS[pal];
+    cv = document.createElement('canvas'); cv.width = art[0].length; cv.height = art.length;
+    const c = cv.getContext('2d')!;
+    art.forEach((row, y) => [...row].forEach((ch, x) => { if (ch !== '.') { c.fillStyle = colors[ch]; c.fillRect(x, y, 1, 1); } }));
+    giftCache.set(key, cv);
+  }
+  return cv;
+}
+// 지금 자리(월드 px. x = 그림의 왼쪽, y = 상자의 바닥)와 진하기: 처음 40% 동안 포물선으로 날아가 떨어지고, 65% 부터 옅어진다
+function giftAt(p: Particle, now: number): { x: number; y: number; a: number; cv: HTMLCanvasElement } {
+  const t = (now - p.born) / p.life, fly = Math.min(1, t / 0.4);
+  const cv = giftSprite(p.size < 2 ? 0 : p.size < 2.6 ? 1 : 2, p.hue % GIFT_PALS.length);
+  return { x: Math.round(p.x + p.vx * 300 * fly) - (cv.width >> 1), y: Math.round(p.y - Math.sin(fly * Math.PI) * 7 + 2 * fly), a: t < 0.65 ? 1 : (1 - t) / 0.35, cv };
+}
+
 // 걷는 동안 55ms 마다 발밑(fx, fy = 월드 px)에서 하나씩
 export function spawnFx(uid: string, kind: string, fx: number, fy: number, now: number): void {
   if (kind === AFTERIMAGE_FX) return; // 샤샤샥은 파티클이 아니라 잔상 (drawAfterimages)
@@ -869,14 +905,16 @@ export function spawnFx(uid: string, kind: string, fx: number, fy: number, now: 
   if (now - last < 55) return;
   lastSpawn.set(uid, now);
   const n = kind === 'rainbowtrail' ? 2 : 1;
+  const seq = kind === 'giftfx' ? (giftSeq.get(uid) || 0) + 1 : 0;
+  if (seq) giftSeq.set(uid, seq);
   for (let i = 0; i < n; i++) {
     const a = Math.random() * Math.PI * 2;
     const sp = kind === 'dust' ? 0.012 : 0.02;
     parts.push({
       x: fx + (Math.random() - 0.5) * 10, y: fy - Math.random() * 3,
       vx: Math.cos(a) * sp, vy: kind === 'dust' ? -0.008 : -0.03 - Math.random() * 0.02,
-      born: now, life: kind === 'rainbowtrail' || kind === 'petal' || kind === 'snowfx' || kind === 'notes' ? 700 : kind === 'heart' || kind === 'stardust' ? 650 : 450,
-      kind, hue: (now / 4 + i * 40) % 360, size: 1.5 + Math.random() * 1.5,
+      born: now, life: kind === 'rainbowtrail' || kind === 'petal' || kind === 'giftfx' || kind === 'snowfx' || kind === 'notes' ? 700 : kind === 'heart' || kind === 'stardust' ? 650 : 450,
+      kind, hue: seq || (now / 4 + i * 40) % 360, size: 1.5 + Math.random() * 1.5,
     });
   }
   if (parts.length > 300) parts.splice(0, parts.length - 300);
@@ -913,6 +951,13 @@ export function drawFx(ctx: CanvasRenderingContext2D, now: number): void {
         if (big) { ctx.fillStyle = '#dff1ff'; ctx.fillRect(px - 1, py - 2, 1, 1); ctx.fillRect(px + 1, py - 2, 1, 1); ctx.fillRect(px - 1, py, 1, 1); ctx.fillRect(px + 1, py, 1, 1); }
         break;
       }
+      // 선물 뿌리기 (2026-12-03 건의, 크리스마스 한정): 밝은 바닥·눈 위에서도 보이게 상자 밑에 옅은 그림자를 깐다
+      case 'giftfx': {
+        const gp = giftAt(p, now);
+        ctx.globalAlpha = gp.a * 0.3; ctx.fillStyle = '#14202a'; ctx.fillRect(gp.x, gp.y, gp.cv.width, 1);
+        ctx.globalAlpha = gp.a; ctx.drawImage(gp.cv, gp.x, gp.y - gp.cv.height);
+        break;
+      }
       default: ctx.fillStyle = `hsl(${p.hue}, 95%, 65%)`; ctx.beginPath(); ctx.arc(x, y, p.size, 0, Math.PI * 2); ctx.fill(); break;
     }
   }
@@ -920,8 +965,9 @@ export function drawFx(ctx: CanvasRenderingContext2D, now: number): void {
 }
 // 밤에 빛나는 별가루 (2026-11-23 건의): 낮밤 덧칠을 한 뒤에 별가루 알갱이만 한 번 더 얹는다. 어둠에 묻히지 않고 둘레가 옅게 밝다.
 // 눈송이도 같은 세기로 빛난다 (2026-12-01 건의, 저장소 주인 결정: 별가루만큼. 빛깔은 흰빛). 이미 가진 사람의 눈송이도 그대로 바뀐다 (그리기만 달라진다).
+// 선물 뿌리기도 빛난다 (2026-12-03, 저장소 주인 요청: 밤에 빨강·초록으로 은은하게). 세기는 별가루보다 조금 약하다 (GIFT_GLOW)
 // 화면 좌표(캔버스 px)로 그린다: camX·camY 카메라(월드 px), k 확대 배율, lamp 밤의 세기 0~1 (낮에는 아무것도 하지 않는다)
-export const GLOW_FX: ReadonlySet<string> = new Set(['stardust', 'snowfx']);
+export const GLOW_FX: ReadonlySet<string> = new Set(['stardust', 'snowfx', 'giftfx']);
 export function drawFxGlow(ctx: CanvasRenderingContext2D, now: number, camX: number, camY: number, k: number, lamp: number): void {
   if (lamp <= 0.02) return;
   let any = false;
@@ -930,6 +976,19 @@ export function drawFxGlow(ctx: CanvasRenderingContext2D, now: number, camX: num
     const t = (now - p.born) / p.life;
     if (t >= 1) continue;
     if (!any) { any = true; ctx.globalCompositeOperation = 'lighter'; }
+    if (p.kind === 'giftfx') {
+      // 선물 상자: 둘레에 빨강·초록 빛을 번갈아 깔고, drawFx 와 같은 자리에 상자를 제 빛깔 그대로 다시 그린다
+      // (상자까지 더해서 그리면 빨강이 분홍으로, 초록이 민트로 뜬다: 불 켜진 상자처럼 덮어 그린다)
+      const gp = giftAt(p, now), w = gp.cv.width, h = gp.cv.height, a = gp.a * lamp;
+      const sx = (gp.x + w / 2 - camX) * k, sy = (gp.y - h / 2 - camY) * k, halo = (w + 5) * k, tone = p.hue % 2 ? '255, 84, 72' : '84, 226, 128';
+      const g = ctx.createRadialGradient(sx, sy, 0, sx, sy, halo);
+      g.addColorStop(0, `rgba(${tone}, ${GIFT_GLOW * a})`); g.addColorStop(1, `rgba(${tone}, 0)`);
+      ctx.globalAlpha = 1; ctx.fillStyle = g; ctx.fillRect(sx - halo, sy - halo, halo * 2, halo * 2);
+      ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = a; ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(gp.cv, (gp.x - camX) * k, (gp.y - h - camY) * k, w * k, h * k);
+      ctx.globalCompositeOperation = 'lighter';
+      continue;
+    }
     if (p.kind === 'snowfx') {
       // 눈송이: drawFx 와 같은 자리(살랑이며 내려앉는다)에 같은 십자 모양을 흰빛으로 얹고, 둘레에 별가루와 같은 세기의 흰 빛을 깐다
       const sway = Math.sin((now - p.born) / 140 + p.hue) * 2.5, big = p.size > 2.2, arm = big ? 2 : 1;
