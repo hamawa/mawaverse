@@ -6,7 +6,7 @@ import { drawHat, hatBehind, hatPadX, nameStyle, titleStyle, petCanvas, petLookC
 import {
   HATS, PINS, WINGS, HANDS, NAME_COLORS, FX, TITLES, BUBBLES, GOLD_COST, PET_GOODS, PET_HATS, PET_GLASSES, FISH_GOODS, PUSH_GOODS, GEAR_GOODS, ROD_GOODS, NET_GOODS, TOGGLE_KEY, SKI_GLOVES, SKI_GLOVES_EQ, GIFT_MSG_MAX, priceOf, fmtCoins, autoItemMs, autoKindOf, type ShopItem, type CosmeticKind,
   PET_FOOD, PET_RANGE_LEVEL, PET_GUARD_LEVEL, PET_SPEED_PER_LEVEL, PET_LEVEL_XP, petLevel, petNextXp, petScale, petGuard, foodPrice, foodCost, SCROLL, ROD_MAX_STARS, enhanceChance, starFactor,
-  BAT, DARK_BAT, KICK_GEAR, kickCoinPrice, kickCostText, AVATAR_TICKET, NICK_TICKET, ICE_ROD, KING_ROD_ID, KING_CRAFT_GOLD, KING_ENHANCE_GOLD, KING_NEED_STARS, KING_BASE_STARS, KING_MAX_STARS, kingChance, isXmasItem, TITLE_NEEDS, SELL_PCT, sellPrice, CUSTOM_TITLE_ID, TITLE_NAME_FEE,
+  BAT, DARK_BAT, KICK_GEAR, kickCostText, AVATAR_TICKET, NICK_TICKET, ICE_ROD, KING_ROD_ID, KING_CRAFT_GOLD, KING_ENHANCE_GOLD, KING_NEED_STARS, KING_BASE_STARS, KING_MAX_STARS, kingChance, isXmasItem, TITLE_NEEDS, SELL_PCT, sellPrice, CUSTOM_TITLE_ID, TITLE_NAME_FEE,
 } from '../shared/shop';
 import { xmasSeason } from '../shared/season';
 import { KICK_SPEND_POINTS } from '../shared/flyingkick';
@@ -430,7 +430,7 @@ export function openShop(h: ShopHost): void {
       const row = el('div', { class: 'shop-good' });
       row.append(el('div', { class: 'ic', text: KICK_GEAR.icon }), el('div', { class: 'txt' }, [
         el('div', { class: 'nm', text: KICK_GEAR.name + (on ? ' · 장착 중' : '') }),
-        el('div', { class: 'ds', text: `${kickCostText(KICK_SPEND_POINTS, kickCoinPrice(prices))}${k.points ? ` · 가진 농사 포인트 ${k.points()}P` : ''}` }),
+        el('div', { class: 'ds', text: `${kickCostText(KICK_SPEND_POINTS)}${k.points ? ` · 가진 농사 포인트 ${k.points()}P` : ''}` }),
       ]));
       const b = el('button', { class: 'btn small' + (on ? '' : ' primary'), text: on ? '해제' : '장착' });
       b.dataset.gear = 'kick';

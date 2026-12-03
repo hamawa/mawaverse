@@ -1648,35 +1648,36 @@ await expect('게시판: 일반 사용자가 패치 노트 알림 칸 읽기', '
   await root.ref().update({ farms: null, homes: null, wallet: null, 'approved/THIRD': null, 'approved/OTHER': null });
 }
 
-// ---- 날라차기 (shared/flyingkick.ts kickUpdate): 5P·코인을 같은 쓰기에 낸 발동 하나에 맞힌 한 사람(k=1)과 표식에 적힌 충격파 대상(k=2)의 push 가 묶인다 ----
+// ---- 날라차기 (shared/flyingkick.ts kickUpdate): 5P 를 같은 쓰기에 낸 발동 하나에 맞힌 한 사람(k=1)과 표식에 적힌 충격파 대상(k=2)의 push 가 묶인다.
+//      코인은 들지 않고, 빠따는 맞힌 사람의 이벤트에만 실린다 (2026-12-03 저장소 주인 결정) ----
 {
   const { kickUpdate, KICK_SPEND_POINTS } = await import('../src/shared/flyingkick.ts');
   const SV = { '.sv': 'timestamp' };
   const inc = (n) => ServerValue.increment(n);
-  const PRICE = 3000;
   await setNow('2026-11-14 12:00:00');
-  await root.ref().update({ 'approved/OK': true, 'approved/OTHER': true, 'approved/THIRD': true, 'config/hoursBlock': null, 'config/prices/darkbat': null,
-    'players/OK': presence, 'players/OTHER': { ...presence, x: 2 }, 'players/THIRD': { ...presence, x: 3 }, farms: { OK: { fp: 12 } }, 'wallet/OK': { c: 20000, e: 20000, sp: 0 } });
+  await root.ref().update({ 'approved/OK': true, 'approved/OTHER': true, 'approved/THIRD': true, 'config/hoursBlock': null,
+    'players/OK': presence, 'players/OTHER': { ...presence, x: 2 }, 'players/THIRD': { ...presence, x: 3 }, farms: { OK: { fp: 12 } }, 'wallet/OK': { c: 20000, e: 20000, sp: 0, bt: 2, bd: 1 } });
   const hit = (uid) => ({ uid, dx: 1, dy: 0 });
-  const receipt = (target, wave = [], price = PRICE) => kickUpdate('OK', target, SV, inc, price, wave);
+  const receipt = (target, wave = [], bat = 0) => kickUpdate('OK', target, SV, inc, wave, bat);
   const ev = { f: 'OK', dx: 1, dy: 0, t: SV, k: 1 };
   const wev = { ...ev, k: 2, p: 'OTHER', i: '0' };
   const fpNow = async () => (await root.ref('farms/OK/fp').get()).val();
   const coinNow = async () => (await root.ref('wallet/OK/c').get()).val();
-  const reset = async (fp = 12, c = 20000) => root.ref().update({ farms: { OK: { fp } }, 'wallet/OK': { c, e: 20000, sp: 0 }, 'players/OTHER/push': null, 'players/THIRD/push': null });
-  const unchanged = async (label, fp, c = 20000) => { if ((await fpNow()) === fp && (await coinNow()) === c && !(await root.ref('players/OTHER/push').get()).exists() && !(await root.ref('players/THIRD/push').get()).exists()) pass++; else { fail++; console.log(`  ✖ ${label}: 거부된 쓰기가 포인트·코인이나 이벤트를 바꿈`); } };
+  const batNow = async () => { const w = (await root.ref('wallet/OK').get()).val() || {}; return `${w.bt ?? 0}/${w.bd ?? 0}`; };
+  const reset = async (fp = 12, bt = 2, bd = 1) => root.ref().update({ farms: { OK: { fp } }, 'wallet/OK': { c: 20000, e: 20000, sp: 0, bt, bd }, 'players/OTHER/push': null, 'players/THIRD/push': null });
+  const unchanged = async (label, fp, bats = '2/1') => { if ((await fpNow()) === fp && (await coinNow()) === 20000 && (await batNow()) === bats && !(await root.ref('players/OTHER/push').get()).exists() && !(await root.ref('players/THIRD/push').get()).exists()) pass++; else { fail++; console.log(`  ✖ ${label}: 거부된 쓰기가 포인트·코인·빠따나 이벤트를 바꿈`); } };
 
-  await expect('날라차기: 5P 와 3000코인을 내고 맞힌 한 사람에게', 'allow', () => ok.ref().update(receipt(hit('OTHER'))));
+  await expect('날라차기: 5P 를 내고 맞힌 한 사람에게 (코인은 들지 않는다)', 'allow', () => ok.ref().update(receipt(hit('OTHER'))));
   const paid = await fpNow(), coin = await coinNow(), pushed = (await root.ref('players/OTHER/push').get()).val(), mark = (await root.ref('farms/OK/k').get()).val();
-  if (paid === 12 - KICK_SPEND_POINTS && coin === 20000 - PRICE && pushed?.k === 1 && mark?.u === 'OTHER') pass++; else { fail++; console.log(`  ✖ 날라차기: 결과 ${paid} ${coin} ${JSON.stringify(pushed)} ${JSON.stringify(mark)}`); }
+  if (paid === 12 - KICK_SPEND_POINTS && coin === 20000 && pushed?.k === 1 && pushed?.b === undefined && mark?.u === 'OTHER') pass++; else { fail++; console.log(`  ✖ 날라차기: 결과 ${paid} ${coin} ${JSON.stringify(pushed)} ${JSON.stringify(mark)}`); }
   await root.ref('players/OTHER/push').remove();
   await expect('날라차기: 지난 발동의 표식으로 이벤트만 다시 (재사용: 시각이 같아도 값을 안 냈으면 거부)', 'deny', () => ok.ref('players/OTHER/push').set(ev));
   await expect('날라차기: 같은 사람에게 다시 내고 보내면 새 발동', 'allow', () => ok.ref().update(receipt(hit('OTHER'))));
-  if ((await fpNow()) === 12 - 2 * KICK_SPEND_POINTS && (await coinNow()) === 20000 - 2 * PRICE) pass++; else { fail++; console.log('  ✖ 날라차기: 두 번째 발동도 5P + 코인'); }
+  if ((await fpNow()) === 12 - 2 * KICK_SPEND_POINTS && (await coinNow()) === 20000) pass++; else { fail++; console.log('  ✖ 날라차기: 두 번째 발동도 5P 만'); }
 
   await reset();
-  await expect('날라차기: 빗나간 발동도 5P 와 코인을 낸다 (이벤트 없음)', 'allow', () => ok.ref().update(receipt(null)));
-  if ((await fpNow()) === 12 - KICK_SPEND_POINTS && (await coinNow()) === 20000 - PRICE && !(await root.ref('players/OTHER/push').get()).exists()) pass++; else { fail++; console.log('  ✖ 날라차기: 빗나간 발동 결과'); }
+  await expect('날라차기: 빗나간 발동의 쓰기도 규칙은 받는다 (화면은 보내지 않는다. 이벤트 없음)', 'allow', () => ok.ref().update(receipt(null)));
+  if ((await fpNow()) === 12 - KICK_SPEND_POINTS && (await coinNow()) === 20000 && !(await root.ref('players/OTHER/push').get()).exists()) pass++; else { fail++; console.log('  ✖ 날라차기: 빗나간 발동 결과'); }
 
   await reset();
   await expect('날라차기: 충격파 대상 한 명이 표식에 있으면 맞힌 사람과 함께', 'allow', () => ok.ref().update(receipt(hit('OTHER'), ['THIRD'])));
@@ -1686,9 +1687,7 @@ await expect('게시판: 일반 사용자가 패치 노트 알림 칸 읽기', '
   await reset();
   await expect('날라차기: 이벤트만', 'deny', () => ok.ref('players/OTHER/push').set(ev));
   await expect('날라차기: 포인트만 내고 표식 없이 이벤트', 'deny', () => ok.ref().update({ 'farms/OK/fp': inc(-5), 'players/OTHER/push': ev }));
-  await expect('날라차기: 코인 없이 포인트·표식·이벤트만 (표식을 한 칸씩 써서 비켜 가기)', 'deny', () => ok.ref().update({ 'farms/OK/fp': inc(-5), 'farms/OK/k/t': SV, 'farms/OK/k/u': 'OTHER', 'players/OTHER/push': ev }));
-  await expect('날라차기: 코인을 가격보다 적게', 'deny', () => ok.ref().update(receipt(hit('OTHER'), [], PRICE - 1)));
-  await expect('날라차기: 코인을 가격보다 많이', 'deny', () => ok.ref().update(receipt(hit('OTHER'), [], PRICE + 1)));
+  await expect('날라차기: 표식만 쓰고 포인트를 안 냄', 'deny', () => ok.ref().update({ 'farms/OK/k': { t: SV, u: 'OTHER' }, 'players/OTHER/push': ev }));
   await expect('날라차기: 다른 사람의 표식으로 보내기 (맞힌 사람이 다름)', 'deny', () => ok.ref().update({ ...receipt(hit('THIRD')), 'players/OTHER/push': ev }));
   await expect('날라차기: 한 번 낸 값으로 두 사람에게 맞힌 사람 이벤트', 'deny', () => ok.ref().update({ ...receipt(hit('OTHER')), 'players/THIRD/push': ev }));
   await expect('날라차기: 표식에 없는 사람에게 충격파', 'deny', () => ok.ref().update({ ...receipt(hit('OTHER')), 'players/THIRD/push': wev }));
@@ -1696,31 +1695,28 @@ await expect('게시판: 일반 사용자가 패치 노트 알림 칸 읽기', '
   await expect('날라차기: 5P 보다 적게 내기', 'deny', () => ok.ref().update({ ...receipt(hit('OTHER')), 'farms/OK/fp': inc(-4) }));
   await expect('날라차기: 5P 보다 많이 내기', 'deny', () => ok.ref().update({ ...receipt(hit('OTHER')), 'farms/OK/fp': inc(-6) }));
   await expect('날라차기: 표식에 시각을 마음대로', 'deny', () => ok.ref().update({ ...receipt(hit('OTHER')), 'farms/OK/k': { t: 5, u: 'OTHER' } }));
-  await expect('날라차기: 빠따 칸을 섞기', 'deny', () => ok.ref().update({ ...receipt(hit('OTHER')), 'players/OTHER/push': { ...ev, b: 1 }, 'wallet/OK/bt': 1 }));
-  await expect('날라차기: 코인 쓰기에 어둠의 빠따를 끼워 늘리기', 'deny', () => ok.ref().update({ ...receipt(hit('OTHER')), 'wallet/OK/bd': 1 }));
   await expect('날라차기: 남이 내 포인트로 보내기', 'deny', () => other.ref().update(receipt(hit('THIRD'))));
+  // 빠따: 맞힌 사람의 이벤트에만, 지갑의 그 빠따가 같은 쓰기에서 줄 때만
+  await expect('날라차기: 빠따 표시만 하고 지갑의 빠따를 안 줄임', 'deny', () => ok.ref().update(receipt(hit('OTHER'), [], 1)));
+  await expect('날라차기: 어둠의 빠따 표시에 보통 빠따를 줄임', 'deny', () => ok.ref().update({ ...receipt(hit('OTHER'), [], 2), 'wallet/OK/bt': inc(-1) }));
+  await expect('날라차기: 모르는 빠따 종류', 'deny', () => ok.ref().update({ ...receipt(hit('OTHER')), 'players/OTHER/push': { ...ev, b: 3 }, 'wallet/OK/bt': inc(-1) }));
+  await expect('날라차기: 충격파 대상에게 빠따', 'deny', () => ok.ref().update({ ...receipt(hit('OTHER'), ['THIRD'], 1), 'wallet/OK/bt': inc(-2), 'players/THIRD/push': { ...wev, b: 1 } }));
+  await expect('날라차기: 발동 쓰기에 빠따를 끼워 늘리기', 'deny', () => ok.ref().update({ ...receipt(hit('OTHER')), 'wallet/OK/bt': inc(1) }));
+  await expect('날라차기: 옛 화면의 발동 (코인 결제 b=kick 을 같이 보낸다)은 지갑 규칙이 받지 않는다', 'deny', () => ok.ref().update({ ...receipt(hit('OTHER')), 'wallet/OK/c': inc(-3000), 'wallet/OK/sp': inc(3000), 'wallet/OK/b': 'kick', 'wallet/OK/gt': null }));
   await unchanged('날라차기', 12);
+  await expect('날라차기: 빠따를 하나 같이 쓴 발동 (맞힌 사람의 이벤트에 b=1)', 'allow', () => ok.ref().update({ ...receipt(hit('OTHER'), [], 1), 'wallet/OK/bt': inc(-1) }));
+  const b1 = (await root.ref('players/OTHER/push').get()).val();
+  if ((await batNow()) === '1/1' && b1?.k === 1 && b1?.b === 1 && (await fpNow()) === 12 - KICK_SPEND_POINTS && (await coinNow()) === 20000) pass++; else { fail++; console.log(`  ✖ 날라차기: 빠따 발동 결과 ${await batNow()} ${JSON.stringify(b1)}`); }
+  await reset();
+  await expect('날라차기: 어둠의 빠따를 같이 쓴 발동 (b=2) + 충격파', 'allow', () => ok.ref().update({ ...receipt(hit('OTHER'), ['THIRD'], 2), 'wallet/OK/bd': inc(-1) }));
+  const b2 = (await root.ref('players/OTHER/push').get()).val(), w2 = (await root.ref('players/THIRD/push').get()).val();
+  if ((await batNow()) === '2/0' && b2?.b === 2 && w2?.k === 2 && w2?.b === undefined) pass++; else { fail++; console.log(`  ✖ 날라차기: 어둠의 빠따 발동 결과 ${await batNow()} ${JSON.stringify(b2)} ${JSON.stringify(w2)}`); }
+  await reset(12, 0, 0);
+  await expect('날라차기: 빠따가 없는데 쓴 것으로 (0개에서 하나 줄이기)', 'deny', () => ok.ref().update({ ...receipt(hit('OTHER'), [], 1), 'wallet/OK/bt': inc(-1) }));
+  await unchanged('날라차기 빠따 없음', 12, '0/0');
   await reset(4);
   await expect('날라차기: 포인트가 모자라면 (4P)', 'deny', () => ok.ref().update(receipt(hit('OTHER'))));
   await unchanged('날라차기 포인트 모자람', 4);
-  await reset(12, 2999);
-  await expect('날라차기: 코인이 모자라면 (2999)', 'deny', () => ok.ref().update(receipt(hit('OTHER'))));
-  await unchanged('날라차기 코인 모자람', 12, 2999);
-  await reset(12, 20000);
-  await root.ref('config/prices/darkbat').set(1200);
-  await expect('날라차기: 어둠의 빠따 가격표 칸이 있으면 그 값 (1200)', 'allow', () => ok.ref().update(receipt(hit('OTHER'), [], 1200)));
-  await reset();
-  await expect('날라차기: 가격표 칸이 있으면 기본 3000 은 안 통한다', 'deny', () => ok.ref().update(receipt(hit('OTHER'))));
-  await root.ref('config/prices/darkbat').set(0);
-  await reset();
-  await expect('날라차기: 가격표 칸이 0 이어도 기본 3000 으로 발동한다', 'allow', () => ok.ref().update(receipt(hit('OTHER'))));
-  if ((await coinNow()) === 20000 - PRICE) pass++; else { fail++; console.log('  ✖ 날라차기: 가격표 0 일 때 3000 을 못 냈다'); }
-  await reset();
-  await expect('날라차기: 가격표 칸이 0 이면 0 코인 발동은 안 통한다', 'deny', () => ok.ref().update(receipt(hit('OTHER'), [], 0)));
-  await root.ref('config/prices/darkbat').set(-5);
-  await reset();
-  await expect('날라차기: 가격표 칸이 음수여도 기본 3000', 'allow', () => ok.ref().update(receipt(null)));
-  await root.ref('config/prices/darkbat').remove();
   await reset();
   await expect('날라차기: 동작(이모트 16)은 접속 표시 규칙에 통한다', 'allow', () => ok.ref('players/OK/e').set({ t: 16, at: SV }));
   await expect('날라차기: 보통 밀치기는 그대로', 'allow', () => ok.ref('players/OTHER/push').set({ f: 'OK', dx: 1, dy: 0, t: 1 }));

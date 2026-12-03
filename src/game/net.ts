@@ -519,8 +519,8 @@ export class Net {
   }
   // 거북이 등껍질 되받아치기 (2026-11-10): r 표시가 있으면 받는 쪽이 다시 되받지 않는다
   // 날라차기가 닿는 순간: 보낸 사람이 같은 맵에서 달리기를 마치고 내 바로 옆(방향 dx,dy)에 서 있을 때만, 그때의 충돌로 다시 계산해 날아간다 (KICK_LAND_WAIT_MS 안에 못 오면 버린다).
-  // 방어는 밀치기와 같다 (2026-12-01 저장소 주인 결정. PR 의 처음 안은 맞은 사람의 갑옷·펫 방어를 뚫었다): 철벽 갑옷·펫 방어가 막고, 빠따로 방어가 깨져 있는 동안에만 통한다.
-  // 마피아 게임에 낀 사람은 맞지 않는다 (kickBarred). 맞으면 누가 찼는지 알린다. 카지노·벽돌집 안은 위에서 이미 걸러진다. 값을 낸 쓰기는 규칙이 이미 확인했다
+  // 방어는 밀치기와 같다 (2026-12-01 저장소 주인 결정. PR 의 처음 안은 맞은 사람의 갑옷·펫 방어를 뚫었다): 철벽 갑옷·펫 방어가 막는다. 빠따(b)가 실려 왔으면 닿는 순간에 방어를 깨고 맞는다 (2026-12-03. 든든함이 있으면 그것 하나로 버틴다: 밀치기와 같다). 이미 깨져 있는 동안에도 통한다.
+  // 마피아 게임에 낀 사람은 맞지 않는다 (kickBarred). 맞으면 누가 찼는지 알린다 (어둠의 빠따가 실렸으면 이름 대신 "누군가"). 카지노·벽돌집 안은 위에서 이미 걸러진다. 값을 낸 쓰기는 규칙이 이미 확인했다
   private kickLands(p: PushEvent, since: number): void {
     const w = this.w;
     if (performance.now() - since > KICK_LAND_WAIT_MS) return;
@@ -529,8 +529,10 @@ export class Net {
     w.settleIfStalled();
     const rx = Math.round(w.me.x - pusher.toX), ry = Math.round(w.me.y - pusher.toY);
     if (rx !== p.dx || ry !== p.dy || !this.arrived(pusher) || w.me.locked || w.me.moving) { window.setTimeout(() => this.kickLands(p, since), 50); return; }
-    if (this.kickGuarded(pusher, '날라차기')) return;
-    if (this.kickFling(p.dx, p.dy, kickPushDistance(w.me.x, w.me.y, p.dx, p.dy, (x, y) => (w.canStep(x, y, true) ? 'open' : 'blocked')))) w.toast(`🦶 ${pusher.st.n} 의 날라차기에 맞았다.`);
+    const who = p.b === 2 ? ANON : pusher.st.n; // 어둠의 빠따(b=2): 누가 찼는지 알리지 않는다. 아래 안내에도 이름 대신 이것을 쓴다
+    if ((p.b === 1 || p.b === 2) && !this.snowOpen() && (w.profile.eq?.pa || w.petGuard())) w.breakGuard(who, p.b === 2); // 빠따가 실린 날라차기: 닿는 순간에 방어를 깬다 (기다리는 동안에는 깨지 않는다: 못 닿으면 방어는 그대로다)
+    if (this.kickGuarded(who, '날라차기')) return;
+    if (this.kickFling(p.dx, p.dy, kickPushDistance(w.me.x, w.me.y, p.dx, p.dy, (x, y) => (w.canStep(x, y, true) ? 'open' : 'blocked')))) w.toast(`🦶 ${who} 의 날라차기에 맞았다.`);
   }
   // 충격파: 이 발동의 것일 때만 받는다. 보낸 사람이 이 값을 낸 시각(p.t) 근처에 날라차기 동작(이모트 16)을 했고, 달리기를 마쳤고,
   // 맞은 칸(보낸 사람 앞 칸)에 서 있던 맞은 사람(p.p)이 이벤트를 받은 뒤에 거기서 날라차기 방향으로 날아간 것을 내 화면에서 본 뒤에야, 맞은 칸에서 멀어지는 쪽으로 밀린다.
@@ -546,7 +548,7 @@ export class Net {
     if (!bound || w.me.locked || w.me.moving) { window.setTimeout(() => this.kickWave(p, since), 50); return; }
     const rx = Math.round(w.me.x - impact[0]), ry = Math.round(w.me.y - impact[1]);
     const d = inWaveReach(rx, ry) ? waveDir(rx, ry, p.dx, p.dy) : null;
-    if (!d || this.kickGuarded(pusher, '날라차기 충격파')) return;
+    if (!d || this.kickGuarded(pusher.st.n, '날라차기 충격파')) return;
     if (this.kickFling(d[0], d[1], waveDistance(w.me.x, w.me.y, d[0], d[1], (x, y) => (w.canStep(x, y, true) ? 'open' : 'blocked')))) w.toast(`💥 ${pusher.st.n} 의 날라차기 충격파에 밀렸다.`);
   }
   // 남의 화면에서 미끄러뜨릴 이동인가: 날라차기 동작 직후의 달리기, 또는 지금 날라차기를 하고 있는 사람(나 포함)의 맞은 칸에서 날아간 사람 (shared/flyingkick.ts). 그 밖의 여러 칸 이동은 0 (그대로 건너뛴다)
@@ -568,11 +570,11 @@ export class Net {
   // 달리기를 끝냈나 (남의 화면에서 미끄러지는 중이 아니다). 뒤쪽 탭은 갱신이 멈춰 moveStart 가 안 풀리니 시간으로도 본다
   private arrived(rp: RemotePlayer): boolean { return !rp.moveStart || performance.now() - rp.moveStart >= rp.moveDur; }
   // 철벽 갑옷·펫 방어가 막았나 (방어가 깨져 있으면 안 막는다)
-  private kickGuarded(pusher: RemotePlayer, what: string): boolean {
+  private kickGuarded(who: string, what: string): boolean {
     const w = this.w;
     if (this.guardOpen()) return false;
-    if (w.profile.eq?.pa) { w.me.blockAt = performance.now(); sfx('block'); w.toast(`🛡 철벽 갑옷이 ${pusher.st.n} 의 ${what}를 막았다.`); return true; }
-    if (w.petGuard()) { w.me.blockAt = performance.now(); sfx('block'); w.toast(`🛡 펫이 ${pusher.st.n} 의 ${what}를 막았다.`); return true; }
+    if (w.profile.eq?.pa) { w.me.blockAt = performance.now(); sfx('block'); w.toast(`🛡 철벽 갑옷이 ${who} 의 ${what}를 막았다.`); return true; }
+    if (w.petGuard()) { w.me.blockAt = performance.now(); sfx('block'); w.toast(`🛡 펫이 ${who} 의 ${what}를 막았다.`); return true; }
     return false;
   }
   // (dx,dy) 쪽으로 dist 칸 날려 보낸다 (갈고리처럼 칸당 HOOK_SLIDE_MS). 못 날아가면 false
@@ -586,9 +588,9 @@ export class Net {
     w.stunAfter(kdur);
     return true;
   }
-  // 날라차기 한 번: 포인트·코인·발동 표식·(맞춘 사람과 충격파 대상들의) 이벤트가 쓰기 하나로 간다 (shared/flyingkick.ts kickUpdate). 거부되면(포인트·코인 부족 등) false
-  kick(target: { uid: string; dx: number; dy: number } | null, price: number, wave: string[] = []): Promise<boolean> {
-    return sent(update(ref(db), kickUpdate(this.w.uid, target, serverTimestamp(), increment, price, wave)));
+  // 날라차기 한 번: 포인트·발동 표식·(맞춘 사람과 충격파 대상들의) 이벤트가 쓰기 하나로 간다 (shared/flyingkick.ts kickUpdate). bat: 방어 중인 사람을 찰 때 같이 쓰는 빠따 (지갑의 빠따도 같은 쓰기에서 준다). 거부되면(포인트 부족 등) false
+  kick(target: { uid: string; dx: number; dy: number }, wave: string[] = [], bat: BatKind = 0): Promise<boolean> {
+    return sent(update(ref(db), { ...kickUpdate(this.w.uid, target, serverTimestamp(), increment, wave, bat), ...this.batCost([{ uid: target.uid, kind: bat }], '날라차기') }));
   }
   pushReflect(targetUid: string, dx: number, dy: number): void {
     set(ref(db, `players/${targetUid}/push`), { f: this.w.uid, dx, dy, t: serverTimestamp(), r: true }).catch(() => {});

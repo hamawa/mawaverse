@@ -46,7 +46,6 @@ registerHooks({
 const F = await import('../src/shared/farm.ts');
 const { HOME_TIERS } = await import('../src/shared/home.ts');
 const { KICK_SPEND_POINTS, KICK_EMOTE, kickUpdate } = await import('../src/shared/flyingkick.ts');
-const { kickCoinPrice } = await import('../src/shared/shop.ts');
 const { buildHomeMap, O_FARM_PLOT, HOME_EXIT_ZONE, isWalkable, objectAt, portalNear } = await import('../src/game/map.ts');
 const { FarmMgr } = await import('../src/game/farm.ts');
 const rules = JSON.parse(readFileSync(new URL('../database.rules.json', import.meta.url), 'utf8')).rules;
@@ -749,11 +748,10 @@ test('쓰기: 수확은 수확 시각·포인트·횟수·지갑 코인을 쓰�
   assert.equal(await denied.harvest(0), null, '규칙이 거부하면 수확하지 않은 것');
 });
 
-// ---- 날라차기: 5P·코인과 맞힌 한 사람·충격파 대상의 이벤트가 쓰기 하나로 묶인다 (shared/flyingkick.ts kickUpdate) ----
+// ---- 날라차기: 5P 와 맞힌 한 사람·충격파 대상의 이벤트가 쓰기 하나로 묶인다 (shared/flyingkick.ts kickUpdate). 코인은 들지 않는다 (2026-12-03 저장소 주인 결정) ----
 // 지갑 칸은 지갑 규칙(wallet/$uid 의 .validate 전체 식)으로, 농장·접속 표시 칸은 각 .validate 로 본다
 const kickWorld = (farm = {}, extra = {}, wallet = {}) => ({ farms: { me: { fp: 12, ...farm } }, wallet: { me: { c: 20000, e: 20000, sp: 0, ...wallet } }, players: { me: { x: 1, y: 1 }, T: { x: 2, y: 1 }, U: { x: 1, y: 2 }, V: { x: 2, y: 2 } }, ...extra });
-const PRICE = 3000;
-const sentinels = (target, wave = [], price = PRICE) => kickUpdate('me', target, '__ts', (n) => ({ inc: n }), price, wave);
+const sentinels = (target, wave = [], bat = 0) => kickUpdate('me', target, '__ts', (n) => ({ inc: n }), wave, bat);
 const hit = (uid) => ({ uid, dx: 1, dy: 0 });
 const ev = { f: 'me', dx: 1, dy: 0, t: '__ts' };
 const walletOk = (tree, upd, now = NOW) => {
@@ -776,45 +774,38 @@ function allowedDeep(tree, upd, now = NOW) {
 }
 const kickOk = (tree, upd) => allowedDeep(tree, upd) && (!Object.keys(upd).some((p) => p.startsWith('wallet/')) || walletOk(tree, upd));
 
-test('날라차기: 5P 와 코인을 같은 쓰기에 낸 발동만 통하고, 맞힌 발동도 빗나간 발동도 똑같이 낸다', () => {
+test('날라차기: 5P 를 같은 쓰기에 낸 발동만 통하고, 코인은 들지 않는다', () => {
   assert.equal(KICK_SPEND_POINTS, 5);
   assert.equal(sentinels(hit('T'))['farms/me/fp'].inc, -KICK_SPEND_POINTS);
+  assert.equal(Object.keys(sentinels(hit('T'), ['U'])).some((p) => p.startsWith('wallet/')), false, '지갑을 건드리지 않는다');
   assert.equal(kickOk(kickWorld(), sentinels(hit('T'))), true, '맞힌 발동');
-  assert.equal(kickOk(kickWorld(), sentinels(null)), true, '빗나간 발동도 5P 와 코인을 낸다');
+  assert.equal(kickOk(kickWorld(), sentinels(null)), true, '빗나간 발동: 화면은 보내지 않지만 규칙은 전처럼 받는다');
   assert.equal(kickOk(kickWorld({ fp: 5 }), sentinels(hit('T'))), true, '딱 5P 로도');
   assert.equal(kickOk(kickWorld({ fp: 4 }), sentinels(hit('T'))), false, '포인트가 모자라면 거부');
-  assert.equal(kickOk(kickWorld({}, {}, { c: 3000 }), sentinels(hit('T'))), true, '딱 3000코인으로도');
-  assert.equal(kickOk(kickWorld({}, {}, { c: 2999 }), sentinels(hit('T'))), false, '코인이 모자라면 거부');
+  assert.equal(kickOk(kickWorld({}, {}, { c: 0 }), sentinels(hit('T'))), true, '코인이 하나도 없어도');
+  // 표식 규칙은 포인트만 보고, 지갑 규칙에는 날라차기 결제 갈래가 없다 (2026-12-03 에 뺐다: 옛 화면이 같이 보내는 코인 결제는 거부된다)
+  assert.equal(rules.farms.$uid.k.t['.validate'], "newData.val() == now && newData.parent().parent().child('fp').val() == root.child('farms/' + $uid + '/fp').val() - 5");
+  const oldPay = { 'wallet/me/c': { inc: -3000 }, 'wallet/me/sp': { inc: 3000 }, 'wallet/me/b': 'kick', 'wallet/me/gt': null };
+  assert.equal(walletOk(kickWorld(), oldPay), false, "b='kick' 결제는 지갑 규칙이 받지 않는다");
+  assert.equal(kickOk(kickWorld(), { ...sentinels(hit('T')), ...oldPay }), false, '옛 화면의 발동(코인 결제를 같이 보낸다)은 통째로 거부');
 });
 
-test('날라차기: 코인은 어둠의 빠따 가격표 칸(없으면 3000)과 정확히 같아야 하고, 다른 칸을 끼워 넣지 못한다', () => {
-  const priced = (p) => kickWorld({}, { config: { prices: { darkbat: p } } });
-  assert.equal(kickOk(kickWorld(), sentinels(hit('T'), [], 2999)), false, '덜 냄');
-  assert.equal(kickOk(kickWorld(), sentinels(hit('T'), [], 3001)), false, '더 냄');
-  assert.equal(kickOk(priced(1200), sentinels(hit('T'), [], 1200)), true, '가격표대로');
-  assert.equal(kickOk(priced(1200), sentinels(hit('T'), [], 3000)), false, '가격표가 있으면 기본값은 안 통한다');
-  const w = (upd) => ({ ...sentinels(hit('T')), ...upd });
-  assert.equal(kickOk(kickWorld(), w({ 'wallet/me/bd': { inc: 1 } })), false, '어둠의 빠따를 끼워 늘림');
-  assert.equal(kickOk(kickWorld(), w({ 'wallet/me/bt': { inc: 1 } })), false, '빠따를 끼워 늘림');
-  assert.equal(kickOk(kickWorld(), w({ 'wallet/me/bait': 5 })), false, '미끼를 끼워 늘림');
-  assert.equal(kickOk(kickWorld(), w({ 'wallet/me/es': 3 })), false, '주문서를 끼워 늘림');
-  assert.equal(kickOk(kickWorld(), w({ 'wallet/me/gt': 'U' })), false, '선물 표시');
-  assert.equal(kickOk(kickWorld(), w({ 'wallet/me/b': 'bait' })), false, '결제 표시가 kick 이 아니면 표식이 거부');
-});
-
-test('날라차기: 가격표 칸이 0·음수·소수·글자면 기본 3000 으로 (0 때문에 발동이 막히지 않는다). 화면·표식 규칙·지갑 규칙이 같은 값', () => {
-  for (const bad of [0, -5, 1200.5, 0.5, '1200']) {
-    const priced = kickWorld({}, { config: { prices: { darkbat: bad } } });
-    assert.equal(kickCoinPrice({ darkbat: bad }), 3000, `화면 ${JSON.stringify(bad)}`);
-    assert.equal(kickOk(priced, sentinels(hit('T'), [], 3000)), true, `3000 으로 낸 발동 ${JSON.stringify(bad)}`);
-    assert.equal(kickOk(priced, sentinels(null, [], 3000)), true, `빗나가도 ${JSON.stringify(bad)}`);
-    for (const p of [0, 1, 1200]) assert.equal(kickOk(priced, sentinels(hit('T'), [], p)), false, `기본값이 아닌 ${p} 는 거부 ${JSON.stringify(bad)}`);
-  }
-  assert.equal(kickCoinPrice(undefined), 3000);
-  assert.equal(kickCoinPrice({}), 3000);
-  assert.equal(kickCoinPrice({ darkbat: 1 }), 1);
-  assert.equal(kickCoinPrice({ darkbat: 1200 }), 1200);
-  assert.equal(kickOk(kickWorld({}, { config: { prices: { darkbat: 1 } } }), sentinels(hit('T'), [], 1)), true, '1 코인도 가격표대로');
+test('날라차기: 빠따는 맞힌 사람의 이벤트에만 실을 수 있고, 지갑의 그 빠따가 같은 쓰기에서 줄어야 한다', () => {
+  const armed = () => kickWorld({}, {}, { bt: 2, bd: 2 });
+  const bat1 = { ...sentinels(hit('T'), [], 1), 'wallet/me/bt': { inc: -1 } };
+  const bat2 = { ...sentinels(hit('T'), [], 2), 'wallet/me/bd': { inc: -1 } };
+  assert.equal(bat1['players/T/push'].b, 1);
+  assert.equal(sentinels(hit('T'), ['U'], 1)['players/U/push'].b, undefined, '충격파에는 싣지 않는다');
+  assert.equal(kickOk(armed(), bat1), true, '빠따');
+  assert.equal(kickOk(armed(), bat2), true, '어둠의 빠따');
+  assert.equal(kickOk(armed(), { ...sentinels(hit('T'), ['U'], 1), 'wallet/me/bt': { inc: -1 } }), true, '빠따 + 충격파');
+  assert.equal(kickOk(armed(), sentinels(hit('T'), [], 1)), false, '표시만 하고 빠따를 안 줄임');
+  assert.equal(kickOk(armed(), { ...sentinels(hit('T'), [], 2), 'wallet/me/bt': { inc: -1 } }), false, '어둠의 빠따 표시에 보통 빠따를 줄임');
+  assert.equal(kickOk(armed(), { ...sentinels(hit('T'), [], 1), 'wallet/me/bd': { inc: -1 } }), false, '빠따 표시에 어둠의 빠따를 줄임');
+  assert.equal(kickOk(armed(), { ...bat1, 'players/T/push': { ...ev, k: 1, b: 3 } }), false, '모르는 종류');
+  assert.equal(kickOk(armed(), { ...sentinels(hit('T'), ['U'], 1), 'wallet/me/bt': { inc: -2 }, 'players/U/push': { ...ev, k: 2, p: 'T', i: '0', b: 1 } }), false, '충격파 대상에게 빠따');
+  assert.equal(kickOk(armed(), { ...sentinels(hit('T')), 'wallet/me/bt': { inc: 1 } }), false, '빠따를 끼워 늘림');
+  assert.equal(kickOk(armed(), { ...sentinels(hit('T')), 'wallet/me/bd': { inc: 1 } }), false, '어둠의 빠따를 끼워 늘림');
 });
 
 test('날라차기: 동작(이모트 16)은 접속 표시 규칙에 막히지 않고, 받는 쪽은 밀치기 자세로 읽는다', () => {
@@ -827,22 +818,20 @@ test('날라차기: 동작(이모트 16)은 접속 표시 규칙에 막히지 �
   assert.equal(allowedDeep(kickWorld(), { 'players/me/e': { t: KICK_EMOTE, at: '__ts' }, ...sentinels(hit('T')) }), true, '발동 쓰기와 같은 판에서도');
 });
 
-test('날라차기: 이벤트·표식만 따로 보내거나 코인 없이 보낸 쓰기는 거부', () => {
-  const noCoin = (target) => Object.fromEntries(Object.entries(sentinels(target)).filter(([p]) => !p.startsWith('wallet/')));
-  assert.equal(allowedDeep(kickWorld({}, { wallet: { me: { c: 20000, e: 20000, sp: 0, b: 'kick' } } }), noCoin(hit('T'))), false, '이전 결제 표시 b 만 남은 채 코인을 안 냄');
-  assert.equal(allowedDeep(kickWorld(), noCoin(hit('T'))), false, '코인 없이 표식');
+test('날라차기: 이벤트만 따로 보내거나 포인트·표식 없이 보낸 쓰기는 거부', () => {
   assert.equal(allowedDeep(kickWorld(), { 'players/T/push': { ...ev, k: 1 } }), false, '이벤트만');
+  assert.equal(allowedDeep(kickWorld(), { 'farms/me/k': { t: '__ts', u: 'T' }, 'players/T/push': { ...ev, k: 1 } }), false, '표식만 쓰고 포인트를 안 냄');
   const loose = { 'farms/me/k/t': '__ts', 'farms/me/k/u': 'T', 'farms/me/fp': { inc: -5 }, 'players/T/push': { ...ev, k: 1 } };
-  assert.equal(allowedDeep(kickWorld(), loose), false, '표식을 한 칸씩 쪼개 써서 코인 검사를 비켜 가기');
-  assert.equal(allowedDeep(kickWorld(), { ...loose, 'wallet/me/b': 'kick' }), false, '결제 표시만 쓰고 코인은 안 냄');
-  assert.equal(allowedDeep(kickWorld(), { ...loose, 'wallet/me/b': 'kick', 'wallet/me/c': 17000 }), true, '코인을 정확히 내면 쪼개 써도 같다 (표식 칸이 지갑을 직접 본다)');
-  assert.equal(allowedDeep(kickWorld(), { ...loose, 'wallet/me/b': 'kick', 'wallet/me/c': 17001 }), false, '코인을 덜 냄');
+  assert.equal(allowedDeep(kickWorld(), loose), true, '표식을 한 칸씩 쪼개 써도 5P 를 냈으면 같다 (표식의 시각 칸이 포인트를 직접 본다)');
+  assert.equal(allowedDeep(kickWorld(), { ...loose, 'farms/me/fp': { inc: -4 } }), false, '쪼개 쓰면서 덜 냄');
+  const noPoint = Object.fromEntries(Object.entries(loose).filter(([p]) => p !== 'farms/me/fp'));
+  assert.equal(allowedDeep(kickWorld(), noPoint), false, '쪼개 쓰면서 포인트를 안 냄');
 });
 
-test('날라차기: 같은 순간(ms)에 남은 표식으로 코인 없이 이벤트만 더 보내는 길도 막힌다', () => {
-  const stale = kickWorld({ k: { t: NOW, u: 'T' } }, {}, { b: 'kick' });
+test('날라차기: 같은 순간(ms)에 남은 표식으로 이벤트만 더 보내는 길도 막힌다', () => {
+  const stale = kickWorld({ k: { t: NOW, u: 'T' } });
   assert.equal(allowed(stale, { 'players/T/push': { ...ev, k: 1 } }), false, '값을 안 내고');
-  assert.equal(allowed(stale, { 'farms/me/fp': { inc: -5 }, 'players/T/push': { ...ev, k: 1 } }), false, '5P 만 내고 (코인 없이 두 번째 이벤트)');
+  assert.equal(allowed(stale, { 'farms/me/fp': { inc: -5 }, 'players/T/push': { ...ev, k: 1 } }), false, '5P 만 내고 (표식을 새로 쓰지 않은 두 번째 이벤트)');
   assert.equal(allowed(stale, { 'farms/me/fp': { inc: -4 }, 'players/T/push': { ...ev, k: 1 } }), false);
 });
 
@@ -884,11 +873,11 @@ test('날라차기: 포인트 없이 보낸 이벤트·두 사람에게 보낸 �
   assert.equal(allowedDeep(kickWorld({ k: { t: NOW - 1000, u: 'T' } }), { 'players/T/push': { ...ev, k: 1 } }), false, '지난 발동의 표식으로 다시');
   assert.equal(allowedDeep(kickWorld({ k: { t: NOW, u: 'T' } }), { 'players/T/push': { ...ev, k: 1 } }), false, '같은 순간(ms)에 남은 지난 표식으로 값을 안 내고 이벤트만');
   assert.equal(allowedDeep(kickWorld({ k: { t: NOW, u: 'T' } }), { 'farms/me/fp': { inc: -4 }, 'players/T/push': { ...ev, k: 1 } }), false, '같은 순간의 표식과 4P');
-  assert.equal(allowedDeep(kickWorld({ k: { t: NOW, u: 'T' } }), { 'farms/me/fp': { inc: -5 }, 'players/T/push': { ...ev, k: 1 } }), false, '같은 순간이어도 5P 만 내서는 안 된다 (표식을 이 쓰기에서 새로 써야 코인도 낸다)');
+  assert.equal(allowedDeep(kickWorld({ k: { t: NOW, u: 'T' } }), { 'farms/me/fp': { inc: -5 }, 'players/T/push': { ...ev, k: 1 } }), false, '같은 순간이어도 5P 만 내서는 안 된다 (표식을 이 쓰기에서 새로 써야 한다)');
   assert.equal(allowedDeep(kickWorld(), { ...sentinels(hit('T')), 'farms/me/k/x': 1 }), false, '표식에 다른 칸');
 });
 
-test('날라차기: 장풍·빠따·되받기 칸과 섞이지 않고, 보통 밀치기는 그대로 통한다', () => {
+test('날라차기: 장풍·되받기 칸과 섞이지 않고 빠따는 지갑에서 줄 때만 실리며, 보통 밀치기는 그대로 통한다', () => {
   for (const extra of [{ n: 2 }, { b: 1 }, { r: true }]) assert.equal(allowedDeep(kickWorld({}, { users: { me: { own: { wave: true } } } }), { ...sentinels(hit('T')), 'players/T/push': { ...ev, k: 1, ...extra } }), false, JSON.stringify(extra));
   assert.equal(allowedDeep(kickWorld(), { 'players/T/push': ev }), true, '보통 밀치기');
   assert.equal(allowedDeep(kickWorld(), { 'players/T/push': { ...ev, k: 2 } }), false, '모르는 종류');
@@ -947,7 +936,7 @@ test('문구: 얻는 것은 +, 드는 것은 - 로 적고 무엇의 숫자인지
   assert.equal(F.plantCostText(byKey.potato), '드는 것 없음');
   assert.equal(F.plantCostText(byKey.strawberry), '농사 포인트 -4P (소모)');
   const S = await import('../src/shared/shop.ts');
-  assert.equal(S.kickCostText(5, 3000), '쓸 때마다 농사 포인트 -5P · 코인 -3,000 (빗나가도 나가요)');
+  assert.equal(S.kickCostText(5), '사람을 찰 때마다 농사 포인트 -5P (빗나가면 들지 않아요)'); // 2026-12-03: 코인이 들지 않고, 아무도 없으면 값 없이 달리기만 한다
   const read = (p) => readFileSync(new URL(p, import.meta.url), 'utf8').split('\r').join('');
   const ui = read('../src/game/farmui.ts'), shop = read('../src/game/shopui.ts'), world = read('../src/game/world.ts');
   // 부호·이름 없이 "💰 400 + 2P" · "필요 4P" 처럼 적던 글이 남아 있지 않다
@@ -955,6 +944,6 @@ test('문구: 얻는 것은 +, 드는 것은 - 로 적고 무엇의 숫자인지
   assert.equal(ui.includes('필요 농사 포인트'), false);
   assert.equal(shop.includes('사용할 때마다 농사 포인트'), false, '상점의 날라차기 줄');
   for (const s of ['심을 때: ${plantCostText(c)}', '수확하면: ${gainText(c.coins, c.points)}', '가진 농사 포인트 ${fmtPoints(pointsOf(fd))} · 지금까지 수확 ${harvestsOf(fd)}번', '수확! ${gainText(r.coins, r.points)}']) assert.ok(ui.includes(s), s);
-  assert.ok(shop.includes('kickCostText(KICK_SPEND_POINTS, kickCoinPrice(prices))'));
-  assert.ok(world.includes('날라차기를 장착했습니다. ${kickCostText(KICK_SPEND_POINTS, kickCoinPrice(this.config.prices))}'), '장착할 때 드는 것을 알린다');
+  assert.ok(shop.includes('kickCostText(KICK_SPEND_POINTS)'));
+  assert.ok(world.includes('날라차기를 장착했습니다. ${kickCostText(KICK_SPEND_POINTS)}'), '장착할 때 드는 것을 알린다');
 });

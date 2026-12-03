@@ -4,7 +4,7 @@ import { serverNow } from '../firebase/db';
 import { changeNick, changePassword, logout, idPathKey, withdraw } from '../firebase/auth';
 import { hoursState, clientBlocked, WARN_MESSAGE } from '../shared/hours';
 import { HOLIDAYS, BREAKS, BLOCK_MESSAGE } from '../shared/schedule';
-import { planKick, kickBlock, kickWaveTargets, KICK_SPEND_POINTS, KICK_EMOTE, type KickTile, type KickState } from '../shared/flyingkick';
+import { planKick, kickBlock, kickWaveTargets, KICK_SPEND_POINTS, KICK_EMOTE, type KickTile, type KickState, type KickPlan } from '../shared/flyingkick';
 import { TILE, STEP_MS, HOOK_SLIDE_MS, PUSH_COOLDOWN_MS, PUSH_STUN_MS, WATER_TURN_HOLD_MS, DEFAULT_CONFIG, normalizeRaceHours, raceHoursOf } from '../shared/config';
 import type { RaceHours } from '../shared/derby/time';
 import type { Dir, UserProfile, ServerConfig, RoomState } from '../shared/types';
@@ -71,7 +71,7 @@ import { fmtGold } from '../shared/mine';
 import { openDigMap } from './digui';
 import { fmtLeft } from '../shared/contest';
 import { openShop } from './shopui';
-import { MAWAPHONE_ID, batResultText, BAT_CHECK_MS, type BatKind, PET_NAME_FEE, PET_NAME_MAX, cleanPetName, rodTierOf, ROD_GOODS, fmtCoins, AVATAR_FEE, NICK_FEE, AVATAR_TICKET, NICK_TICKET, priceOf, PUSH_COOLDOWN_BY_TIER, pushTierOf, itemById, PET_IDS, petLevel, petGuard, guardedOf, kickCoinPrice, kickCostText, guardBrokenOf, assignBats, GUARD_BREAK_MS, SKI_GLOVES_ID, SKI_GLOVES_EQ, CUSTOM_TITLE_ID, TITLE_NAME_FEE, TITLE_NAME_MAX, cleanTitleName, titleNameError } from '../shared/shop';
+import { MAWAPHONE_ID, batResultText, BAT_CHECK_MS, type BatKind, PET_NAME_FEE, PET_NAME_MAX, cleanPetName, rodTierOf, ROD_GOODS, fmtCoins, AVATAR_FEE, NICK_FEE, AVATAR_TICKET, NICK_TICKET, priceOf, PUSH_COOLDOWN_BY_TIER, pushTierOf, itemById, PET_IDS, petLevel, petGuard, guardedOf, kickCostText, guardBrokenOf, assignBats, GUARD_BREAK_MS, SKI_GLOVES_ID, SKI_GLOVES_EQ, CUSTOM_TITLE_ID, TITLE_NAME_FEE, TITLE_NAME_MAX, cleanTitleName, titleNameError } from '../shared/shop';
 import { SnowfightState, snowGateAt, snowfightAction, SNOW_PACK_HINT, SNOW_THROW_HINT, type SnowGate } from './snowfight';
 import { TASK_FOOTPRINT, FOG_RADIUS, MAFIA_VIEW } from '../shared/mafia';
 import { dirVec, frontTiles } from './area';
@@ -1614,7 +1614,7 @@ export class World implements WorldCtx {
   setKick(on: boolean): void {
     this.kickOn = on;
     try { localStorage.setItem('mv-kick', on ? '1' : '0'); } catch { /* ignore */ }
-    this.toast(on ? `🦶 날라차기를 장착했습니다. ${kickCostText(KICK_SPEND_POINTS, kickCoinPrice(this.config.prices))}` : '👊 날라차기를 해제했습니다. 밀치기로 돌아왔습니다.');
+    this.toast(on ? `🦶 날라차기를 장착했습니다. ${kickCostText(KICK_SPEND_POINTS)}` : '👊 날라차기를 해제했습니다. 밀치기로 돌아왔습니다.');
   }
   private kicking = false;
   // 마피아 게임에 낀 사람(유령 포함)은 날라차기를 쓰지도 맞지도 않는다 (2026-12-01 저장소 주인 결정): 구경꾼이 참가자를 날려 판을 흔들거나,
@@ -1634,7 +1634,24 @@ export class World implements WorldCtx {
     const me = this.me;
     return { inputEnabled: this.input.enabled, switching: this.switching, moving: me.moving, locked: me.locked, stunned: performance.now() < me.stunUntil, mafiaFrozen: this.mafia.frozen(), inRoom: !!me.roomId, homeSafe: this.home.safeHere() };
   }
-  // 날라차기: 포인트·코인·표식·이벤트를 쓰기 한 번으로 먼저 보내고(net.kick. 빗나가도 낸다), 받아들여지면 앞으로 달려(최대 3칸) 첫 상대 앞에서 멈춘다. 한 칸도 못 가고 상대도 없으면 아무것도 내지 않는다.
+  // 날라차기의 달리기: 동작(남들에게는 불꽃)을 알리고 갈 수 있는 데까지 미끄러진다. 맞혔을 때도 빗나갔을 때도 같은 길이다
+  private async kickDash(plan: KickPlan, dx: number, dy: number): Promise<void> {
+    const me = this.me;
+    me.pose = poseForEmote(KICK_EMOTE); me.poseAt = performance.now(); me.emoteId = KICK_EMOTE;
+    this.net.emote(KICK_EMOTE);
+    sfx('push');
+    const travel = Math.min(plan.travel, planKick(me.x, me.y, dx, dy, this.kickProbe).travel); // 그 사이 길이 막혔으면 거기까지만
+    if (travel) { const [tx, ty] = plan.path[travel - 1]; await new Promise<boolean>((done) => this.startStep(tx, ty, undefined, { dur: HOOK_SLIDE_MS * travel, onDone: done })); }
+  }
+  // 앞에 찰 사람이 없을 때: 값 없이 달리기만 한다 (2026-12-03 저장소 주인 결정). 서버에는 보통 걸음과 동작만 간다: 포인트·표식(farms/…/k)을 보내지 않는다.
+  // 쿨타임은 밀치기와 같이 돈다 (안 돌면 연달아 눌러 동작이 모두에게 계속 간다). 달리기 키(칸당 80ms)가 이것(칸당 90ms)보다 빨라서 이동 수단으로 얻는 것은 없다
+  private async kickMiss(plan: KickPlan, dx: number, dy: number, now: number): Promise<void> {
+    this.kicking = true;
+    this.me.lastPushAt = now;
+    try { await this.kickDash(plan, dx, dy); } finally { this.kicking = false; }
+  }
+  // 날라차기: 포인트·표식·이벤트를 쓰기 한 번으로 먼저 보내고(net.kick), 받아들여지면 앞으로 달려(최대 3칸) 첫 상대 앞에서 멈춘다. 드는 것은 농사 포인트 5P 뿐이다.
+  // 앞에 찰 사람이 없으면 값 없이 달리기만 한다 (kickMiss. 2026-12-03 저장소 주인 결정: 그날 처음에는 장풍처럼 알리기만 했다가 달리기를 되살렸다. 그 전에는 빗나가도 5P 와 코인 3,000 을 냈다).
   // 정면으로 맞힌 발동만 맞은 칸 둘레의 사람들(충격파)을 같은 쓰기에 싣는다. 받는 쪽이 맞은 사람이 정말 날아간 것을 본 뒤에 밀린다 (net.ts kickWave)
   private async kick(): Promise<void> {
     if (this.kicking) return;
@@ -1647,35 +1664,35 @@ export class World implements WorldCtx {
     if (this.kickBarred()) { this.toast('🕵 마피아 게임 중에는 날라차기를 쓸 수 없습니다.', true); return; }
     const cd = PUSH_COOLDOWN_BY_TIER[pushTierOf(this.profile.own)] ?? PUSH_COOLDOWN_MS;
     if (now - me.lastPushAt < cd) { this.toast(`밀치기는 ${Math.ceil((cd - (now - me.lastPushAt)) / 1000)}초 후에 가능합니다.`, true); return; }
-    const price = kickCoinPrice(this.config.prices);
-    if (this.farm.points < KICK_SPEND_POINTS) { this.toast(`농사 포인트가 모자랍니다. 날라차기는 한 번에 ${KICK_SPEND_POINTS}P 가 듭니다. (가진 것 ${this.farm.points}P)`, true); return; }
-    if (this.wallet.balance < price) { this.toast(`코인이 모자랍니다. 날라차기는 한 번에 ${fmtCoins(price)}가 듭니다.`, true); return; }
     const [dx, dy] = dirVec(me.dir);
     const plan = planKick(me.x, me.y, dx, dy, this.kickProbe);
     if (plan.outcome === 'blocked') { this.toast('앞이 막혀 있습니다.', true); return; }
-    // 방어는 밀치기와 같다 (2026-12-01 저장소 주인 결정. PR 의 처음 안은 맞은 사람의 갑옷·펫 방어를 뚫었다): 방어 중인 사람은 찰 수 없고, 그때는 값도 쿨타임도 쓰지 않는다.
-    //  빠따로 방어가 깨져 있는 동안(60초)에는 통한다 (든든함이 있으면 빠따에도 안 깨지므로 막힌다). 받는 쪽(net.ts kickLands)도 같은 판정을 한 번 더 한다
+    if (!plan.target) { await this.kickMiss(plan, dx, dy, now); return; } // 값 없이 달리기만 한다 (포인트가 없어도 된다)
+    if (this.farm.points < KICK_SPEND_POINTS) { this.toast(`농사 포인트가 모자랍니다. 날라차기는 한 번에 ${KICK_SPEND_POINTS}P 가 듭니다. (가진 것 ${this.farm.points}P)`, true); return; }
+    // 방어는 밀치기와 같다 (2026-12-01 저장소 주인 결정. PR 의 처음 안은 맞은 사람의 갑옷·펫 방어를 뚫었다): 방어 중인 사람은 빠따가 있으면 하나 써서 깨고 차고
+    //  (2026-12-03. 어둠의 빠따가 먼저: 밀치기·장풍과 같다), 없으면 찰 수 없다. 그때는 값도 쿨타임도 쓰지 않는다. 이미 방어가 깨져 있는 동안(60초)에는 빠따 없이 통한다.
+    //  든든함이 있으면 빠따에도 안 깨져 막힌다 (빠따와 포인트는 나간다). 받는 쪽(net.ts kickLands)이 닿는 순간에 같은 판정을 한다. 충격파에는 빠따를 쓰지 않는다 (방어 중인 사람은 안 밀린다)
     const front = plan.target ? this.playerAtDest(plan.target[0], plan.target[1]) : null;
     if (front && this.kickBarred(front.uid)) { this.toast('🕵 마피아 게임 중인 사람은 찰 수 없습니다.', true); return; }
-    if (front && !front.st.r && guardedOf(front.st, 'push', serverNow())) { front.blockAt = now; this.toast(`🛡 ${front.st.n} 은(는) 방어 중이라 날라차기가 통하지 않습니다. (빠따로 방어를 깬 뒤에는 통해요)`, true); return; }
+    const guarded = !!front && !front.st.r && guardedOf(front.st, 'push', serverNow());
+    const bat: BatKind = guarded ? this.wallet.nextBat() : 0; // 어둠의 빠따가 있으면 그것부터 (2)
+    if (front && guarded && !bat) { front.blockAt = now; this.toast(`🛡 ${front.st.n} 은(는) 방어 중이라 날라차기가 통하지 않습니다. (상점의 빠따로 깰 수 있어요)`, true); return; }
     this.kicking = true;
     const gen = this.mapGen;
     try {
-      me.lastPushAt = now;
       // 포인트를 낸 쓰기가 받아들여지기 전에는 움직이지도 불꽃도 내지도 때리지도 않는다. 맞는 사람은 내가 도착해 바로 옆이 된 뒤에야 밀린다 (net.ts 받는 쪽이 그때 다시 확인)
       // 기다리는 동안 걷기·포탈·리스폰은 this.kicking 이 막는다 (me.locked 는 다른 곳의 것이라 건드리지 않는다)
       const rp = plan.target ? this.playerAtDest(plan.target[0], plan.target[1]) : null;
       const hit = rp && !rp.st.r ? { uid: rp.uid, dx, dy } : null;
-      const wave = rp && hit ? kickWaveTargets([rp.toX, rp.toY], [...this.players.values()].filter((o) => o !== rp && this.onMyMap(o.st) && !o.st.r && !this.mafia.passThrough(o.uid) && !this.kickBarred(o.uid) && !guardedOf(o.st, 'push', serverNow())).map((o) => ({ uid: o.uid, x: o.toX, y: o.toY }))) : [];
-      const paid = await this.net.kick(hit, price, wave);
+      if (!rp || !hit) return; // 찰 사람이 없는 발동은 보내지 않는다 (위에서 이미 갈랐다: kickMiss)
+      me.lastPushAt = now;
+      const wave = kickWaveTargets([rp.toX, rp.toY], [...this.players.values()].filter((o) => o !== rp && this.onMyMap(o.st) && !o.st.r && !this.mafia.passThrough(o.uid) && !this.kickBarred(o.uid) && !guardedOf(o.st, 'push', serverNow())).map((o) => ({ uid: o.uid, x: o.toX, y: o.toY })));
+      const paid = await this.net.kick(hit, wave, bat);
       if (!paid) { this.toast('날라차기가 나가지 않았습니다.', true); return; }
+      if (bat) this.batReport(Promise.resolve(true), [{ rp, kind: bat }], HOOK_SLIDE_MS * plan.travel); // 빠따 결과는 달려가 닿은 뒤의 상대 모습으로 알린다
       this.settleIfStalled();
       if (gen !== this.mapGen || kickBlock(this.kickState())) return; // 그 사이 스턴·마피아 회의·맵 이동으로 멈췄으면 포인트만 쓰고 달리지 않는다
-      me.pose = poseForEmote(KICK_EMOTE); me.poseAt = performance.now(); me.emoteId = KICK_EMOTE;
-      this.net.emote(KICK_EMOTE);
-      sfx('push');
-      const travel = Math.min(plan.travel, planKick(me.x, me.y, dx, dy, this.kickProbe).travel); // 그 사이 길이 막혔으면 거기까지만
-      if (travel) { const [tx, ty] = plan.path[travel - 1]; await new Promise<boolean>((done) => this.startStep(tx, ty, undefined, { dur: HOOK_SLIDE_MS * travel, onDone: done })); }
+      await this.kickDash(plan, dx, dy);
     } finally { this.kicking = false; }
   }
   doEmote(id: number): void {

@@ -8,10 +8,11 @@ export const KICK_PUSH_MAX = 7;
 export const KICK_WAVE_RADIUS = 2;   // 맞은 칸에서 이 칸 안(가로·세로 모두)의 사람이 충격파를 받는다
 export const KICK_WAVE_PUSH = 2;     // 충격파로 밀리는 최대 칸 수
 export const KICK_WAVE_MAX = 6;      // 한 번의 발동이 충격파를 보낼 수 있는 사람 수. 규칙 farms/$uid/k/w 의 칸 수(0~5)와 같아야 한다
-// 발동 한 번(빗나가도)에 농사 포인트에서 차감하는 값. 얻는 값이 아니다. 규칙 farms/$uid/k 의 5 와 같아야 한다
+// 발동 한 번에 농사 포인트에서 차감하는 값. 얻는 값이 아니다. 규칙 farms/$uid/k 의 5 와 같아야 한다.
+// 드는 것은 이것뿐이다 (2026-12-03 저장소 주인 결정: 처음에는 어둠의 빠따 가격만큼의 코인(3,000)도 같이 냈다. 장풍과 견줘 효과에 비해 비쌌다).
+// 화면은 앞에 찰 사람이 있을 때만 이 값을 낸다 (같은 날: 아무도 없으면 값 없이 달리기만 한다. 서버에는 보통 걸음과 동작만 간다. 전에는 빗나가도 값을 냈다).
+// 규칙은 빗나간 발동(표식의 u 가 '-')도 전처럼 받는다: 지금 화면은 그 쓰기를 보내지 않는다
 export const KICK_SPEND_POINTS = 5;
-// 발동 한 번(빗나가도)에 같이 내는 코인은 어둠의 빠따 가격표 칸(config/prices/darkbat. 1 이상의 정수가 아니면 기본 3000)이다. 지갑에는 b='kick' 으로 적힌다
-export const KICK_PAY_TAG = 'kick';
 export const KICK_LAND_WAIT_MS = 1500; // 맞는 쪽이 보낸 사람이 바로 옆에 올 때까지 기다리는 시간
 export const KICK_WAVE_WAIT_MS = 2500; // 충격파를 받는 쪽이 맞은 사람이 날아간 것을 볼 때까지 기다리는 시간
 export const KICK_NO_TARGET = '-'; // 빗나간 발동의 k.u
@@ -49,7 +50,7 @@ export function clearRun(x: number, y: number, dx: number, dy: number, max: numb
 }
 
 // 발동 계산. 첫 상대 앞에서 멈춘다. 아무도 못 만나면 3칸(또는 벽 앞)까지 달리고 빗나간다.
-// 한 칸도 못 가고 바로 앞에 상대도 없으면 'blocked': 발동으로 치지 않아 포인트를 내지 않는다. 빗나가도(miss) 낸다.
+// 한 칸도 못 가고 바로 앞에 상대도 없으면 'blocked'(화면이 알리고 만다), 달릴 수는 있는데 상대가 없으면 'miss'(값 없이 달리기만 한다: world.ts kickMiss. 2026-12-03).
 export function planKick(x: number, y: number, dx: number, dy: number, probe: KickProbe): KickPlan {
   const path: [number, number][] = [];
   let target: [number, number] | null = null;
@@ -141,22 +142,21 @@ export function kickFlames(elapsed: number, dir: number): KickFlame[] {
   });
 }
 
-// 발동 한 번의 쓰기 한 묶음 (모두 한 번에 받아들여지거나 한 번에 거부된다. 빗나가도 같다):
-//  - 포인트 차감 farms/{me}/fp −5, 코인 차감 wallet/{me}/c −price (sp +price, b='kick')
+// 발동 한 번의 쓰기 한 묶음 (모두 한 번에 받아들여지거나 한 번에 거부된다):
+//  - 포인트 차감 farms/{me}/fp −5 (코인은 들지 않는다. 2026-12-03)
 //  - 발동 표식 farms/{me}/k = { t: 서버 시각, u: 맞춘 사람 | '-', w?: { '0'..'5': 충격파 대상 uid } }
 //  - 맞춘 사람의 push 이벤트 k=1, 충격파 대상마다 push 이벤트 k=2 (p: 맞춘 사람 uid, i: 그 대상이 적힌 표식 칸 번호 문자열 '0'..'5')
+//  - bat: 방어 중인 사람을 찰 때 같이 쓰는 빠따 (1 빠따 · 2 어둠의 빠따). 맞춘 사람의 이벤트에만 b 로 싣는다 (충격파에는 싣지 않는다).
+//    지갑의 빠따를 줄이는 쪽은 보내는 곳(net.ts kick 의 batCost)이 같은 쓰기에 얹는다: 규칙이 b 가 붙은 이벤트마다 그 칸이 줄었는지 본다
 // 규칙이 이벤트를 표식의 같은 쓰기·그 표식에 적힌 사람에게만 받으므로, 낸 값 하나로는 정해진 사람들에게 한 번만 나간다 (이벤트만 따로·표식에 없는 사람에게 보내기는 거부).
 // 충격파는 맞춘 사람이 있을 때만 싣는다. ts·spend 는 Firebase 의 serverTimestamp()·increment 를 넘긴다 (화면 밖에서 시험하려고 받는다): spend(-n) 은 n 만큼 줄이는 값
-export function kickUpdate(me: string, target: { uid: string; dx: number; dy: number } | null, ts: unknown, spend: (n: number) => unknown, price: number, wave: string[] = []): Record<string, unknown> {
+export function kickUpdate(me: string, target: { uid: string; dx: number; dy: number } | null, ts: unknown, spend: (n: number) => unknown, wave: string[] = [], bat: 0 | 1 | 2 = 0): Record<string, unknown> {
   const w = target ? [...new Set(wave.filter((u) => u !== target.uid && u !== me))].slice(0, KICK_WAVE_MAX) : [];
   const mark: Record<string, unknown> = { t: ts, u: target ? target.uid : KICK_NO_TARGET };
   if (w.length) mark.w = Object.fromEntries(w.map((u, i) => [String(i), u]));
-  const upd: Record<string, unknown> = {
-    [`farms/${me}/fp`]: spend(-KICK_SPEND_POINTS), [`farms/${me}/k`]: mark,
-    [`wallet/${me}/c`]: spend(-price), [`wallet/${me}/sp`]: spend(price), [`wallet/${me}/b`]: KICK_PAY_TAG, [`wallet/${me}/gt`]: null,
-  };
+  const upd: Record<string, unknown> = { [`farms/${me}/fp`]: spend(-KICK_SPEND_POINTS), [`farms/${me}/k`]: mark };
   if (target) {
-    upd[`players/${target.uid}/push`] = { f: me, dx: target.dx, dy: target.dy, t: ts, k: 1 };
+    upd[`players/${target.uid}/push`] = { f: me, dx: target.dx, dy: target.dy, t: ts, k: 1, ...(bat ? { b: bat } : {}) };
     w.forEach((u, i) => { upd[`players/${u}/push`] = { f: me, dx: target.dx, dy: target.dy, t: ts, k: 2, p: target.uid, i: String(i) }; });
   }
   return upd;
