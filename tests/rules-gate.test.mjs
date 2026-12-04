@@ -1560,23 +1560,23 @@ await expect('게시판: 일반 사용자가 패치 노트 알림 칸 읽기', '
   await expect('농장: 감자 두 밭을 한 쓰기에 심기', 'deny', () => farm(ok, { 'pl/0/c': 1, 'pl/0/at': SV, 'pl/1/c': 1, 'pl/1/at': SV }));
   await expect('농장: 딸기 한 밭을 4P 로 심기 (한 번)', 'allow', () => farm(ok, { 'pl/0/c': 2, 'pl/0/at': SV, fp: inc(-4) }));
   await reset({ pl: { 0: { t: Date.now() - H }, 1: { t: Date.now() - H } } });
-  // 물주기: 심고 12~36시간 사이 한 번
+  // 물주기: 심고 6~12시간 사이 한 번
   await reset({ pl: { 1: { t: Date.now() - 2 * H, c: 2, at: Date.now() - H } } });
   await seedJob(1, 'w', 60 * SEC);
   await expect('농장: 1시간째 물주기', 'deny', () => waterDone(1));
-  await reset({ pl: { 1: { t: Date.now() - 14 * H, c: 2, at: Date.now() - 13 * H } } });
-  await expect('농장: 일 없이 13시간째 물주기', 'deny', () => farm(ok, { 'pl/1/w': SV }));
+  await reset({ pl: { 1: { t: Date.now() - 8 * H, c: 2, at: Date.now() - 7 * H } } });
+  await expect('농장: 일 없이 7시간째 물주기', 'deny', () => farm(ok, { 'pl/1/w': SV }));
   await seedJob(1, 'w', 0);
   await expect('농장: 5초가 안 찬 물주기 일', 'deny', () => waterDone(1));
   await seedJob(1, 't', 60 * SEC);
   await expect('농장: 갈기 일로 물주기', 'deny', () => waterDone(1));
   await seedJob(1, 'w', 5 * SEC);
   await expect('농장: 일을 지우지 않고 물주기', 'deny', () => farm(ok, { 'pl/1/w': SV }));
-  await expect('농장: 5초 일을 마치고 13시간째 물주기', 'allow', () => waterDone(1));
+  await expect('농장: 5초 일을 마치고 7시간째 물주기', 'allow', () => waterDone(1));
   await expect('농장: 한 번 더 물주기', 'deny', () => seedJob(1, 'w', 60 * SEC).then(() => waterDone(1)));
-  await reset({ pl: { 1: { t: Date.now() - 38 * H, c: 2, at: Date.now() - 37 * H } } });
-  await expect('농장: 36시간이 지난 뒤 물주기', 'deny', () => seedJob(1, 'w', 60 * SEC).then(() => waterDone(1)));
-  await reset({ pl: { 0: { t: Date.now() - 14 * H, c: 1, at: Date.now() - 13 * H } } });
+  await reset({ pl: { 1: { t: Date.now() - 14 * H, c: 2, at: Date.now() - 13 * H } } });
+  await expect('농장: 12시간이 지난 뒤 물주기', 'deny', () => seedJob(1, 'w', 60 * SEC).then(() => waterDone(1)));
+  await reset({ pl: { 0: { t: Date.now() - 8 * H, c: 1, at: Date.now() - 7 * H } } });
   await expect('농장: 감자는 물을 못 준다', 'deny', () => seedJob(0, 'w', 60 * SEC).then(() => waterDone(0)));
   // 수확: 시각·보상 숫자·지갑이 는 만큼이 한 번에 맞아야 한다
   const dup = Date.now();
@@ -1584,7 +1584,7 @@ await expect('게시판: 일반 사용자가 패치 노트 알림 칸 읽기', '
   await expect('농장: 같은 감자 두 밭을 보상 한 번으로 수확', 'deny', () => harvest(0, 1600, 4, { 'farms/OK/pl/1/d': SV }));
   await expect('농장: 감자 한 밭 수확 (둘 중 하나만)', 'allow', () => harvest(0, 1600, 4));
   const now0 = Date.now();
-  await reset({ fp: 0, fh: 0, pl: { 0: { t: now0 - 22 * H, c: 1, at: now0 - 21 * H }, 1: { t: now0 - 20 * H, c: 1, at: now0 - 19 * H }, 2: { t: now0 - 3 * H, c: 3, at: now0 - 2 * H }, 3: { t: now0 - 46 * H, c: 2, at: now0 - 45 * H, w: now0 - 30 * H } } });
+  await reset({ fp: 0, fh: 0, pl: { 0: { t: now0 - 22 * H, c: 1, at: now0 - 21 * H }, 1: { t: now0 - 8 * H, c: 1, at: now0 - 7 * H }, 2: { t: now0 - 3 * H, c: 3, at: now0 - 2 * H }, 3: { t: now0 - 26 * H, c: 2, at: now0 - 25 * H, w: now0 - 18 * H }, 4: { t: now0 - 26 * H, c: 2, at: now0 - 25 * H, w: now0 - 2 * H } } });
   await expect('농장: 덜 자란 감자 수확', 'deny', () => harvest(1, 1600, 4));
   await expect('농장: 감자 코인을 더 받기', 'deny', () => harvest(0, 9999, 4));
   await expect('농장: 감자 포인트를 더 받기', 'deny', () => harvest(0, 1600, 40));
@@ -1599,7 +1599,8 @@ await expect('게시판: 일반 사용자가 패치 노트 알림 칸 읽기', '
   await expect('농장: 수확하며 물 준 시각을 끼워 넣기', 'deny', () => harvest(3, 4500, 8, { 'farms/OK/pl/3/w': SV }));
   await expect('농장: 상추는 한 시간이면 수확 (800코인 + 2P)', 'allow', () => harvest(2, 400, 2));
   await expect('농장: 정성 딸기 수확 (9000코인 + 8P)', 'allow', () => harvest(3, 4500, 8));
-  await reset({ fp: 0, fh: 0, pl: { 3: { t: Date.now() - 46 * H, c: 2, at: Date.now() - 45 * H } } });
+  await expect('농장: 창을 줄이기 전(12~36시간)에 물 준 딸기도 정성 보상', 'allow', () => harvest(4, 4500, 8));
+  await reset({ fp: 0, fh: 0, pl: { 3: { t: Date.now() - 26 * H, c: 2, at: Date.now() - 25 * H } } });
   await expect('농장: 물을 안 준 딸기가 정성 보상을 받기', 'deny', () => harvest(3, 4500, 8));
   await expect('농장: 물을 안 준 딸기 수확 (5500코인 + 2P)', 'allow', () => harvest(3, 2750, 2));
   await expect('농장: 수확한 밭을 갈지 않고 다시 심기', 'deny', () => farm(ok, { 'pl/3/c': 3, 'pl/3/at': SV }));

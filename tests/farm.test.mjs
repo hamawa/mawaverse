@@ -54,9 +54,9 @@ const NOW = 1_800_000_000_000, H = F.HOUR_MS;
 const [POTATO, STRAWBERRY, LETTUCE] = [1, 2, 3].map((id) => F.cropById(id));
 
 test('작물 표: 감자 20시간 공짜, 딸기 44시간 4P, 상추 1시간 공짜', () => {
-  assert.deepEqual([POTATO.growMs / H, POTATO.needPoints, POTATO.coins, POTATO.points], [20, 0, 1600, 4]);
-  assert.deepEqual([STRAWBERRY.growMs / H, STRAWBERRY.needPoints, STRAWBERRY.coins, STRAWBERRY.points], [44, 4, 2750, 2]);
-  assert.deepEqual([STRAWBERRY.care.fromMs / H, STRAWBERRY.care.toMs / H, STRAWBERRY.care.coins, STRAWBERRY.care.points], [12, 36, 4500, 8]);
+  assert.deepEqual([POTATO.growMs / H, POTATO.needPoints, POTATO.coins, POTATO.points], [8, 0, 1600, 4]);
+  assert.deepEqual([STRAWBERRY.growMs / H, STRAWBERRY.needPoints, STRAWBERRY.coins, STRAWBERRY.points], [24, 4, 2750, 2]);
+  assert.deepEqual([STRAWBERRY.care.fromMs / H, STRAWBERRY.care.toMs / H, STRAWBERRY.care.coins, STRAWBERRY.care.points], [6, 12, 4500, 8]);
   assert.deepEqual([LETTUCE.growMs / H, LETTUCE.needPoints, LETTUCE.coins, LETTUCE.points], [1, 0, 400, 2]);
   assert.equal(STRAWBERRY.mastery, true);
   assert.equal(POTATO.mastery || LETTUCE.mastery, false);
@@ -113,8 +113,9 @@ test('밭 한 칸의 한살이: 안 간 땅 → 갈기 → 빈 밭 → 자람 �
   assert.equal(F.plotView({ pl: { 0: { t: NOW - H } } }, 0, NOW).kind, 'empty');
   const grow = { pl: { 0: { t: NOW - H, c: 1, at: NOW } } };
   const v = F.plotView(grow, 0, NOW + 5 * H);
-  assert.equal(v.kind, 'growing'); assert.equal(v.leftMs, 15 * H); assert.equal(v.progress, 0.25);
-  assert.equal(F.plotView(grow, 0, NOW + 20 * H).kind, 'ready');
+  assert.equal(v.kind, 'growing'); assert.equal(v.leftMs, 3 * H); assert.equal(v.progress, 0.625);
+  assert.equal(F.plotView(grow, 0, NOW + 8 * H - 1).kind, 'growing');
+  assert.equal(F.plotView(grow, 0, NOW + 8 * H).kind, 'ready');
   for (const later of [21 * H, 400 * 24 * H]) assert.equal(F.plotView(grow, 0, NOW + later).kind, 'ready', '시간이 한참 지나도 그대로');
   const done = { pl: { 0: { t: NOW - H, c: 1, at: NOW, d: NOW + 21 * H } } };
   assert.equal(F.plotView(done, 0, NOW + 22 * H).kind, 'raw', '수확한 밭은 다시 갈아야 심을 수 있다');
@@ -126,17 +127,18 @@ test('밭 한 칸의 한살이: 안 간 땅 → 갈기 → 빈 밭 → 자람 �
 
 test('딸기 물주기: 심고 12~36시간 사이 한 번, 준 딸기만 정성 보상', () => {
   const at = NOW, pl = (w) => ({ pl: { 0: { t: at - H, c: 2, at, ...(w === undefined ? {} : { w }) } } });
-  assert.equal(F.plotView(pl(), 0, at + 11 * H).canWater, false);
+  assert.equal(F.plotView(pl(), 0, at + 6 * H - 1).canWater, false);
+  assert.equal(F.plotView(pl(), 0, at + 6 * H).canWater, true);
   assert.equal(F.plotView(pl(), 0, at + 12 * H).canWater, true);
-  assert.equal(F.plotView(pl(), 0, at + 36 * H).canWater, true);
-  assert.equal(F.plotView(pl(), 0, at + 36 * H + 1).canWater, false);
-  assert.equal(F.plotView(pl(at + 13 * H), 0, at + 14 * H).canWater, false, '한 번만');
-  assert.equal(F.plotView(pl(at + 13 * H), 0, at + 44 * H).cared, true);
-  assert.equal(F.plotView(pl(), 0, at + 44 * H).cared, false);
-  assert.equal(F.plotView(pl(at + 11 * H), 0, at + 44 * H).cared, false, '창 밖의 물은 쳐 주지 않는다');
+  assert.equal(F.plotView(pl(), 0, at + 12 * H + 1).canWater, false);
+  assert.equal(F.plotView(pl(at + 7 * H), 0, at + 8 * H).canWater, false, '한 번만');
+  assert.equal(F.plotView(pl(at + 7 * H), 0, at + 24 * H).cared, true);
+  assert.equal(F.plotView(pl(), 0, at + 24 * H).cared, false);
+  assert.equal(F.plotView(pl(at + 5 * H), 0, at + 24 * H).cared, false, '창보다 이른 물은 쳐 주지 않는다');
+  assert.equal(F.plotView(pl(at + 22.9 * H), 0, at + 24 * H).cared, true, '창을 줄이기 전(12~36시간)에 준 물도 쳐 준다 (2026-12-04)');
   assert.equal(F.plotView({ pl: { 0: { t: at - H, c: 1, at, w: at + 13 * H } } }, 0, at + 20 * H).cared, false, '감자는 물과 상관없다');
   const second = { pl: { 0: { t: at + 47 * H, c: 2, at: at + 50 * H, d: at + 46 * H, w: at + 20 * H } } };
-  assert.equal(F.plotView(second, 0, at + 63 * H).canWater, true, '지난 딸기 때의 물은 다음 딸기에 영향이 없다');
+  assert.equal(F.plotView(second, 0, at + 57 * H).canWater, true, '지난 딸기 때의 물은 다음 딸기에 영향이 없다');
   assert.equal(F.plotView(second, 0, at + 95 * H).cared, false);
 });
 
@@ -358,8 +360,8 @@ test('규칙: 심기는 서버 시각으로, 수확한 밭이나 빈 밭에만. 
   assert.equal(allowed(rich(10), { [pl(0, 'c')]: 2, [pl(0, 'at')]: '__ts', 'farms/me/fp': { inc: -4 } }), true);
 });
 
-test('규칙: 물주기는 딸기만, 심고 12~36시간 사이 한 번, 5초 일을 마친 뒤에만', () => {
-  const at = NOW - 13 * H, J = job(0, 'w', 40 * SEC);
+test('규칙: 물주기는 딸기만, 심고 6~12시간 사이 한 번, 5초 일을 마친 뒤에만', () => {
+  const at = NOW - 7 * H, J = job(0, 'w', 40 * SEC);
   const base = { pl: { 0: { t: at - H, c: 2, at } }, ...J };
   assert.equal(allowed(world(base), waterDone(0)), true);
   assert.equal(allowed(world({ pl: { 0: { t: at - H, c: 2, at } }, ...job(0, 'w', 5 * SEC) }), waterDone(0)), true, '정확히 5초');
@@ -369,26 +371,29 @@ test('규칙: 물주기는 딸기만, 심고 12~36시간 사이 한 번, 5초 �
   assert.equal(allowed(world({ pl: { 0: { t: at - H, c: 2, at } }, ...job(0, 't', 40 * SEC) }), waterDone(0)), false, '갈기 일로 물주기');
   assert.equal(allowed(world({ pl: { 0: { t: at - H, c: 2, at } }, ...job(1, 'w', 40 * SEC) }), waterDone(0)), false, '다른 밭의 일로');
   assert.equal(allowed(world({ pl: { 0: { t: at - H, c: 2, at } }, ...job(0, 'w', 301 * SEC) }), waterDone(0)), false, '버려진 일');
-  assert.equal(allowed(world({ pl: { 0: { t: NOW - 12 * H, c: 2, at: NOW - 11 * H } }, ...J }), waterDone(0)), false, '너무 일찍');
-  assert.equal(allowed(world({ pl: { 0: { t: NOW - 38 * H, c: 2, at: NOW - 37 * H } }, ...J }), waterDone(0)), false, '너무 늦게');
+  assert.equal(allowed(world({ pl: { 0: { t: NOW - 6 * H, c: 2, at: NOW - 6 * H + 1000 } }, ...J }), waterDone(0)), false, '너무 일찍');
+  assert.equal(allowed(world({ pl: { 0: { t: NOW - 13 * H, c: 2, at: NOW - 12 * H - 1000 } }, ...J }), waterDone(0)), false, '너무 늦게');
   assert.equal(allowed(world({ pl: { 0: { t: at - H, c: 2, at, w: NOW - H } }, ...J }), waterDone(0)), false, '두 번째');
   assert.equal(allowed(world({ pl: { 0: { t: at - H, c: 1, at } }, ...J }), waterDone(0)), false, '감자');
   assert.equal(allowed(world(base), { [pl(0, 'w')]: NOW - 5 * H, 'farms/me/j': null }), false, '물 준 시각을 마음대로');
   assert.equal(allowed(world({ pl: { 0: { t: at - 5 * H, c: 2, at: at - 4 * H, d: at - H } }, ...J }), waterDone(0)), false, '수확한 밭에 물주기');
   assert.equal(allowed(world(base), { ...waterDone(0), [pl(0, 'at')]: '__ts' }), false, '물주며 심은 시각 고치기');
-  assert.equal(allowed(world({ pl: { 0: { t: NOW - 20 * H, c: 2, at: NOW - 13 * H, w: NOW - 60 * H } }, ...J }), waterDone(0)), true, '지난 작물 때의 물이 남아 있어도');
+  assert.equal(allowed(world({ pl: { 0: { t: NOW - 14 * H, c: 2, at: NOW - 7 * H, w: NOW - 60 * H } }, ...J }), waterDone(0)), true, '지난 작물 때의 물이 남아 있어도');
 });
 
 test('규칙: 수확은 다 자란 뒤 한 번, 보상 숫자와 지갑이 는 만큼이 한 쓰기에서 맞아야 한다', () => {
   const farm = () => world({ fp: 0, fh: 0, pl: {
-    0: { t: NOW - 21 * H, c: 1, at: NOW - 20 * H }, 1: { t: NOW - 21 * H, c: 1, at: NOW - 20 * H + 1000 }, 2: { t: NOW - 2 * H, c: 3, at: NOW - H },
-    3: { t: NOW - 45 * H, c: 2, at: NOW - 44 * H, w: NOW - 30 * H }, 4: { t: NOW - 45 * H, c: 2, at: NOW - 44 * H },
+    0: { t: NOW - 9 * H, c: 1, at: NOW - 8 * H }, 1: { t: NOW - 9 * H, c: 1, at: NOW - 8 * H + 1000 }, 2: { t: NOW - 2 * H, c: 3, at: NOW - H },
+    3: { t: NOW - 25 * H, c: 2, at: NOW - 24 * H, w: NOW - 17 * H }, 4: { t: NOW - 25 * H, c: 2, at: NOW - 24 * H },
+    5: { t: NOW - 25 * H, c: 2, at: NOW - 24 * H, w: NOW - 2 * H }, 6: { t: NOW - 25 * H, c: 2, at: NOW - 24 * H + 1000, w: NOW - 17 * H },
   } }, { homes: { me: { t: 3 } } });
   assert.equal(allowed(farm(), harvestUpd(0, 1600, 4)), true, '감자 1600 + 4P');
   assert.equal(allowed(farm(), harvestUpd(1, 1600, 4)), false, '아직 1초 모자란 감자');
   assert.equal(allowed(farm(), harvestUpd(2, 400, 2)), true, '상추 400 + 2P');
   assert.equal(allowed(farm(), harvestUpd(3, 4500, 8)), true, '정성 딸기 4500 + 8P');
   assert.equal(allowed(farm(), harvestUpd(4, 2750, 2)), true, '기본 딸기 2750 + 2P');
+  assert.equal(allowed(farm(), harvestUpd(5, 4500, 8)), true, '창을 줄이기 전(12~36시간)에 준 물도 정성 보상 (2026-12-04)');
+  assert.equal(allowed(farm(), harvestUpd(6, 4500, 8)), false, '아직 1초 모자란 딸기');
   assert.equal(allowed(farm(), harvestUpd(4, 4500, 8)), false, '물 안 준 딸기가 정성 보상');
   assert.equal(allowed(farm(), harvestUpd(3, 2750, 2)), false, '물 준 딸기가 기본 보상만 받는 쓰기도 규칙은 숫자가 정확해야 받는다');
   assert.equal(allowed(farm(), harvestUpd(0, 9999, 4)), false, '코인을 더');
@@ -488,7 +493,7 @@ test('일: 갈기는 5초 동안 진행이 오르고 1초 여유 뒤에 갈기 �
 });
 
 test('일: 딸기 물주기도 5초 일과 1초 여유 뒤에 끝난다 (w 와 j 삭제가 한 쓰기)', async () => {
-  const at = NOW - 13 * H, m = mgr({ farm: { pl: { 0: { t: at - H, c: 2, at } } } });
+  const at = NOW - 7 * H, m = mgr({ farm: { pl: { 0: { t: at - H, c: 2, at } } } });
   try {
     assert.equal(await m.startWork(0, 'w'), 'ok');
     assert.deepEqual(last().upd, { 'farms/me/j': { i: '0', k: 'w', s: '__ts' } });
@@ -628,12 +633,12 @@ test('일: 시작 쓰기가 거부되면 되풀이하지 않고 감시를 푼다
 });
 
 test('물주기 시작: 남은 창이 5초 일과 끝내기 여유(합계 6초)에 못 미치면 시작하지 않고 안내도 물주기가 아니다', async () => {
-  const waterFarm = (leftMs) => ({ pl: { 0: { t: NOW - 40 * H, c: 2, at: NOW - 36 * H + leftMs } } });
+  const waterFarm = (leftMs) => ({ pl: { 0: { t: NOW - 40 * H, c: 2, at: NOW - 12 * H + leftMs } } });
   assert.equal(F.plotView(waterFarm(WORK_END), 0, NOW).canStartWater, true, '정확히 6초 남음');
   assert.equal(F.plotView(waterFarm(WORK_END - 1), 0, NOW).canWater, true);
   assert.equal(F.plotView(waterFarm(WORK_END - 1), 0, NOW).canStartWater, false, '1ms 모자람');
   assert.equal(F.plotView(waterFarm(5000), 0, NOW).canStartWater, false);
-  assert.equal(F.plotView({ pl: { 0: { t: NOW - 40 * H, c: 2, at: NOW - 13 * H } } }, 0, NOW).canStartWater, true, '창 한가운데');
+  assert.equal(F.plotView({ pl: { 0: { t: NOW - 40 * H, c: 2, at: NOW - 9 * H } } }, 0, NOW).canStartWater, true, '창 한가운데');
   let m = mgr({ farm: waterFarm(WORK_END - 1) });
   assert.equal(await m.startWork(0, 'w'), 'state');
   assert.equal(FB.updates.length, 0, '아무것도 쓰지 않는다');
@@ -646,7 +651,7 @@ test('물주기 시작: 남은 창이 5초 일과 끝내기 여유(합계 6초)�
 });
 
 test('물주기 일: 하던 일은 지금 창 안인지만 본다 (창이 6초보다 좁아져도 끝낸다), 창이 닫히면 접는다', async () => {
-  const farm = { pl: { 0: { t: NOW - 40 * H, c: 2, at: NOW - 36 * H + WORK_END } } }, m = mgr({ farm });
+  const farm = { pl: { 0: { t: NOW - 40 * H, c: 2, at: NOW - 12 * H + WORK_END } } }, m = mgr({ farm });
   try {
     assert.equal(await m.startWork(0, 'w'), 'ok');
     FB.now = NOW + 2500; m.tick();
@@ -736,7 +741,7 @@ test('쓰기: 딸기는 포인트가 같은 쓰기에서 줄고, 조건이 모�
 });
 
 test('쓰기: 수확은 수확 시각·포인트·횟수·지갑 코인을 쓰기 한 번에', async () => {
-  const m = mgr({ farm: { pl: { 0: { t: NOW - 46 * H, c: 2, at: NOW - 45 * H, w: NOW - 30 * H }, 1: { t: NOW - 2 * H, c: 1, at: NOW - H } } } });
+  const m = mgr({ farm: { pl: { 0: { t: NOW - 26 * H, c: 2, at: NOW - 25 * H, w: NOW - 18 * H }, 1: { t: NOW - 2 * H, c: 1, at: NOW - H } } } });
   assert.equal(await m.harvest(1), null, '덜 자랐다');
   assert.equal(FB.updates.length, 0);
   const r = await m.harvest(0);
@@ -889,7 +894,7 @@ test('밭 F: 잠긴 밭은 늘리기 · 안 간 밭은 갈기 · 간 밭은 심�
     0: { t: NOW - H - 1000 },                                   // 갈아 둔 빈 밭
     1: { t: NOW - H - 1000, c: 3, at: NOW - H },                // 상추: 한 시간 전에 심어 다 자랐다
     2: { t: NOW - 1000, c: 3, at: NOW - 500 },                  // 상추: 방금 심었다
-    3: { t: NOW - 13 * H - 1000, c: 2, at: NOW - 13 * H },      // 딸기: 물 줄 때(12~36시간)
+    3: { t: NOW - 7 * H - 1000, c: 2, at: NOW - 7 * H },        // 딸기: 물 줄 때(6~12시간)
   };
   const brick = mgr({ tier: 3, farm: { pl } });
   assert.deepEqual([0, 1, 2, 3, 4, 6].map((i) => brick.action(i)), ['plant', 'harvest', 'view', 'water', 'till', 'buy']);

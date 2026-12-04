@@ -14,7 +14,9 @@
 //   간 빈 밭 = t 가 있고 (at 이 없거나 t > at) · 자라는 중/다 자람 = c·at 이 있고 t <= at 이고 수확(d >= at)하지 않음 · 그 밖은 안 간 땅(수확한 밭 포함)
 // - 갈기: 일을 마치면 t 를 서버 시각으로 적는다. 안 간 땅에만, 한 번에 한 밭. 수확할 때마다 다시 갈아야 한다
 // - 심기: 감자·상추는 포인트가 안 든다. 딸기는 필요 농사 포인트 4P 를 내고(fp 가 같은 쓰기에서 줄어든다), 농사 숙련(수확 MASTERY_HARVESTS 번)이 열려야 한다
-// - 물주기: 딸기만. 심고 12~36시간 사이에 한 번. 줬으면 수확이 정성 보상(4500코인 + 8P), 못 줬으면 기본(2750코인 + 2P)
+// - 물주기: 딸기만. 심고 6~12시간 사이에 한 번 (이 창은 규칙의 물주기 쓰기 farms/pl/w 가 지킨다). 줬으면 수확이 정성 보상(4500코인 + 8P), 못 줬으면 기본(2750코인 + 2P)
+//   수확(화면의 watered 와 규칙 farms/pl/d)은 이번 작물에 준 물이 있는지만 보고 창의 끝은 보지 않는다:
+//   2026-12-04 에 창을 12~36 → 6~12시간으로 줄일 때, 그 전에 옛 창(12~36시간)에서 준 물도 정성 보상을 받게 하려고 (물은 창 안에서만 줄 수 있으니 끝을 다시 볼 까닭이 없다)
 // - 수확: d 를 서버 시각으로 적는 쓰기 한 번에 포인트(fp)·횟수(fh)·지갑 코인(c·e)이 같이 간다. 규칙이 다 자랐는지(서버 시각)·보상 숫자·지갑이 는 만큼을 한 번에 대조하고, 같은 쓰기에서 그 밭의 t·c·at·w 를 바꾸는 것을 막는다
 // - 날라차기(shared/flyingkick.ts): 발동 한 번이 농사 포인트 5P 를 낸다. fp 와 같은 쓰기에 발동 표식 farms/{uid}/k = { t 서버 시각, u 맞춘 사람 }, 규칙이 둘을 묶는다
 import { homeTier, HOME_MAX_TIER } from './home';
@@ -43,9 +45,11 @@ const PLOT_SPOTS: readonly (readonly (readonly [number, number])[])[] = [
 export type CropId = 1 | 2 | 3;
 export interface CropCare { fromMs: number; toMs: number; coins: number; points: number }
 export interface CropDef { id: CropId; key: string; name: string; icon: string; growMs: number; needPoints: number; coins: number; points: number; mastery: boolean; care?: CropCare }
+// 자라는 시간 (2026-12-04 저장소 주인 요청: 감자 20 → 8시간, 딸기 44 → 24시간, 딸기 물주기 12~36 → 6~12시간. 보상은 그대로:
+//  시간당으로는 여전히 상추가 가장 많다. 상추 400 · 감자 200 · 딸기 정성 187코인)
 export const CROPS: readonly CropDef[] = [
-  { id: 1, key: 'potato', name: '감자', icon: '🥔', growMs: 20 * HOUR_MS, needPoints: 0, coins: 1600, points: 4, mastery: false },
-  { id: 2, key: 'strawberry', name: '딸기', icon: '🍓', growMs: 44 * HOUR_MS, needPoints: 4, coins: 2750, points: 2, mastery: true, care: { fromMs: 12 * HOUR_MS, toMs: 36 * HOUR_MS, coins: 4500, points: 8 } },
+  { id: 1, key: 'potato', name: '감자', icon: '🥔', growMs: 8 * HOUR_MS, needPoints: 0, coins: 1600, points: 4, mastery: false },
+  { id: 2, key: 'strawberry', name: '딸기', icon: '🍓', growMs: 24 * HOUR_MS, needPoints: 4, coins: 2750, points: 2, mastery: true, care: { fromMs: 6 * HOUR_MS, toMs: 12 * HOUR_MS, coins: 4500, points: 8 } },
   { id: 3, key: 'lettuce', name: '상추', icon: '🥬', growMs: 1 * HOUR_MS, needPoints: 0, coins: 400, points: 2, mastery: false },
 ];
 export function cropById(c: unknown): CropDef | undefined { return CROPS.find((d) => d.id === c); }
@@ -95,7 +99,7 @@ export interface PlotView {
 }
 function watered(c: CropDef, p: PlotData): boolean {
   const care = c.care;
-  return !!care && typeof p.at === 'number' && typeof p.w === 'number' && p.w >= p.at + care.fromMs && p.w <= p.at + care.toMs;
+  return !!care && typeof p.at === 'number' && typeof p.w === 'number' && p.w >= p.at + care.fromMs; // 창의 끝은 보지 않는다 (머리말의 물주기)
 }
 // 간 빈 밭: t 가 있고 (심은 적이 없거나 마지막 갈기가 마지막 심기보다 늦다). 규칙 farms/pl/c·at 의 같은 조건
 function tilledEmpty(p: PlotData): boolean { return typeof p.t === 'number' && (typeof p.at !== 'number' || p.t > p.at); }
