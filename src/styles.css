@@ -653,3 +653,17 @@ body.dj-dock #contest-board { top: 78px; }
 body.dj-dock #contest-board .cb-foot, body.dj-dock #contest-board .cb-gap { display: none; }
 body.dj-dock #toasts { top: calc(var(--dj-dock, 0px) + 48px); }
 body.dj-dock #big-banner { top: calc(var(--dj-dock, 0px) + 22%); }
+
+/* 업적 수첩 (2026-12-07, v83. game/achieveui.ts) */
+.ach-top { display: flex; align-items: center; gap: 10px; margin: 0 0 6px; font-size: 14px; }
+.ach-bar { flex: 1; height: 8px; border-radius: 4px; background: rgba(255,255,255,0.12); overflow: hidden; }
+.ach-bar > i { display: block; height: 100%; border-radius: 4px; background: var(--accent); }
+.ach-cat { display: flex; justify-content: space-between; align-items: baseline; margin: 14px 0 2px; font-size: 13px; font-weight: 700; color: var(--accent); }
+.ach-row { display: grid; grid-template-columns: 26px 1fr auto; gap: 1px 8px; align-items: center; padding: 6px 0; border-top: 1px solid var(--border); }
+.ach-row .ic { grid-row: 1 / span 2; font-size: 18px; text-align: center; }
+.ach-row .nm { font-size: 13px; font-weight: 600; }
+.ach-row .st { margin-left: 6px; color: var(--accent); font-weight: 400; letter-spacing: 1px; }
+.ach-row .pv { font-size: 12px; color: var(--muted); text-align: right; white-space: nowrap; }
+.ach-row .gl { grid-column: 2 / span 2; font-size: 12px; color: var(--muted); }
+.ach-row .ach-bar { grid-column: 2 / span 2; height: 4px; margin-top: 3px; }
+.ach-row.done .pv { color: var(--accent); }

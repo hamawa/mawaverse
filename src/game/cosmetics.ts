@@ -773,6 +773,8 @@ export function nameStyle(nc: string | null | undefined): NameStyle | null {
   if (nc === 'ggchamp') return { color: 'champgold', bg: 'rgba(58, 48, 30, 0.85)', border: '#fff3d1' };
   // 크리스마스 이름표 (2026-12-01, 한정): 붉은 글자 · 짙은 초록 바탕 · 금테. 빛깔이 흐르지 않는다 (저장소 주인이 시안에서 고름: 흐르는 이름표는 10만부터라 싸게 둘 수 없다)
   if (nc === 'ncxmas') return { color: '#ff7a6b', bg: 'rgba(12, 56, 30, 0.85)', border: '#ffd84d' };
+  // 새해 이름표 (2026-12-07, 한정): 옅은 금빛 글자 · 밤하늘빛 바탕 · 해돋이빛 테두리. 크리스마스 이름표처럼 빛깔이 흐르지 않는다
+  if (nc === 'ncnewyear') return { color: '#ffe9a8', bg: 'rgba(20, 28, 74, 0.86)', border: '#ff9a6b' };
   const it = NAME_COLORS.find((x) => x.id === nc);
   return it?.color ? { color: it.color, bg: 'rgba(0, 0, 0, 0.55)' } : null;
 }
@@ -803,6 +805,7 @@ export function titleStyle(id: string | null | undefined, custom?: string | null
   if (!it) return null;
   if (it.id === CUSTOM_TITLE_ID) return custom ? { text: custom, color: 'rainbow', bg: 'rgba(20, 6, 30, 0.85)', border: '#ffd84d' } : null;
   if (it.id === 'tt-xmas') return { text: it.name, color: '#fff6e0', bg: 'rgba(150, 24, 32, 0.88)', border: '#4cbf6a' }; // 크리스마스 한정 (2026-11-21): 값과 상관없이 빨강·초록
+  if (it.id === 'tt-newyear') return { text: it.name, color: '#fff3c4', bg: 'rgba(24, 34, 92, 0.88)', border: '#ffd84d' }; // 새해 한정 (2026-12-07): 값과 상관없이 밤하늘빛·금테
   if (it.id === 'tt-pink') return { text: it.name, color: '#fff0f7', bg: 'rgba(206, 70, 136, 0.88)', border: '#ffc2dd' };   // 핑크공주 (2026-11-25): 이름값을 하게 분홍
   if (TITLE_NEEDS[it.id]) return { text: it.name, color: '#ffe9a8', bg: 'rgba(90, 60, 0, 0.8)', border: '#ffd84d' };        // 달성 칭호: 값(1,000)과 상관없이 금빛 (15만짜리와 같은 모양)
   if (it.price >= 1000000) return { text: it.name, color: 'rainbow', bg: 'rgba(20, 6, 30, 0.85)', border: '#ffd84d' };
@@ -898,6 +901,28 @@ function giftAt(p: Particle, now: number): { x: number; y: number; a: number; cv
   return { x: Math.round(p.x + p.vx * 300 * fly) - (cv.width >> 1), y: Math.round(p.y - Math.sin(fly * Math.PI) * 7 + 2 * fly), a: t < 0.65 ? 1 : (1 - t) / 0.35, cv };
 }
 
+// 폭죽 (2026-12-07, 새해 한정): 발밑에서 불씨가 톡 올라가(수명의 처음 30%) 여덟 갈래로 터지며 옅어진다.
+// 낮의 그림(drawFx)과 밤의 그림(drawFxGlow)이 이 자리 계산 하나를 같이 쓴다 (한쪽만 고치면 밤에 둘로 보인다). 빛깔은 사람마다 세는 번호(hue)로 돈다
+const POP_COLORS = ['#ffd84d', '#ff6b5c', '#6fe3ff', '#ff8fd0', '#8ff5a0'];
+const POP_RGB = ['255, 216, 77', '255, 107, 92', '111, 227, 255', '255, 143, 208', '143, 245, 160'];
+const POP_GLOW = 0.34;
+// x·y: 불씨(터진 뒤에는 한가운데)의 자리 (월드 px), r: 터져 퍼진 반지름 (0 이면 아직 올라가는 중), a: 진하기, c: 빛깔 번호
+function popAt(p: Particle, now: number): { x: number; y: number; r: number; a: number; c: number } {
+  const t = (now - p.born) / p.life, rise = Math.min(1, t / 0.3), e = t < 0.3 ? 0 : (t - 0.3) / 0.7;
+  return { x: Math.round(p.x + p.vx * 200 * rise), y: Math.round(p.y - (7 + p.size * 2) * (1 - (1 - rise) * (1 - rise))), r: e > 0 ? 1 + (1 - (1 - e) * (1 - e)) * (2 + p.size) : 0, a: 1 - e * e, c: Math.floor(p.hue) % POP_COLORS.length };
+}
+// 터진 불티의 자리 (한가운데에서 px): 가로·세로·대각선 여덟 갈래. 갈래마다 끝의 점 하나와, 충분히 퍼진 뒤에는 두 칸 안쪽의 옅은 점 하나. [dx, dy, 안쪽이면 1]
+// 갈래를 돌리지 않는다 (픽셀이 작아서 비스듬히 돌리면 점이 뭉쳐 글자처럼 보였다). 끝의 점만 찍으면 흐릿한 동그라미가 되므로 안쪽 점으로 터져 나가는 줄기를 만든다
+const POP_ARMS: readonly (readonly [number, number, number])[] = [[1, 0, 1], [-1, 0, 1], [0, 1, 1], [0, -1, 1], [1, 1, 0.7], [-1, 1, 0.7], [1, -1, 0.7], [-1, -1, 0.7]];
+function popDots(r: number): [number, number, number][] {
+  const out: [number, number, number][] = [];
+  for (const [ux, uy, k] of POP_ARMS) {
+    const len = Math.max(1, Math.round(r * k));
+    out.push([ux * len, uy * len, 0]);
+    if (len >= 3) out.push([ux * (len - 2), uy * (len - 2), 1]);
+  }
+  return out;
+}
 // 걷는 동안 55ms 마다 발밑(fx, fy = 월드 px)에서 하나씩
 export function spawnFx(uid: string, kind: string, fx: number, fy: number, now: number): void {
   if (kind === AFTERIMAGE_FX) return; // 샤샤샥은 파티클이 아니라 잔상 (drawAfterimages)
@@ -905,15 +930,16 @@ export function spawnFx(uid: string, kind: string, fx: number, fy: number, now: 
   if (now - last < 55) return;
   lastSpawn.set(uid, now);
   const n = kind === 'rainbowtrail' ? 2 : 1;
-  const seq = kind === 'giftfx' ? (giftSeq.get(uid) || 0) + 1 : 0;
+  const seq = kind === 'giftfx' || kind === 'fireworkfx' ? (giftSeq.get(uid) || 0) + 1 : 0;
   if (seq) giftSeq.set(uid, seq);
+  if (kind === 'fireworkfx' && seq % 2 === 0) return; // 폭죽은 한 번 걸러 한 번 (한 발이 여러 갈래로 터져서 눈송이만큼 내보내면 번잡하다)
   for (let i = 0; i < n; i++) {
     const a = Math.random() * Math.PI * 2;
     const sp = kind === 'dust' ? 0.012 : 0.02;
     parts.push({
       x: fx + (Math.random() - 0.5) * 10, y: fy - Math.random() * 3,
       vx: Math.cos(a) * sp, vy: kind === 'dust' ? -0.008 : -0.03 - Math.random() * 0.02,
-      born: now, life: kind === 'rainbowtrail' || kind === 'petal' || kind === 'giftfx' || kind === 'snowfx' || kind === 'notes' ? 700 : kind === 'heart' || kind === 'stardust' ? 650 : 450,
+      born: now, life: kind === 'rainbowtrail' || kind === 'petal' || kind === 'fireworkfx' || kind === 'giftfx' || kind === 'snowfx' || kind === 'notes' ? 700 : kind === 'heart' || kind === 'stardust' ? 650 : 450,
       kind, hue: seq || (now / 4 + i * 40) % 360, size: 1.5 + Math.random() * 1.5,
     });
   }
@@ -958,6 +984,21 @@ export function drawFx(ctx: CanvasRenderingContext2D, now: number): void {
         ctx.globalAlpha = gp.a; ctx.drawImage(gp.cv, gp.x, gp.y - gp.cv.height);
         break;
       }
+      // 폭죽 (2026-12-07, 새해 한정): 밝은 바닥에서도 보이게 점마다 옅은 그림자를 깐다
+      case 'fireworkfx': {
+        const fp = popAt(p, now);
+        if (!fp.r) {
+          ctx.globalAlpha = 0.35; ctx.fillStyle = '#14202a'; ctx.fillRect(fp.x, fp.y + 1, 1, 2);
+          ctx.globalAlpha = 1; ctx.fillStyle = '#fff6c2'; ctx.fillRect(fp.x, fp.y, 1, 1);
+          break;
+        }
+        for (const [dx, dy, inner] of popDots(fp.r)) {
+          if (!inner) { ctx.globalAlpha = fp.a * 0.3; ctx.fillStyle = '#14202a'; ctx.fillRect(fp.x + dx, fp.y + dy + 1, 1, 1); }
+          ctx.globalAlpha = inner ? fp.a * 0.75 : fp.a; ctx.fillStyle = inner ? '#fff6c2' : POP_COLORS[fp.c]; ctx.fillRect(fp.x + dx, fp.y + dy, 1, 1);
+        }
+        if (fp.a > 0.8) { ctx.globalAlpha = fp.a; ctx.fillStyle = '#ffffff'; ctx.fillRect(fp.x, fp.y, 1, 1); } // 터지는 순간의 한가운데
+        break;
+      }
       default: ctx.fillStyle = `hsl(${p.hue}, 95%, 65%)`; ctx.beginPath(); ctx.arc(x, y, p.size, 0, Math.PI * 2); ctx.fill(); break;
     }
   }
@@ -967,7 +1008,7 @@ export function drawFx(ctx: CanvasRenderingContext2D, now: number): void {
 // 눈송이도 같은 세기로 빛난다 (2026-12-01 건의, 저장소 주인 결정: 별가루만큼. 빛깔은 흰빛). 이미 가진 사람의 눈송이도 그대로 바뀐다 (그리기만 달라진다).
 // 선물 뿌리기도 빛난다 (2026-12-03, 저장소 주인 요청: 밤에 빨강·초록으로 은은하게). 세기는 별가루보다 조금 약하다 (GIFT_GLOW)
 // 화면 좌표(캔버스 px)로 그린다: camX·camY 카메라(월드 px), k 확대 배율, lamp 밤의 세기 0~1 (낮에는 아무것도 하지 않는다)
-export const GLOW_FX: ReadonlySet<string> = new Set(['stardust', 'snowfx', 'giftfx']);
+export const GLOW_FX: ReadonlySet<string> = new Set(['stardust', 'snowfx', 'giftfx', 'fireworkfx']);
 export function drawFxGlow(ctx: CanvasRenderingContext2D, now: number, camX: number, camY: number, k: number, lamp: number): void {
   if (lamp <= 0.02) return;
   let any = false;
@@ -986,6 +1027,19 @@ export function drawFxGlow(ctx: CanvasRenderingContext2D, now: number, camX: num
       ctx.globalAlpha = 1; ctx.fillStyle = g; ctx.fillRect(sx - halo, sy - halo, halo * 2, halo * 2);
       ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = a; ctx.imageSmoothingEnabled = false;
       ctx.drawImage(gp.cv, (gp.x - camX) * k, (gp.y - h - camY) * k, w * k, h * k);
+      ctx.globalCompositeOperation = 'lighter';
+      continue;
+    }
+    if (p.kind === 'fireworkfx') {
+      // 폭죽: drawFx 와 같은 자리에 같은 점들을 제 빛깔로 더하고, 둘레에 그 빛깔의 빛을 옅게 깐다 (세기는 선물 뿌리기와 같다)
+      const fp = popAt(p, now), a = fp.a * lamp, sx = (fp.x + 0.5 - camX) * k, sy = (fp.y + 0.5 - camY) * k, halo = (fp.r + 4) * k, tone = POP_RGB[fp.c];
+      const g = ctx.createRadialGradient(sx, sy, 0, sx, sy, halo);
+      g.addColorStop(0, `rgba(${tone}, ${POP_GLOW * a})`); g.addColorStop(1, `rgba(${tone}, 0)`);
+      ctx.globalAlpha = 1; ctx.fillStyle = g; ctx.fillRect(sx - halo, sy - halo, halo * 2, halo * 2);
+      // 점은 더하지 않고 제 빛깔로 덮어 그린다 (더해서 그리면 둘레 빛과 섞여 전부 흰색이 된다)
+      ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = a;
+      if (!fp.r) { ctx.fillStyle = '#fff6c2'; ctx.fillRect((fp.x - camX) * k, (fp.y - camY) * k, k, k); }
+      else for (const [dx, dy, inner] of popDots(fp.r)) { ctx.globalAlpha = inner ? a * 0.75 : a; ctx.fillStyle = inner ? '#fff6c2' : POP_COLORS[fp.c]; ctx.fillRect((fp.x + dx - camX) * k, (fp.y + dy - camY) * k, k, k); }
       ctx.globalCompositeOperation = 'lighter';
       continue;
     }

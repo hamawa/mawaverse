@@ -208,7 +208,7 @@ test('날라차기: 방어에 막히고, 마피아 게임에 낀 사람은 쓰�
   const read = (p) => readFileSync(new URL(p, import.meta.url), 'utf8').split('\r').join('');
   const net = read('../src/game/net.ts'), world = read('../src/game/world.ts');
   // 받는 쪽: 마피아 참가자는 무시하고, 방어가 살아 있으면 막고, 날아갔으면 알린다. 충격파도 같다
-  for (const s of ['w.homeSafe() || w.kickBarred()) return;', "if (this.kickGuarded(who, '날라차기')) return;", '의 날라차기에 맞았다.', "if (!d || this.kickGuarded(pusher.st.n, '날라차기 충격파')) return;"]) assert.ok(net.includes(s), s);
+  for (const s of ['w.homeSafe() || w.duelSafe() || w.kickBarred()) return;', "if (this.kickGuarded(who, '날라차기')) return;", '의 날라차기에 맞았다.', "if (!d || this.kickGuarded(pusher.st.n, '날라차기 충격파')) return;"]) assert.ok(net.includes(s), s);
   assert.equal(net.includes('철벽 갑옷·펫 방어도 뚫는다'), false, 'PR 의 처음 안(방어 무시)이 남아 있지 않다');
   // 보내는 쪽: 방어 중인 사람(빠따가 없을 때)·마피아 참가자에게는 값을 내기 전에 그만둔다 (포인트·쿨타임을 쓰지 않는다)
   const kick = world.slice(world.indexOf('private async kick(): Promise<void> {'), world.indexOf('  doEmote(id: number): void {'));

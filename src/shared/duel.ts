@@ -28,6 +28,15 @@ export const fishDuelWinner = (d: { fa?: number; fb?: number }): 'a' | 'b' | 'ti
 export const duelMaxStake = (kind: DuelKind, betMax: number): number => (kind === 'fish' ? Math.min(DUEL_FISH_MAX, betMax) : betMax);
 export interface DuelInvite { id: string; f: string; fn: string; s: number; k: DuelKind; t: number }
 
+// 낚시 내기 중의 보호 (2026-12-07, v83, 저장소 주인 결정): 내기가 도는 5분 동안 두 사람은 밀치기·끌기·말랑이·빠따·날라차기·눈덩이를 맞지도 쓰지도 않는다.
+//  앞선 쪽이 상대를 빠따로 치고 밀어내 낚시를 못 하게 하면 이기는 구조였다 (저장소 주인이 실제로 당했다).
+//  판정은 맞는 쪽 화면이 자기 내기로 한다 (카지노·벽돌집과 같다: game/net.ts · toss.ts 의 duelSafe). 보내는 쪽이 미리 건너뛰게,
+//  접속 표시의 fd 에 내기가 끝나는 서버 시각을 싣는다 (규칙이 보지 않는 표시용 칸이다. 빠따를 헛쓰지 않게 하는 것이 목적)
+export const fishDuelUntil = (d: { acc?: number }): number => (typeof d.acc === 'number' ? d.acc + DUEL_FISH_MS : 0);
+export const DUEL_MARK_SLACK_MS = 30000; // 화면마다 서버 시각 어림이 조금씩 다르다
+// 접속 표시의 fd 가 "지금 낚시 내기 중"을 뜻하나: 아직 안 지났고, 내기 시간(+여유)보다 멀지 않아야 한다 (고친 화면이 먼 미래를 적어 계속 보호받는 척하지 못하게)
+export const fishDuelMarked = (fd: unknown, now: number): boolean => typeof fd === 'number' && fd > now && fd <= now + DUEL_FISH_MS + DUEL_MARK_SLACK_MS;
+
 // 규칙은 config/duelFee 를 숫자면 그대로 쓴다: 여기서도 고치지 않고 그대로 써야 금액이 맞는다 (관리자 화면이 0~50 의 정수로만 저장한다)
 export const duelFee = (cfg?: number | null): number => (typeof cfg === 'number' ? cfg : DUEL_FEE_DEFAULT);
 // 이긴 사람이 받는 돈: 판돈 합계 − 수수료 (판돈이 100 단위라 늘 정수)

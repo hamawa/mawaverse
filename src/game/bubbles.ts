@@ -105,6 +105,18 @@ const PAINT: Readonly<Record<string, Paint>> = {
     ctx.fillStyle = '#d6342c'; ctx.beginPath(); ctx.arc(x + 3.5, y - 0.5, 1.8, 0, 7); ctx.fill();
     return { color: '#1f3d2a' };
   },
+  // 새해 한정 (2026-12-07. shop.ts NEWYEAR_IDS): 밤하늘빛 바탕에 금 테두리, 오른쪽 위 모서리에 작은 불꽃 두 송이
+  'bb-newyear': (ctx, x, y, w, h, cx) => {
+    ctx.fillStyle = '#18224f'; ctx.strokeStyle = '#ffd84d'; ctx.lineWidth = 2; rr(ctx, x, y, w, h, 7); ctx.fill(); ctx.stroke();
+    tail(ctx, cx, y + h, '#18224f', '#ffd84d', 2);
+    const burst = (px: number, py: number, r: number, col: string): void => {
+      ctx.strokeStyle = col; ctx.lineWidth = 1; ctx.beginPath();
+      for (let i = 0; i < 8; i++) { const a = (Math.PI / 4) * i; ctx.moveTo(px + Math.cos(a) * r * 0.45, py + Math.sin(a) * r * 0.45); ctx.lineTo(px + Math.cos(a) * r, py + Math.sin(a) * r); }
+      ctx.stroke();
+    };
+    burst(x + w - 2, y - 2, 5, '#ff9a6b'); burst(x + w - 12, y - 5, 3, '#6fe3ff');
+    return { color: '#fff3c4' };
+  },
 };
 // 아는 꾸미기인가 (옛 화면이 모르는 id 는 기본 말풍선으로 그린다)
 export const hasBubbleSkin = (skin: string | null | undefined): skin is string => !!skin && skin in PAINT;

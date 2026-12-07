@@ -81,3 +81,56 @@ test('낚시 내기: 큰 쪽이 이기고, 같거나 둘 다 못 잡으면 비�
   assert.ok(duel.s['.validate'].includes(`<= ${DUEL_FISH_MAX}`));
   assert.ok(duel.k['.validate'].includes("'fish'"));
 });
+
+// 낚시 내기 중의 보호 (2026-12-07, v83): 내기가 도는 5분 동안 두 사람은 밀치기·끌기·말랑이·빠따·날라차기·눈덩이를 맞지도 쓰지도 않는다
+test('낚시 내기 중의 보호: 표시는 내기가 끝나는 시각이고, 지났거나 너무 먼 값은 보호로 치지 않는다', async () => {
+  const { fishDuelUntil, fishDuelMarked, DUEL_FISH_MS, DUEL_MARK_SLACK_MS } = await import('../src/shared/duel.ts');
+  const acc = 1_800_000_000_000;
+  assert.equal(fishDuelUntil({ acc }), acc + DUEL_FISH_MS);
+  assert.equal(fishDuelUntil({}), 0);
+  const until = fishDuelUntil({ acc });
+  assert.equal(fishDuelMarked(until, acc), true);                       // 막 시작했다
+  assert.equal(fishDuelMarked(until, acc + DUEL_FISH_MS - 1), true);    // 끝나기 직전
+  assert.equal(fishDuelMarked(until, acc + DUEL_FISH_MS), false);       // 끝났다
+  assert.equal(fishDuelMarked(until, acc + DUEL_FISH_MS + 60000), false);
+  // 화면마다 서버 시각 어림이 조금 달라도(여유 안) 보호로 친다
+  assert.equal(fishDuelMarked(until, acc - DUEL_MARK_SLACK_MS), true);
+  // 고친 화면이 먼 미래를 적어도 계속 보호받지 못한다
+  assert.equal(fishDuelMarked(acc + 3600000, acc), false);
+  assert.equal(fishDuelMarked(acc + DUEL_FISH_MS + DUEL_MARK_SLACK_MS + 1, acc), false);
+  for (const bad of [undefined, null, true, '1', 0, NaN]) assert.equal(fishDuelMarked(bad, acc), false);
+});
+
+test('낚시 내기 중의 보호: 받는 쪽은 전부 무시하고, 보내는 쪽은 미리 건너뛰며, 내기 중인 사람도 남을 건드리지 못한다', () => {
+  const src = (p) => readFileSync(new URL(p, import.meta.url), 'utf8');
+  const net = src('../src/game/net.ts'), toss = src('../src/game/toss.ts'), world = src('../src/game/world.ts'), duel = src('../src/game/duel.ts');
+  // 받는 쪽: 밀치기(날라차기 포함)·끌기·말랑이(눈덩이 포함). 빠따가 실려 와도 방어를 깨기 전에 돌아간다
+  const after = (text, a, b) => { const i = text.indexOf(a); assert.ok(i >= 0, a); const j = text.indexOf(b, i); assert.ok(j > i, b); return text.slice(i, j); };
+  const push = after(net, "players/${w.uid}/push`), (s) =>", 'const pusher = w.players.get(p.f);');
+  assert.ok(push.includes('if (w.duelSafe()) return;'));
+  const pull = after(net, "players/${w.uid}/pull`), (s) =>", 'const puller = w.players.get(p.f);');
+  assert.ok(pull.includes('if (w.duelSafe()) return;'));
+  assert.equal(net.split('w.me.roomId || w.homeSafe() || w.duelSafe() || w.kickBarred()) return;').length - 1, 2); // 날라차기를 맞는 것 · 충격파
+  const hit = after(toss, 'onHitMe(m: TossMsg): void {', 'if (m.s) {');
+  assert.ok(hit.includes('if (w.duelSafe()) return;')); // 눈덩이(m.s)를 가르기 전에 본다
+  // 접속 표시: 재등록 때도 싣는다
+  assert.ok(net.includes('setFishDuel(until: number): void') && net.includes("players/${this.w.uid}/fd`"));
+  assert.ok(net.includes('this.fishDuelUntil > serverNow() ? { fd: this.fishDuelUntil } : {}'));
+  assert.ok(/private currentState\(\)[\s\S]{0,900}\.\.\.this\.duelField\(\)/.test(net));
+  // 내기가 시작될 때 켜고 끝날 때 내린다
+  assert.ok(duel.includes('this.setFishMark(fishDuelUntil(d));') && duel.includes('this.setFishMark(0);'));
+  assert.ok(duel.includes('fishing(): boolean { const f = this.fish; return !!f && serverNow() < fishDuelUntil(f.d); }'));
+  // 보내는 쪽: 카지노 안의 사람처럼 건너뛴다
+  assert.ok(world.includes('untouchable(st: PlayerState): boolean { return !!st.r || fishDuelMarked(st.fd, serverNow()); }'));
+  assert.ok(world.includes("if (rp) return this.untouchable(rp.st) ? 'blocked' : 'enemy';"));                          // 날라차기
+  assert.equal(world.split('if (rp && !this.untouchable(rp.st) && !all.includes(rp)) all.push(rp);').length - 1, 2);    // 장풍 · 갈고리
+  assert.ok(world.includes('if (this.untouchable(target.st)) {') && world.includes('if (this.untouchable(front.st)) {')); // 밀치기 · 끌기
+  assert.ok(toss.includes('if (rp && !w.untouchable(rp.st)) return [rp]; }') && toss.includes('if (rp && !w.untouchable(rp.st) && !out.includes(rp)) out.push(rp); }'));
+  assert.ok(toss.includes('return rp && !w.untouchable(rp.st) ? rp : null;')); // 눈덩이
+  assert.ok(!toss.includes('if (rp && !rp.st.r)'), '말랑이 쪽에 카지노만 보는 겨냥이 남아 있다');
+  assert.ok(toss.includes("this.duelistAhead() ? '🎣 낚시 내기 중인 사람은 건드릴 수 없습니다.'")); // 맞힐 사람이 없을 때 까닭을 알려 준다
+  // 내기 중인 사람도 쓰지 못한다: 밀치기·끌기 · 날라차기 · 말랑이 · 눈덩이
+  assert.ok(world.includes('if ((id === 10 || id === 14) && this.duelSafe()) {'));
+  assert.ok(/if \(this\.kickBarred\(\)\) \{[^\n]*\n\s*if \(this\.duelSafe\(\)\) \{/.test(world));
+  assert.equal(toss.split('if (w.duelSafe()) { w.toast(').length - 1, 2);
+});

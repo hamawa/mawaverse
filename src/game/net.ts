@@ -61,7 +61,10 @@ export class Net {
   // 내기 신청을 받지 않는다는 표시 (DuelMgr 가 켜고 끈다. 재등록 때도 다시 싣는다)
   private noDuel = false;
   setNoDuel(on: boolean): void { this.noDuel = on; set(ref(db, `players/${this.w.uid}/nd`), on ? true : null).catch(() => {}); }
-  private duelField(): Pick<PlayerState, 'nd'> { return this.noDuel ? { nd: true } : {}; }
+  // 낚시 내기 중이라는 표시 (DuelMgr 가 켜고 끈다. 값은 내기가 끝나는 서버 시각. 재등록 때도 다시 싣는다)
+  private fishDuelUntil = 0;
+  setFishDuel(until: number): void { this.fishDuelUntil = until; set(ref(db, `players/${this.w.uid}/fd`), until > 0 ? until : null).catch(() => {}); }
+  private duelField(): Pick<PlayerState, 'nd' | 'fd'> { return { ...(this.noDuel ? { nd: true } : {}), ...(this.fishDuelUntil > serverNow() ? { fd: this.fishDuelUntil } : {}) }; }
   private guardField(): Pick<PlayerState, 'gb'> { return batGuardField(this.w.guardUntil, serverNow()); } // 빠따에 맞아 방어가 깨져 있는 동안 (눈사람 벌칙만으로는 싣지 않는다: sn 이 따로 간다)
   // 눈사람 부순 벌칙(users/{uid}/snowBrokenAt)을 presence sn 에 싣는다. 규칙이 벌칙 중에는 sn 을 저장된 시각과 같게 요구하고 빼는 것을 막는다.
   // snowAt: 알려진 저장 시각(입장 전에 알게 되면 여기 두었다가 join/reclaim 이 통째로 싣는다 — 노드가 없을 때 sn 만 따로 쓰면 유령 노드가 생긴다), snowSent: presence 에 실려 있는 값(0 = 없음)
@@ -331,6 +334,7 @@ export class Net {
       syncServerTime(p.t);
       if (serverNow() - p.t > 4000) return;
       if (w.me.roomId) return; // 카지노 안에 앉아 있는 동안은 아무도 못 건드린다 (2026-11-12. 빠따도 안 통한다)
+      if (w.duelSafe()) return; // 낚시 내기 중: 밀치기·날라차기도 빠따도 안 통한다 (2026-12-07)
       if (w.homeSafe()) return; // 벽돌집 안: 밀치기가 안 통한다 (2026-11-17)
       const pusher = w.players.get(p.f);
       if (!pusher || !w.onMyMap(pusher.st)) return;
@@ -374,6 +378,7 @@ export class Net {
       syncServerTime(p.t);
       if (serverNow() - p.t > 4000 || typeof p.x !== 'number' || typeof p.y !== 'number') return;
       if (w.me.roomId) return; // 카지노 안: 끌기·갈고리도 안 통한다
+      if (w.duelSafe()) return; // 낚시 내기 중: 끌기·갈고리도 안 통한다
       if (w.homeSafe()) return; // 벽돌집 안: 끌기도 안 통한다
       const puller = w.players.get(p.f);
       if (!puller || !w.onMyMap(puller.st)) return;
@@ -525,7 +530,7 @@ export class Net {
     const w = this.w;
     if (performance.now() - since > KICK_LAND_WAIT_MS) return;
     const pusher = w.players.get(p.f);
-    if (!pusher || !w.onMyMap(pusher.st) || w.me.roomId || w.homeSafe() || w.kickBarred()) return;
+    if (!pusher || !w.onMyMap(pusher.st) || w.me.roomId || w.homeSafe() || w.duelSafe() || w.kickBarred()) return;
     w.settleIfStalled();
     const rx = Math.round(w.me.x - pusher.toX), ry = Math.round(w.me.y - pusher.toY);
     if (rx !== p.dx || ry !== p.dy || !this.arrived(pusher) || w.me.locked || w.me.moving) { window.setTimeout(() => this.kickLands(p, since), 50); return; }
@@ -541,7 +546,7 @@ export class Net {
     const w = this.w;
     if (performance.now() - since > KICK_WAVE_WAIT_MS) return;
     const pusher = w.players.get(p.f), hit = p.p ? w.players.get(p.p) : undefined;
-    if (!pusher || !hit || !w.onMyMap(pusher.st) || !w.onMyMap(hit.st) || w.me.roomId || w.homeSafe() || w.kickBarred()) return;
+    if (!pusher || !hit || !w.onMyMap(pusher.st) || !w.onMyMap(hit.st) || w.me.roomId || w.homeSafe() || w.duelSafe() || w.kickBarred()) return;
     w.settleIfStalled();
     const impact: [number, number] = [pusher.toX + p.dx, pusher.toY + p.dy];
     const bound = kickEmoteMatches(pusher.st.e, p.t) && this.arrived(pusher) && hit.lastMoveAt >= since && hit.prevX === impact[0] && hit.prevY === impact[1] && kickLanded(impact, p.dx, p.dy, hit.toX, hit.toY);

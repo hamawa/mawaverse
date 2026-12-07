@@ -7,7 +7,7 @@ import { HOLIDAYS, BREAKS, BLOCK_MESSAGE } from '../shared/schedule';
 import { planKick, kickBlock, kickWaveTargets, KICK_SPEND_POINTS, KICK_EMOTE, type KickTile, type KickState, type KickPlan } from '../shared/flyingkick';
 import { TILE, STEP_MS, HOOK_SLIDE_MS, PUSH_COOLDOWN_MS, PUSH_STUN_MS, WATER_TURN_HOLD_MS, DEFAULT_CONFIG, normalizeRaceHours, raceHoursOf } from '../shared/config';
 import type { RaceHours } from '../shared/derby/time';
-import type { Dir, UserProfile, ServerConfig, RoomState } from '../shared/types';
+import type { Dir, PlayerState, UserProfile, ServerConfig, RoomState } from '../shared/types';
 import { randomId, el, lerp } from '../shared/util';
 import { Engine } from './engine';
 import { Input } from './input';
@@ -54,7 +54,7 @@ import { HomeMgr, homeOpen } from './home';
 import { openHome, openFurniturePicker, openFurnitureEdit, openGuestbook } from './homeui';
 import { FarmMgr } from './farm';
 import { farmInteract } from './farmui';
-import { ChristmasMgr, treeTaken } from './christmas';
+import { ChristmasMgr, treeTaken, fountainSpot } from './christmas';
 import { openChristmasPanel } from './christmasui';
 import { StockMgr } from './stock';
 import { DjMgr } from './dj';
@@ -71,6 +71,7 @@ import { fmtGold } from '../shared/mine';
 import { openDigMap } from './digui';
 import { fmtLeft } from '../shared/contest';
 import { openShop } from './shopui';
+import { fishDuelMarked } from '../shared/duel';
 import { MAWAPHONE_ID, batResultText, BAT_CHECK_MS, type BatKind, PET_NAME_FEE, PET_NAME_MAX, cleanPetName, rodTierOf, ROD_GOODS, fmtCoins, AVATAR_FEE, NICK_FEE, AVATAR_TICKET, NICK_TICKET, priceOf, PUSH_COOLDOWN_BY_TIER, pushTierOf, itemById, PET_IDS, petLevel, petGuard, guardedOf, kickCostText, guardBrokenOf, assignBats, GUARD_BREAK_MS, SKI_GLOVES_ID, SKI_GLOVES_EQ, CUSTOM_TITLE_ID, TITLE_NAME_FEE, TITLE_NAME_MAX, cleanTitleName, titleNameError } from '../shared/shop';
 import { SnowfightState, snowGateAt, snowfightAction, SNOW_PACK_HINT, SNOW_THROW_HINT, type SnowGate } from './snowfight';
 import { TASK_FOOTPRINT, FOG_RADIUS, MAFIA_VIEW } from '../shared/mafia';
@@ -81,6 +82,12 @@ import { SnowPenaltyMgr } from './snowpenalty';
 import { snowActive, SNOW_BREAK_NOTICE } from '../shared/snowpenalty';
 import { Fishing } from './fishing';
 import { sfx, setScene, setRain, stopSound, soundOn, setSoundOn, soundPrefs, setVolume, type Scene } from './audio';
+import { shootPhoto, showPhoto, photoFlash } from './photo';
+import { AchMgr } from './achieve';
+import { openAchievements } from './achieveui';
+import { PHOTO_COUNT_FROM, PHOTO_COUNT_MS } from '../shared/photo';
+import { fireworkLevel, fireworkBursts, newYearCount, newYearGreeting, FW_RISE_MS } from '../shared/newyear';
+import { ACH_TOTAL } from '../shared/achieve';
 import { rainLevel } from '../shared/weather';
 import { snowSeason, treeLook, xmasSeason, type TreeLook } from '../shared/season';
 import { dayTint, isNight, kstMinuteOfDay, type DayTint } from '../shared/daylight';
@@ -159,10 +166,11 @@ export class World implements WorldCtx {
   wallet = new WalletMgr(this);
   contest = new ContestMgr(this);
   weekTop = new WeekTopMgr(this); // 지난 주 랭킹 1위 표시 (2026-11-21)
+  ach = new AchMgr(this);         // 업적 수첩 (2026-12-07. shared/achieve.ts)
   bugs = new BugHunt(this, this.net, { swing: () => this.doEmote(11), petHop: () => this.pets.hop(this.uid, performance.now()), calm: () => this.petRide.calm(), petXp: () => this.petRide.xp() });
   pets = new Pets();
   petRide = new PetRide(this, this.net);
-  duel = new DuelMgr(this, (on) => this.net.setNoDuel(on)); // 1:1 내기 (주사위 대결)
+  duel = new DuelMgr(this, (on) => this.net.setNoDuel(on), (until) => this.net.setFishDuel(until)); // 1:1 내기 (주사위 대결)
   poker = new PokerMgr(this);                               // 인디언 포커 (포커 방)
   slotPanel = new SlotPanel(this);     // 슬롯 방 판 (슬롯·홀짝)
   pokerPanel = new PokerPanel(this);   // 포커 방 판 (인디언 포커)
@@ -220,7 +228,7 @@ export class World implements WorldCtx {
   catchLog: CatchLog;
   get nick(): string { return this.profile.nick; }
   catchNote(kind: 'fish' | 'bug' | 'etc', text: string): void { catchNote(text); this.catchLog.add(kind, text); }
-  fishCaught(size: number): void { this.duel.onCatch(size); this.home.onCatch(); this.petCheerAt = performance.now(); }
+  fishCaught(size: number): void { this.duel.onCatch(size); this.home.onCatch(); this.ach.onFish(); this.petCheerAt = performance.now(); }
   // 펫 꾸미기·고유 동작 (2026-11-20, cosmetics.ts PetLook). 고유 동작은 보는 재미뿐이고 서버로 가는 것이 없다: 남의 펫은 이 화면에서 알 수 있는 것(멈춰 있음·맞음)에만 반응하고,
   // 낚았을 때의 반응(강아지 멍!·햄스터 볼 빵빵)은 내 펫만 내 화면에서 한다 (남이 낚은 것은 전송되지 않는다)
   private petIdle = new Map<string, number>();
@@ -334,6 +342,7 @@ export class World implements WorldCtx {
     this.rouletteUnsub = watchRouletteFeed(this);
     this.contest.start();
     this.weekTop.start();
+    this.ach.start();
     this.snowPenalty.start();
     this.bugs.start();
     this.dig.start();
@@ -529,8 +538,9 @@ export class World implements WorldCtx {
     else this.engine.follow(me.dispX * TILE + TILE / 2, me.dispY * TILE + TILE / 2, this.map.w, this.map.h);
     this.snowfight.sync(this.snowGate()); // 장갑을 빼거나 겨울 맵을 벗어나면 뭉친 눈이 사라진다
     this.updateHint();
-    render(this.engine, { map: this.map, entities: this.entities(now), rooms: this.rooms, now, serverNow: serverNow(), hint: this.shownHint(), bugs: this.bugs.views(), tosses: this.toss.views(now), bodies: this.bodyViews(), marks: this.taskMarks(), snow: this.winter.views(now), objAt: this.trees.shown, plaques: this.homePlaques(), crops: this.farm.views(serverNow()), xmasTree: this.christmas.view(), roamers: this.roamers(), night: this.nightTint(), rain: this.rainView(), treeLook: this.treeTint, xmas: this.xmasOn, club: this.clubView(), derby: this.derbyView(), fog: this.fogView(), fires: this.fireViews(), alerts: this.fireAlerts() });
+    render(this.engine, { map: this.map, entities: this.entities(now), rooms: this.rooms, now, serverNow: serverNow(), hint: this.shownHint(), bugs: this.bugs.views(), tosses: this.toss.views(now), bodies: this.bodyViews(), marks: this.taskMarks(), snow: this.winter.views(now), objAt: this.trees.shown, plaques: this.homePlaques(), crops: this.farm.views(serverNow()), xmasTree: this.christmas.view(), roamers: this.roamers(), night: this.nightTint(), rain: this.rainView(), treeLook: this.treeTint, xmas: this.xmasOn, club: this.clubView(), derby: this.derbyView(), fog: this.fogView(), fires: this.fireViews(), alerts: this.fireAlerts(), fireworks: this.fireworksView() });
     this.derbyPoll(serverNow()); // 경마 쇼 자막·소리 (공원에 있을 때만)
+    this.newYearTick(now);       // 새해 초읽기·인사·불꽃 소리 (그날에만 일이 있다)
     if (now - this.sceneAt > 1000) { this.sceneAt = now; setScene(this.sceneNow(), isNight(kstMinuteOfDay(serverNow())), xmasSeason(serverNow())); this.weatherTick(); } // 배경음악: 지금 상황에 맞는 곡 (1초에 한 번 본다)
   }
 
@@ -970,6 +980,45 @@ export class World implements WorldCtx {
     if (this.dayOff || isHomeMapId(this.mapId) || this.mapId === GOLD_MINE_MAP_ID || this.mapId === CLUB_MAP_ID) return null;
     return dayTint(kstMinuteOfDay(serverNow()));
   }
+  // ---- 새해 맞이 (2026-12-07, shared/newyear.ts): 광장 분수 위의 불꽃놀이 · 초읽기 · 새해 인사. 전부 서버 시각에서 계산한다 (서버로 가는 것이 없다) ----
+  nyShift = 0; // 시험용: 콘솔에서 이 값(ms)을 바꾸면 새해 연출의 시각만 그만큼 밀린다 (평소에는 0. 상점의 한정 판매와는 무관하다)
+  private nyAt = 0; private nyCount = 0; private nyGreeted = 0; private nyLevel = 0; private nyBoom = 0;
+  private nySpot: { map: MapData; x: number; y: number } | null = null;
+  private nyNow(): number { return serverNow() + this.nyShift; }
+  // 쏘아 올리는 자리 (칸): 분수(2×2)의 한가운데. 분수가 없으면 맵의 한가운데
+  private fireworkSpot(): { x: number; y: number } {
+    if (this.nySpot?.map !== this.map) { const f = fountainSpot(this.map); this.nySpot = { map: this.map, x: f ? f.x + 1 : this.map.w / 2, y: f ? f.y + 1 : this.map.h / 2 }; }
+    return this.nySpot;
+  }
+  private fireworksView(): { x: number; y: number; level: number; at: number } | undefined {
+    if (this.mapId !== MAIN_MAP_ID) return undefined;
+    const at = this.nyNow(), level = fireworkLevel(at);
+    if (level <= 0) return undefined;
+    const s = this.fireworkSpot();
+    return { x: s.x, y: s.y, level, at };
+  }
+  private newYearTick(now: number): void {
+    if (now - this.nyAt < 200) return;
+    this.nyAt = now;
+    const t = this.nyNow(), quiet = this.tvBlocked(), plaza = this.mapId === MAIN_MAP_ID; // 마피아 게임에 낀 동안에는 알림을 띄우지 않는다
+    const n = newYearCount(t);
+    if (n !== this.nyCount) { this.nyCount = n; if (n && !quiet) { banner(`${n}`, '🎉 새해까지', 950); sfx('tick'); } }
+    const year = newYearGreeting(t);
+    if (year && year !== this.nyGreeted) { this.nyGreeted = year; if (!quiet) { banner(`${year}년 새해 복 많이 받으세요!`, plaza ? '🎉 분수 위로 불꽃놀이가 시작됐어요' : '🎉 광장 분수 위에서 불꽃놀이가 한창이에요', 7000); sfx('fanfare'); } }
+    const level = fireworkLevel(t);
+    if (level !== this.nyLevel) { if (level === 0.5 && this.nyLevel === 0 && !plaza && !quiet) this.toast('🎉 광장 분수 위에서 불꽃놀이가 시작됐어요! (1분 동안)'); this.nyLevel = level; }
+    if (level <= 0 || !plaza) return;
+    // 터지는 소리: 방금 터진 한 발마다 작게 (분수에서 멀수록 더 작게)
+    if (this.nyBoom > t + 1000) this.nyBoom = 0;
+    for (const b of fireworkBursts(t, level)) {
+      const pop = b.at + FW_RISE_MS;
+      if (pop <= this.nyBoom || pop > t) continue;
+      this.nyBoom = pop;
+      const s = this.fireworkSpot(), far = Math.hypot(this.me.x - s.x, this.me.y - s.y);
+      sfx('firework', { vol: Math.max(0.2, 1 - far / 30) * 0.7, k: b.hue });
+      break;
+    }
+  }
   private bgTimer = 0;
   // 단추를 누를 때 딸깍 (소리 단추 자신은 켜짐 알림음이 난다)
   private onUiClick = (e: MouseEvent): void => { const b = (e.target as HTMLElement | null)?.closest?.('button'); if (b && !b.hasAttribute('data-quiet')) sfx('ui', { vol: 0.6 }); };
@@ -1385,6 +1434,10 @@ export class World implements WorldCtx {
     if (owner === this.uid || this.isAdmin) acts.unshift({ label: '사진 내리기', danger: true, onClick: async () => { this.toast((await this.home.removePhoto(owner, pa.slot)) ? '사진을 내렸어요.' : '내리지 못했습니다.'); } });
     modal('🖼 사진', body, acts, true);
   }
+  // 낚시 내기 중 (수락 뒤 5분. 2026-12-07 저장소 주인 결정): 나는 밀치기·끌기·말랑이·빠따·날라차기·눈덩이를 맞지도 쓰지도 않는다. 받는 쪽(net.ts · toss.ts)이 이것으로 무시한다
+  duelSafe(): boolean { return this.duel.fishing(); }
+  // 그 사람은 건드릴 수 없다: 카지노 안에 있거나(st.r) 낚시 내기 중이다(st.fd). 보내는 쪽이 미리 건너뛴다 (빠따·쿨타임을 헛쓰지 않게)
+  untouchable(st: PlayerState): boolean { return !!st.r || fishDuelMarked(st.fd, serverNow()); }
   // 벽돌집 안: 밀치기·끌기·말랑이가 안 통한다
   homeSafe(): boolean { return this.home.safeHere(); }
   homeMarks(): { sd?: number; hz?: boolean } { return this.home.marksNow(); }
@@ -1517,7 +1570,7 @@ export class World implements WorldCtx {
     return null;
   }
   // 화면에 그릴 안내: 글이 없는 것(나무 캐는 중)은 그리지 않는다
-  private shownHint(): ReturnType<World['canvasHint']> { const ch = this.canvasHint(); return ch && ch.text ? ch : null; }
+  private shownHint(): ReturnType<World['canvasHint']> { if (this.photoHide) return null; const ch = this.canvasHint(); return ch && ch.text ? ch : null; } // 사진을 찍는 그 한 장에는 안내 글자를 그리지 않는다
   private updateHint(): void {
     let hint: string | null = null;
     const me = this.me;
@@ -1631,7 +1684,7 @@ export class World implements WorldCtx {
   }
   private kickProbe = (x: number, y: number): KickTile => {
     const rp = this.playerAtDest(x, y);
-    if (rp) return rp.st.r ? 'blocked' : 'enemy'; // st.r: 카지노 안의 사람은 건드릴 수 없다. 갑옷·펫 방어는 여기서 보지 않는다: kick() 이 값을 내기 전에 따로 본다
+    if (rp) return this.untouchable(rp.st) ? 'blocked' : 'enemy'; // st.r: 카지노 안의 사람은 건드릴 수 없다. 갑옷·펫 방어는 여기서 보지 않는다: kick() 이 값을 내기 전에 따로 본다
     return this.canStep(x, y, true) ? 'open' : 'blocked'; // 실제 이동·밀림과 같은 충돌 (벽·점유·모닥불·눈 장난감·방)
   };
   private kickState(): KickState {
@@ -1666,11 +1719,12 @@ export class World implements WorldCtx {
     if (block === 'home') { this.toast('🧱 벽돌집 안에서는 밀치기·끌기를 쓸 수 없습니다.', true); return; }
     if (block) return;
     if (this.kickBarred()) { this.toast('🕵 마피아 게임 중에는 날라차기를 쓸 수 없습니다.', true); return; }
+    if (this.duelSafe()) { this.toast('🎣 낚시 내기 중에는 날라차기를 쓸 수 없습니다.', true); return; }
     const cd = PUSH_COOLDOWN_BY_TIER[pushTierOf(this.profile.own)] ?? PUSH_COOLDOWN_MS;
     if (now - me.lastPushAt < cd) { this.toast(`밀치기는 ${Math.ceil((cd - (now - me.lastPushAt)) / 1000)}초 후에 가능합니다.`, true); return; }
     const [dx, dy] = dirVec(me.dir);
     const plan = planKick(me.x, me.y, dx, dy, this.kickProbe);
-    if (plan.outcome === 'blocked') { this.toast('앞이 막혀 있습니다.', true); return; }
+    if (plan.outcome === 'blocked') { const near = this.playerAtDest(me.x + dx, me.y + dy); this.toast(near && fishDuelMarked(near.st.fd, serverNow()) ? '🎣 낚시 내기 중인 사람은 건드릴 수 없습니다.' : '앞이 막혀 있습니다.', true); return; }
     if (!plan.target) { await this.kickMiss(plan, dx, dy, now); return; } // 값 없이 달리기만 한다 (포인트가 없어도 된다)
     if (this.farm.points < KICK_SPEND_POINTS) { this.toast(`농사 포인트가 모자랍니다. 날라차기는 한 번에 ${KICK_SPEND_POINTS}P 가 듭니다. (가진 것 ${this.farm.points}P)`, true); return; }
     // 방어는 밀치기와 같다 (2026-12-01 저장소 주인 결정. PR 의 처음 안은 맞은 사람의 갑옷·펫 방어를 뚫었다): 방어 중인 사람은 빠따가 있으면 하나 써서 깨고 차고
@@ -1690,7 +1744,7 @@ export class World implements WorldCtx {
       const hit = rp && !rp.st.r ? { uid: rp.uid, dx, dy } : null;
       if (!rp || !hit) return; // 찰 사람이 없는 발동은 보내지 않는다 (위에서 이미 갈랐다: kickMiss)
       me.lastPushAt = now;
-      const wave = kickWaveTargets([rp.toX, rp.toY], [...this.players.values()].filter((o) => o !== rp && this.onMyMap(o.st) && !o.st.r && !this.mafia.passThrough(o.uid) && !this.kickBarred(o.uid) && !guardedOf(o.st, 'push', serverNow())).map((o) => ({ uid: o.uid, x: o.toX, y: o.toY })));
+      const wave = kickWaveTargets([rp.toX, rp.toY], [...this.players.values()].filter((o) => o !== rp && this.onMyMap(o.st) && !this.untouchable(o.st) && !this.mafia.passThrough(o.uid) && !this.kickBarred(o.uid) && !guardedOf(o.st, 'push', serverNow())).map((o) => ({ uid: o.uid, x: o.toX, y: o.toY })));
       const paid = await this.net.kick(hit, wave, bat);
       if (!paid) { this.toast('날라차기가 나가지 않았습니다.', true); return; }
       if (bat) this.batReport(Promise.resolve(true), [{ rp, kind: bat }], HOOK_SLIDE_MS * plan.travel); // 빠따 결과는 달려가 닿은 뒤의 상대 모습으로 알린다
@@ -1705,6 +1759,7 @@ export class World implements WorldCtx {
     const now = performance.now();
     if ((id === 10 || id === 14) && me.roomId) { this.toast('🎰 카지노 안에서는 밀치기·끌기를 쓸 수 없습니다.', true); return; }
     if ((id === 10 || id === 14) && this.home.safeHere()) { this.toast('🧱 벽돌집 안에서는 밀치기·끌기를 쓸 수 없습니다.', true); return; }
+    if ((id === 10 || id === 14) && this.duelSafe()) { this.toast('🎣 낚시 내기 중에는 밀치기·끌기를 쓸 수 없습니다.', true); return; }
     if (id === 10) {
       const cd = PUSH_COOLDOWN_BY_TIER[pushTierOf(this.profile.own)] ?? PUSH_COOLDOWN_MS; // 상점 업그레이드로 단축
       if (now - me.lastPushAt < cd) { this.toast(`밀치기는 ${Math.ceil((cd - (now - me.lastPushAt)) / 1000)}초 후에 가능합니다.`, true); return; }
@@ -1712,7 +1767,7 @@ export class World implements WorldCtx {
       if (this.profile.own?.wave) {
         // 장풍(상점 장비): 앞 4칸 × 옆 4칸 안의 모두를 두 칸. 철벽 갑옷은 건너뛴다 (🛡 만)
         const all: RemotePlayer[] = [];
-        for (const [x, y] of frontTiles(me.x, me.y, dx, dy)) { const rp = this.playerAt(x, y); if (rp && !rp.st.r && !all.includes(rp)) all.push(rp); } // st.r: 카지노 안에 앉아 있는 사람은 건드릴 수 없다
+        for (const [x, y] of frontTiles(me.x, me.y, dx, dy)) { const rp = this.playerAt(x, y); if (rp && !this.untouchable(rp.st) && !all.includes(rp)) all.push(rp); } // st.r: 카지노 안에 앉아 있는 사람은 건드릴 수 없다
         if (!all.length) { this.toast('앞 4칸 안에 아무도 없습니다. 상대 쪽을 바라보고 쓰세요.', true); return; }
         // 방어 중인 사람에게는 빠따가 있으면 한 개씩 써서 깨고 민다. 빠따가 모자라면 그 사람은 막힌다 (🛡 만)
         const plan = assignBats(all.map((rp) => guardedOf(rp.st, 'push', serverNow())), this.wallet.batsReady(), this.wallet.darksReady());
@@ -1725,6 +1780,7 @@ export class World implements WorldCtx {
         const target = this.playerAt(me.x + dx, me.y + dy);
         if (!target) { this.toast('앞에 밀 사람이 없습니다. 상대를 바라보고 붙어서 사용하세요.', true); return; }
         if (target.st.r) { this.toast('🎰 카지노 안에 있는 사람은 건드릴 수 없습니다.', true); return; }
+        if (this.untouchable(target.st)) { this.toast('🎣 낚시 내기 중인 사람은 건드릴 수 없습니다.', true); return; }
         // 철벽 갑옷을 입은 상대는 안 밀린다: 보내지 않고 🛡 만 (쿨타임도 안 씀)
         // 다만 빠따가 있으면 하나 써서 방어를 깨고 민다 (2026-11-11)
         const guarded = guardedOf(target.st, 'push', serverNow());
@@ -1772,6 +1828,7 @@ export class World implements WorldCtx {
     const front = this.playerAt(me.x + dx, me.y + dy);
     if (front) {
       if (front.st.r) { this.toast('🎰 카지노 안에 있는 사람은 건드릴 수 없습니다.', true); return false; }
+      if (this.untouchable(front.st)) { this.toast('🎣 낚시 내기 중인 사람은 건드릴 수 없습니다.', true); return false; }
       const guarded = guardedOf(front.st, 'push', serverNow());
       const bat = guarded ? this.wallet.nextBat() : 0; // 빠따가 있으면 하나 써서 방어를 깨고 끈다 (어둠의 빠따가 먼저)
       if (guarded && !bat) { front.blockAt = now; this.toast(`🛡 ${front.st.n} 은(는) ${front.st.pa ? '철벽 갑옷을 입고 있어' : '펫이 지켜 줘서'} 끌리지 않습니다. (상점의 빠따로 깰 수 있어요)`, true); return false; }
@@ -1789,7 +1846,7 @@ export class World implements WorldCtx {
     const fx = me.x + dx, fy = me.y + dy;
     if (!this.canStep(fx, fy) || roomAt(this.map, fx, fy) !== myRoom) { this.toast('앞 칸이 막혀 있어 끌어올 수 없습니다.', true); return false; }
     const all: RemotePlayer[] = [];
-    for (const [x, y] of frontTiles(me.x, me.y, dx, dy)) { const rp = this.playerAt(x, y); if (rp && !rp.st.r && !all.includes(rp)) all.push(rp); }
+    for (const [x, y] of frontTiles(me.x, me.y, dx, dy)) { const rp = this.playerAt(x, y); if (rp && !this.untouchable(rp.st) && !all.includes(rp)) all.push(rp); }
     if (!all.length) { this.toast('앞 4칸 안에 끌어올 사람이 없습니다. 상대 쪽을 바라보고 쓰세요.', true); return false; }
     // 방어 중인 사람은 빠따가 있을 때만 후보에 든다 (걸리면 빠따 하나를 써서 깨고 끌어온다)
     const hasBat = this.wallet.nextBat() > 0;
@@ -1843,12 +1900,14 @@ export class World implements WorldCtx {
       { label: `✏ 닉네임 변경${this.wallet.owns(NICK_TICKET.id) ? ' (🎟 교환권 있음)' : ''}`, onClick: () => this.changeNickFlow() },
       { label: `🎨 외모 변경${this.wallet.owns(AVATAR_TICKET.id) ? ' (🎟 교환권 있음)' : ''}`, onClick: () => this.changeAvatarFlow() },
       { label: '📖 도감 · 내 기록', onClick: () => this.openFishBook() },
+      { label: `🏅 업적 수첩 (${this.ach.count()} / ${ACH_TOTAL})`, onClick: () => openAchievements(this) },
       { label: '🛍 상점', onClick: () => this.openShop() },
       { label: '📈 거래소', onClick: () => this.openStock() },
       { label: this.home.tier ? `🏠 내 집 (${homeTier(this.home.tier)?.name})` : '🏠 내 집 짓기', onClick: () => openHome(this) },
       ...(isHomeMapId(this.mapId) ? [{ label: homeOwnerOf(this.mapId) === this.uid ? '📖 내 집 방명록' : '📖 이 집 방명록 쓰기', onClick: () => openGuestbook(this, homeOwnerOf(this.mapId)) }] : []),
       { label: this.wallet.rouletteDoneToday() ? '🎰 오늘의 룰렛 (돌렸음)' : '🎰 오늘의 룰렛', onClick: () => this.openRoulette() },
       { label: '🗺 오늘의 보물 지도', onClick: () => { if (this.mapId !== MAIN_MAP_ID) { this.toast('보물 지도는 광장 맵에서만 볼 수 있어요.', true); return; } openDigMap(this.mainMap, this.dig.spots, this.dig.dug, { x: this.me.x, y: this.me.y }); } },
+      { label: '📷 사진 찍기', onClick: () => { void this.photoFlow(); } },
       { label: '🏠 리스폰 (시작 지점으로)', onClick: () => this.respawnFlow() },
       { label: soundOn() ? '🔊 소리 설정' : '🔇 소리 설정 (꺼짐)', onClick: () => this.openSoundSettings() },
       { label: this.dayOff ? '🌙 낮밤 효과 켜기' : '🌙 낮밤 효과 끄기', onClick: () => { this.dayOff = !this.dayOff; try { localStorage.setItem('mv-daylight-off', this.dayOff ? '1' : '0'); } catch { /* ignore */ } this.toast(this.dayOff ? '🌙 낮밤 효과를 껐습니다. 언제나 낮처럼 보여요.' : '🌙 낮밤 효과를 켰습니다. 실제 시각에 따라 하늘빛이 바뀌어요.'); } },
@@ -1862,6 +1921,30 @@ export class World implements WorldCtx {
     items.push({ label: '🚪 회원 탈퇴', danger: true, onClick: () => this.withdrawFlow() });
     items.push({ label: '⏻ 로그아웃', danger: true, onClick: () => this.logoutFlow() });
     contextMenu(x, y, `${this.profile.nick} (나)`, items);
+  }
+  // 내 메뉴 → 사진 찍기 (2026-12-07, v83, 저장소 주인 요청): 3초를 세고 지금 게임 화면을 찍어 날짜를 넣는다 (game/photo.ts).
+  // 이 화면에서만 일어나는 일이다: 서버로 가는 것이 없고, 남에게는 아무것도 보이지 않는다. 위쪽 버튼·채팅창은 캔버스 밖이라 사진에 안 들어간다
+  private photoBusy = false;
+  private photoHide = false;
+  async photoFlow(): Promise<void> {
+    if (this.photoBusy || this.stopped) return;
+    this.photoBusy = true;
+    try {
+      for (let n = PHOTO_COUNT_FROM; n >= 1; n--) {
+        banner(`${n}`, '📷 곧 사진을 찍어요', PHOTO_COUNT_MS - 100);
+        sfx('tick');
+        await new Promise((r) => window.setTimeout(r, PHOTO_COUNT_MS));
+        if (this.stopped) return;
+      }
+      this.photoHide = true;
+      this.tick(0, performance.now()); // 지금 모습으로 한 번 그린다 (화면 갱신을 기다리지 않는다: 창이 가려져 있어도 찍힌다)
+      const at = serverNow();
+      const shot = shootPhoto(this.engine.canvas, at);
+      this.photoHide = false;
+      photoFlash();
+      sfx('shutter');
+      await showPhoto(shot, at);
+    } catch { this.toast('사진을 찍지 못했습니다.', true); } finally { this.photoHide = false; this.photoBusy = false; }
   }
   // 내 메뉴 → 모닥불 피우기 (2026-11-20): 키트를 가진 사람이 바깥에서 자기 앞 칸에. 나무가 든다
   private async lightCampfire(): Promise<void> {
@@ -2040,7 +2123,7 @@ export class World implements WorldCtx {
       catchTotals: async () => {
         const sum = async (path: string): Promise<number> => Object.values(((await get(ref(db, path))).val() as Record<string, { c?: number }> | null) || {}).reduce((s, e) => s + (e?.c || 0), 0);
         const [fish, bug] = await Promise.all([sum(`fish/book/${this.uid}`), sum(`bug/book/${this.uid}`)]);
-        return { fish, bug };
+        return { fish, bug, ach: this.ach.count() };
       },
       // 선물 받을 사람을 아이디로 찾기: ids/{키} → uid → 닉네임
       lookupId: async (id) => {
@@ -2164,7 +2247,7 @@ export class World implements WorldCtx {
     clearInterval(this.hoursTimer); this.hoursUnsub?.(); this.hoursUnsub = null;
     this.derbyLeave();
     this.engine.stop();
-    this.chat.stop(); this.roomMgr.stop(); this.fishing.stop(); this.home.stop(); this.farm.stop(); this.christmas?.stop(); this.trees.stop(); this.campfire?.stop(); this.snowmen?.stop(); this.wallet.stop(); this.stock.stop(); this.dj.stop(); this.djPanel?.close(); this.board?.dispose(); this.stockMini?.dispose(); this.contest.stop(); this.weekTop.stop(); this.snowPenalty.stop(); this.bugs.stop(); this.dig.stop(); this.duel.stop(); this.slotPanel.hide(); this.pokerPanel.hide(); this.drawPanel.hide(); this.mafia.stop(); this.mafiaHud.clear(); this.rouletteUnsub?.();
+    this.ach.stop(); this.chat.stop(); this.roomMgr.stop(); this.fishing.stop(); this.home.stop(); this.farm.stop(); this.christmas?.stop(); this.trees.stop(); this.campfire?.stop(); this.snowmen?.stop(); this.wallet.stop(); this.stock.stop(); this.dj.stop(); this.djPanel?.close(); this.board?.dispose(); this.stockMini?.dispose(); this.contest.stop(); this.weekTop.stop(); this.snowPenalty.stop(); this.bugs.stop(); this.dig.stop(); this.duel.stop(); this.slotPanel.hide(); this.pokerPanel.hide(); this.drawPanel.hide(); this.mafia.stop(); this.mafiaHud.clear(); this.rouletteUnsub?.();
     if (this.me.roomId && !replaced) await this.roomMgr.leave(this.me.roomId).catch(() => {});
     await this.net.leave(replaced);
     document.body.classList.remove('mobile');

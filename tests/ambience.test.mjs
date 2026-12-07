@@ -418,7 +418,8 @@ test('별가루·눈송이·선물 뿌리기: 낮밤 덧칠 뒤에 한 번 더 �
   const cos = read('../src/game/cosmetics.ts'), render = read('../src/game/render.ts');
   assert.ok(/export function drawFxGlow\([^)]*lamp: number\): void \{\s*if \(lamp <= 0\.02\) return;/.test(cos), '낮에는 아무것도 하지 않는다');
   // 밤에 빛나는 이펙트는 별가루와 눈송이 (눈송이는 2026-12-01 건의: 별가루와 같은 세기의 흰빛), 선물 뿌리기 (2026-12-03). 다른 이펙트는 그대로 어두워진다
-  assert.ok(cos.includes("export const GLOW_FX: ReadonlySet<string> = new Set(['stardust', 'snowfx', 'giftfx']);"));
+  // 새해 한정 폭죽도 빛난다 (2026-12-07. 세기는 선물 뿌리기와 같다)
+  assert.ok(cos.includes("export const GLOW_FX: ReadonlySet<string> = new Set(['stardust', 'snowfx', 'giftfx', 'fireworkfx']);"));
   assert.ok(cos.includes('if (!GLOW_FX.has(p.kind)) continue;'), '빛나는 이펙트만');
   const glow = cos.slice(cos.indexOf('export function drawFxGlow'), cos.indexOf('// 펫에게 모자·안경을 입혀 본 그림'));
   assert.equal(glow.split('${0.4 * a})').length - 1, 2, '둘레 빛의 세기는 별가루와 눈송이가 같다');
@@ -1086,7 +1087,9 @@ test('크리스마스 한정 품목: 열일곱 가지 (2026-12-01 에 셋, 같�
   assert.ok(read('../database.rules.json').includes("($id.matches(/^(36|37|38|39|54)$/) && root.child('users/' + $uid + '/own/fn' + $id).val() == true)"));
   // 파는 화면: 철이 아니면 안 가진 사람에게 보이지 않는다
   const shopui = read('../src/game/shopui.ts'), homeui = read('../src/game/homeui.ts');
-  assert.ok(shopui.includes('return xmasNow() ? [...x, ...rest] : [...rest, ...x.filter((i) => h.wallet.owns(i.id))];'));
+  // 2026-12-07: 새해 한정이 생겨 철 판정을 두 철이 같이 쓴다 (철인 한정 품목이 맨 앞, 철이 지난 것은 가진 사람에게만 맨 뒤)
+  assert.ok(shopui.includes('const inSeason = (id: string): boolean => (isXmasItem(id) ? xmasNow() : isNewYearItem(id) ? newYearNow() : true);'));
+  assert.ok(shopui.includes('return [...now, ...rest, ...items.filter((i) => offSeason(i.id) && h.wallet.owns(i.id))];'));
   assert.equal((shopui.match(/onShelf\(/g) || []).length, 4, '꾸미기 목록 · 모자 탭의 머리핀·날개·손에 드는 것 · 펫 모자 · 펫 안경');
   assert.equal((homeui.match(/onOffer\(w, f\)/g) || []).length, 2, '집 창의 고급 가구와 가구 고르기 창');
   // 소나무 조명: 그 철의 바깥 맵에서만, 서 있는 소나무에만
@@ -1144,19 +1147,20 @@ test('칭호: 재미 칭호 22개는 3만, 달성 칭호 2개는 조건이 있�
   assert.equal(new Set(ids).size, ids.length, '칭호 id 가 겹치지 않는다');
   assert.equal(new Set(ALL_ITEMS.map((i) => i.id)).size, ALL_ITEMS.length, '품목 id 가 겹치지 않는다');
   for (const t of TITLES) { assert.ok(t.id.startsWith('tt-') && t.kind === 'title' && itemById(t.id) === t && isOwnItem(t.id), t.id); assert.ok(t.name.length <= 8, `${t.name}: 이름표 너비`); }
-  const fun = TITLES.filter((t) => t.price === 30000 && t.id !== 'tt-xmas');
+  const fun = TITLES.filter((t) => t.price === 30000 && t.id !== 'tt-xmas' && t.id !== 'tt-newyear'); // 한정 칭호 둘(크리스마스·새해)은 뺀다
   assert.equal(fun.length, 22);
   assert.ok(fun.some((t) => t.id === 'tt-hamawa' && t.name === '하마와'), '하마와 (2026-11-27)');
   for (const name of ['핑크공주', '동네 개', '마을 거지', '마을 도둑놈', '마을 카사노바', '마을 졸부', '알콜중독', '골목대장', '귀염둥이', '마을 인싸', '마을 아싸', '마을 관종', '동네 바보', '소비요정', '돈미새', '노예', '될놈될', '인생역전', '인생여전', '소녀가장', '소년가장']) assert.ok(fun.some((t) => t.name === name), name);
   // 달성 칭호: 조건이 있는 것은 칭호 목록에 있고, 낚시·채집 하나씩
-  assert.deepEqual(Object.keys(TITLE_NEEDS).sort(), ['tt-fisher', 'tt-netter']);
-  for (const [id, need] of Object.entries(TITLE_NEEDS)) { assert.ok(ids.includes(id), id); assert.ok(need.n >= 100000 && ['fish', 'bug'].includes(need.what)); }
+  // 업적 수첩의 달성 수로 여는 칭호 셋이 더 있다 (2026-12-07. 개수 대조는 tests/achieve.test.mjs)
+  assert.deepEqual(Object.keys(TITLE_NEEDS).sort(), ['tt-ach1', 'tt-ach2', 'tt-ach3', 'tt-fisher', 'tt-netter']);
+  for (const [id, need] of Object.entries(TITLE_NEEDS)) { assert.ok(ids.includes(id), id); assert.ok(need.unit, id); assert.ok(need.what === 'ach' ? need.n >= 1 : need.n >= 100000 && ['fish', 'bug'].includes(need.what), id); }
   assert.deepEqual([TITLE_NEEDS['tt-fisher'].what, TITLE_NEEDS['tt-netter'].what], ['fish', 'bug']);
   const cos = readFileSync(new URL('../src/game/cosmetics.ts', import.meta.url), 'utf8');
   for (const s of ["it.id === 'tt-pink'", 'TITLE_NEEDS[it.id]']) assert.ok(cos.includes(s), s);
   // 상점: 조건을 못 채우면 살 수 없고 선물 단추가 없다
   const ui = readFileSync(new URL('../src/game/shopui.ts', import.meta.url), 'utf8');
-  for (const s of ['const locked = !!need && !owned && (done === null || done < need.n)', 'if (locked) { btn.disabled = true;', 'gold || need || (isXmasItem(item.id) && !xmasNow()) ? [btn]']) assert.ok(ui.includes(s), s);
+  for (const s of ['const locked = !!need && !owned && (done === null || done < need.n)', 'if (locked) { btn.disabled = true;', 'gold || need || offSeason(item.id) ? [btn]']) assert.ok(ui.includes(s), s);
 });
 
 test('치장템 판매: 치장템만, 지금 값의 30% (내림), 금덩이 품목과 펫·장비는 팔 수 없다', async () => {

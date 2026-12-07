@@ -11,7 +11,7 @@ import { el } from '../shared/util';
 import { betMax } from '../shared/casino';
 import { fmtCoins } from '../shared/shop';
 import { fmtSize } from '../shared/fish';
-import { DUEL_MIN, DUEL_ACCEPT_MS, DUEL_KEEP_MS, DUEL_FISH_MS, duelFee, duelPayout, duelWinner, duelDice, duelExpired, duelMaxStake, fishDuelClosed, fishDuelWinner, type Duel, type DuelInvite, type DuelKind } from '../shared/duel';
+import { DUEL_MIN, DUEL_ACCEPT_MS, DUEL_KEEP_MS, DUEL_FISH_MS, duelFee, duelPayout, duelWinner, duelDice, duelExpired, duelMaxStake, fishDuelClosed, fishDuelWinner, fishDuelUntil, type Duel, type DuelInvite, type DuelKind } from '../shared/duel';
 import { modal } from './ui';
 import type { WorldCtx } from './state';
 
@@ -28,7 +28,8 @@ export class DuelMgr {
   // 진행 중인 낚시 내기
   private fish: { id: string; d: Duel; side: 'a' | 'b'; off: () => void; timer: number; bar: HTMLElement; ending: boolean } | null = null;
   // 내기 신청을 받지 않는다는 표시를 접속 표시(presence)에 싣는 일은 world 가 넘겨준다
-  constructor(private w: WorldCtx, private setNoDuel: (on: boolean) => void) {}
+  // 낚시 내기 중이라는 표시(끝나는 서버 시각. 0 이면 내린다)도 world 가 접속 표시에 실어 준다
+  constructor(private w: WorldCtx, private setNoDuel: (on: boolean) => void, private setFishMark: (until: number) => void) {}
 
   start(): void {
     const w = this.w;
@@ -50,7 +51,7 @@ export class DuelMgr {
   private rule(kind: DuelKind, stake: number): string {
     const fee = this.fee(), pay = fmtCoins(duelPayout(stake, fee));
     return kind === 'fish'
-      ? `판돈 ${fmtCoins(stake)} 씩 걸고 ${DUEL_FISH_MS / 60000}분 동안 낚시합니다. 더 큰 물고기를 잡은 쪽이 ${pay} (수수료 ${fee}%). 크기가 같거나 둘 다 못 잡으면 돌려받습니다.`
+      ? `판돈 ${fmtCoins(stake)} 씩 걸고 ${DUEL_FISH_MS / 60000}분 동안 낚시합니다. 더 큰 물고기를 잡은 쪽이 ${pay} (수수료 ${fee}%). 크기가 같거나 둘 다 못 잡으면 돌려받습니다. 내기 중에는 두 사람 모두 밀치기·끌기·말랑이를 맞지도 쓰지도 않습니다.`
       : `판돈 ${fmtCoins(stake)} 씩 걸고 주사위를 굴립니다. 이기면 ${pay} (수수료 ${fee}%).`;
   }
 
@@ -213,11 +214,12 @@ export class DuelMgr {
     (document.getElementById('hud') || document.body).append(bar);
     const f = { id, d, side, off: () => {}, timer: 0, bar, ending: false };
     this.fish = f;
+    this.setFishMark(fishDuelUntil(d)); // 이때부터 끝날 때까지 두 사람은 건드릴 수 없다 (shared/duel.ts)
     f.off = onValue(ref(db, `duel/${id}`), (s) => { const v = s.val() as Duel | null; if (v) { f.d = v; this.paintFish(); } }, () => {});
     f.timer = window.setInterval(() => { this.paintFish(); if (fishDuelClosed(f.d, serverNow()) && !f.ending) { f.ending = true; void this.endFish(); } }, 500);
     this.paintFish();
     const opp = side === 'a' ? d.bn : d.an;
-    w.toast(`🎣 ${opp} 님과 낚시 내기 시작! ${DUEL_FISH_MS / 60000}분 동안 더 큰 물고기를 잡으세요.`);
+    w.toast(`🎣 ${opp} 님과 낚시 내기 시작! ${DUEL_FISH_MS / 60000}분 동안 더 큰 물고기를 잡으세요. 그동안은 아무도 두 사람을 건드릴 수 없어요.`);
     w.events.emit('log', { channel: 'sys', from: '', text: `🎣 ${opp} 님과 낚시 내기 시작 (판돈 ${num(d.s)}, ${DUEL_FISH_MS / 60000}분)`, ts: serverNow() });
   }
   private paintFish(): void {
@@ -239,10 +241,13 @@ export class DuelMgr {
     set(ref(db, `duel/${f.id}/${key}`), size).then(() => this.w.toast(`🎣 내기 기록 갱신! ${fmtSize(size)}`), () => {});
     this.paintFish();
   }
+  // 지금 낚시 내기가 돌고 있다 (수락 뒤 5분): 밀치기·끌기·말랑이·빠따·날라차기·눈덩이를 맞지도 쓰지도 않는다
+  fishing(): boolean { const f = this.fish; return !!f && serverNow() < fishDuelUntil(f.d); }
   private endFishUi(): void {
     const f = this.fish; if (!f) return;
     f.off(); clearInterval(f.timer); f.bar.remove();
     this.fish = null;
+    this.setFishMark(0);
   }
   // 시간이 끝났다: 마지막 값을 다시 읽어 승패를 정하고 내 몫을 받는다
   private async endFish(): Promise<void> {

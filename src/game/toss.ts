@@ -50,12 +50,19 @@ export class TossMgr {
     const w = this.w, me = w.me;
     const [dx, dy] = dirVec(me.dir);
     if (!w.profile.own?.tossbag) {
-      for (let i = 1; i <= TOSS_RANGE; i++) { const rp = w.playerAt(me.x + dx * i, me.y + dy * i); if (rp && !rp.st.r) return [rp]; } // st.r: 카지노 안에 앉아 있는 사람은 건드릴 수 없다 (2026-11-12)
+      for (let i = 1; i <= TOSS_RANGE; i++) { const rp = w.playerAt(me.x + dx * i, me.y + dy * i); if (rp && !w.untouchable(rp.st)) return [rp]; } // st.r: 카지노 안에 앉아 있는 사람은 건드릴 수 없다 (2026-11-12)
       return [];
     }
     const out: RemotePlayer[] = [];
-    for (const [x, y] of frontTiles(me.x, me.y, dx, dy)) { const rp = w.playerAt(x, y); if (rp && !rp.st.r && !out.includes(rp)) out.push(rp); }
+    for (const [x, y] of frontTiles(me.x, me.y, dx, dy)) { const rp = w.playerAt(x, y); if (rp && !w.untouchable(rp.st) && !out.includes(rp)) out.push(rp); }
     return out;
+  }
+
+  // 겨냥 범위 안에 낚시 내기 중인 사람이 있나 (맞힐 사람이 없을 때 까닭을 알려 주려고)
+  private duelistAhead(): boolean {
+    const w = this.w, me = w.me, [dx, dy] = dirVec(me.dir);
+    const tiles: [number, number][] = w.profile.own?.tossbag ? frontTiles(me.x, me.y, dx, dy) : Array.from({ length: TOSS_RANGE }, (_, i): [number, number] => [me.x + dx * (i + 1), me.y + dy * (i + 1)]);
+    return tiles.some(([x, y]) => { const rp = w.playerAt(x, y); return !!rp && !rp.st.r && w.untouchable(rp.st); });
   }
 
   // G: true 면 던졌다
@@ -63,11 +70,12 @@ export class TossMgr {
     const w = this.w, me = w.me, now = performance.now();
     if (me.roomId) return false;
     if (w.homeSafe()) { w.toast('🧱 벽돌집 안에서는 말랑이를 던질 수 없습니다.', true); return false; }
+    if (w.duelSafe()) { w.toast('🎣 낚시 내기 중에는 말랑이를 던질 수 없습니다.', true); return false; }
     const left = this.cooldownLeft();
     if (left > 0) { w.toast(`말랑이는 ${Math.ceil(left / 1000)}초 후에 다시 던질 수 있어요.`, true); return false; }
     const bag = !!w.profile.own?.tossbag;
     const targets = this.targets();
-    if (!targets.length) { w.toast(bag ? '앞 4칸 안에 아무도 없어요. 상대 쪽을 바라보고 던지세요.' : '앞 3칸 안에 아무도 없어요. 상대를 바라보고 던지세요.', true); return false; }
+    if (!targets.length) { w.toast(this.duelistAhead() ? '🎣 낚시 내기 중인 사람은 건드릴 수 없습니다.' : bag ? '앞 4칸 안에 아무도 없어요. 상대 쪽을 바라보고 던지세요.' : '앞 3칸 안에 아무도 없어요. 상대를 바라보고 던지세요.', true); return false; }
     this.lastThrow = now;
     sfx('toss');
     // 방어 중인 사람에게는 빠따가 있으면 한 개씩 써서 깨고 맞힌다 (b=1). 모자라면 그 사람은 막는다
@@ -99,10 +107,11 @@ export class TossMgr {
   throwSnow(): boolean {
     const w = this.w, me = w.me, now = performance.now();
     const left = this.cooldownLeft();
+    if (w.duelSafe()) { w.toast('🎣 낚시 내기 중에는 눈덩이를 던질 수 없습니다.', true); return false; }
     if (left > 0) { w.toast(`눈덩이는 ${Math.ceil(left / 1000)}초 후에 다시 던질 수 있어요.`, true); return false; }
     this.lastThrow = now;
     sfx('snow');
-    const plan = planSnowThrow(me, (x, y) => w.playerAt(x, y));
+    const plan = planSnowThrow(me, (x, y) => { const rp = w.playerAt(x, y); return rp && !w.untouchable(rp.st) ? rp : null; }); // 낚시 내기 중인 사람은 겨냥하지 않는다
     const m: Omit<TossMsg, 't'> = { f: w.uid, fx: me.x, fy: me.y, tx: plan.tx, ty: plan.ty, s: 1 };
     this.flying.push({ fx: m.fx, fy: m.fy, tx: m.tx, ty: m.ty, start: now, snow: true });
     const target = plan.target;
@@ -144,6 +153,7 @@ export class TossMgr {
   onHitMe(m: TossMsg): void {
     const w = this.w;
     if (w.me.roomId) return; // 카지노 안에 앉아 있는 동안은 말랑이도 안 맞는다
+    if (w.duelSafe()) return; // 낚시 내기 중: 말랑이·눈덩이도 안 맞는다 (2026-12-07)
     if (w.homeSafe()) return; // 벽돌집 안: 말랑이도 안 맞는다 (2026-11-17)
     if (m.s) { this.onSnowHitMe(m); return; }
     this.flying.push({ fx: m.fx, fy: m.fy, tx: m.tx, ty: m.ty, start: performance.now() });

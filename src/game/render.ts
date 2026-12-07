@@ -20,6 +20,7 @@ import type { SnowView } from './winterplay';
 import { snowActive, SNOW_PENALTY_TITLE } from '../shared/snowpenalty';
 import { LABEL_FADE, standsBelow, inRowBelow } from '../shared/overlap';
 import { hasBubbleSkin, paintBubble } from './bubbles';
+import { drawFireworks } from './fireworks';
 import { drawHat, hatAbove, hatBehind, nameStyle, titleStyle, isLabelFlow, labelFlow, spawnFx, drawFx, drawFxGlow, drawPet, drawAfterimages, AFTERIMAGE_FX } from './cosmetics';
 
 export type BubbleKind = 'near' | 'all' | 'w';
@@ -107,6 +108,7 @@ export interface RenderState {
   crops?: CropView[];  // 앞마당 밭의 간 흙·작물 (farm.ts views)
   xmasTree?: TreeView | null; // 광장의 크리스마스 공용 트리 (christmas.ts view. 철 동안 분수 대신 그린다)
   night?: DayTint | null; // 낮밤 덧칠 (바깥 맵만. shared/daylight.ts)
+  fireworks?: { x: number; y: number; level: number; at: number }; // 새해 불꽃놀이 (광장만. x·y 쏘아 올리는 칸, level 세기, at 서버 시각. shared/newyear.ts)
   treeLook?: 'autumn' | 'blossom' | null; // 계절 나무: 단풍·벚꽃 (shared/season.ts. 소나무는 그대로)
   xmas?: boolean;     // 크리스마스 철 (12/1~12/25): 소나무에 전구와 꼭대기 별 (shared/season.ts xmasSeason)
   rain?: { level: number; snow: boolean } | null; // 비 (0~1. 겨울 맵에서는 눈으로 그린다. shared/weather.ts)
@@ -441,6 +443,8 @@ export function render(eng: Engine, st: RenderState): void {
   // ---- 낮과 밤: 이름표·말풍선·안내보다 먼저 덧칠한다 (글자는 어두워지지 않는다) ----
   if (st.night && st.night.a > 0.005) { drawNight(eng, map, vis, st.night, st.fires, xmasLights); drawFxGlow(ctx, st.now, eng.cam.x, eng.cam.y, eng.scale * eng.dpr, st.night.lamp); } // 별가루는 밤에 빛난다 (덧칠 뒤에 한 번 더)
   if (st.club) drawClubLights(eng, st.club, st.now);
+  // 새해 불꽃놀이 (2026-12-07): 낮밤 덧칠 뒤에 월드 좌표로 그린다 (밤에도 제 빛깔로 밝다). 이름표·말풍선보다는 아래
+  if (st.fireworks) { eng.beginWorld(); drawFireworks(ctx, st.fireworks.at, st.fireworks.x * TILE, st.fireworks.y * TILE, TILE, st.fireworks.level, st.night?.lamp ?? 0); }
 
   // ---- 화면 좌표 오버레이 ----
   eng.beginScreen();

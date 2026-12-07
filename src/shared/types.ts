@@ -18,6 +18,7 @@ export interface UserProfile {
   eq?: Equip | null;                // 착용 중인 꾸미기
   gifts?: Record<string, true>;    // 선물로 받은 품목 (보낸 사람이 own 과 함께 적는다)
   gift?: GiftMark | null;          // 마지막으로 받은 선물 (알림용)
+  ach?: Record<string, boolean>;   // 업적 수첩의 달성 표시 (2026-12-07. 표시 id → true. shared/achieve.ts)
   snowBrokenAt?: number;           // 눈사람을 마지막으로 부순 서버 시각 (벌칙 SNOW_PENALTY_MS. 쓰기는 규칙이 now 와 같을 때만 받는다)
 }
 
@@ -69,6 +70,7 @@ export interface PlayerState {
   v?: number;           // 클라이언트 버전 (CLIENT_VERSION). 규칙이 입장할 때 config/minVersion 이상인지 본다
   m?: string | null;    // 있는 맵 id (shared/maps.ts). 없으면 기본 맵 (옛 클라이언트와 같다)
   mn?: boolean | null;  // 금광에서 채광 중 (곡괭이질이 남에게 보이게. 곡괭이질마다 쓰지 않고 켜고 끌 때만)
+  fd?: number | null;   // 낚시 내기 중 (2026-12-07): 내기가 끝나는 서버 시각. 그때까지 이 사람은 건드릴 수 없다 (shared/duel.ts fishDuelMarked. 보내는 쪽이 보고 미리 건너뛴다)
   nd?: boolean | null;  // 내기 신청을 받지 않는다 (2026-11-12. 신청하는 쪽이 보고 미리 막는다)
   sn?: number | null;   // 눈사람을 부순 서버 시각 (users/{uid}/snowBrokenAt 과 같은 값. SNOW_PENALTY_MS 동안은 갑옷·펫 방어가 없고, 벌칙 중에는 규칙이 이 칸을 빼지 못하게 한다)
   sd?: number | null;   // 든든함: 겨울잠으로 쌓은 빠따 막기 횟수 1~3 (shared/home.ts. 표시용: 실제 판정은 맞는 쪽이 자기 homes 값으로 한다)

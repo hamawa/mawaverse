@@ -156,7 +156,7 @@ export class DrawMgr {
     if (g.st === 'end' && !this.did.has('end:' + g.id)) {
       this.did.add('end:' + g.id);
       const tops = drawTops(this.players), rank = drawRank(this.players);
-      if (tops.includes(me)) { void w.wallet.earn(DRAW_COIN_TOP); sfx('win', { k: 2 }); }
+      if (tops.includes(me)) { void w.wallet.earn(DRAW_COIN_TOP); sfx('win', { k: 2 }); if (rank.length && rank[0].s > 0) w.events.emit('ach', 'drawTop'); } // 업적 수첩: 그림 퀴즈 1등 (점수가 난 판만. 2026-12-07)
       this.log(rank.length && rank[0].s > 0 ? `🏁 그림 퀴즈 끝! 1등 ${tops.map((u) => this.nick(u)).join(' · ')} (${rank[0].s}점)${tops.includes(me) ? ` 💰+${DRAW_COIN_TOP}` : ''}` : '🏁 그림 퀴즈 끝! 이번 판은 점수를 낸 사람이 없어요.');
     }
   }

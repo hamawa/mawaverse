@@ -500,7 +500,7 @@ export class MafiaMgr {
     if (g?.st === 'end' && g.end && this.endHandled !== String(g.at) && this.isParticipant(w.uid)) {
       this.endHandled = String(g.at);
       const won = (this.role === 'm') === (g.end.win === 'm');
-      if (won) void w.wallet.earn(WIN_COINS);
+      if (won) { void w.wallet.earn(WIN_COINS); w.events.emit('ach', 'mafiaWin'); } // 업적 수첩: 마피아 승리 (2026-12-07)
       const who = this.whoLine();
       w.events.emit('log', { channel: 'sys', from: '', text: `🕵 마피아 게임 종료: ${g.end.win === 'm' ? '마피아 승리' : '시민 승리'} (${g.end.reason})${who ? ` · ${who}` : ''}${won ? ` · 💰+${WIN_COINS}` : ''}`, ts: serverNow() });
     }

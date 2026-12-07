@@ -46,6 +46,7 @@ export const NAME_COLORS: ShopItem[] = [
   { id: 'ncflame', kind: 'name', name: '불꽃', price: 100000, icon: '🔥', desc: '타오르듯 일렁이는 글자.' },
   { id: 'ncneon', kind: 'name', name: '네온', price: 200000, icon: '💡', desc: '형광빛이 흐르는 글자.' },
   { id: 'ncdiamond', kind: 'name', name: '다이아', price: 300000, icon: '💎', desc: '얼음빛 글자에 반짝이는 테두리.' },
+  { id: 'ncnewyear', kind: 'name', name: '새해', price: 20000, icon: '🎉', desc: '금빛 글자에 밤하늘빛 바탕과 해돋이빛 테두리. 새해 한정.' }, // 2026-12-07 (NEWYEAR_IDS. 빛깔은 cosmetics.ts nameStyle. 흐르지 않는다: 크리스마스 이름표와 같은 급)
   { id: 'ncxmas', kind: 'name', name: '크리스마스', price: 20000, icon: '🎄', desc: '붉은 글자에 짙은 초록 바탕과 금테. 크리스마스 한정.' }, // 2026-12-01 (XMAS_IDS. 빛깔은 cosmetics.ts nameStyle)
   { id: 'ggname', kind: 'name', name: '순금', price: 100000, icon: '⭐', desc: '금덩이를 녹여 만든 이름표. 금덩이 1,000개가 함께 든다.' },
   // 금 이름표 다섯 빛깔 (2026-11-26, 저장소 주인 요청: 금광을 캘 명분). 순금과 같은 짜임에 금의 빛깔만 다르다 (cosmetics.ts nameStyle).
@@ -88,6 +89,7 @@ export const FX: ShopItem[] = [
   { id: 'notes', kind: 'fx', name: '음표', price: 50000, icon: '🎵', desc: '색색의 음표가 살랑살랑 떠오른다.' }, // 2026-11-26 건의
   { id: 'snowfx', kind: 'fx', name: '눈송이', price: 30000, icon: '❄', desc: '걸을 때 눈송이가 흩날린다. 크리스마스 한정.' }, // 2026-11-21 (XMAS_IDS)
   { id: 'giftfx', kind: 'fx', name: '선물 뿌리기', price: 50000, icon: '🎁', desc: '걸을 때 작은 선물 상자를 뿌린다. 밤에는 은은하게 빛난다. 크리스마스 한정.' }, // 2026-12-03 건의 (XMAS_IDS. 그림은 cosmetics.ts GIFT_ART)
+  { id: 'fireworkfx', kind: 'fx', name: '폭죽', price: 50000, icon: '🧨', desc: '걸을 때 발밑에서 작은 폭죽이 톡톡 터진다. 밤에는 은은하게 빛난다. 새해 한정.' }, // 2026-12-07 (NEWYEAR_IDS. 값은 선물 뿌리기와 같다. 그리기는 cosmetics.ts popAt)
   { id: 'shasha', kind: 'fx', name: '샤샤샥', price: 10000, icon: '👥', desc: '움직일 때 내 모습의 잔상이 줄줄이 남는다.' }, // 파티클이 아니라 캐릭터 잔상 (cosmetics.ts drawAfterimages, 2026-11-11)
 ];
 
@@ -369,6 +371,10 @@ export const TITLES: ShopItem[] = [
   // 달성 칭호 (같은 날, 건의 반영): 조건(TITLE_NEEDS)을 채운 사람만 산다. 조건은 상점 화면이 지킨다 (크리스마스 한정과 같다: 규칙은 보통 구매로 본다). 선물할 수 없다
   { id: 'tt-fisher', kind: 'title', name: '강태공', price: 1000, icon: '🎣', desc: '낚시 30만 마리를 채운 사람만 달 수 있다.' },
   { id: 'tt-netter', kind: 'title', name: '잠자리채', price: 1000, icon: '🥅', desc: '채집 10만 마리를 채운 사람만 달 수 있다.' },
+  // 업적 수첩의 달성 수로 여는 칭호 (2026-12-07, v83. 개수는 shared/achieve.ts ACH_TITLES 와 같다). 달성 칭호와 같은 길이다: 조건은 상점 화면이 지키고 선물할 수 없다
+  { id: 'tt-ach1', kind: 'title', name: '모험가', price: 1000, icon: '🏅', desc: '업적 20개를 달성한 사람만 달 수 있다.' },
+  { id: 'tt-ach2', kind: 'title', name: '만능 재주꾼', price: 1000, icon: '🏅', desc: '업적 40개를 달성한 사람만 달 수 있다.' },
+  { id: 'tt-ach3', kind: 'title', name: '마와버스 고인물', price: 1000, icon: '🏅', desc: '업적 60개를 달성한 사람만 달 수 있다.' },
   { id: 'tt-angler', kind: 'title', name: '낚시 중독', price: 50000, icon: '🎣', desc: '물가를 떠나지 않는 사람.' },
   { id: 'tt-bug', kind: 'title', name: '곤충 박사', price: 50000, icon: '🐞', desc: '풀밭의 모든 것을 아는 사람.' },
   { id: 'tt-miner', kind: 'title', name: '황금 손', price: 80000, icon: '⛏', desc: '곡괭이를 놓지 않는 사람.' },
@@ -377,6 +383,7 @@ export const TITLES: ShopItem[] = [
   { id: 'tt-mayor', kind: 'title', name: '명예 이장', price: 500000, icon: '🏅', desc: '마을이 인정한 사람.' },
   { id: 'tt-legend', kind: 'title', name: '살아있는 전설', price: 1000000, icon: '👑', desc: '더 설명이 필요 없는 사람.' },
   { id: 'tt-custom', kind: 'title', name: '작명 칭호', price: 1500000, icon: '✏', desc: '내가 지은 글자를 칭호로 단다. 8자까지. 다시 바꿀 때는 요금.' }, // 2026-11-27 (CUSTOM_TITLE_ID. 글자는 착용 칸 ttn. 아래 "작명 칭호")
+  { id: 'tt-newyear', kind: 'title', name: '새해 복 많이', price: 30000, icon: '🌅', desc: '밤하늘빛 바탕에 금 테두리. 새해 한정.' }, // 2026-12-07 (NEWYEAR_IDS. 빛깔은 cosmetics.ts titleStyle 이 따로 정한다)
   { id: 'tt-xmas', kind: 'title', name: '메리 크리스마스', price: 30000, icon: '🎄', desc: '빨간 바탕에 초록 테두리. 크리스마스 한정.' }, // 2026-11-21 (XMAS_IDS. 빛깔은 cosmetics.ts titleStyle 이 따로 정한다)
 ];
 // 작명 칭호 (2026-11-27, v64, 저장소 주인 요청: 채팅에서 나온 건의). 사면 내가 지은 글자를 칭호로 단다 (모양은 100만 급과 같은 무지개 글자).
@@ -417,6 +424,7 @@ export const BUBBLES: ShopItem[] = [
   { id: 'bb-rainbow', kind: 'bubble', name: '무지개', price: 30000, icon: '🌈', desc: '테두리에 무지개가 천천히 흐른다.' },
   { id: 'bb-neon', kind: 'bubble', name: '네온', price: 40000, icon: '💡', desc: '빛나는 테두리와 글씨. 빛깔이 천천히 바뀐다.' },
   { id: 'bb-flame', kind: 'bubble', name: '불꽃', price: 50000, icon: '🔥', desc: '말풍선 위로 불길이 일렁인다.' },
+  { id: 'bb-newyear', kind: 'bubble', name: '새해', price: 20000, icon: '🎊', desc: '밤하늘빛 말풍선에 금 테두리와 작은 불꽃. 새해 한정.' }, // 2026-12-07 (NEWYEAR_IDS)
   { id: 'bb-xmas', kind: 'bubble', name: '크리스마스', price: 20000, icon: '🎄', desc: '빨강·초록 줄무늬 테두리. 크리스마스 한정.' }, // 2026-11-21 (XMAS_IDS)
 ];
 // 금덩이로 만드는 것 (2026-11-18, 금광 살리기: 킹 낚싯대를 만든 뒤에는 금덩이 쓸 곳이 없어 채광이 하루 2,400번에서 200번 아래로 줄었다). id 는 gg 로 시작한다: 지갑 규칙이 그 접두사로 가른다.
@@ -458,13 +466,20 @@ export const NICK_TICKET: ShopItem = { id: 'nickticket', kind: 'ticket', name: '
 // (루돌프 뿔은 산타 모자와 같은 칸이라 가진 4명 가운데 1명만 썼다). 그날 라이브: 한정 품목을 가진 사람 8/25명이 거의 전부를 샀다
 export const XMAS_IDS: ReadonlySet<string> = new Set(['santa', 'rudolph', 'ph_santa', 'snowfx', 'bb-xmas', 'tt-xmas', 'fn54', 'candycane', 'pg_rudolph', 'ncxmas', 'treehat', 'snowmanhat', 'snowsanta', 'giftbox', 'stocking', 'petginger', 'giftfx']); // petginger 까지의 여섯은 셋째 묶음 (2026-12-01, v72), giftfx 는 2026-12-03 건의 (v76)
 export const isXmasItem = (id: string): boolean => XMAS_IDS.has(id);
+// 새해 한정 (2026-12-07, 저장소 주인 요청 "새해 맞이"): 12월 26일~1월 3일에만 상점에 나온다 (shared/newyear.ts newYearSeason). 크리스마스 한정과 같은 방식이다: 기간은 화면이 지키고 규칙은 날짜를 보지 않는다.
+// 그림 글자는 🎉 · 🎊 · 🧨 · 🌅 를 쓴다 (🎆 · 🎇 는 윈도우에서 어두운 네모로 보여 작게 쓰면 뭉개진다). 새 그림(모자·손에 드는 것)은 넣지 않았다: 이름표·칭호·말풍선·이펙트처럼 빛깔과 움직임만으로 되는 칸으로 골랐다. 값은 같은 칸의 크리스마스 한정과 같다. 품목을 더하면 여기와 그리기, 라이브 config/prices/{id}
+export const NEWYEAR_IDS: ReadonlySet<string> = new Set(['ncnewyear', 'tt-newyear', 'bb-newyear', 'fireworkfx']);
+export const isNewYearItem = (id: string): boolean => NEWYEAR_IDS.has(id);
 // 지금 내놓는 품목인가 (xmas: 크리스마스 철인가). 철이 아니어도 이미 가진 사람에게는 보여야 착용·해제를 할 수 있다: 그건 부르는 쪽이 본다
 export const onSale = (id: string, xmas: boolean): boolean => xmas || !XMAS_IDS.has(id);
 // 달성 칭호의 조건 (2026-11-25): 내 도감의 누적 마릿수(fish/book·bug/book 의 c 를 더한 값)가 n 이상이어야 살 수 있다.
 // 건의는 낚시·채집 100만 마리였는데 그날 1등이 낚시 9.7만·채집 2.7만이었다(운영 3주 반): 가장 많이 하는 사람이 두 달쯤 뒤에 닿는 값으로 낮췄다
-export const TITLE_NEEDS: Record<string, { what: 'fish' | 'bug'; n: number; label: string }> = {
-  'tt-fisher': { what: 'fish', n: 300000, label: '낚시' },
-  'tt-netter': { what: 'bug', n: 100000, label: '채집' },
+export const TITLE_NEEDS: Record<string, { what: 'fish' | 'bug' | 'ach'; n: number; label: string; unit: string }> = {
+  'tt-fisher': { what: 'fish', n: 300000, label: '낚시', unit: '마리' },
+  'tt-netter': { what: 'bug', n: 100000, label: '채집', unit: '마리' },
+  'tt-ach1': { what: 'ach', n: 20, label: '업적', unit: '개' }, // 업적 수첩의 달성 수 (2026-12-07. shared/achieve.ts ACH_TITLES)
+  'tt-ach2': { what: 'ach', n: 40, label: '업적', unit: '개' },
+  'tt-ach3': { what: 'ach', n: 60, label: '업적', unit: '개' },
 };
 // 치장템 판매 (2026-11-26, 저장소 주인 요청): 보관함의 치장템을 지금 가격표 값의 SELL_PCT % 에 판다 (wallet.ts sellItem).
 //  - 30% 는 낮게 시작한 값이다(저장소 주인 결정): 샀다 팔면 70% 가 사라져야 치장템이 코인을 쓰게 하는 구실이 남는다. 50% 면 "잠깐 쓰고 반값에 돌려받기"가 된다

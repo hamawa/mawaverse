@@ -1,4 +1,5 @@
 import type { TossMsg } from '../shared/types';
+import type { AchFlag } from '../shared/achieve';
 import type { ContestMgr } from './contest';
 import type { CatchLog } from './catchlog';
 import type { WalletMgr } from './wallet';
@@ -72,6 +73,7 @@ export type WorldEvents = {
   ghost: [boolean];                 // 마피아: 내가 유령이 됐다/풀렸다 (유령 채팅 구독 전환)
   mafiaLobby: [{ nick: string }];   // 마피아 모집이 열렸다 (화면 가운데 알림)
   mafiaSab: [{ kind: number; mafia: boolean }]; // 마피아 사보타지가 걸렸다 (1 안개 · 2 불)
+  ach: [AchFlag];                   // 그 순간에만 알 수 있는 업적이 일어났다 (마피아 승리·그림 퀴즈 1등·경마 적중. game/achieve.ts 가 받아 적는다)
   mafiaRole: [{ mafia: boolean; mates: string[] }]; // 마피아 게임이 시작됐다: 내 직업 (마피아면 동료의 닉네임도. 화면 가운데 알림)
 };
 
@@ -123,6 +125,8 @@ export interface WorldCtx {
   guardUntil: number;                    // 빠따에 맞아 방어가 깨져 있으면 풀리는 서버 시각 (아니면 0 또는 지난 시각)
   snowBrokenAt: number;                  // 눈사람을 부순 서버 시각 (0 = 없음). guardUntil(빠따)과 별개로 SNOW_PENALTY_MS 동안 방어가 깨진다
   guardBroken(): boolean;                // 지금 방어(갑옷·펫)가 깨져 있나 (빠따 또는 눈사람 벌칙)
+  duelSafe(): boolean;                   // 낚시 내기 중이다: 밀치기·끌기·말랑이·빠따·날라차기·눈덩이를 맞지도 쓰지도 않는다 (2026-12-07, shared/duel.ts)
+  untouchable(st: PlayerState): boolean; // 그 사람은 건드릴 수 없다: 카지노 안에 있거나 낚시 내기 중이다
   homeSafe(): boolean;                   // 벽돌집 안에 있다: 밀치기·끌기·말랑이가 안 통한다 (2026-11-17, shared/home.ts)
   kickBarred(uid?: string): boolean;     // 마피아 게임에 낀 사람(기본: 나): 날라차기를 쓰지도 맞지도 않는다 (2026-12-01)
   homeMarks(): { sd?: number; hz?: boolean }; // presence 에 실을 든든함(sd)·겨울잠(hz) 표시

@@ -391,6 +391,7 @@ export class WalletMgr {
         await update(ref(db), { [`${W}/c`]: increment(pay), [`${W}/e`]: increment(pay), [`${W}/kn`]: ns, [`${W}/kr`]: nn, [`race/u/${uid}/${ns}/${nn}`]: true });
         sum.paid += pay;
         sum.tickets++;
+        if (pay > 0) this.w.events.emit('ach', 'derbyHit'); // 업적 수첩: 경마 적중 (2026-12-07)
       } catch (e) {
         if ((await get(ref(db, `race/u/${uid}/${ns}/${nn}`))).val() !== true) { left++; console.warn('마권 환급이 거부됨', e); } // 영수증이 있으면 다른 탭이 먼저 받았다
       }

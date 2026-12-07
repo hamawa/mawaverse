@@ -6,9 +6,10 @@ import { drawHat, hatBehind, hatPadX, nameStyle, titleStyle, petCanvas, petLookC
 import {
   HATS, PINS, WINGS, HANDS, NAME_COLORS, FX, TITLES, BUBBLES, GOLD_COST, PET_GOODS, PET_HATS, PET_GLASSES, FISH_GOODS, PUSH_GOODS, GEAR_GOODS, ROD_GOODS, NET_GOODS, TOGGLE_KEY, SKI_GLOVES, SKI_GLOVES_EQ, GIFT_MSG_MAX, priceOf, fmtCoins, autoItemMs, autoKindOf, type ShopItem, type CosmeticKind,
   PET_FOOD, PET_RANGE_LEVEL, PET_GUARD_LEVEL, PET_SPEED_PER_LEVEL, PET_LEVEL_XP, petLevel, petNextXp, petScale, petGuard, foodPrice, foodCost, SCROLL, ROD_MAX_STARS, enhanceChance, starFactor,
-  BAT, DARK_BAT, KICK_GEAR, kickCostText, AVATAR_TICKET, NICK_TICKET, ICE_ROD, KING_ROD_ID, KING_CRAFT_GOLD, KING_ENHANCE_GOLD, KING_NEED_STARS, KING_BASE_STARS, KING_MAX_STARS, kingChance, isXmasItem, TITLE_NEEDS, SELL_PCT, sellPrice, CUSTOM_TITLE_ID, TITLE_NAME_FEE,
+  BAT, DARK_BAT, KICK_GEAR, kickCostText, AVATAR_TICKET, NICK_TICKET, ICE_ROD, KING_ROD_ID, KING_CRAFT_GOLD, KING_ENHANCE_GOLD, KING_NEED_STARS, KING_BASE_STARS, KING_MAX_STARS, kingChance, isXmasItem, isNewYearItem, TITLE_NEEDS, SELL_PCT, sellPrice, CUSTOM_TITLE_ID, TITLE_NAME_FEE,
 } from '../shared/shop';
 import { xmasSeason } from '../shared/season';
+import { newYearSeason } from '../shared/newyear';
 import { KICK_SPEND_POINTS } from '../shared/flyingkick';
 import { serverNow } from '../firebase/db';
 import { fmtGold, PICK_MAX, PICK_TOTAL_COST, pickAttempts, pickBonus } from '../shared/mine';
@@ -26,7 +27,7 @@ export interface ShopHost {
   nameTitle?: () => void;                                              // 작명 칭호의 글자 짓기 (2026-11-27)
   kick?: { on: () => boolean; set: (on: boolean) => void; points?: () => number };             // 날라차기 장착 (배우는 값 없음. 쓸 때마다 드는 값만 보여 준다)
   previewFx?: (id: string) => void;                                  // 이펙트를 잠깐 입혀 본다 (2026-11-19 건의. 내 화면에만)
-  catchTotals?: () => Promise<{ fish: number; bug: number }>;          // 내 누적 낚시·채집 마릿수 (달성 칭호의 조건. 2026-11-25)
+  catchTotals?: () => Promise<{ fish: number; bug: number; ach: number }>;          // 내 누적 낚시·채집 마릿수 (달성 칭호의 조건. 2026-11-25)
 }
 
 // 선물 받을 사람 고르기 (2026-11-09): 접속 중인 사람 목록 + 아이디 입력, 메시지(선택)
@@ -133,13 +134,20 @@ export function openShop(h: ShopHost): void {
   const head = el('div', { class: 'shop-head' });
   const tabs = el('div', { class: 'tabs' });
   const pane = el('div', { class: 'shop-pane' });
-  const xnote = el('div', { class: 'muted', style: 'font-size:12px;margin:0 0 6px', text: '🎄 크리스마스 한정 품목은 12월 25일까지 팔아요: 모자(손에 드는 것) · 이름표 · 이펙트 · 칭호 · 말풍선 · 펫 · 펫 꾸미기 (꼬마 트리는 집 창의 꾸미기에서)' });
+  const XMAS_NOTE = '🎄 크리스마스 한정 품목은 12월 25일까지 팔아요: 모자(손에 드는 것) · 이름표 · 이펙트 · 칭호 · 말풍선 · 펫 · 펫 꾸미기 (꼬마 트리는 집 창의 꾸미기에서)';
+  const NEWYEAR_NOTE = '🎉 새해 한정 품목은 1월 3일까지 팔아요: 이름표 · 이펙트 · 칭호 · 말풍선';
+  const xnote = el('div', { class: 'muted', style: 'font-size:12px;margin:0 0 6px' });
   body.append(head, xnote, tabs, pane);
   // 크리스마스 한정 (2026-11-21): 그 철(12/1~12/25)에만 판다. 철에는 맨 앞에 놓고, 철이 지나면 가진 사람에게만 보인다 (착용·해제는 계속 할 수 있어야 한다)
   const xmasNow = (): boolean => xmasSeason(serverNow());
+  // 새해 한정 (2026-12-07): 12/26~1/3. 같은 방식이다 (두 철은 겹치지 않는다)
+  const newYearNow = (): boolean => newYearSeason(serverNow());
+  const isLimited = (id: string): boolean => isXmasItem(id) || isNewYearItem(id);
+  const inSeason = (id: string): boolean => (isXmasItem(id) ? xmasNow() : isNewYearItem(id) ? newYearNow() : true);
+  const offSeason = (id: string): boolean => isLimited(id) && !inSeason(id); // 철이 지난 한정 품목: 다시 살 수 없고 선물도 못 한다
   const onShelf = (items: ShopItem[]): ShopItem[] => {
-    const x = items.filter((i) => isXmasItem(i.id)), rest = items.filter((i) => !isXmasItem(i.id));
-    return xmasNow() ? [...x, ...rest] : [...rest, ...x.filter((i) => h.wallet.owns(i.id))];
+    const now = items.filter((i) => isLimited(i.id) && inSeason(i.id)), rest = items.filter((i) => !isLimited(i.id));
+    return [...now, ...rest, ...items.filter((i) => offSeason(i.id) && h.wallet.owns(i.id))];
   };
   let tab: Tab = 'hat';
   const tabBtns = new Map<Tab, HTMLButtonElement>();
@@ -150,7 +158,7 @@ export function openShop(h: ShopHost): void {
   }
   const prices = h.config.prices;
   // 달성 칭호 (2026-11-25): 조건은 내 누적 마릿수다. 칭호 탭을 처음 열 때 한 번 읽는다 (못 읽으면 잠긴 채로 둔다)
-  let totals: { fish: number; bug: number } | null = null, totalsAsked = false;
+  let totals: { fish: number; bug: number; ach: number } | null = null, totalsAsked = false;
 
   // 🎁 선물 버튼: 보관함 품목(모자·이름표·이펙트·장비·낚싯대·잠자리채)은 남에게 사 줄 수 있다 (2026-11-09)
   const giftBtn = (item: ShopItem, price: number) => {
@@ -234,7 +242,7 @@ export function openShop(h: ShopHost): void {
     const need = kind === 'title' ? TITLE_NEEDS[item.id] : undefined;
     const done = need && totals ? totals[need.what] : null;
     const locked = !!need && !owned && (done === null || done < need.n);
-    if (need && !owned) card.append(el('div', { class: 'ds', text: done === null ? '기록을 읽는 중…' : `${locked ? '🔒' : '✅'} ${need.label} ${done.toLocaleString('ko-KR')} / ${need.n.toLocaleString('ko-KR')}마리` }));
+    if (need && !owned) card.append(el('div', { class: 'ds', text: done === null ? '기록을 읽는 중…' : `${locked ? '🔒' : '✅'} ${need.label} ${done.toLocaleString('ko-KR')} / ${need.n.toLocaleString('ko-KR')}${need.unit}` }));
     const tending = pet && owned && !eq && !!h.petTending?.(item.id); // 밭을 맡은 펫: 데리고 다닐 수 없다 (규칙은 맡길 때만 본다. 그 뒤는 여기서 막는다)
     card.append(el('div', { class: 'pr', text: owned ? (eq ? (pet ? '데리고 있음' : '착용 중') : tending ? '🌱 밭을 맡는 중' : '보유') : gold ? `${fmtCoins(price)} + ${fmtGold(gold)}` : fmtCoins(price) }));
     const btn = el('button', { class: 'btn small' + (owned ? '' : ' primary'), text: owned ? (eq ? (pet ? '집에 두기' : '해제') : (pet ? '데리고 다니기' : '착용')) : '구매' });
@@ -256,7 +264,7 @@ export function openShop(h: ShopHost): void {
       } catch { h.toast('처리하지 못했습니다.', true); }
       render();
     };
-    card.append(el('div', { class: 'row', style: 'gap:4px;justify-content:center' }, gold || need || (isXmasItem(item.id) && !xmasNow()) ? [btn] : [btn, giftBtn(item, price)])); // 금덩이 품목은 선물할 수 없다 (규칙). 철이 지난 크리스마스 한정과 달성 칭호도 선물 단추가 없다
+    card.append(el('div', { class: 'row', style: 'gap:4px;justify-content:center' }, gold || need || offSeason(item.id) ? [btn] : [btn, giftBtn(item, price)])); // 금덩이 품목은 선물할 수 없다 (규칙). 철이 지난 한정 품목(크리스마스·새해)과 달성 칭호도 선물 단추가 없다
     // 판매 (2026-11-26): 가진 치장템을 지금 값의 SELL_PCT % 에 판다. 펫·금덩이 품목에는 없다 (shop.ts canSell)
     const refund = owned ? sellPrice(item, prices) : 0;
     if (refund > 0) {
@@ -264,7 +272,7 @@ export function openShop(h: ShopHost): void {
       sb.dataset.sellitem = item.id;
       sb.onclick = async () => {
         sb.disabled = true;
-        const limited = isXmasItem(item.id) && !xmasNow() ? ' 지금은 다시 살 수 없는 한정 품목입니다.' : '';
+        const limited = offSeason(item.id) ? ' 지금은 다시 살 수 없는 한정 품목입니다.' : '';
         if (!(await confirmModal(`${item.name}을(를) ${fmtCoins(refund)}에 팔까요? (지금 값의 ${SELL_PCT}%) 판 뒤에는 다시 사야 합니다.${limited}`))) { sb.disabled = false; return; }
         if (await h.wallet.sellItem(item, refund)) { sfx('coin'); h.toast(`${item.icon} ${item.name}을(를) 팔았습니다. +${refund.toLocaleString('ko-KR')}코인`); }
         else h.toast('팔지 못했습니다. 잠시 후 다시 시도하세요.', true);
@@ -584,7 +592,8 @@ export function openShop(h: ShopHost): void {
     const oldGrid = pane.querySelector<HTMLElement>('.shop-grid');
     const scrollers = [oldGrid, pane, body, m.root].filter((x): x is HTMLElement => !!x && x.scrollTop > 0).map((x) => [x === oldGrid ? 'grid' : x, x.scrollTop] as const);
     head.innerHTML = '';
-    xnote.style.display = xmasNow() ? '' : 'none';
+    const seasonNote = xmasNow() ? XMAS_NOTE : newYearNow() ? NEWYEAR_NOTE : '';
+    xnote.textContent = seasonNote; xnote.style.display = seasonNote ? '' : 'none';
     head.append(el('span', { text: `잔액 ${fmtCoins(h.wallet.balance)}${h.wallet.gold > 0 ? ` · ${fmtGold(h.wallet.gold)}` : ''}` }), el('span', { class: 'muted', text: `누적 ${fmtCoins(h.wallet.wallet.e || 0)} · 낚시·게임 점수 1점 = 1코인` }));
     tabBtns.forEach((b, id) => b.classList.toggle('active', id === tab));
     if (tab === 'title' && !totalsAsked && h.catchTotals) {
