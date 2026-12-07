@@ -206,6 +206,40 @@ test('획: 되돌리기는 마지막 획의 줄을 전부 빼고, 전체 지우�
   assert.deepEqual(D.liveOps([seg(1, 1), { k: 'x' }, seg(2, 5)]).map((o) => o.pts[0]), [5]);
 });
 
+test('붓 커서: 점의 크기는 화면에 그어질 굵기와 같고, 가는 펜에만 눈금이 붙으며, 못 만들 때는 십자 커서로 돌아간다', () => {
+  for (const scale of [0.5, 0.79, 1, 538 / D.PAD_W, 2]) {
+    for (const c of [0, D.DRAW_ERASER]) for (let w = 0; w < D.DRAW_WIDTHS.length; w++) {
+      const b = D.brushCursor(c, w, scale), tag = `${c}/${w}/${scale}`;
+      assert.ok(b, tag);
+      assert.equal(b.r, Math.max(1, (D.strokeWidth(c, w) * scale) / 2), tag);
+      // 그림은 한 변이 홀수인 정사각형이고 가운데 칸이 누르는 자리다. 테와 눈금이 그림 안에 든다
+      assert.equal(b.size, b.hot * 2 + 1, tag);
+      assert.ok(b.size <= D.CURSOR_MAX, tag);
+      const reach = Math.ceil(b.r + D.CURSOR_RING) + (b.ticks ? D.CURSOR_TICK_GAP + D.CURSOR_TICK_LEN : 0);
+      assert.ok(reach + 1 <= b.hot, tag);
+    }
+  }
+  // PC 의 그림판(너비 538px 안팎): 눈금은 가는 펜에만. 굵을수록, 그리고 지우개가 더 크다
+  const pc = 538 / D.PAD_W, pen = [0, 1, 2].map((w) => D.brushCursor(0, w, pc)), er = [0, 1, 2].map((w) => D.brushCursor(D.DRAW_ERASER, w, pc));
+  assert.deepEqual(pen.map((b) => b.ticks), [true, false, false]);
+  assert.ok(er.every((b) => !b.ticks));
+  assert.ok(pen[0].r < pen[1].r && pen[1].r < pen[2].r && er[0].r < er[1].r && er[1].r < er[2].r);
+  assert.ok([0, 1, 2].every((w) => er[w].r > pen[w].r));
+  assert.ok(pen[0].size >= 21, '가장 가는 펜도 눈금까지 21px 은 된다 (찾기 쉽게)');
+  // 브라우저가 받지 않는 크기·잘못된 배율이면 만들지 않는다 (화면은 CSS 의 십자 커서를 쓴다)
+  assert.equal(D.brushCursor(D.DRAW_ERASER, 2, 4), null);
+  for (const bad of [0, -1, NaN, Infinity]) assert.equal(D.brushCursor(0, 1, bad), null, String(bad));
+  const ui = read('../src/game/drawui.ts'), css = read('../src/styles.css');
+  assert.ok(ui.includes("this.cv.style.cursor = (on && wpx > 0 && this.cursorCss(wpx / PAD_W)) || '';"), '못 만들면 비운다');
+  assert.ok(ui.includes('${b.hot} ${b.hot}, crosshair`'), '그림을 못 읽는 브라우저는 십자 커서');
+  assert.ok(css.includes('#casino.draw.mine .dpad { cursor: crosshair;'), '비웠을 때의 커서');
+  // 굵기 단추: 굵기마다 이름이 있고, 좁은 PC 창에서는 글자를 빼고 색 단추를 줄인다 (굵기 단추가 판 밖으로 밀려나지 않게)
+  assert.equal(D.DRAW_WIDTH_NAMES.length, D.DRAW_WIDTHS.length);
+  assert.ok(css.includes('body:not(.mobile) #casino.draw .dtools .sw { flex: 0 1 24px; min-width: 0; height: auto; aspect-ratio: 1 / 1; }'));
+  assert.ok(css.includes('@media (max-width: 820px) { #casino.draw .dtools .wds .lab { display: none; } }'));
+  assert.ok(css.includes('body.mobile #casino.draw .dtools .wds .lab { display: none; }'), '폰은 줄이 꽉 차서 글자를 뺀다');
+});
+
 test('규칙의 숫자가 화면의 숫자와 같다 (차례 80초 · 채팅 1.5초 · 점수 2·1 · 획 400자 · 채팅 60자)', () => {
   const rules = read('../database.rules.json');
   const i = rules.indexOf('"draw": {');

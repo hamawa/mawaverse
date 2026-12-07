@@ -177,3 +177,24 @@ export function liveOps(ops: readonly DrawOp[]): Extract<DrawOp, { k: 'p' }>[] {
 }
 export const strokeColor = (c: number): string => (c >= DRAW_ERASER ? DRAW_PAPER : DRAW_COLORS[c] || DRAW_COLORS[0]);
 export const strokeWidth = (c: number, w: number): number => (c >= DRAW_ERASER ? DRAW_ERASER_WIDTHS : DRAW_WIDTHS)[w] || DRAW_WIDTHS[1];
+export const DRAW_WIDTH_NAMES = ['가는 선', '보통 선', '굵은 선'] as const; // 굵기 단추의 이름 (DRAW_WIDTHS 와 같은 차례)
+
+// ---------- 붓 커서 ----------
+// 그리는 사람의 마우스 커서는 지금 고른 색·굵기의 점이다 (2026-12-07, 저장소 주인 요청: 기본 십자 커서는 가늘어서 종이 위에서도, 긋는 선 위에서도 잘 안 보였다).
+// 점의 크기는 화면에 그어질 굵기와 같다 (scale = 그림판의 화면 너비 / PAD_W). 어느 바탕에서나 보이게 점 둘레에 흰 테와 어두운 테를 두르고,
+// 가는 붓은 점이 작아서 네 방향에 짧은 눈금을 더한다. 그림은 한 변이 홀수인 정사각형이고 가운데 칸(hot)이 누르는 자리다.
+// 브라우저는 128px 보다 큰 커서 그림을 받지 않는다: 넘으면 null 을 돌려주고, 그때 화면은 CSS 의 십자 커서를 그대로 쓴다
+export const CURSOR_RING = 3;        // 점 바깥의 테 (흰 테 2 + 어두운 테 1)
+export const CURSOR_TICK_GAP = 2;    // 테와 눈금 사이
+export const CURSOR_TICK_LEN = 5;    // 눈금의 길이
+export const CURSOR_TICK_BELOW = 3;  // 점의 반지름이 이보다 작으면 눈금을 더한다
+export const CURSOR_MAX = 127;
+export interface BrushCursor { size: number; hot: number; r: number; ticks: boolean }
+export function brushCursor(c: number, w: number, scale: number): BrushCursor | null {
+  if (!(scale > 0) || !isFinite(scale)) return null;
+  const r = Math.max(1, (strokeWidth(c, w) * scale) / 2);
+  const ticks = r < CURSOR_TICK_BELOW;
+  const hot = Math.ceil(r + CURSOR_RING) + (ticks ? CURSOR_TICK_GAP + CURSOR_TICK_LEN : 0) + 1;
+  const size = hot * 2 + 1;
+  return size > CURSOR_MAX ? null : { size, hot, r, ticks };
+}

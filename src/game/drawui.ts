@@ -6,7 +6,7 @@ import { el } from '../shared/util';
 import { confirmModal } from './ui';
 import {
   PAD_W, PAD_H, DRAW_COLORS, DRAW_ERASER, DRAW_PAPER, DRAW_WIDTHS, DRAW_MIN, DRAW_TURN_MS, DRAW_NOBODY, DRAW_PTS_GUESS, DRAW_PTS_DRAW,
-  drawRank, liveOps, strokeColor, strokeWidth, type DrawOp,
+  drawRank, liveOps, strokeColor, strokeWidth, brushCursor, CURSOR_RING, CURSOR_TICK_GAP, CURSOR_TICK_LEN, DRAW_WIDTH_NAMES, type DrawOp,
 } from '../shared/draw';
 import type { DrawMgr } from './draw';
 
@@ -26,6 +26,8 @@ export class DrawPanel {
   private sigs: Record<string, string> = {};
   private color = 0;
   private width = 1;
+  private curSig = '';                              // 지금 입혀 둔 마우스 커서 (색·굵기·그림판 너비)
+  private curCv: HTMLCanvasElement | null = null;   // 커서 그림을 만드는 작은 캔버스
   private cur: { id: number; pts: number[]; sent: number; at: number; c: number; w: number } | null = null; // 긋는 중인 획 (sent: 보낸 점까지의 자리. c·w: 시작할 때의 색·굵기)
   constructor(private h: DrawHost) {}
 
@@ -53,7 +55,7 @@ export class DrawPanel {
     document.body.classList.add('in-casino');
     this.root = root; this.cv = cv; this.ctx = cv.getContext('2d')!;
     this.parts = { turn, time, bar, word, banner, tools, scores, hint };
-    this.sigs = {}; this.cur = null;
+    this.sigs = {}; this.cur = null; this.curSig = '';
     this.bindPad();
     this.h.draw.open();
     this.offs.push(this.h.draw.listen(() => this.sync()));
@@ -131,7 +133,15 @@ export class DrawPanel {
       const r1 = el('div', { class: 'row' });
       DRAW_COLORS.forEach((c, i) => { const s = el('button', { class: 'sw' + (this.color === i ? ' on' : '') }); s.style.background = c; s.onclick = () => { this.color = i; this.sync(); }; r1.append(s); });
       r1.append(el('span', { class: 'sp' }));
-      DRAW_WIDTHS.forEach((wd, i) => { const s = el('button', { class: 'wd' + (this.width === i ? ' on' : '') }); const dot = el('i'); dot.style.width = dot.style.height = `${Math.min(16, wd + 2)}px`; s.append(dot); s.onclick = () => { this.width = i; this.sync(); }; r1.append(s); });
+      // 굵기: 그 굵기의 짧은 선을 보여 준다 (전에는 흰 점 셋이라 굵기 단추인 줄 알아보기 어려웠다). 글자 "굵기"는 PC 에서만 (폰은 줄이 꽉 찬다)
+      const wds = el('span', { class: 'wds' });
+      wds.append(el('span', { class: 'lab', text: '굵기' }));
+      DRAW_WIDTHS.forEach((wd, i) => {
+        const s = el('button', { class: 'wd' + (this.width === i ? ' on' : ''), title: DRAW_WIDTH_NAMES[i], 'aria-label': DRAW_WIDTH_NAMES[i] });
+        const line = el('i'); line.style.height = `${wd}px`;
+        s.append(line); s.onclick = () => { this.width = i; this.sync(); }; wds.append(s);
+      });
+      r1.append(wds);
       const r2 = el('div', { class: 'row' });
       const er = el('button', { class: 'btn small' + (this.color === DRAW_ERASER ? ' on' : ''), text: '지우개' });
       er.onclick = () => { this.color = this.color === DRAW_ERASER ? 0 : DRAW_ERASER; this.sync(); };
@@ -169,6 +179,7 @@ export class DrawPanel {
     this.parts.time.textContent = playing ? `⏱ ${Math.ceil(left / 1000)}` : '';
     this.parts.time.classList.toggle('hurry', playing && left <= 10000);
     this.parts.bar.style.width = playing ? `${Math.max(0, Math.min(100, (left / DRAW_TURN_MS) * 100))}%` : '0%';
+    this.syncCursor();
     if (this.cur && performance.now() - this.cur.at >= FLUSH_MS) this.flush(false);
   }
 
@@ -194,6 +205,42 @@ export class DrawPanel {
     const r = this.cv.getBoundingClientRect();
     const x = ((e.clientX - r.left) / Math.max(1, r.width)) * PAD_W, y = ((e.clientY - r.top) / Math.max(1, r.height)) * PAD_H;
     return [Math.max(0, Math.min(PAD_W - 1, Math.round(x))), Math.max(0, Math.min(PAD_H - 1, Math.round(y)))];
+  }
+  // ---- 마우스 커서 ----
+  // 내가 그릴 차례에는 지금 고른 색·굵기의 점을 커서로 쓴다 (설계와 크기 계산은 shared/draw.ts 의 "붓 커서").
+  // 색·굵기·그림판의 화면 너비가 바뀔 때만 다시 만든다 (창 크기를 바꾸면 그림판도 커지거나 작아진다: tick 이 0.25초마다 본다).
+  // 만들지 못하면 비워 둔다: 그때는 styles.css 의 십자 커서가 그대로 쓰인다
+  private syncCursor(): void {
+    const on = this.h.draw.drawing();
+    const wpx = on ? Math.round(this.cv.getBoundingClientRect().width) : 0;
+    const sig = `${on}|${this.color}|${this.width}|${wpx}`;
+    if (sig === this.curSig) return;
+    this.curSig = sig;
+    this.cv.style.cursor = (on && wpx > 0 && this.cursorCss(wpx / PAD_W)) || '';
+  }
+  private cursorCss(scale: number): string | null {
+    const b = brushCursor(this.color, this.width, scale);
+    if (!b) return null;
+    try {
+      const cv = this.curCv || (this.curCv = document.createElement('canvas'));
+      cv.width = cv.height = b.size;
+      const c = cv.getContext('2d');
+      if (!c) return null;
+      const m = b.hot + 0.5, dark = 'rgba(0, 0, 0, 0.8)';
+      const disc = (r: number, fill: string): void => { c.beginPath(); c.arc(m, m, r, 0, Math.PI * 2); c.fillStyle = fill; c.fill(); };
+      disc(b.r + CURSOR_RING, dark); disc(b.r + CURSOR_RING - 1, '#fff'); disc(b.r, strokeColor(this.color)); // 어두운 테 → 흰 테 → 점
+      if (b.ticks) {
+        const a = Math.ceil(b.r + CURSOR_RING) + CURSOR_TICK_GAP, n = CURSOR_TICK_LEN;
+        for (const [fill, pad] of [['#fff', 1], [dark, 0]] as const) { // 흰 바탕을 한 칸 넓게 깔고 그 위에 어두운 눈금
+          c.fillStyle = fill;
+          c.fillRect(b.hot + a - pad, b.hot - pad, n + pad * 2, 1 + pad * 2);
+          c.fillRect(b.hot - a - n + 1 - pad, b.hot - pad, n + pad * 2, 1 + pad * 2);
+          c.fillRect(b.hot - pad, b.hot + a - pad, 1 + pad * 2, n + pad * 2);
+          c.fillRect(b.hot - pad, b.hot - a - n + 1 - pad, 1 + pad * 2, n + pad * 2);
+        }
+      }
+      return `url(${cv.toDataURL('image/png')}) ${b.hot} ${b.hot}, crosshair`;
+    } catch { return null; }
   }
   // 리스너는 그림판 자신에만 건다 (창·문서에는 걸지 않는다: 판을 닫으면 그림판과 함께 사라진다). 손가락·마우스를 붙잡아 판 밖으로 나가도 획이 이어진다
   private bindPad(): void {
