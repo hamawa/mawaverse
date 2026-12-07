@@ -67,10 +67,21 @@ export interface Entity {
   snowBrokenAt?: number;       // 눈사람을 부순 서버 시각. SNOW_PENALTY_MS 동안 닉네임 바로 위에 빨간 칭호 (판단은 st.serverNow 로: 기기 시계·프레임 시계가 아니다)
 }
 // 앞마당 밭 한 칸 (타일 좌표). tilled: 갈았다, icon: 다 자랐을 때의 작물 그림(빈 밭이면 ''), stage: 자란 정도 0~1, ready: 수확할 수 있다
-export interface CropView { x: number; y: number; tilled: boolean; icon: string; stage: number; ready: boolean }
+export interface CropView { x: number; y: number; tilled: boolean; icon: string; stage: number; ready: boolean; pet?: string; stock?: number } // pet·stock: 펫이 맡은 밭과 쌓인 수확 수 (2026-12-07. 펫은 roamers 로 그 밭 위에 그린다)
 // 마피아 시체: 죽은 자리에 누운 아바타
 export interface BodyView { uid: string; avatar: string; nick: string; x: number; y: number }
 // 펫 표시: 타일 좌표(보간), 이동 중 여부·진행, 마지막 점프(벌레 잡기) 시각. scale: 레벨에 따른 크기 (2026-11-10. 탑승은 2026-12-01 에 없앴다)
+// 펫이 맡은 밭 (2026-12-07): 펫은 밭 칸의 오른쪽에 서고(world.roamers 가 이 자리로 넘긴다) 작물은 왼쪽으로 비킨다.
+//  그리는 차례는 밭(y + 0.9) → 작물(y + 0.91) → 펫(y + 0.95)이다: 펫의 y 를 위로 올리면 밭 그림 뒤로 들어가 안 보인다 (에뮬레이터 화면에서 겪음)
+export const TEND_PET_DX = 0.24, TEND_PET_DY = 0;
+const TEND_CROP_DX = 6;
+// 쌓인 수확 수: 밭 왼쪽 아래에 "×3" (어두운 테두리를 깔아 흙·작물 위에서도 읽힌다).
+//  오른쪽 위에 두면 바로 위 칸에 선 사람의 이름표에 가리고, 왼쪽 아래에서 글자가 크면 펫에 가린다 (둘 다 에뮬레이터 화면에서 겪음): 9px 로 펫 왼쪽에 들어간다
+function drawStock(ctx: CanvasRenderingContext2D, n: number, x: number, y: number): void {
+  ctx.font = 'bold 9px sans-serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+  ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,0.75)'; ctx.strokeText(`×${n}`, x, y);
+  ctx.fillStyle = '#fff7d6'; ctx.fillText(`×${n}`, x, y);
+}
 export interface PetView { id: string; x: number; y: number; moving: boolean; moveT: number; hopAt: number; dir: Dir; scale: number; look?: import('./cosmetics').PetLook | null; drawX?: number; drawTop?: number } // look: 꾸미기·이름·고유 동작 (2026-11-20)
 // 마피아 미션 자리 표시 (2026-11-10): 테두리(mine 이면 금색 깜빡임, 아니면 흐리게) + 화면 밖이면 가장자리 화살표(mine 일 때만)
 export interface TaskMark { x: number; y: number; w: number; h: number; label: string }
@@ -223,9 +234,11 @@ export function render(eng: Engine, st: RenderState): void {
       ctx.fillStyle = '#5a3a20'; ctx.fillRect(px + 4, py + 8, TILE - 8, TILE - 14);
       ctx.fillStyle = '#3f2a17'; for (let r = 0; r < 3; r++) ctx.fillRect(px + 5, py + 11 + r * 6, TILE - 10, 2);
       if (!c.icon) return;
-      ctx.font = `${Math.round(18 * (c.ready ? 1 : 0.5 + 0.4 * c.stage))}px sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.fillText(c.ready ? c.icon : c.stage < 0.5 ? '🌱' : '🌿', px + TILE / 2, py + TILE / 2 + 1);
-      if (c.ready) { ctx.font = '10px sans-serif'; ctx.fillText('✨', px + TILE - 8, py + 8); }
+      const cx = px + TILE / 2 - (c.pet ? TEND_CROP_DX : 0); // 펫이 맡은 밭: 작물을 왼쪽으로 조금 비켜 펫(오른쪽)과 나란히
+      ctx.font = `${Math.round((c.pet ? 15 : 18) * (c.ready ? 1 : 0.5 + 0.4 * c.stage))}px sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(c.ready ? c.icon : c.stage < 0.5 ? '🌱' : '🌿', cx, py + TILE / 2 + 1);
+      if (c.pet) { if (c.stock) drawStock(ctx, c.stock, px + 3, py + TILE - 4); }
+      else if (c.ready) { ctx.font = '10px sans-serif'; ctx.fillText('✨', px + TILE - 8, py + 8); }
     } });
   }
   // 금광의 거대한 금덩어리: 큰 그림 한 장. 아랫줄 기준으로 정렬해 위쪽에 선 사람은 뒤에, 아래쪽에 선 사람은 앞에 온다

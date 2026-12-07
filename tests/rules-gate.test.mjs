@@ -1649,6 +1649,100 @@ await expect('게시판: 일반 사용자가 패치 노트 알림 칸 읽기', '
   await root.ref().update({ farms: null, homes: null, wallet: null, 'approved/THIRD': null, 'approved/OTHER': null });
 }
 
+// ---- 펫이 맡은 밭 (2026-12-07, farms/{uid}/pl/{i}/p · shared/farm.ts 머리말의 같은 제목): 맡기기·교대·작물 바꾸기·받기·풀기 ----
+{
+  const SV = { '.sv': 'timestamp' };
+  const inc = (n) => ServerValue.increment(n);
+  const H = 3600000, FEE = 1000;
+  await setNow('2026-11-14 12:00:00');
+  const keep = { own: (await root.ref('users/OK/own').get()).val(), eq: (await root.ref('users/OK/eq').get()).val() };
+  await root.ref().update({ 'approved/OK': true, 'approved/OTHER': true, 'config/hoursBlock': null, 'homes/OK': { t: 3, w: 0 },
+    'wallet/OK': { c: 100000, e: 100000, px: { petdog: 300, petcat: 300, petchick: 299, pethamster: 300 } },
+    'users/OK/own': { petdog: true, petcat: true, petchick: true, pethamster: false }, 'users/OK/eq': null, farms: null });
+  const T = Date.now();
+  const reset = (pl, more = {}) => root.ref('farms/OK').set({ fp: 0, fh: 10, pl, ...more });
+  const plots = () => ({ 0: { t: T - H }, 1: { t: T - H }, 2: { t: T - 3 * H, c: 3, at: T - 2 * H }, 4: { t: T - 9 * H, c: 3, at: T - 8 * H, d: T - 7 * H } });
+  const tended = (id, c, at) => ({ t: T - 100 * H, p: { id, c, at } });
+  const assign = (db, i, id, c, at = SV, fee = FEE) => db.ref().update({ [`farms/OK/pl/${i}/p`]: { id, c, at }, 'wallet/OK/c': inc(-fee) });
+  const collect = (i, n, at, coins, points, extra = {}) => ok.ref().update({ [`farms/OK/pl/${i}/d`]: SV, [`farms/OK/pl/${i}/p/at`]: at, [`farms/OK/pl/${i}/p/n`]: n, 'farms/OK/fp': inc(points), 'wallet/OK/c': inc(coins), 'wallet/OK/e': inc(coins), ...extra });
+  // 맡기기
+  await reset(plots());
+  await expect('펫 밭: 값을 안 내고 맡기기', 'deny', () => ok.ref('farms/OK/pl/0/p').set({ id: 'petdog', c: 3, at: SV }));
+  await expect('펫 밭: 값이 다름', 'deny', () => assign(ok, 0, 'petdog', 3, SV, 999));
+  await expect('펫 밭: 시작 시각을 과거로', 'deny', () => assign(ok, 0, 'petdog', 3, T - 8 * H));
+  await expect('펫 밭: 만렙이 아닌 펫 (먹이 299)', 'deny', () => assign(ok, 0, 'petchick', 3));
+  await expect('펫 밭: 가지지 않은 펫', 'deny', () => assign(ok, 0, 'pethamster', 3));
+  await expect('펫 밭: 없는 펫', 'deny', () => assign(ok, 0, 'nopet', 3));
+  await expect('펫 밭: 없는 작물', 'deny', () => assign(ok, 0, 'petdog', 4));
+  await expect('펫 밭: 직접 심어 자라는 밭', 'deny', () => assign(ok, 2, 'petdog', 3));
+  await expect('펫 밭: 안 간 밭', 'deny', () => assign(ok, 3, 'petdog', 3));
+  await expect('펫 밭: 수확하고 아직 안 간 밭', 'deny', () => assign(ok, 4, 'petdog', 3));
+  await expect('펫 밭: 모르는 칸', 'deny', () => ok.ref().update({ 'farms/OK/pl/0/p': { id: 'petdog', c: 3, at: SV, z: 1 }, 'wallet/OK/c': inc(-FEE) }));
+  await expect('펫 밭: 남의 밭에 맡기기', 'deny', () => other.ref().update({ 'farms/OK/pl/0/p': { id: 'petdog', c: 3, at: SV }, 'wallet/OTHER/c': inc(-FEE) }));
+  await root.ref('users/OK/eq/pt').set('petdog');
+  await expect('펫 밭: 지금 데리고 다니는 펫', 'deny', () => assign(ok, 0, 'petdog', 3));
+  await root.ref('users/OK/eq/pt').set('petcat');
+  await root.ref('farms/OK/fh').set(9);
+  await expect('펫 밭: 숙련이 모자란 딸기', 'deny', () => assign(ok, 0, 'petdog', 2));
+  await root.ref('farms/OK/fh').set(10);
+  await expect('펫 밭: 강아지에게 상추 밭 맡기기 (값 1000)', 'allow', () => assign(ok, 0, 'petdog', 3));
+  await expect('펫 밭: 이미 다른 밭을 맡은 펫', 'deny', () => assign(ok, 1, 'petdog', 3));
+  await expect('펫 밭: 맡긴 밭에 직접 심기', 'deny', () => ok.ref().update({ 'farms/OK/pl/0/c': 3, 'farms/OK/pl/0/at': SV }));
+  await expect('펫 밭: 방금 맡긴 밭에서 받기 (쌓인 것 없음)', 'deny', () => collect(0, 1, SV, 400, 2));
+  await root.ref('users/OK/eq/pt').remove();
+  await expect('펫 밭: 다른 만렙 펫은 다른 밭을 맡는다 (딸기)', 'allow', () => assign(ok, 1, 'petcat', 2));
+  // 받기: 3시간 반 전에 맡긴 상추 = 3번
+  const at = T - 3.5 * H;
+  const seed = (a = at) => reset({ 0: tended('petdog', 3, a), 1: tended('petcat', 3, a), 5: { t: T - 2 * H, c: 3, at: T - 1.5 * H } });
+  await seed();
+  await expect('펫 밭: 덜 자란 것까지 받기', 'deny', () => collect(0, 4, at + 4 * H, 1600, 8));
+  await expect('펫 밭: 덜 받고 남겨 두기', 'deny', () => collect(0, 2, at + 2 * H, 800, 4));
+  await expect('펫 밭: 가득 차지 않았는데 시작 시각을 지금으로', 'deny', () => collect(0, 3, SV, 1200, 6));
+  await expect('펫 밭: 시작 시각을 그대로 두고 받기', 'deny', () => collect(0, 3, at, 1200, 6));
+  await expect('펫 밭: 코인을 더', 'deny', () => collect(0, 3, at + 3 * H, 1300, 6));
+  await expect('펫 밭: 포인트를 더', 'deny', () => collect(0, 3, at + 3 * H, 1200, 7));
+  await expect('펫 밭: 반 번', 'deny', () => collect(0, 1.5, at + 1.5 * H, 600, 3));
+  await expect('펫 밭: 시작 시각만 과거로 고치기', 'deny', () => ok.ref('farms/OK/pl/0/p/at').set(T - 100 * H));
+  await expect('펫 밭: 받은 시각 없이 시작 시각 옮기기', 'deny', () => ok.ref().update({ 'farms/OK/pl/0/p/at': at + 3 * H, 'farms/OK/pl/0/p/n': 3 }));
+  await expect('펫 밭: 맡긴 밭을 보통 수확으로', 'deny', () => ok.ref().update({ 'farms/OK/pl/0/d': SV, 'farms/OK/fp': inc(2), 'farms/OK/fh': inc(1), 'wallet/OK/c': inc(400), 'wallet/OK/e': inc(400) }));
+  await expect('펫 밭: 한 쓰기에 두 밭 받기', 'deny', () => collect(0, 3, at + 3 * H, 2400, 12, { 'farms/OK/pl/1/d': SV, 'farms/OK/pl/1/p/at': at + 3 * H, 'farms/OK/pl/1/p/n': 3 }));
+  await expect('펫 밭: 받으면서 펫 바꾸기', 'deny', () => collect(0, 3, at + 3 * H, 1200, 6, { 'farms/OK/pl/0/p/id': 'petcat' }));
+  await expect('펫 밭: 남이 받기', 'deny', () => other.ref().update({ 'farms/OK/pl/0/d': SV, 'farms/OK/pl/0/p/at': at + 3 * H, 'farms/OK/pl/0/p/n': 3, 'farms/OK/fp': inc(6), 'wallet/OTHER/c': inc(1200), 'wallet/OTHER/e': inc(1200) }));
+  await expect('펫 밭: 상추 3번 받기 (1200코인 + 6P, 덜 자란 몫은 이어서)', 'allow', () => collect(0, 3, at + 3 * H, 1200, 6));
+  await expect('펫 밭: 받은 것을 또 받기', 'deny', () => collect(0, 3, at + 6 * H, 1200, 6));
+  await expect('펫 밭: 옆의 보통 밭은 전처럼 수확', 'allow', () => ok.ref().update({ 'farms/OK/pl/5/d': SV, 'farms/OK/fp': inc(2), 'farms/OK/fh': inc(1), 'wallet/OK/c': inc(400), 'wallet/OK/e': inc(400) }));
+  // 가득 찼을 때: 8번, 시작 시각은 서버 시각
+  const full = T - 20 * H;
+  await seed(full);
+  await expect('펫 밭: 가득 찼는데 넘친 시간을 살려 두기', 'deny', () => collect(0, 8, full + 8 * H, 3200, 16));
+  await expect('펫 밭: 가득 찼는데 덜 받기', 'deny', () => collect(0, 7, full + 7 * H, 2800, 14));
+  await expect('펫 밭: 9번 받기', 'deny', () => collect(0, 9, SV, 3600, 18));
+  await expect('펫 밭: 가득 찬 상추 8번 받기 (3200코인 + 16P)', 'allow', () => collect(0, 8, SV, 3200, 16));
+  await expect('펫 밭: 가득 받은 직후 또 받기', 'deny', () => collect(0, 1, SV, 400, 2));
+  // 감자·딸기의 보상
+  await reset({ 0: tended('petdog', 1, T - 17 * H), 1: tended('petcat', 2, T - 25 * H) });
+  await expect('펫 밭: 감자 2번 (3200코인 + 8P)', 'allow', () => collect(0, 2, T - 17 * H + 16 * H, 3200, 8));
+  await expect('펫 밭: 딸기를 기본 보상으로', 'deny', () => collect(1, 1, T - H, 2750, 2));
+  await expect('펫 밭: 딸기 1번 (4500코인 + 4P)', 'allow', () => collect(1, 1, T - H, 4500, 4));
+  // 교대·작물 바꾸기·풀기
+  await seed();
+  await expect('펫 밭: 교대 값을 안 냄', 'deny', () => ok.ref('farms/OK/pl/0/p/id').set('petchick'));
+  await expect('펫 밭: 만렙이 아닌 펫과 교대', 'deny', () => ok.ref().update({ 'farms/OK/pl/0/p/id': 'petchick', 'wallet/OK/c': inc(-FEE) }));
+  await expect('펫 밭: 다른 밭을 맡은 펫과 교대', 'deny', () => ok.ref().update({ 'farms/OK/pl/0/p/id': 'petcat', 'wallet/OK/c': inc(-FEE) }));
+  await root.ref('farms/OK/pl/1/p').remove();
+  await expect('펫 밭: 교대하면서 시작 시각을 과거로', 'deny', () => assign(ok, 0, 'petcat', 3, T - 100 * H));
+  await expect('펫 밭: 작물을 바꾸면서 자라던 시간을 가져가기', 'deny', () => assign(ok, 0, 'petdog', 1, at));
+  await expect('펫 밭: 작물 칸만 고치기', 'deny', () => ok.ref('farms/OK/pl/0/p/c').set(1));
+  await expect('펫 밭: 칸 하나만 지우기', 'deny', () => ok.ref('farms/OK/pl/0/p/at').remove());
+  await expect('펫 밭: 고양이와 교대 (자라던 것은 그대로)', 'allow', () => ok.ref().update({ 'farms/OK/pl/0/p/id': 'petcat', 'wallet/OK/c': inc(-FEE) }));
+  await expect('펫 밭: 교대한 뒤에도 쌓인 3번을 받는다', 'allow', () => collect(0, 3, at + 3 * H, 1200, 6));
+  await expect('펫 밭: 작물 바꾸기 (시작 시각은 지금)', 'allow', () => assign(ok, 0, 'petcat', 1));
+  await expect('펫 밭: 남이 풀기', 'deny', () => other.ref('farms/OK/pl/0/p').remove());
+  await expect('펫 밭: 맡기기 풀기', 'allow', () => ok.ref('farms/OK/pl/0/p').remove());
+  await expect('펫 밭: 푼 밭에는 직접 심는다', 'allow', () => ok.ref().update({ 'farms/OK/pl/0/c': 3, 'farms/OK/pl/0/at': SV }));
+  await root.ref().update({ farms: null, 'homes/OK': null, 'wallet/OK': null, 'users/OK/own': keep.own, 'users/OK/eq': keep.eq, 'approved/OTHER': null });
+}
+
 // ---- 날라차기 (shared/flyingkick.ts kickUpdate): 5P 를 같은 쓰기에 낸 발동 하나에 맞힌 한 사람(k=1)과 표식에 적힌 충격파 대상(k=2)의 push 가 묶인다.
 //      코인은 들지 않고, 빠따는 맞힌 사람의 이벤트에만 실린다 (2026-12-03 저장소 주인 결정) ----
 {

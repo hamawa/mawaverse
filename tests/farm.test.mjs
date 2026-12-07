@@ -952,3 +952,236 @@ test('문구: 얻는 것은 +, 드는 것은 - 로 적고 무엇의 숫자인지
   assert.ok(shop.includes('kickCostText(KICK_SPEND_POINTS)'));
   assert.ok(world.includes('날라차기를 장착했습니다. ${kickCostText(KICK_SPEND_POINTS)}'), '장착할 때 드는 것을 알린다');
 });
+
+// ---- 펫이 맡은 밭 (2026-12-07, shared/farm.ts 머리말의 같은 제목) ----
+// 쓴 칸의 .validate 만이 아니라 그 위 칸들의 .validate 와, 통째로 쓴 값 아래 칸들의 .validate 도 본다 (p 는 통째로도, p/at 처럼 칸만도 쓴다).
+// 지우는 쓰기에는 .validate 가 돌지 않는다 (실제 허용·거부는 tests/rules-gate.test.mjs 의 "펫이 맡은 밭" 구간이 에뮬레이터에서 다시 본다)
+function allowedPet(tree, upd, now = NOW) {
+  const next = applyUpdate(tree, upd, now);
+  const check = (segs) => {
+    const r = ruleAt(segs.join('/'));
+    if (!r || !snap(next, segs).exists()) return true;
+    const names = Object.keys(r.vars);
+    return !!new Function('root', 'data', 'newData', 'now', 'auth', ...names, `return (${r.rule});`)(snap(tree, []), snap(tree, segs), snap(next, segs), now, { uid: 'me' }, ...names.map((n) => r.vars[n]));
+  };
+  const below = (segs) => { const v = snap(next, segs).val(); return v !== null && typeof v === 'object' ? Object.keys(v).every((k) => check([...segs, k]) && below([...segs, k])) : true; };
+  return Object.keys(upd).filter((p) => p.startsWith('farms/')).every((p) => {
+    const segs = p.split('/');
+    for (let n = 3; n <= segs.length; n++) if (!check(segs.slice(0, n))) return false;
+    return below(segs);
+  });
+}
+const petWorld = (farm = {}, extra = {}) => ({
+  homes: { me: { t: 3 } }, wallet: { me: { c: 100000, e: 100000, px: { petdog: 300, petcat: 300, petchick: 299, pethamster: 300 } } },
+  users: { me: { own: { petdog: true, petcat: true, petchick: true, pethamster: false }, eq: {} } }, farms: { me: { fp: 0, fh: 10, ...farm } }, ...extra,
+});
+const assignUpd = (i, id, c, at = '__ts', fee = F.PET_PLOT_FEE) => ({ [pl(i, 'p')]: { id, c, at }, 'wallet/me/c': { inc: -fee } });
+const collectUpd = (i, n, at, coins, points) => ({ [pl(i, 'd')]: '__ts', [pl(i, 'p/at')]: at, [pl(i, 'p/n')]: n, 'farms/me/fp': { inc: points }, 'wallet/me/c': { inc: coins }, 'wallet/me/e': { inc: coins } });
+const tended = (id, c, at, more = {}) => ({ t: NOW - 100 * H, p: { id, c, at }, ...more });
+
+test('펫 밭: 한 번 수확의 보상은 직접 수확과 같은 코인(딸기는 물 준 값)에 심는 값을 뺀 포인트', async () => {
+  assert.deepEqual(F.petReward(POTATO), { coins: 1600, points: 4 });
+  assert.deepEqual(F.petReward(STRAWBERRY), { coins: 4500, points: 4 }, '딸기: 물 준 값 4500, 포인트는 8P 에서 심는 값 4P 를 뺀다');
+  assert.deepEqual(F.petReward(LETTUCE), { coins: 400, points: 2 });
+  const { PET_LEVEL_XP } = await import('../src/shared/shop.ts');
+  assert.equal(F.PET_PLOT_XP, PET_LEVEL_XP[PET_LEVEL_XP.length - 1], '만렙의 누적 먹이');
+  assert.equal(F.petGainText(LETTUCE), '1시간마다 코인 +400 · 농사 포인트 +2P');
+});
+
+test('펫 밭: 수확은 자라는 시간마다 한 번씩 8번까지 쌓이고, 가득 차면 멈춘다', () => {
+  const t = { id: 'petdog', crop: LETTUCE, at: NOW - 3.5 * H };
+  assert.deepEqual(F.petStock(t, NOW), { n: 3, full: false, nextAt: NOW + 0.5 * H, progress: 0.5 });
+  assert.deepEqual(F.petStock({ ...t, at: NOW }, NOW), { n: 0, full: false, nextAt: NOW + H, progress: 0 });
+  assert.deepEqual(F.petStock({ ...t, at: NOW - 8 * H }, NOW), { n: 8, full: true, nextAt: 0, progress: 1 });
+  assert.equal(F.petStock({ ...t, at: NOW - 500 * H }, NOW).n, F.PET_PLOT_CAP, '오래 비워도 8번까지');
+  assert.equal(F.petStock({ id: 'petdog', crop: POTATO, at: NOW - 23 * H }, NOW).n, 2, '감자는 8시간마다');
+  assert.equal(F.petStock({ id: 'petdog', crop: STRAWBERRY, at: NOW - 23 * H }, NOW).n, 0, '딸기는 24시간마다');
+  assert.equal(F.petStock({ ...t, at: NOW + 5000 }, NOW).n, 0, '시계가 어긋나 시작 시각이 앞서도 음수가 되지 않는다');
+});
+
+test('펫 밭: 받을 때 덜 자란 몫은 이어서 자라고, 가득 찼을 때만 서버 시각부터 다시 센다', () => {
+  const t = { id: 'petdog', crop: LETTUCE, at: NOW - 3.5 * H };
+  assert.deepEqual(F.petCollect(t, NOW), { n: 3, at: NOW - 0.5 * H, coins: 1200, points: 6 });
+  assert.equal(F.petCollect({ ...t, at: NOW - 0.9 * H }, NOW), null, '받을 것이 없다');
+  assert.deepEqual(F.petCollect({ ...t, at: NOW - 30 * H }, NOW), { n: 8, at: null, coins: 3200, points: 16 }, '가득 찼으면 넘친 시간은 버린다 (at 은 서버 시각)');
+  assert.equal(F.petCollect({ ...t, at: NOW - H - 500 }, NOW), null, '막 다 자란 것은 1초 여유가 지나야 받는다 (서버 시각 어림이 앞설 수 있다)');
+  assert.equal(F.petCollect({ ...t, at: NOW - H - F.PET_COLLECT_SLACK_MS }, NOW).n, 1);
+  assert.deepEqual(F.petCollect({ id: 'petcat', crop: STRAWBERRY, at: NOW - 49 * H }, NOW), { n: 2, at: NOW - H, coins: 9000, points: 8 });
+});
+
+test('펫 밭: 밭 상태는 "펫이 맡음"이고 F 는 쌓인 것이 있으면 받기, 없으면 펫 밭 창. 직접 갈거나 심는 밭이 아니다', () => {
+  const farm = { fh: 10, fp: 10, pl: { 0: tended('petdog', 3, NOW - 2.5 * H), 1: tended('petcat', 1, NOW - H), 2: { t: NOW - H } } };
+  const v = F.plotView(farm, 0, NOW);
+  assert.deepEqual([v.kind, v.crop.id, v.tend, v.leftMs, v.progress], ['pet', 3, { id: 'petdog', n: 2, full: false }, 0.5 * H, 0.5]);
+  assert.equal(F.plotAction(true, true, v, false), 'collect');
+  assert.equal(F.plotAction(true, true, F.plotView(farm, 1, NOW), false), 'tend', '아직 쌓인 것이 없다');
+  assert.equal(F.plotAction(false, true, v, false), 'view', '손님은 보기만');
+  assert.equal(F.plantBlock(farm, 0, LETTUCE, NOW), 'busy', '맡긴 밭에는 직접 못 심는다');
+  assert.deepEqual(F.rawPlots(farm, 2), [3], '맡긴 밭은 갈아야 하는 밭이 아니다');
+  assert.deepEqual([...F.tendingPets(farm)], [['petdog', 0], ['petcat', 1]]);
+  assert.equal(F.petTendOf({ t: NOW, p: { id: 'petdog', c: 9, at: NOW } }), null, '모르는 작물');
+  assert.equal(F.petTendOf({ t: NOW, p: { id: '', c: 1, at: NOW } }), null);
+  assert.equal(F.plotView({ pl: { 0: { t: NOW, p: { id: 'petdog', c: 9, at: NOW } } } }, 0, NOW).kind, 'empty', '값이 깨진 p 는 없는 것으로 본다');
+});
+
+test('펫 밭 규칙: 숫자가 코드 상수와 같다 (만렙 300 · 한도 8 · 값 1000 · 봐주는 폭 60000 · 작물별 보상)', () => {
+  const p = rules.farms.$uid.pl.$i.p['.validate'], d = rules.farms.$uid.pl.$i.d['.validate'];
+  assert.ok(p.includes(`>= ${F.PET_PLOT_XP}`) && p.includes(`== ${F.PET_PLOT_FEE}`) && p.includes(`>= ${F.MASTERY_HARVESTS}`));
+  assert.ok(d.includes(`<= ${F.PET_PLOT_CAP}`) && d.includes(`== ${F.PET_PLOT_CAP} ?`) && d.includes(`now - ${F.PET_COLLECT_LATE_MS}`));
+  assert.ok(rules.farms.$uid.pl.$i.at['.validate'].includes("!newData.parent().child('p').exists()"), '맡긴 밭에는 직접 못 심는다');
+  for (const c of F.CROPS) {
+    const r = F.petReward(c), at = NOW - 2 * c.growMs - 1000;
+    const w = petWorld({ pl: { 0: tended('petdog', c.id, at) } });
+    assert.equal(allowedPet(w, collectUpd(0, 2, at + 2 * c.growMs, r.coins * 2, r.points * 2)), true, `${c.name} 두 번`);
+    assert.equal(allowedPet(w, collectUpd(0, 2, at + 2 * c.growMs, r.coins * 2 + 1, r.points * 2)), false, `${c.name} 코인을 더`);
+    assert.equal(allowedPet(w, collectUpd(0, 2, at + 2 * c.growMs, r.coins * 2, r.points * 2 + 1)), false, `${c.name} 포인트를 더`);
+  }
+});
+
+test('펫 밭 규칙: 맡기기는 간 빈 밭에, 만렙이고 가졌고 데리고 다니지 않는 펫만, 한 펫은 한 밭, 값 1000 이 같은 쓰기에서', () => {
+  const pls = { 0: { t: NOW - H }, 1: { t: NOW - H }, 2: { t: NOW - 3 * H, c: 3, at: NOW - 2 * H }, 4: { t: NOW - 9 * H, c: 3, at: NOW - 8 * H, d: NOW - 7 * H } };
+  const w = (extra = {}) => petWorld({ pl: pls, ...extra });
+  assert.equal(allowedPet(w(), assignUpd(0, 'petdog', 3)), true, '강아지에게 상추 밭');
+  assert.equal(allowedPet(w(), assignUpd(0, 'petdog', 1)), true, '감자');
+  assert.equal(allowedPet(w(), assignUpd(0, 'petdog', 2)), true, '딸기 (숙련 10번)');
+  assert.equal(allowedPet(w({ fh: 9 }), assignUpd(0, 'petdog', 2)), false, '숙련이 모자란 딸기');
+  assert.equal(allowedPet(w(), assignUpd(0, 'petdog', 4)), false, '없는 작물');
+  assert.equal(allowedPet(w(), { [pl(0, 'p')]: { id: 'petdog', c: 3, at: '__ts' } }), false, '값을 안 냄');
+  assert.equal(allowedPet(w(), assignUpd(0, 'petdog', 3, '__ts', 999)), false, '값이 다름');
+  assert.equal(allowedPet(w(), assignUpd(0, 'petdog', 3, NOW - 8 * H)), false, '시작 시각을 과거로');
+  assert.equal(allowedPet(w(), assignUpd(0, 'petchick', 3)), false, '만렙이 아닌 펫 (먹이 299)');
+  assert.equal(allowedPet(w(), assignUpd(0, 'pethamster', 3)), false, '가지지 않은 펫');
+  assert.equal(allowedPet(w(), assignUpd(0, 'nopet', 3)), false, '없는 펫');
+  assert.equal(allowedPet(petWorld({ pl: pls }, { users: { me: { own: { petdog: true }, eq: { pt: 'petdog' } } } }), assignUpd(0, 'petdog', 3)), false, '지금 데리고 다니는 펫');
+  assert.equal(allowedPet(w(), assignUpd(2, 'petdog', 3)), false, '직접 심어 자라는 밭');
+  assert.equal(allowedPet(w(), assignUpd(3, 'petdog', 3)), false, '안 간 밭');
+  assert.equal(allowedPet(w(), assignUpd(4, 'petdog', 3)), false, '수확하고 아직 안 간 밭');
+  assert.equal(allowedPet(w(), { [pl(0, 'p')]: { id: 'petdog', c: 3, at: '__ts', z: 1 }, 'wallet/me/c': { inc: -1000 } }), false, '모르는 칸');
+  const one = w({ pl: { ...pls, 0: tended('petdog', 3, NOW - H) } });
+  assert.equal(allowedPet(one, assignUpd(1, 'petdog', 3)), false, '이미 다른 밭을 맡은 펫');
+  assert.equal(allowedPet(one, assignUpd(1, 'petcat', 3)), true, '다른 만렙 펫은 다른 밭을 맡는다');
+  assert.equal(allowedPet(one, { [pl(0, 'c')]: 3, [pl(0, 'at')]: '__ts' }), false, '맡긴 밭에 직접 심기');
+  assert.equal(allowedPet(w(), { [pl(0, 'c')]: 3, [pl(0, 'at')]: '__ts' }), true, '보통 밭에는 전처럼 심는다');
+});
+
+test('펫 밭 규칙: 받기는 다 자란 만큼을 남김없이, 8번까지, 새 시작 시각이 정확해야 한다', () => {
+  const at = NOW - 3.5 * H;
+  const w = (a = at, extra = {}) => petWorld({ pl: { 0: tended('petdog', 3, a), 1: tended('petcat', 3, a), ...extra } });
+  assert.equal(allowedPet(w(), collectUpd(0, 3, at + 3 * H, 1200, 6)), true, '상추 3번');
+  assert.equal(allowedPet(w(), collectUpd(0, 4, at + 4 * H, 1600, 8)), false, '덜 자란 것까지');
+  assert.equal(allowedPet(w(), collectUpd(0, 2, at + 2 * H, 800, 4)), false, '덜 받고 남겨 두기 (한도를 비켜 가는 길)');
+  assert.equal(allowedPet(w(), collectUpd(0, 3, '__ts', 1200, 6)), false, '가득 차지 않았는데 시작 시각을 지금으로');
+  assert.equal(allowedPet(w(), collectUpd(0, 3, at + 2 * H, 1200, 6)), false, '시작 시각을 덜 옮김');
+  assert.equal(allowedPet(w(), collectUpd(0, 3, at, 1200, 6)), false, '시작 시각을 그대로');
+  assert.equal(allowedPet(w(), collectUpd(0, 0, at, 0, 0)), false, '받을 것 없이');
+  assert.equal(allowedPet(w(), collectUpd(0, 1.5, at + 1.5 * H, 600, 3)), false, '반 번');
+  assert.equal(allowedPet(w(), { ...collectUpd(0, 3, at + 3 * H, 1200, 6), 'wallet/me/e': { inc: 0 } }), false, '누적 획득 없이 코인만');
+  assert.equal(allowedPet(w(), { [pl(0, 'p/at')]: NOW - 100 * H }), false, '시작 시각만 과거로 고치기');
+  assert.equal(allowedPet(w(), { [pl(0, 'p/at')]: at + 3 * H, [pl(0, 'p/n')]: 3 }), false, '받은 시각 없이');
+  assert.equal(allowedPet(w(), { ...collectUpd(0, 3, at + 3 * H, 2400, 12), [pl(1, 'd')]: '__ts', [pl(1, 'p/at')]: at + 3 * H, [pl(1, 'p/n')]: 3 }), false, '한 쓰기에 두 밭');
+  assert.equal(allowedPet(w(), { ...collectUpd(0, 3, at + 3 * H, 1200, 6), [pl(0, 'p/id')]: 'petcat' }), false, '받으면서 펫 바꾸기');
+  // 가득 찼을 때: 8번을 받고 시작 시각은 서버 시각
+  const full = NOW - 20 * H;
+  assert.equal(allowedPet(w(full), collectUpd(0, 8, '__ts', 3200, 16)), true, '가득 찬 상추 8번');
+  assert.equal(allowedPet(w(full), collectUpd(0, 8, full + 8 * H, 3200, 16)), false, '가득 찼는데 넘친 시간을 살려 두기');
+  assert.equal(allowedPet(w(full), collectUpd(0, 7, full + 7 * H, 2800, 14)), false, '가득 찼는데 덜 받기');
+  assert.equal(allowedPet(w(full), collectUpd(0, 9, '__ts', 3600, 18)), false, '9번');
+  // 화면 시계가 조금 늦어 막 다 자란 한 번을 못 본 경우는 받는다 (60초 안)
+  const edge = NOW - 3 * H - 30000;
+  assert.equal(allowedPet(w(edge), collectUpd(0, 2, edge + 2 * H, 800, 4)), true, '30초 전에 다 자란 세 번째를 빼고 두 번');
+  assert.equal(allowedPet(w(NOW - 3 * H - 90000), collectUpd(0, 2, NOW - 3 * H - 90000 + 2 * H, 800, 4)), false, '90초 전에 다 자란 것은 빼먹을 수 없다');
+  // 보통 밭의 수확은 전과 같다
+  const plain = petWorld({ pl: { 0: tended('petdog', 3, at), 5: { t: NOW - 2 * H, c: 3, at: NOW - H } } });
+  assert.equal(allowedPet(plain, harvestUpd(5, 400, 2)), true, '옆의 보통 밭 수확');
+  assert.equal(allowedPet(plain, harvestUpd(0, 400, 2)), false, '맡긴 밭을 보통 수확으로');
+});
+
+test('펫 밭 규칙: 교대는 자라던 것을 잇고, 작물을 바꾸면 처음부터, 풀기는 지우기', () => {
+  const at = NOW - 3.5 * H;
+  const w = () => petWorld({ pl: { 0: tended('petdog', 3, at), 1: { t: NOW - H } } });
+  assert.equal(allowedPet(w(), { [pl(0, 'p/id')]: 'petcat', 'wallet/me/c': { inc: -1000 } }), true, '고양이와 교대 (시작 시각 그대로)');
+  assert.equal(allowedPet(w(), { [pl(0, 'p/id')]: 'petcat' }), false, '교대 값을 안 냄');
+  assert.equal(allowedPet(w(), { [pl(0, 'p/id')]: 'petchick', 'wallet/me/c': { inc: -1000 } }), false, '만렙이 아닌 펫과 교대');
+  assert.equal(allowedPet(w(), { [pl(0, 'p')]: { id: 'petcat', c: 3, at: NOW - 100 * H }, 'wallet/me/c': { inc: -1000 } }), false, '교대하면서 시작 시각을 과거로');
+  assert.equal(allowedPet(w(), assignUpd(0, 'petdog', 1)), true, '작물 바꾸기 (시작 시각은 지금)');
+  assert.equal(allowedPet(w(), { [pl(0, 'p')]: { id: 'petdog', c: 1, at }, 'wallet/me/c': { inc: -1000 } }), false, '작물을 바꾸면서 자라던 시간을 가져가기 (상추 3시간 반이 감자로)');
+  assert.equal(allowedPet(w(), { [pl(0, 'p/c')]: 1 }), false, '작물 칸만 고치기');
+  assert.equal(allowedPet(w(), { [pl(0, 'p/at')]: null }), false, '칸 하나만 지우기');
+  assert.equal(allowedPet(w(), { [pl(0, 'p')]: null }), true, '맡기기 풀기');
+  const after = applyUpdate(w(), { [pl(0, 'p')]: null }, NOW);
+  assert.equal(F.plotView(after.farms.me, 0, NOW).kind, 'empty', '풀면 간 빈 밭');
+  assert.equal(allowedPet(after, { [pl(0, 'c')]: 3, [pl(0, 'at')]: '__ts' }), true, '푼 밭에는 직접 심는다');
+});
+
+// 화면 쪽 쓰기: 지갑(펫 레벨·데리고 있는 펫)을 흉내 낸다
+const petMgr = ({ farm, led = null, balance = 50000, xp = { petdog: 300, petcat: 300, petchick: 299 }, own = { petdog: true, petcat: true, petchick: true } } = {}) => {
+  const m = mgr({ farm, tier: 3, balance });
+  const calls = [];
+  Object.assign(m.ctx.wallet, { equipped: () => led, petXp: (id) => xp[id] || 0, equip: async (kind, v) => { calls.push([kind, v]); led = v; } });
+  m.ctx.profile = { own };
+  m.equips = calls;
+  return m;
+};
+
+test('펫 밭 쓰기: 맡기기는 펫·작물·서버 시각과 값 1000 이 쓰기 한 번, 데리고 다니던 펫은 먼저 집에 둔다', async () => {
+  const m = petMgr({ farm: { fh: 10, pl: { 0: { t: NOW - H }, 1: tended('petcat', 3, NOW - H) } }, led: 'petdog' });
+  assert.deepEqual(m.tendPets(), [{ id: 'petdog', state: 'led', plot: -1 }, { id: 'petcat', state: 'tending', plot: 1 }], '만렙인 펫만: 데리고 다니는 중 · 다른 밭을 맡는 중');
+  assert.equal(await m.tendStart(0, 'petchick', LETTUCE), 'level');
+  assert.equal(await m.tendStart(0, 'petcat', LETTUCE), 'taken');
+  assert.equal(await m.tendStart(1, 'petdog', LETTUCE), 'state', '이미 맡긴 밭');
+  assert.equal(await m.tendStart(2, 'petdog', LETTUCE), 'state', '안 간 밭');
+  assert.equal(FB.updates.length, 0);
+  assert.equal(await m.tendStart(0, 'petdog', LETTUCE), 'ok');
+  assert.deepEqual(m.equips, [['pet', null]], '데리고 다니던 펫은 집에 둔다');
+  assert.deepEqual(last(), { path: '', upd: { 'farms/me/pl/0/p': { id: 'petdog', c: 3, at: '__ts' }, 'wallet/me/c': { inc: -1000 } } });
+  assert.equal(await petMgr({ farm: { fh: 9, pl: { 0: { t: NOW - H } } } }).tendStart(0, 'petdog', STRAWBERRY), 'mastery');
+  assert.equal(await petMgr({ farm: { pl: { 0: { t: NOW - H } } }, balance: 999 }).tendStart(0, 'petdog', LETTUCE), 'coins');
+  assert.equal(FB.updates.length, 0);
+});
+
+test('펫 밭 쓰기: 받기는 받은 시각·받는 수·새 시작 시각·포인트·코인이 쓰기 한 번', async () => {
+  const at = NOW - 3.5 * H;
+  const m = petMgr({ farm: { pl: { 0: tended('petdog', 3, at), 1: tended('petcat', 1, NOW - H), 2: tended('petx', 3, NOW - 50 * H) } } });
+  assert.deepEqual([0, 1, 2, 3].map((i) => m.action(i)), ['collect', 'tend', 'collect', 'till']);
+  assert.equal(m.hintText(0), 'F 🐾 🥬 수확 3번 받기');
+  assert.equal(await m.tendCollect(1), null, '아직 쌓인 것이 없다');
+  assert.equal(FB.updates.length, 0);
+  assert.deepEqual(await m.tendCollect(0), { n: 3, coins: 1200, points: 6, name: '상추', icon: '🥬' });
+  assert.deepEqual(last(), { path: '', upd: { 'farms/me/pl/0/d': '__ts', 'farms/me/pl/0/p/at': at + 3 * H, 'farms/me/pl/0/p/n': 3, 'wallet/me/c': { inc: 1200 }, 'wallet/me/e': { inc: 1200 }, 'farms/me/fp': { inc: 6 } } });
+  await m.tendCollect(2);
+  assert.equal(last().upd['farms/me/pl/2/p/at'], '__ts', '가득 찼으면 시작 시각은 서버 시각');
+  assert.equal(last().upd['farms/me/pl/2/p/n'], 8);
+  // 화면이 만든 쓰기가 규칙을 지난다
+  const w = petWorld({ pl: { 0: tended('petdog', 3, at) } });
+  const again = petMgr({ farm: w.farms.me });
+  await again.tendCollect(0);
+  assert.equal(allowedPet(w, last().upd), true);
+});
+
+test('펫 밭 쓰기: 교대는 펫만 바꾸고, 작물 바꾸기와 풀기는 쌓인 것을 먼저 받는다', async () => {
+  const at = NOW - 3.5 * H;
+  const m = petMgr({ farm: { fh: 10, pl: { 0: tended('petdog', 3, at) } }, led: 'petcat' });
+  assert.equal(await m.tendSwap(0, 'petdog'), 'taken', '지금 맡은 펫과는 교대할 것이 없다');
+  assert.equal(await m.tendSwap(0, 'petcat'), 'ok');
+  assert.deepEqual(m.equips, [['pet', null]]);
+  assert.deepEqual(last(), { path: '', upd: { 'farms/me/pl/0/p/id': 'petcat', 'wallet/me/c': { inc: -1000 } } });
+  const c = petMgr({ farm: { fh: 10, pl: { 0: tended('petdog', 3, at) } } });
+  assert.equal(await c.tendCrop(0, POTATO), 'ok');
+  assert.equal(FB.updates.length, 2, '받기 → 작물 바꾸기');
+  assert.equal(FB.updates[0].upd['farms/me/pl/0/p/n'], 3);
+  assert.deepEqual(last().upd, { 'farms/me/pl/0/p': { id: 'petdog', c: 1, at: '__ts' }, 'wallet/me/c': { inc: -1000 } });
+  const s = petMgr({ farm: { pl: { 0: tended('petdog', 3, NOW - 0.5 * H) } } });
+  assert.equal(await s.tendStop(0), true);
+  assert.deepEqual(FB.updates.map((u) => u.upd), [{ 'farms/me/pl/0/p': null }], '쌓인 것이 없으면 지우기만');
+});
+
+test('펫 밭 그리기: 맡은 펫은 그 밭에 서 있고, 밭에는 작물과 쌓인 수가 나온다', () => {
+  const m = petMgr({ farm: { pl: { 0: tended('petdog', 3, NOW - 2.5 * H), 1: tended('petcat', 1, NOW - H) } } });
+  const spots = F.plotSpots(3);
+  assert.deepEqual(m.tendSpots(), [{ id: 'petdog', x: spots[0].x, y: spots[0].y }, { id: 'petcat', x: spots[1].x, y: spots[1].y }]);
+  const v = m.views(NOW);
+  assert.deepEqual([v[0].pet, v[0].stock, v[0].ready, v[0].icon, v[0].tilled], ['petdog', 2, true, '🥬', true]);
+  assert.deepEqual([v[1].pet, v[1].stock, v[1].ready], ['petcat', 0, false]);
+  assert.deepEqual([v[2].pet, v[2].stock], [undefined, undefined], '보통 밭');
+  assert.deepEqual([...m.tending()], [['petdog', 0], ['petcat', 1]]);
+});

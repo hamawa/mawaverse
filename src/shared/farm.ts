@@ -18,6 +18,14 @@
 //   수확(화면의 watered 와 규칙 farms/pl/d)은 이번 작물에 준 물이 있는지만 보고 창의 끝은 보지 않는다:
 //   2026-12-04 에 창을 12~36 → 6~12시간으로 줄일 때, 그 전에 옛 창(12~36시간)에서 준 물도 정성 보상을 받게 하려고 (물은 창 안에서만 줄 수 있으니 끝을 다시 볼 까닭이 없다)
 // - 수확: d 를 서버 시각으로 적는 쓰기 한 번에 포인트(fp)·횟수(fh)·지갑 코인(c·e)이 같이 간다. 규칙이 다 자랐는지(서버 시각)·보상 숫자·지갑이 는 만큼을 한 번에 대조하고, 같은 쓰기에서 그 밭의 t·c·at·w 를 바꾸는 것을 막는다
+// - 펫이 맡은 밭 (2026-12-07 저장소 주인 요청: 만렙 펫을 키울 까닭이 되게): 만렙(Lv10 = 누적 먹이 300) 펫 한 마리가 밭 한 칸을 맡는다. pl/{i}/p = { id 펫, c 작물, at 쌓이기 시작한 서버 시각, n 마지막으로 받은 수 }
+//   서버가 없어 펫이 실제로 일하지는 않는다: 주인이 돌아와 받을 때 "at 에서 지금까지 자라는 시간이 몇 번 지났나"로 센다 (한 칸에 PET_PLOT_CAP 번까지 쌓이고, 가득 차면 받을 때까지 멈춘다).
+//   그 밭은 갈기·심기·물 주기가 없고 주인이 직접 심을 수 없다 (규칙 farms/pl/at). 맡기기를 풀면(p 를 지우면) 간 빈 밭으로 돌아온다.
+//   맡기기·교대·작물 바꾸기: 간 빈 밭에만, 만렙이고 가졌고 지금 데리고 다니지 않는 펫만, 한 펫은 한 밭만, 코인 PET_PLOT_FEE 가 같은 쓰기에서 준다 (규칙 farms/pl/p).
+//     교대(펫만 바꾸기)는 자라던 것을 그대로 잇고, 새로 맡기기·작물 바꾸기는 at 을 서버 시각으로 적는다.
+//   받기: d 를 서버 시각으로 적는 쓰기 한 번에 p/n(받는 수)·p/at(새 시작 시각)·포인트(fp)·지갑 코인(c·e)이 같이 간다. 규칙 farms/pl/d 의 펫 갈래가 n 이 다 자란 만큼인지·보상 숫자를 본다.
+//     덜 자란 몫은 버리지 않는다: 새 at = 옛 at + n × 자라는 시간 (가득 찼으면 서버 시각). 한 번 수확의 보상은 petReward: 코인은 직접 수확과 같고(딸기는 물 준 값), 포인트는 심는 값(딸기 4P)을 뺀다.
+//   맡은 펫은 데리고 다닐 수 없다: 규칙은 맡길 때만 보고(users/eq/pt), 그 뒤는 화면이 막는다 (상점의 데리고 다니기. 코인과 무관해서 규칙을 더 쓰지 않았다)
 // - 날라차기(shared/flyingkick.ts): 발동 한 번이 농사 포인트 5P 를 낸다. fp 와 같은 쓰기에 발동 표식 farms/{uid}/k = { t 서버 시각, u 맞춘 사람 }, 규칙이 둘을 묶는다
 import { homeTier, HOME_MAX_TIER } from './home';
 
@@ -54,7 +62,8 @@ export const CROPS: readonly CropDef[] = [
 ];
 export function cropById(c: unknown): CropDef | undefined { return CROPS.find((d) => d.id === c); }
 
-export interface PlotData { t?: number; c?: number; at?: number; w?: number; d?: number }
+export interface PetPlotData { id?: string; c?: number; at?: number; n?: number }
+export interface PlotData { t?: number; c?: number; at?: number; w?: number; d?: number; p?: PetPlotData }
 export interface WorkData { i?: string; k?: string; s?: number }
 export interface FarmData { xn?: number; j?: WorkData; fp?: number; fh?: number; pl?: Record<string, PlotData> }
 const whole = (v: unknown): number => (typeof v === 'number' && v > 0 ? Math.floor(v) : 0);
@@ -88,9 +97,10 @@ export function plotAtTile(homeTierNo: number, x: number, y: number): number {
 }
 
 // ---- 밭 한 칸의 상태 ----
-export type PlotKind = 'raw' | 'empty' | 'growing' | 'ready';
+export type PlotKind = 'raw' | 'empty' | 'growing' | 'ready' | 'pet';
 export interface PlotView {
   i: number; kind: PlotKind; crop: CropDef | null; readyAt: number; leftMs: number; progress: number;
+  tend: { id: string; n: number; full: boolean } | null; // 펫이 맡은 밭 (kind 'pet'): 펫, 쌓인 수확 수, 가득 찼는가. readyAt·leftMs·progress 는 다음 수확 기준
   cared: boolean;     // 물을 줘서 정성 보상을 받는다
   canWater: boolean;  // 지금 물주기 창 안이다 (하던 일이 이어지는 기준)
   canStartWater: boolean; // 지금 시작하는 일(과 끝내기 여유)이 창이 닫히기 전에 끝난다: 물주기 일은 이때만 시작한다
@@ -109,8 +119,13 @@ function growing(p: PlotData): boolean {
 }
 export function plotView(farm: FarmData | null | undefined, i: number, now: number): PlotView {
   const p = farm?.pl?.[String(i)];
-  const none: PlotView = { i, kind: 'raw', crop: null, readyAt: 0, leftMs: 0, progress: 0, cared: false, canWater: false, canStartWater: false, waterFromMs: 0, waterToMs: 0 };
+  const none: PlotView = { i, kind: 'raw', crop: null, readyAt: 0, leftMs: 0, progress: 0, tend: null, cared: false, canWater: false, canStartWater: false, waterFromMs: 0, waterToMs: 0 };
   if (!p) return none;
+  const tend = petTendOf(p);
+  if (tend) {
+    const s = petStock(tend, now);
+    return { ...none, kind: 'pet', crop: tend.crop, readyAt: s.nextAt, leftMs: s.full ? 0 : Math.max(0, s.nextAt - now), progress: s.progress, tend: { id: tend.id, n: s.n, full: s.full } };
+  }
   if (!growing(p)) return tilledEmpty(p) ? { ...none, kind: 'empty' } : none;
   const c = cropById(p.c)!, at = p.at!;
   const readyAt = at + c.growMs, ready = now >= readyAt;
@@ -118,7 +133,7 @@ export function plotView(farm: FarmData | null | undefined, i: number, now: numb
   const waterGiven = typeof p.w === 'number' && p.w >= at; // 지난 작물 때의 물(w < at)은 세지 않는다
   const canWater = !!care && !ready && !waterGiven && now >= from && now <= to;
   return {
-    i, kind: ready ? 'ready' : 'growing', crop: c, readyAt, leftMs: Math.max(0, readyAt - now), progress: Math.max(0, Math.min(1, (now - at) / c.growMs)),
+    i, kind: ready ? 'ready' : 'growing', crop: c, readyAt, leftMs: Math.max(0, readyAt - now), progress: Math.max(0, Math.min(1, (now - at) / c.growMs)), tend: null,
     cared: watered(c, p), canWater, canStartWater: canWater && now + WORK_MS + WORK_SLACK_MS <= to, waterFromMs: from, waterToMs: to,
   };
 }
@@ -137,11 +152,13 @@ export function plantBlock(farm: FarmData | null | undefined, i: number, c: Crop
 // 밭 앞에서 F 가 하는 일 (2026-12-01 저장소 주인 요청: 전에는 어느 밭이든 같은 창이 떠서 거기서 다시 단추를 눌러야 했다).
 //  잠긴 밭 → 밭 늘리기 창 · 안 간 밭 → 바로 갈기(머리 위 막대) · 간 빈 밭 → 심을 작물 고르기 · 다 자란 밭 → 바로 수확 · 물 줄 수 있으면 바로 물 주기 ·
 //  그 밖(자라는 중)과 손님은 밭 보기. 그 밭의 일을 하는 중에는 아무것도 하지 않는다 (움직이면 취소된다)
-export type PlotAction = 'view' | 'buy' | 'till' | 'plant' | 'water' | 'harvest' | 'none';
+//  펫이 맡은 밭 → 쌓인 수확이 있으면 바로 받기 · 없으면 펫 밭 창(교대·작물 바꾸기·풀기)
+export type PlotAction = 'view' | 'buy' | 'till' | 'plant' | 'water' | 'harvest' | 'collect' | 'tend' | 'none';
 export function plotAction(mine: boolean, usable: boolean, v: PlotView, working: boolean): PlotAction {
   if (!mine) return 'view';
   if (working) return 'none';
   if (!usable) return 'buy';
+  if (v.kind === 'pet') return v.tend && v.tend.n > 0 ? 'collect' : 'tend';
   if (v.kind === 'raw') return 'till';
   if (v.kind === 'empty') return 'plant';
   if (v.kind === 'ready') return 'harvest';
@@ -153,6 +170,43 @@ export function rawPlots(farm: FarmData | null | undefined, homeTierNo: number):
   for (let i = 0; i < plotCount(homeTierNo, expansionsOf(farm)); i++) if (plotView(farm, i, 0).kind === 'raw') out.push(i);
   return out;
 }
+// ---- 펫이 맡은 밭 (머리말의 같은 제목) ----
+export const PET_PLOT_XP = 300;            // 만렙 펫만 맡는다: 누적 먹이 300 (shop.ts PET_LEVEL_XP 의 마지막 값, 규칙 farms/pl/p 의 300)
+export const PET_PLOT_CAP = 8;             // 한 칸에 쌓이는 수확 수 (규칙 farms/pl/d 의 8). 상추는 8시간이면 차고 감자는 64시간, 딸기는 8일
+export const PET_PLOT_FEE = 1000;          // 맡길 때·교대할 때·작물을 바꿀 때 드는 코인 (규칙 farms/pl/p 의 1000)
+export const PET_COLLECT_LATE_MS = 60000;  // 규칙이 봐주는 폭: 이 안에 막 다 자란 한 번은 덜 받는 쓰기도 받는다 (화면의 서버 시각 어림이 조금 늦을 때. 규칙의 60000)
+export const PET_COLLECT_SLACK_MS = 1000;  // 화면이 받을 수를 셀 때 서버 시각 어림에서 이만큼 뺀다 (어림이 서버보다 앞서면 덜 자란 것을 받으려다 거부된다)
+export interface PetTend { id: string; crop: CropDef; at: number }
+export function petTendOf(p: PlotData | null | undefined): PetTend | null {
+  const t = p?.p, c = cropById(t?.c);
+  return t && typeof t.id === 'string' && t.id !== '' && c && typeof t.at === 'number' ? { id: t.id, crop: c, at: t.at } : null;
+}
+// 펫이 한 번 수확할 때 받는 것: 코인은 직접 수확과 같고 딸기는 물 준 값이다(펫이 물도 준다). 포인트는 심는 값(딸기 4P)을 뺀다: 직접 하면 심을 때마다 내는 값이다.
+//  규칙 farms/pl/d 의 펫 갈래에 같은 숫자가 들어 있다 (감자 1600·4P · 딸기 4500·4P · 상추 400·2P)
+export function petReward(c: CropDef): { coins: number; points: number } {
+  const coins = c.care ? c.care.coins : c.coins, points = c.care ? c.care.points : c.points;
+  return { coins, points: points - c.needPoints };
+}
+// 지금 쌓여 있는 수확. n: 받을 수 있는 수(0~PET_PLOT_CAP) · full: 가득 찼다(받을 때까지 더 안 자란다) · nextAt: 다음 한 번이 다 자라는 서버 시각(가득 찼으면 0) · progress: 다음 한 번이 자란 정도
+export function petStock(t: PetTend, now: number): { n: number; full: boolean; nextAt: number; progress: number } {
+  const g = t.crop.growMs, n = Math.min(PET_PLOT_CAP, Math.floor(Math.max(0, now - t.at) / g)), full = n >= PET_PLOT_CAP;
+  return { n, full, nextAt: full ? 0 : t.at + (n + 1) * g, progress: full ? 1 : Math.max(0, Math.min(1, (now - t.at - n * g) / g)) };
+}
+// 받는 쓰기에 적을 값 (받을 것이 없으면 null). at: 새 시작 시각. null 이면 서버 시각으로 적는다(가득 찼을 때: 넘친 시간은 버린다). 덜 자란 몫은 이어서 자란다
+export function petCollect(t: PetTend, now: number): { n: number; at: number | null; coins: number; points: number } | null {
+  const s = petStock(t, now - PET_COLLECT_SLACK_MS);
+  if (s.n < 1) return null;
+  const r = petReward(t.crop);
+  return { n: s.n, at: s.full ? null : t.at + s.n * t.crop.growMs, coins: r.coins * s.n, points: r.points * s.n };
+}
+// 그 농장에서 밭을 맡은 펫: 펫 id → 밭 번호
+export function tendingPets(farm: FarmData | null | undefined): Map<string, number> {
+  const out = new Map<string, number>();
+  for (const [i, p] of Object.entries(farm?.pl ?? {})) { const t = petTendOf(p); if (t) out.set(t.id, Number(i)); }
+  return out;
+}
+// 펫이 한 번 수확할 때의 글 (작물 고르기·펫 밭 창): "1시간마다 코인 +400 · 농사 포인트 +2P"
+export const petGainText = (c: CropDef): string => { const r = petReward(c); return `${c.growMs / HOUR_MS}시간마다 ${gainText(r.coins, r.points)}`; };
 export const fmtPoints = (n: number): string => `🌾 ${Math.floor(n).toLocaleString('ko-KR')}P`;
 // 드는 것·얻는 것을 적는 글 (2026-12-02 저장소 주인 요청: "포인트가 소모되는 건지 아닌지 애매하게 적혀 있다").
 //  얻는 것은 + 로, 드는 것은 - 로 적고 무엇의 숫자인지(코인·농사 포인트)를 글자로 붙인다. "💰 400 + 2P"·"필요 4P" 처럼 부호·이름 없이 적지 말 것

@@ -22,6 +22,7 @@ export interface ShopHost {
   onlineList?: () => { uid: string; nick: string }[];                 // 선물 받을 사람 고르기 (접속 중)
   lookupId?: (id: string) => Promise<{ uid: string; nick: string } | null>; // 아이디로 찾기
   namePet?: (id: string) => void;                                      // 펫 이름 짓기 (2026-11-20)
+  petTending?: (id: string) => boolean;                                // 앞마당 밭을 맡은 펫인가 (2026-12-07): 맡은 동안은 데리고 다닐 수 없다
   nameTitle?: () => void;                                              // 작명 칭호의 글자 짓기 (2026-11-27)
   kick?: { on: () => boolean; set: (on: boolean) => void; points?: () => number };             // 날라차기 장착 (배우는 값 없음. 쓸 때마다 드는 값만 보여 준다)
   previewFx?: (id: string) => void;                                  // 이펙트를 잠깐 입혀 본다 (2026-11-19 건의. 내 화면에만)
@@ -234,12 +235,14 @@ export function openShop(h: ShopHost): void {
     const done = need && totals ? totals[need.what] : null;
     const locked = !!need && !owned && (done === null || done < need.n);
     if (need && !owned) card.append(el('div', { class: 'ds', text: done === null ? '기록을 읽는 중…' : `${locked ? '🔒' : '✅'} ${need.label} ${done.toLocaleString('ko-KR')} / ${need.n.toLocaleString('ko-KR')}마리` }));
-    card.append(el('div', { class: 'pr', text: owned ? (eq ? (pet ? '데리고 있음' : '착용 중') : '보유') : gold ? `${fmtCoins(price)} + ${fmtGold(gold)}` : fmtCoins(price) }));
+    const tending = pet && owned && !eq && !!h.petTending?.(item.id); // 밭을 맡은 펫: 데리고 다닐 수 없다 (규칙은 맡길 때만 본다. 그 뒤는 여기서 막는다)
+    card.append(el('div', { class: 'pr', text: owned ? (eq ? (pet ? '데리고 있음' : '착용 중') : tending ? '🌱 밭을 맡는 중' : '보유') : gold ? `${fmtCoins(price)} + ${fmtGold(gold)}` : fmtCoins(price) }));
     const btn = el('button', { class: 'btn small' + (owned ? '' : ' primary'), text: owned ? (eq ? (pet ? '집에 두기' : '해제') : (pet ? '데리고 다니기' : '착용')) : '구매' });
     if (locked) { btn.disabled = true; btn.title = '조건을 채우면 살 수 있어요'; }
     else if (!owned && h.wallet.balance < price) { btn.disabled = true; btn.title = '코인이 모자랍니다'; }
     else if (!owned && gold && h.wallet.gold < gold) { btn.disabled = true; btn.title = '금덩이가 모자랍니다 (금광에서 캘 수 있어요)'; }
     btn.onclick = async () => {
+      if (tending) { h.toast('밭을 맡고 있는 펫이에요. 데리고 다니려면 그 밭에서 다른 만렙 펫과 교대하거나 맡기기를 풀어 주세요.', true); return; }
       btn.disabled = true;
       try {
         if (!owned) {

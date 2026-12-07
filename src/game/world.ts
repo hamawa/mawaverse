@@ -12,7 +12,7 @@ import { randomId, el, lerp } from '../shared/util';
 import { Engine } from './engine';
 import { Input } from './input';
 import { Emitter } from './emitter';
-import { render, poseForEmote, type Entity, type Bubble } from './render';
+import { render, poseForEmote, TEND_PET_DX, TEND_PET_DY, type Entity, type Bubble } from './render';
 import { O, objectAt, faceChairs, buildDefaultMap, buildPortalGarden, buildGoldMine, buildWinterMap, buildClubMap, buildRaceParkMap, CLUB_FLOOR, CLUB_DANCERS, djDeckFor, RACE_STANDS, buildHomeMap, HOME_EXIT_ZONE, portalNear, portalDests, sanitizeMap, isWalkable, isWater, roomAt, roomSeat, findFreeTile, nearZone, type MapData, type Zone, type PortalDest } from './map';
 import { MAIN_MAP_ID, GOLD_MINE_MAP_ID, WINTER_MAP_ID, CLUB_MAP_ID, RACE_PARK_MAP_ID, playerMapId, isHomeMapId, homeMapId, homeOwnerOf } from '../shared/maps';
 import { mapSource, parseSavedMap, arrivalTile, savedMapId, portalBlock, portalYields, primaryOnlyRoom, destView, whereLabel, MAP_INFO, PRIMARY_ONLY_ROOM_MSG } from './portal';
@@ -950,15 +950,19 @@ export class World implements WorldCtx {
     const here = rp && this.onMyMap(rp.st) ? rp : null;
     // 집 안에서는 레벨과 상관없이 전부 기본(작은) 크기로 돌아다닌다 (2026-11-18 사용자 요청: 데리고 온 펫만 큰 것이 어색했다)
     const led = mine ? this.myPet() : here?.st.pt ?? null;
-    const ids = mine ? ownedPets(this.profile.own) : this.guestPets;
+    // 밭을 맡은 펫은 돌아다니지 않고 그 밭에 있다 (2026-12-07. shared/farm.ts 의 "펫이 맡은 밭")
+    const tend = this.farm.tendSpots(), tending = new Set(tend.map((t) => t.id));
+    const ids = (mine ? ownedPets(this.profile.own) : this.guestPets).filter((id) => !tending.has(id));
     const ownerSits = mine ? this.sitting() : !!here?.st.si; // 앉은 사람의 펫은 머리 위에 있다: 돌아다니는 쪽에서 뺀다
     const pets: RoamPet[] = ids.filter((id) => !(ownerSits && id === led)).map((id) => ({ key: `${owner}|${id}`, id }));
-    if (led && !ids.includes(led) && !ownerSits) pets.push({ key: `${owner}|${led}`, id: led }); // 주인의 펫 목록을 아직 못 읽었어도 데리고 온 펫은 보인다
+    if (led && !ids.includes(led) && !tending.has(led) && !ownerSits) pets.push({ key: `${owner}|${led}`, id: led }); // 주인의 펫 목록을 아직 못 읽었어도 데리고 온 펫은 보인다
     // 손님이 데리고 온 펫 (나 포함). 손님마다 열쇠가 달라 같은 종류라도 따로 돌아다닌다
     const myPet = mine ? null : this.myPet();
     if (myPet && !this.sitting()) pets.push({ key: `${owner}|${this.uid}|${myPet}`, id: myPet });
     for (const g of this.players.values()) if (g.uid !== owner && g.st.pt && this.onMyMap(g.st) && !g.st.si) pets.push({ key: `${owner}|${g.uid}|${g.st.pt}`, id: g.st.pt });
-    return pets.length ? this.homePets.views(pets, serverNow()) : undefined;
+    const out = pets.length ? this.homePets.views(pets, serverNow()) : [];
+    for (const t of tend) out.push({ id: t.id, x: t.x + TEND_PET_DX, y: t.y + TEND_PET_DY, moving: false, moveT: 0, hopAt: -1e9, dir: 1, scale: 1 });
+    return out.length ? out : undefined;
   }
   // ---- 낮과 밤 (2026-11-18, shared/daylight.ts): 바깥 맵만. 집 안과 금광은 실내라 그대로. 내 메뉴에서 끌 수 있다 (이 브라우저에만 적는다) ----
   private dayOff = ((): boolean => { try { return localStorage.getItem('mv-daylight-off') === '1'; } catch { return false; } })();
@@ -2030,6 +2034,7 @@ export class World implements WorldCtx {
       previewFx: (id) => this.previewFx(id),
       kick: { on: () => this.kickOn, set: (on) => this.setKick(on), points: () => this.farm.points },
       namePet: (id) => { void this.petNameFlow(id); },
+      petTending: (id) => this.farm.tending().has(id),
       nameTitle: () => { void this.titleNameFlow(); },
       // 달성 칭호의 조건 (2026-11-25): 내 도감의 마릿수를 더한다. 칭호 탭을 처음 열 때 한 번 읽는다
       catchTotals: async () => {
