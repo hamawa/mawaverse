@@ -1,17 +1,21 @@
 import { ref, get, onValue, runTransaction, update } from 'firebase/database';
 import { db } from '../firebase/app';
 import { serverNow } from '../firebase/db';
-import { DEFAULT_CONTEST, CONTEST_MULT, CONTEST_PRIZES, CONTEST_JOIN_MIN, CONTEST_JOIN_PRIZE, CONTEST_PRIZE_FROM, CONTEST_RANK_POLL_MS, contestActive, contestWindow, prevContestWindow, contestPrize, contestRows, contestOrder, contestMedal, fmtContestWhen, fmtLeft, type ContestRow, type ContestCfg, type ContestWindow, type ContestEntry, type ContestResult, type Champion } from '../shared/contest';
+import { xmasDouble } from '../shared/season';
+import { DEFAULT_CONTEST, CONTEST_MULT, XMAS_FISH_MULT, fishMult, CONTEST_PRIZES, CONTEST_JOIN_MIN, CONTEST_JOIN_PRIZE, CONTEST_PRIZE_FROM, CONTEST_RANK_POLL_MS, contestActive, contestWindow, prevContestWindow, contestPrize, contestRows, contestOrder, contestMedal, fmtContestWhen, fmtLeft, type ContestRow, type ContestCfg, type ContestWindow, type ContestEntry, type ContestResult, type Champion } from '../shared/contest';
 import type { WorldCtx } from './state';
 
 // 낚시 대회 진행: 시작/종료 알림, 종료 시 결과 확정(먼저 본 클라이언트가 한 번만 씀), 챔피언(🏆) 구독
 // 2026-11-23 (건의 반영): 1~3등 상금과 참가상을 각자의 화면이 받고(claim), 2·3등도 다음 대회까지 이름표 앞에 메달을 단다 (shared/contest.ts 머리말)
 const won = (n: number): string => n.toLocaleString('ko-KR');
 const PRIZE_TEXT = `상금 ${CONTEST_PRIZES.map(won).join(' · ')} · ${CONTEST_JOIN_MIN}마리 이상 낚으면 참가상 ${won(CONTEST_JOIN_PRIZE)}`;
+// 크리스마스 낚시 2배 (2026-12-08, 건의 반영. 12/24~25): 서버에 쓰는 것이 없다. 배수는 낚는 순간의 서버 시각으로 정하고(multiplier), 여기서는 안내만 한다
+const XMAS_TEXT = `12월 25일 밤 12시까지 낚시 점수·코인이 ${XMAS_FISH_MULT}배입니다.`;
 export class ContestMgr {
   champion: Champion | null = null;
   private champUnsub: (() => void) | null = null;
   private wasActive = false;
+  private wasDouble = false;
   private lastTick = 0;
   private finalizing = new Set<string>();
   private medalKey = '';            // medalUids 를 읽어 온 대회
@@ -31,7 +35,7 @@ export class ContestMgr {
   cfg(): ContestCfg { return this.w.config.contest || DEFAULT_CONTEST; }
   active(): ContestWindow | null { return contestActive(this.cfg(), serverNow()); }
   next(): ContestWindow | null { return contestWindow(this.cfg(), serverNow()); }
-  multiplier(): number { return this.active() ? CONTEST_MULT : 1; }
+  multiplier(): number { return fishMult(!!this.active(), serverNow()); }
   listen(f: () => void): () => void { this.listeners.add(f); return () => { this.listeners.delete(f); }; }
   // 점수판이 떴다/사라졌다. 뜰 때는 읽은 지 5초가 넘었으면 바로 다시 읽는다
   watch(on: boolean): void { this.watching = on; if (on) this.pollRank(5000); }
@@ -76,6 +80,8 @@ export class ContestMgr {
     const a = this.active();
     this.wasActive = !!a;
     if (a) this.notice(`🏁 낚시 대회 진행 중! 남은 ${fmtLeft(a.end - serverNow())} · 점수·코인 ${CONTEST_MULT}배 · 대회 한정 어종 등장 · ${PRIZE_TEXT}`);
+    this.wasDouble = xmasDouble(serverNow());
+    if (this.wasDouble) this.notice(`🎄 크리스마스 낚시 2배 진행 중! ${XMAS_TEXT}`);
     // 아무도 없을 때 끝난 지난 대회가 있으면 결과를 마무리한다
     const prev = prevContestWindow(this.cfg(), serverNow());
     if (prev && serverNow() - prev.end < 7 * 86400000) void this.finalize(prev, false);
@@ -96,6 +102,10 @@ export class ContestMgr {
       if (prev) void this.finalize(prev, true);
     }
     this.wasActive = !!a;
+    const dbl = xmasDouble(serverNow());
+    if (dbl && !this.wasDouble) { this.notice(`🎄 크리스마스 낚시 2배 시작! ${XMAS_TEXT}`); this.w.toast('🎄 크리스마스 낚시 2배 시작!'); }
+    if (!dbl && this.wasDouble) this.notice('🎄 크리스마스 낚시 2배가 끝났습니다.');
+    this.wasDouble = dbl;
     if (this.watching) this.pollRank();
   }
 

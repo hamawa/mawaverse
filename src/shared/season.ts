@@ -4,6 +4,7 @@
 // 소나무는 사계절 초록이고, 겨울 얼음 낚시터·집 안·금광·클럽에는 적용하지 않는다 (world.ts)
 //  - 12월 1일 ~ 12월 25일: 크리스마스 철 (2026-11-21, 건의 반영). 바깥 맵의 소나무에 전구와 꼭대기 별이 달리고(겨울 낚시터 포함),
 //    배경음악이 캐롤로 바뀌고(audio.ts), 상점에 크리스마스 한정 품목이 나온다 (shared/shop.ts XMAS_IDS)
+//  - 12월 24일 ~ 12월 25일: 크리스마스 낚시 2배 (2026-12-08, 건의 반영). 낚시의 점수·코인이 2배다 (shared/contest.ts fishMult)
 export type TreeLook = 'autumn' | 'blossom' | null;
 
 const KST_MS = 9 * 3600 * 1000;
@@ -21,6 +22,11 @@ export function snowSeason(serverMs: number): boolean {
 export function xmasSeason(serverMs: number): boolean {
   const { m, d } = kstMonthDay(serverMs);
   return m === 12 && d <= 25;
+}
+// 크리스마스 낚시 2배인가: 한국 날짜로 12월 24일 0시부터 25일 밤 12시까지 (48시간. 해마다 같은 날짜에 저절로 켜지고 꺼진다)
+export function xmasDouble(serverMs: number): boolean {
+  const { m, d } = kstMonthDay(serverMs);
+  return m === 12 && (d === 24 || d === 25);
 }
 // 지금 나무의 빛깔
 export function treeLook(serverMs: number): TreeLook {

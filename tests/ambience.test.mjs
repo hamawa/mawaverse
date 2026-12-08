@@ -1028,6 +1028,38 @@ test('크리스마스 철: 한국 날짜 12월 1일~25일', async () => {
   assert.equal(xmasSeason(kst(2026, 11, 21)), false);
 });
 
+test('크리스마스 낚시 2배: 한국 날짜 12월 24~25일 이틀만, 대회와 겹쳐도 2배, 규칙의 한 마리 한도 안', async () => {
+  const { xmasDouble } = await import('../src/shared/season.ts');
+  const { fishMult, CONTEST_MULT, XMAS_FISH_MULT } = await import('../src/shared/contest.ts');
+  const { RARITY_POINTS } = await import('../src/shared/collection.ts');
+  const read = (p) => readFileSync(new URL(p, import.meta.url), 'utf8');
+  const kst = (y, m, d, h = 0, mi = 0) => Date.UTC(y, m - 1, d, h - 9, mi);
+  assert.equal(xmasDouble(kst(2026, 12, 23, 23, 59)), false);
+  assert.equal(xmasDouble(kst(2026, 12, 24, 0, 0)), true);
+  assert.equal(xmasDouble(kst(2026, 12, 25, 23, 59)), true);
+  assert.equal(xmasDouble(kst(2026, 12, 26, 0, 0)), false);
+  assert.equal(xmasDouble(kst(2027, 12, 24, 12)), true, '해마다 같은 날짜');
+  let hours = 0;
+  for (let t = kst(2026, 12, 1); t < kst(2027, 1, 5); t += 3600000) if (xmasDouble(t)) hours++;
+  assert.equal(hours, 48, '이틀 = 48시간');
+  // 배수: 평소 1배, 대회 2배, 크리스마스 2배, 둘이 겹쳐도 곱하지 않는다
+  const plain = kst(2026, 12, 23, 12), eve = kst(2026, 12, 24, 12);
+  assert.equal(XMAS_FISH_MULT, 2);
+  assert.equal(fishMult(false, plain), 1);
+  assert.equal(fishMult(true, plain), CONTEST_MULT);
+  assert.equal(fishMult(false, eve), XMAS_FISH_MULT);
+  assert.equal(fishMult(true, eve), Math.max(CONTEST_MULT, XMAS_FISH_MULT));
+  // 규칙은 한 마리에 점수가 이만큼까지만 느는 것을 받는다 (주간 낚시·대회·주간 채집): 가장 높은 등급 × 배수가 그 안이어야 낚은 기록이 거부되지 않는다
+  const rules = read('../database.rules.json');
+  const caps = [...rules.matchAll(/newData\.child\('p'\)\.val\(\) <= \(data\.exists\(\) \? data\.child\('p'\)\.val\(\) : 0\) \+ (\d+)/g)].map((m) => +m[1]);
+  assert.ok(caps.length >= 2, '주간·대회 점수 규칙을 찾았다');
+  for (const cap of caps) assert.ok(Math.max(...RARITY_POINTS) * fishMult(true, eve) <= cap, `한 마리 한도 ${cap}`);
+  // 낚시는 이 배수 하나만 쓰고, 곤충 채집에는 붙지 않는다
+  assert.ok(read('../src/game/contest.ts').includes('multiplier(): number { return fishMult(!!this.active(), serverNow()); }'));
+  assert.ok(read('../src/game/fishing.ts').includes('const mult = this.w.contest.multiplier();'));
+  assert.ok(!read('../src/game/bugs.ts').includes('multiplier('), '곤충 채집은 그대로');
+});
+
 test('크리스마스 한정 품목: 열일곱 가지 (2026-12-01 에 셋, 같은 날 여섯, 2026-12-03 에 선물 뿌리기를 더했다), 전부 보관함 품목이고 그리기가 있으며 그 철에만 판다', async () => {
   const shop = await import('../src/shared/shop.ts');
   const { XMAS_IDS, isXmasItem, onSale, itemById, isOwnItem, ALL_ITEMS, HATS, FX, TITLES, BUBBLES, PET_HATS, HOME_GOODS, GOLD_COST, HANDS, PET_GLASSES, NAME_COLORS } = shop;

@@ -222,11 +222,11 @@ export class Fishing {
     const king = !f.junk && this.castFamily === 'normal' && rodTierOf(w.profile.own) >= 3 && Math.random() < kingChance(w.wallet.kingStars); // 얼음 낚싯대는 킹 사이즈 없음
     const size = king ? rollKingSize(f) : rollSize(f);
     const contest = this.w.contest.active();
-    const mult = this.w.contest.multiplier();
+    const mult = this.w.contest.multiplier(); // 대회 중이거나 크리스마스 이틀이면 2배 (겹쳐도 2배: shared/contest.ts fishMult)
     const pts = fishPoints(f) * mult;
     const sizeTxt = size ? ` ${fmtSize(size)}` : '';
     // 채팅·말풍선 대신 화면 아래 한 줄 알림 + 내 기록 (2026-11-09)
-    const caughtNote = f.junk ? `🎣 ${f.icon} ${f.name}… 꽝!` : `🎣 ${king ? '👑 킹 사이즈! ' : ''}${f.icon} ${RARITY_NAME[f.rarity]} 등급 ${f.name}${sizeTxt}를 낚았다! (+${pts}점 · 💰+${pts}${mult > 1 ? ' · 대회 ' + mult + '배' : ''})`;
+    const caughtNote = f.junk ? `🎣 ${f.icon} ${f.name}… 꽝!` : `🎣 ${king ? '👑 킹 사이즈! ' : ''}${f.icon} ${RARITY_NAME[f.rarity]} 등급 ${f.name}${sizeTxt}를 낚았다! (+${pts}점 · 💰+${pts}${mult > 1 ? ` · ${contest ? '대회' : '크리스마스'} ${mult}배` : ''})`;
     w.catchNote('fish', caughtNote);
     if (size > 0) w.fishCaught(size); // 낚시 내기 중이면 내 최고 크기로 적힌다
     sfx(f.junk ? 'junk' : 'catch', { k: f.rarity, vol: w.wallet.autoReelActive() ? 0.45 : 1 });
