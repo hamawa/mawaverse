@@ -26,10 +26,15 @@ const { buildHomeMap } = await import('../src/game/map.ts');
 const { PET_IDS } = await import('../src/shared/shop.ts');
 const audio = await import('../src/game/audio.ts');
 
-test('낮밤: 낮에는 덧칠이 없고 밤에는 사용자가 고른 세기(0.42)까지만 어두워진다', () => {
+test('낮밤: 낮에는 덧칠이 없고 밤에는 사용자가 고른 세기(0.65)까지만 어두워진다', () => {
   for (const h of [8, 10, 12, 14, 16]) assert.equal(dayTint(h * 60).a, 0, `${h}시`);
-  for (const h of [21, 23, 0, 2, 4]) { const t = dayTint(h * 60); assert.ok(Math.abs(t.a - 0.42) < 1e-9, `${h}시`); assert.equal(t.lamp, 1); }
-  for (let m = 0; m <= 24 * 60; m += 5) { const t = dayTint(m); assert.ok(t.a >= 0 && t.a <= 0.42 + 1e-9 && t.lamp >= 0 && t.lamp <= 1, `${m}분`); }
+  for (const h of [21, 23, 0, 2, 4]) { const t = dayTint(h * 60); assert.ok(Math.abs(t.a - 0.65) < 1e-9, `${h}시`); assert.equal(t.lamp, 1); }
+  for (let m = 0; m <= 24 * 60; m += 5) { const t = dayTint(m); assert.ok(t.a >= 0 && t.a <= 0.65 + 1e-9 && t.lamp >= 0 && t.lamp <= 1, `${m}분`); }
+  // 저녁에는 시간이 갈수록 어두워지기만 하고(16:30 → 21:00), 새벽에는 밝아지기만 한다(04:30 → 07:30)
+  for (let m = 16 * 60 + 30; m < 21 * 60; m++) assert.ok(dayTint(m + 1).a >= dayTint(m).a - 1e-9, `저녁 ${m}분`);
+  for (let m = 4 * 60 + 30; m < 7 * 60 + 30; m++) assert.ok(dayTint(m + 1).a <= dayTint(m).a + 1e-9, `새벽 ${m}분`);
+  // 해 진 뒤(18:45)의 빛깔은 어두운 보랏빛이다: 밝은 분홍빛이면 세기를 올려도 화면이 어두워지지 않고 물들기만 한다
+  { const t = dayTint(18 * 60 + 45); assert.ok(Math.max(t.r, t.g, t.b) <= 120, '해 진 뒤의 빛깔이 밝다'); }
   assert.equal(isNight(22 * 60), true);
   assert.equal(isNight(12 * 60), false);
   assert.equal(isNight(18 * 60), false, '노을 때는 아직 밤 곡이 아니다');
