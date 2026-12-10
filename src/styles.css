@@ -595,6 +595,7 @@ body.mobile #mafia-meet .cards { grid-template-columns: repeat(2, 1fr); gap: 8px
 /* ---- 2026-11-24: 폰의 📺 · 🏁 버튼, 영상을 위에 붙였을 때의 배치, 낚시 대회 점수판 ---- */
 /* 🏁 버튼을 누른 채 아래로 내리면(고정) 빛깔이 바뀐다 */
 #mbtns button.score.pin { background: rgba(255, 216, 77, 0.75); }
+#mbtns button.kill { background: rgba(190, 50, 50, 0.62); border-color: rgba(255, 150, 150, 0.8); } /* 마피아가 처치할 수 있을 때의 밀치기 버튼 (🔪. 2026-12-10) */
 /* 세로가 짧은 폰: 버튼이 일곱 개까지 늘어나므로 조금 줄인다 (위쪽 버튼 줄과 겹치지 않게) */
 @media (max-height: 640px) {
   body.mobile #mbtns { gap: 6px; }

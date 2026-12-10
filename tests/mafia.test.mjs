@@ -404,3 +404,58 @@ test('직업 공개: 추방으로 판이 끝나도 회의 결과를 6초 다 보
   assert.equal(end.win, 'c');
   assert.deepEqual(end.m, { a: true });
 });
+
+test('처치는 E, 신고는 F: 마피아의 F 에는 처치가 없고, 옆(대각선 포함)에 산 참가자가 있을 때만 E 가 처치다 (2026-12-10 건의)', async () => {
+  const { mgr, w, toasts } = setup({ role: 'm' });
+  Object.assign(w.me, { x: 30, y: 30 });
+  assert.equal(mgr.killTarget(), null, '옆에 아무도 없다 (다들 (50,30) 에 있다)');
+  Object.assign(w.players.get('b'), { x: 31, y: 31 });
+  assert.deepEqual(mgr.killTarget(), { uid: 'b', nick: 'b' }, '대각선 옆');
+  assert.equal(mgr.action(), null, 'F 에는 처치가 없다 (전에는 여기서 처치가 나왔다)');
+  // 시체가 옆에 있을 때: F 는 신고, E 는 처치 (전에는 F 하나라 신고가 먼저 나가서 처치할 수 없었다)
+  mgr.game.players.c.alive = false;
+  mgr.game.bodies = { c: { x: 29, y: 30, a: 'm01', n: 'c', at: 1 } };
+  assert.equal(mgr.action()?.kind, 'report');
+  assert.equal(mgr.killTarget()?.uid, 'b');
+  mgr.game.bodies = null;
+  // 미션 자리 옆: F 는 미션인 척, E 는 처치
+  Object.assign(w.me, { x: 9, y: 10 }); Object.assign(w.players.get('b'), { x: 8, y: 10 });
+  assert.equal(mgr.action()?.kind, 'task'); assert.equal(mgr.action().fake, true);
+  assert.equal(mgr.killTarget()?.uid, 'b');
+  // 안 되는 사람: 두 칸 밖 · 같은 칸 · 죽은 사람 · 다른 맵에 있는 사람 · 구경꾼 (구경꾼에게 누른 E 는 보통 밀치기다)
+  Object.assign(w.players.get('b'), { x: 11, y: 10 }); assert.equal(mgr.killTarget(), null, '두 칸 밖');
+  Object.assign(w.players.get('b'), { x: 9, y: 10 }); assert.equal(mgr.killTarget(), null, '같은 칸');
+  Object.assign(w.players.get('b'), { x: 50, y: 30 });
+  Object.assign(w.players.get('c'), { x: 10, y: 9 }); assert.equal(mgr.killTarget(), null, '죽은 사람');
+  Object.assign(w.players.get('d'), { x: 8, y: 11 });
+  w.onMyMap = () => false; assert.equal(mgr.killTarget(), null, '다른 맵에 있는 사람');
+  w.onMyMap = () => true; assert.equal(mgr.killTarget()?.uid, 'd');
+  Object.assign(w.players.get('d'), { x: 50, y: 30 });
+  w.players.set('z', { uid: 'z', x: 9, y: 11, st: { n: 'z' } }); assert.equal(mgr.killTarget(), null, '구경꾼');
+  Object.assign(w.players.get('d'), { x: 8, y: 11 });
+  // 안 되는 때: 회의 중 · 기본 맵 밖 · 유령 · 시민 · 끝난 판
+  mgr.game.meet = { by: 'a', kind: 'button', at: 1 }; assert.equal(mgr.killTarget(), null, '회의 중'); mgr.game.meet = null;
+  w.mapId = 'club'; assert.equal(mgr.killTarget(), null, '기본 맵 밖'); w.mapId = 'main';
+  mgr.game.players.me.alive = false; assert.equal(mgr.killTarget(), null, '유령'); mgr.game.players.me.alive = true;
+  mgr.role = 'c'; assert.equal(mgr.killTarget(), null, '시민'); mgr.role = 'm';
+  mgr.game.st = 'end'; assert.equal(mgr.killTarget(), null, '끝난 판'); mgr.game.st = 'play';
+  // 처치하면 30초를 기다린다. 그동안에도 E 는 처치 키다: 안내만 하고 아무것도 쓰지 않는다 (밀치기로 넘어가지 않는다)
+  FB.updates.length = 0;
+  assert.equal(await mgr.kill('d'), true);
+  assert.equal(FB.updates.length, 1); assert.equal(FB.updates[0]['mafia/game/players/d/alive'], false);
+  mgr.game.players.d.alive = false;
+  Object.assign(w.players.get('b'), { x: 10, y: 9 });
+  assert.equal(mgr.killTarget()?.uid, 'b', '대기 시간 중에도 처치 대상은 그대로 나온다');
+  assert.equal(await mgr.kill('b'), false);
+  assert.equal(FB.updates.length, 1, '대기 시간 중에는 쓰지 않는다');
+  assert.ok(toasts.some((t) => t.includes('처치는 30초 뒤에')));
+  // 화면: E(밀치기 키·폰의 밀치기 버튼)가 처치로 가고, F 안내에는 처치가 없다. 폰은 처치할 수 있을 때만 밀치기 버튼이 바뀐다
+  const read = (f) => readFileSync(new URL(f, import.meta.url), 'utf8');
+  const world = read('../src/game/world.ts');
+  assert.ok(world.includes('if (id === 10 && this.mafia.killTarget()) { void this.mafiaKill(); return; }'), '날라차기·밀치기보다 먼저 본다');
+  assert.ok(!world.includes('F 처치'), 'F 안내에 처치가 없다');
+  assert.ok(world.includes('this.hud.setKillBtn(!!this.mafia.killTarget());'));
+  assert.ok(!read('../src/game/mafia.ts').includes("kind: 'kill'"), 'F 의 행동(action)에 처치가 없다');
+  assert.ok(read('../src/game/ui.ts').includes("this.pushBtn.textContent = on ? '🔪' : '👊';"));
+  assert.ok(!read('../src/game/mafiaui.ts').includes('옆에서 F)'), '설명 글의 처치도 E 다');
+});

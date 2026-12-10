@@ -356,6 +356,14 @@ export class Hud {
   readonly mobile = isMobile();
   private tvBtn: HTMLElement | null = null;    // 폰의 📺 버튼 (쓸 수 있을 때만 보인다: 클럽 안이거나 마와폰 보유)
   private scoreBtn: HTMLElement | null = null; // 폰의 🏁 버튼 (낚시 대회 중에만 보인다)
+  private pushBtn: HTMLElement | null = null;  // 폰의 👊 밀치기 버튼. 마피아가 처치할 수 있을 때는 🔪 로 바뀐다 (2026-12-10. 누르면 world.userEmote 가 처치로 보낸다)
+  private killOn = false;
+  setKillBtn(on: boolean): void {
+    if (!this.pushBtn || on === this.killOn) return;
+    this.killOn = on;
+    this.pushBtn.textContent = on ? '🔪' : '👊'; this.pushBtn.title = on ? '처치' : '밀치기';
+    this.pushBtn.classList.toggle('kill', on);
+  }
   setTvBtn(on: boolean): void { if (this.tvBtn) this.tvBtn.style.display = on ? '' : 'none'; }
   setScoreBtn(on: boolean): void { if (this.scoreBtn) this.scoreBtn.style.display = on ? '' : 'none'; }
 
@@ -528,7 +536,7 @@ export class Hud {
     scB.addEventListener('pointermove', (e) => { if (e.pointerId !== scId) return; const pin = e.clientY - scY > 36; if (pin !== scPin) { scPin = pin; scB.classList.toggle('pin', pin); } });
     const scEnd = (e: PointerEvent) => { if (e.pointerId !== scId) return; scId = null; scB.classList.remove('pin'); if (scPin && e.type === 'pointerup') h.boardPin(); h.boardHold(false); };
     scB.addEventListener('pointerup', scEnd); scB.addEventListener('pointercancel', scEnd);
-    this.tvBtn = tvB; this.scoreBtn = scB;
+    this.tvBtn = tvB; this.scoreBtn = scB; this.pushBtn = pushB;
     btns.append(scB, tvB, tB, pullB, pushB, fB, rB);
     const eWrap = el('div', { id: 'mbtn-emote' });
     eWrap.append(eB);

@@ -519,6 +519,7 @@ export class World implements WorldCtx {
     this.home.tick(now);
     this.syncCasinoPanel();
     this.mafia.tick(now);
+    this.hud.setKillBtn(!!this.mafia.killTarget()); // 폰: 처치할 수 있을 때만 밀치기 버튼이 🔪 로 바뀐다
     this.engine.setViewCap(this.mafia.inPlay() ? MAFIA_VIEW : null); // 마피아 게임 중의 살아 있는 참가자: 보이는 범위에 한도 (브라우저 배율을 줄여 맵 전체를 보지 못하게. 2026-11-28 건의)
     if (this.winter.active && now - this.lastSnowSync > 5000) { this.lastSnowSync = now; this.syncSnowmen(); }
     if (now - this.lastMafiaHud > 250) { this.lastMafiaHud = now; this.mafiaHud.update(); }
@@ -1493,10 +1494,9 @@ export class World implements WorldCtx {
       return { x: this.sitAt.x, y: this.sitAt.y - 1, text: 'F 일어나기', kind: 'sitting' };
     }
     if (this.mapId === CLUB_MAP_ID && this.dj.atBooth()) { const d = djDeckFor(me.x, me.y) || { x: me.x, y: me.y + 1 }; return { x: d.x, y: d.y, text: 'F 노래 예약', kind: 'dj' }; } // DJ 기계의 사방에서 (2026-11-20 밤)
-    // 마피아 게임 중 참가자: 처치·미션·신고·소집이 F 를 우선 차지한다
+    // 마피아 게임 중 참가자: 미션·신고·소집이 F 를 우선 차지한다 (처치는 E 키다: 그 안내는 shownHint 가 따로 얹는다)
     const ma = this.mafia.action();
     if (ma) {
-      if (ma.kind === 'kill') return { x: me.x, y: me.y - 1, text: `F 처치: ${ma.nick}`, kind: 'mafia' };
       if (ma.kind === 'report') return { x: me.x, y: me.y - 1, text: `F 시체 신고 (${ma.nick})`, kind: 'mafia' };
       if (ma.kind === 'button') return { x: me.x, y: me.y - 1, text: 'F 긴급 소집 (1회)', kind: 'mafia' };
       if (ma.kind === 'fire') return { x: ma.spot.x, y: ma.spot.y - 1, text: this.mafia.holdingFire() ? '불 끄는 중… 움직이지 마세요' : 'F 불 끄기 (3초 버티기)', kind: 'mafia' };
@@ -1570,7 +1570,17 @@ export class World implements WorldCtx {
     return null;
   }
   // 화면에 그릴 안내: 글이 없는 것(나무 캐는 중)은 그리지 않는다
-  private shownHint(): ReturnType<World['canvasHint']> { if (this.photoHide) return null; const ch = this.canvasHint(); return ch && ch.text ? ch : null; } // 사진을 찍는 그 한 장에는 안내 글자를 그리지 않는다
+  // 화면에 그릴 안내 글자. 사진을 찍는 그 한 장에는 그리지 않는다
+  private shownHint(): { x: number; y: number; text: string; sub?: string } | null { return this.photoHide ? null : this.hintNow(); }
+  // 지금의 안내 글자 (캔버스의 글자와 화면 아래 안내 줄이 같이 쓴다).
+  // 마피아의 처치 안내("E 처치: 닉")는 여기서 얹는다 (2026-12-10): canvasHint 에 넣으면 F 가 그쪽으로 가 버린다. F 안내가 같이 있으면 둘째 줄(sub)로, 없으면 혼자 내 머리 위에
+  private hintNow(): { x: number; y: number; text: string; sub?: string } | null {
+    const ch = this.canvasHint(), main = ch && ch.text ? ch : null;
+    const kt = this.mafia.killTarget();
+    if (!kt) return main;
+    const kill = `${this.hud.mobile ? '🔪' : 'E'} 처치: ${kt.nick}`;
+    return main ? { x: main.x, y: main.y, text: main.text, sub: kill } : { x: this.me.x, y: this.me.y - 1, text: kill };
+  }
   private updateHint(): void {
     let hint: string | null = null;
     const me = this.me;
@@ -1579,7 +1589,7 @@ export class World implements WorldCtx {
       const z = this.roomMgr.zoneOf(me.roomId);
       const n = rs?.members ? Object.keys(rs.members).length : 1;
       hint = this.hud.mobile ? null : `${z?.label || '방'} ${n}/${z?.cap || '?'} · 오른쪽 판에서 ${me.roomId === DRAW_ROOM ? '진행 · 정답은 채팅으로' : '배팅'} · 나가려면 판의 나가기${me.roomId === 'poker' || me.roomId === DRAW_ROOM ? '' : ' (F 로 판 열기/닫기)'}`; // 모바일은 판이 화면을 덮는다
-    } else { const ch = this.canvasHint(); if (ch && ch.text) hint = ch.text; }
+    } else { const h = this.hintNow(); if (h) hint = h.sub ? `${h.sub} · ${h.text}` : h.text; }
     if (hint !== this.lastHint) { this.lastHint = hint; this.hud.setHint(hint); }
   }
   // 방 안에 있는 동안 그 방의 판을 띄운다 (나가면 닫힘). F 로 잠깐 닫을 수 있다. 방 id 마다 판이 정해져 있다: casino 경마분점(마권 판 분점 모드) · slots 슬롯 방 · poker 포커 방
@@ -1656,17 +1666,25 @@ export class World implements WorldCtx {
     const m = modal(`🎮 ${g.name}`, body, [{ label: '닫기', onClick: () => {} }]);
     a.addEventListener('click', () => m.close());
   }
-  // 마피아 F: 처치 / 미션 시작(누르고 있는 동안 tick 이 진행) / 신고 / 긴급 소집
+  // 마피아 F: 미션 시작(누르고 있는 동안 tick 이 진행) / 불 끄기 / 신고 / 긴급 소집. 처치는 E (mafiaKill)
   private async mafiaInteract(): Promise<void> {
     const a = this.mafia.action(); if (!a) return;
-    if (a.kind === 'kill') { if (await this.mafia.kill(a.uid)) { this.doEmote(10); this.toast(`🔪 ${a.nick} 처치`); } }
-    else if (a.kind === 'task') this.mafia.beginTask(a.spot, a.fake);
+    if (a.kind === 'task') this.mafia.beginTask(a.spot, a.fake);
     else if (a.kind === 'fire') this.mafia.beginFire(a.spot, a.i);
     else if (a.kind === 'report') { if (await this.mafia.report(a.uid)) this.toast('🩸 시체를 신고했습니다! 회의가 열립니다.'); }
     else if (a.kind === 'button') { if (modalOpen()) return; if (await confirmModal('긴급 소집을 할까요? 한 게임에 한 번만 쓸 수 있어요.')) { if (await this.mafia.callMeeting()) this.toast('🚨 긴급 소집!'); } }
   }
-  // 밀치기 키·버튼: 날라차기를 장착해 두었으면 그것으로, 아니면 보통 밀치기. 다른 곳이 부르는 doEmote(10)(마피아 처치 등)은 그대로 보통 동작이다
-  private userEmote(id: number): void { if (id === 10 && this.kickOn) void this.kick(); else this.doEmote(id); }
+  // 마피아 처치 (2026-12-10 건의 반영: F 에서 E 로 옮겼다. 폰은 밀치기 버튼이 🔪 로 바뀐다). 누를 사람은 MafiaMgr.killTarget 이 정한다
+  private async mafiaKill(): Promise<void> {
+    const t = this.mafia.killTarget(); if (!t) return;
+    if (await this.mafia.kill(t.uid)) { this.doEmote(10); this.toast(`🔪 ${t.nick} 처치`); }
+  }
+  // 밀치기 키·버튼: 살아 있는 마피아이고 옆에 처치할 참가자가 있으면 처치 (대기 시간 중이면 안내만 하고 밀치기로 넘어가지 않는다).
+  // 그 밖에는 날라차기를 장착해 두었으면 그것으로, 아니면 보통 밀치기. 다른 곳이 부르는 doEmote(10)(마피아 처치 등)은 그대로 보통 동작이다
+  private userEmote(id: number): void {
+    if (id === 10 && this.mafia.killTarget()) { void this.mafiaKill(); return; }
+    if (id === 10 && this.kickOn) void this.kick(); else this.doEmote(id);
+  }
   kickOn = (() => { try { return localStorage.getItem('mv-kick') === '1'; } catch { return false; } })();
   setKick(on: boolean): void {
     this.kickOn = on;

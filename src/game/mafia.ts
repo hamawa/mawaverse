@@ -1,5 +1,5 @@
 // 마피아 (어몽어스식) 진행. 설계는 shared/mafia.ts 머리말 참고.
-// 참가자 공통: 로비 참가/탈퇴, 미션(F 5초), 시체 신고·긴급 소집, 투표, 유령 처리. 마피아: F 로 옆 사람 처치.
+// 참가자 공통: 로비 참가/탈퇴, 미션(F 5초), 시체 신고·긴급 소집, 투표, 유령 처리. 마피아: E(밀치기 키)로 옆 사람 처치 (2026-12-10 에 F 에서 옮겼다: killTarget).
 // 방장(또는 방장이 끊겼을 때 이어받은 사람): 시작(역할 배정), 회의 집계, 승패 판정, 종료 뒤 정리.
 import { ref, get, set, update, onValue, serverTimestamp } from 'firebase/database';
 import { db } from '../firebase/app';
@@ -16,7 +16,6 @@ import { sfx } from './audio';
 
 export interface TaskSpot { def: TaskDef; x: number; y: number }
 export type MafiaAction =
-  | { kind: 'kill'; uid: string; nick: string }
   | { kind: 'task'; spot: TaskSpot; fake: boolean }
   | { kind: 'report'; uid: string; nick: string }
   | { kind: 'fire'; spot: TaskSpot; i: number }
@@ -130,7 +129,20 @@ export class MafiaMgr {
   holding(): TaskSpot | null { return this.holdStart ? this.holdSpot : null; }
   killCooldownLeft(): number { return Math.max(0, KILL_CD_MS - (performance.now() - this.lastKill)); }
 
-  // 지금 F 로 할 수 있는 마피아 행동 (world.canvasHint 가 우선 사용)
+  // 지금 E(밀치기 키·폰의 밀치기 버튼)로 처치할 수 있는 사람 (2026-12-10 건의 반영). 살아 있는 마피아이고 옆(대각선 포함)에 산 참가자가 있을 때.
+  // 전에는 처치도 F 였다: 시체가 옆에 있으면 신고가 먼저라, 시체 옆에서 처치하려고 누른 F 가 회의를 열었다. 지금 F 에는 처치가 없다 (action).
+  // 처치 대기 시간 중에도 돌려준다: 그동안의 E 는 "N초 뒤에" 안내만 하고 밀치기로 넘어가지 않는다 (kill 이 알린다)
+  killTarget(): { uid: string; nick: string } | null {
+    const g = this.game, w = this.w, me = w.me;
+    if (!g || g.st !== 'play' || this.role !== 'm' || !this.isAlive(w.uid) || g.meet || w.mapId !== MAIN_MAP_ID) return null;
+    for (const rp of w.players.values()) {
+      const x = Math.round(rp.x), y = Math.round(rp.y);
+      if (!this.isAlive(rp.uid) || !w.onMyMap(rp.st) || x === me.x && y === me.y) continue;
+      if (Math.max(Math.abs(x - me.x), Math.abs(y - me.y)) <= 1) return { uid: rp.uid, nick: rp.st.n };
+    }
+    return null;
+  }
+  // 지금 F 로 할 수 있는 마피아 게임의 행동 (world.canvasHint 가 우선 사용). 처치는 여기 없다 (E: killTarget)
   action(): MafiaAction | null {
     const g = this.game, w = this.w, me = w.me;
     if (!g || g.st !== 'play' || !this.isParticipant(w.uid) || g.meet || w.mapId !== MAIN_MAP_ID) return null; // 미션·시체·소집 자리는 기본 맵 좌표
@@ -138,20 +150,12 @@ export class MafiaMgr {
     if (this.isAlive(w.uid)) {
       // 시체 신고
       for (const [uid, b] of Object.entries(g.bodies || {})) if (near(b.x, b.y)) return { kind: 'report', uid, nick: b.n };
-      // 불 끄기 (사보타지): 시민은 신고 다음으로 먼저. 마피아는 옆에 처치할 사람이 없을 때만 (끄는 척도 할 수 있다)
+      // 불 끄기 (사보타지): 신고 다음으로 먼저. 마피아도 끌 수 있다 (끄는 척)
       const fires = this.fireSpots();
       const fire = fires.findIndex((f) => !f.out && nearTaskSpot(me.x, me.y, f.spot.x, f.spot.y, f.spot.def.obj));
-      if (fire >= 0 && this.role !== 'm') return { kind: 'fire', spot: fires[fire].spot, i: fire };
+      if (fire >= 0) return { kind: 'fire', spot: fires[fire].spot, i: fire };
       // 긴급 소집 (게시판 옆, 1인 1회). 2026-11-10 분수 → 게시판 (분수는 미션 자리라 소집이 먼저 잡혀 미션을 못 했다). 불이 난 동안에는 못 한다
       if (this.board && !g.used?.[w.uid] && !fires.length && nearZone(this.board, me.x, me.y, 1)) return { kind: 'button' };
-      // 마피아: 옆의 산 참가자 처치
-      if (this.role === 'm') {
-        for (const rp of w.players.values()) {
-          if (!this.isAlive(rp.uid) || !w.onMyMap(rp.st) || Math.round(rp.x) === me.x && Math.round(rp.y) === me.y) continue;
-          if (near(Math.round(rp.x), Math.round(rp.y))) return { kind: 'kill', uid: rp.uid, nick: rp.st.n };
-        }
-      }
-      if (fire >= 0) return { kind: 'fire', spot: fires[fire].spot, i: fire };
     }
     // 미션 (유령도 가능). 마피아는 가짜 미션(동작만)
     const mine = g.tasks?.[w.uid] || {};

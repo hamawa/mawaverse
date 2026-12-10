@@ -1,5 +1,5 @@
 // 마피아 UI (2026-11-09): 로비 모달, 게임 중 상단 바(역할·미션·진행), 회의 판(토론·투표·결과), 종료 안내
-import { el } from '../shared/util';
+import { el, isMobile } from '../shared/util';
 import { modal, withCloseX, confirmModal } from './ui';
 import { getThumb, FRAME_W, FRAME_H } from './sprites';
 import { spriteTop } from './render';
@@ -49,7 +49,7 @@ export function openMafiaLobby(h: MafiaHost): void {
     const g = h.mafia.game;
     if (!g) {
       body.append(el('p', { class: 'muted', style: 'font-size:12px', text: '마피아의 사보타지: 🌫 안개(참가 인원 × 3초 동안 시민은 자기 둘레만 보인다) · 🔥 불 지르기(두 곳에 불. 60초 안에 둘 다 못 끄면 마피아 승리. 불 옆에서 F 3초). 마피아가 둘이면 서로 🔪 로 알아본다.' }));
-      body.prepend(el('p', { text: `어몽어스식 마피아. 마을 전체를 돌아다니며 시민은 미션 ${TASKS_PER_PLAYER}개(금색 테두리 오브젝트 옆에서 F 5초. 화면 밖이면 가장자리 화살표가 가리킨다), 마피아는 몰래 처치(옆에서 F). 시체를 보면 F 로 신고(신고된 시체는 사라짐), 광장 게시판에서 F 로 긴급 소집(1인 1회). 회의에서 과반 투표로 추방(한 사람에게 과반이 모이면 바로 결과가 나온다). 죽으면 유령이 되어 유령끼리만 보이고 채팅도 유령끼리만. 게임 중에는 모두 같은 걸음으로 걷고(달리기·펫 속도 없음), 참가자는 이름표 앞에 🕵 가 붙으며 구경꾼은 흐리게 보인다.` }));
+      body.prepend(el('p', { text: `어몽어스식 마피아. 마을 전체를 돌아다니며 시민은 미션 ${TASKS_PER_PLAYER}개(금색 테두리 오브젝트 옆에서 F 5초. 화면 밖이면 가장자리 화살표가 가리킨다), 마피아는 몰래 처치(옆에서 E. 폰은 👊 자리에 뜨는 🔪 버튼). 시체를 보면 F 로 신고(신고된 시체는 사라짐), 광장 게시판에서 F 로 긴급 소집(1인 1회). 회의에서 과반 투표로 추방(한 사람에게 과반이 모이면 바로 결과가 나온다). 죽으면 유령이 되어 유령끼리만 보이고 채팅도 유령끼리만. 게임 중에는 모두 같은 걸음으로 걷고(달리기·펫 속도 없음), 참가자는 이름표 앞에 🕵 가 붙으며 구경꾼은 흐리게 보인다.` }));
       body.append(el('p', { class: 'muted', text: `${MAFIA_MIN}~${MAFIA_MAX}명. 6명까지 마피아 1명, 7명부터 2명. 이긴 편은 각 💰50.` }));
       const b = el('button', { class: 'btn primary', text: '모집 시작 (내가 방장)' });
       b.onclick = async () => { b.disabled = true; if (await h.mafia.createLobby()) h.toast('🕵 모집을 시작했어요. 모두에게 알렸습니다.'); else { h.toast('이미 다른 게임이 있거나 만들지 못했어요.', true); b.disabled = false; } };
@@ -105,7 +105,7 @@ export class MafiaHud {
     // 아는 마피아는 따로 한 줄로 적는다 (2026-11-30 건의 "마피아끼리 서로 몰라요": 상태 글 끝에 붙여 두었더니 폰에서는 좁은 칸에 끼어 눈에 안 띄었다).
     // 마피아에게는 동료, 유령에게는 마피아 전원, 끝난 판에서는 모두에게 마피아 전원 (MafiaMgr.whoLine)
     const who = mf.whoLine();
-    const status = me.ghost ? '👻 유령 (미션은 계속 할 수 있어요)' : me.mafia ? `처치 ${mf.killCooldownLeft() > 0 ? Math.ceil(mf.killCooldownLeft() / 1000) + '초 뒤' : '가능 (옆에서 F)'}` : '오브젝트 옆에서 F 5초';
+    const status = me.ghost ? '👻 유령 (미션은 계속 할 수 있어요)' : me.mafia ? `처치 ${mf.killCooldownLeft() > 0 ? Math.ceil(mf.killCooldownLeft() / 1000) + '초 뒤' : `가능 (옆에서 ${isMobile() ? '🔪' : 'E'})`}` : '오브젝트 옆에서 F 5초';
     // 사보타지 (2026-11-20): 걸려 있으면 모두에게 한 줄, 살아 있는 마피아에게는 거는 버튼
     const sabSt = mf.sabNow(), sabSec = Math.ceil(mf.sabLeftMs() / 1000);
     const sabTxt = sabSt === 'fire' ? `🔥 불이야! ${sabSec}초 안에 두 곳을 꺼야 해요 · 꺼진 곳 ${mf.fireSpots().filter((f) => f.out).length}/2 (불 옆에서 F 3초)` : sabSt === 'fog' ? `🌫 안개 ${sabSec}초` : '';

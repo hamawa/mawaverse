@@ -93,7 +93,7 @@ export interface RenderState {
   rooms: Record<string, RoomState>;
   now: number;        // performance.now()
   serverNow: number;  // 서버 시각 (ms)
-  hint: { x: number; y: number; text: string } | null; // 상호작용 힌트 (타일 좌표)
+  hint: { x: number; y: number; text: string; sub?: string } | null; // 상호작용 힌트 (타일 좌표). sub: 둘째 줄 (마피아의 "E 처치: 닉". F 안내와 같이 뜰 때)
   bugs: BugView[];    // 내 화면의 벌레 (클라이언트 로컬)
   tosses: TossView[]; // 날아가는 말랑이
   bodies?: BodyView[]; // 마피아 시체
@@ -506,8 +506,13 @@ export function render(eng: Engine, st: RenderState): void {
     if (me && inRowBelow(me.x, me.y, st.hint.x, st.hint.y)) {
       // 내 아래 줄을 가리키는 안내 (남쪽을 보고 있다): 대상 칸 위에 그리면 내 캐릭터를 덮는다. 내 이름표 아래로 내린다 (대상 칸의 아래쪽보다 위로는 올리지 않는다)
       const [, tileBottom] = eng.worldToScreen(0, (st.hint.y + 1) * TILE);
-      drawLabel(ctx, st.hint.text, sx, Math.max(tileBottom - 4, stackBottom(me) + 22), '#ffe9a8', 'rgba(0,0,0,0.65)', 12);
-    } else drawLabel(ctx, st.hint.text, sx, sy - 10 * s, '#ffe9a8', 'rgba(0,0,0,0.65)', 12);
+      const hy = Math.max(tileBottom - 4, stackBottom(me) + 22);
+      drawLabel(ctx, st.hint.text, sx, hy, '#ffe9a8', 'rgba(0,0,0,0.65)', 12);
+      if (st.hint.sub) drawLabel(ctx, st.hint.sub, sx, hy + 20, '#ffe9a8', 'rgba(0,0,0,0.65)', 12); // 둘째 줄은 아래로 (위는 내 이름표다)
+    } else {
+      drawLabel(ctx, st.hint.text, sx, sy - 10 * s, '#ffe9a8', 'rgba(0,0,0,0.65)', 12);
+      if (st.hint.sub) drawLabel(ctx, st.hint.sub, sx, sy - 10 * s - 20, '#ffe9a8', 'rgba(0,0,0,0.65)', 12); // 둘째 줄은 위로
+    }
   }
   // 경마공원 출전마 이름표 ("3번 번개호"): 캐릭터 이름표와 같은 모양·자리(발밑). 바탕은 마번 고유 색(마권 판 번호와 같은 색). 사람 이름표가 위에 오도록 먼저 그린다
   if (st.derby) for (const t of derbyNameTags(st.derby)) {
