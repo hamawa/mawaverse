@@ -37,7 +37,7 @@ const filled = (b) => b.data.filter(Boolean).length;
 const sig = (b) => b.data.map((c) => c || '.').join(',');
 
 test('음식 캐릭터 둘째 묶음: 맨 뒤에 x73~x97 로 붙는다 (앞 번호는 그대로)', () => {
-  const tail = PRESETS.slice(172);
+  const tail = PRESETS.slice(172, 197); // 그 뒤(x98~)는 두더지다 (2026-12-10. tests/mine.test.mjs)
   assert.equal(tail.length, EXPECTED.length);
   tail.forEach((p, i) => {
     assert.equal(p.id, `x${73 + i}`);
@@ -50,7 +50,7 @@ test('음식 캐릭터 둘째 묶음: 맨 뒤에 x73~x97 로 붙는다 (앞 번�
 });
 
 test('음식 캐릭터 둘째 묶음: 모든 방향·걸음·포즈를 그리고, 얼굴은 앞·옆에만 있다', () => {
-  for (const p of PRESETS.slice(172)) {
+  for (const p of PRESETS.slice(172, 197)) {
     for (const dir of [0, 1, 3]) for (let frame = 0; frame < 4; frame++) for (const pose of POSES) {
       const b = drawCreature(p.params, dir, frame, pose);
       assert.equal(b.w, FRAME_W); assert.equal(b.h, FRAME_H);
@@ -68,7 +68,7 @@ test('음식 캐릭터 둘째 묶음: 모든 방향·걸음·포즈를 그리고
 test('음식 캐릭터 둘째 묶음: 종마다 그림이 따로 있다 (모르는 종의 기본 그림으로 떨어지지 않는다)', () => {
   const plain = sig(drawCreature({ kind: 'creature', species: '-', c1: '#e23b3b', c2: '#4d9a3a', c3: '#6b4423', eye: '#2b2b2b' }, 0, 0, 'none'));
   const seen = new Map();
-  for (const p of PRESETS.slice(172)) {
+  for (const p of PRESETS.slice(172, 197)) {
     const s = sig(drawCreature(p.params, 0, 0, 'none'));
     assert.notEqual(sig(drawCreature({ ...p.params, species: '-' }, 0, 0, 'none')), s, `${p.name}: 기본 그림과 같다`);
     assert.ok(!seen.has(s), `${p.name} 와 ${seen.get(s)} 의 그림이 같다`);

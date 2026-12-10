@@ -639,6 +639,23 @@ export function drawCreature(p: CreatureParams, dir: Dir, frame: number, pose: P
       if (back) { b.rect(11, hy + 3, 2, 12, c1d); b.rect(11, by + 2, 2, 7, c1d); b.circle(12, by + 10, 1.5, c2); }
       break;
     }
+    case 'mole': {
+      // 두더지 (2026-12-10 건의 반영). c1 털 · c2 주둥이·배 · c3 코·앞발·발(분홍). 귀가 없고, 주둥이가 앞으로 나왔고, 땅 파는 앞발이 크다 (흰 점은 발톱)
+      headBody(); feet(c3);
+      const la = step === 1 ? -1 : 0, ra = step === -1 ? -1 : 0; // 걸을 때 앞발이 번갈아 올라간다
+      if (front || back) {
+        b.rect(3, by + 5 + la, 3, 3, c3); b.rect(18, by + 5 + ra, 3, 3, c3);
+        dots([[3, by + 8 + la], [5, by + 8 + la], [18, by + 8 + ra], [20, by + 8 + ra]], '#ffffff');
+      }
+      if (side) { b.rect(6, by + 5 + la, 3, 3, c3); dots([[6, by + 8 + la], [8, by + 8 + la]], '#ffffff'); }
+      eyes(9, hy + 6, 14);
+      if (front) { b.ellipse(12, hy + 12, 4, 3, c2); b.rect(11, hy + 10, 2, 2, c3); mouth(11, hy + 13, c1d); }
+      if (side) { b.ellipse(5, hy + 11, 4, 2.5, c2); b.rect(1, hy + 10, 2, 2, c3); mouth(7, hy + 13, c1d); }
+      if (front) b.ellipse(12, by + 8, 4, 3, c2);
+      if (side) b.rect(19, by + 9, 3, 1, c3);
+      if (back) b.rect(11, by + 11, 2, 3, c3);
+      break;
+    }
     default: {
       headBody(); feet(c1); eyes(9, hy + 7, 14); mouth(11, hy + 11, c1d);
     }

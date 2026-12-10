@@ -154,6 +154,9 @@ const FOODS2: [string, string, [string, string, string]][] = [
   ['soju', '소주', ['#4bb06a', '#eef5ee', '#2c7a3f']],
 ];
 FOODS2.forEach(([species, name, [c1, c2, c3]], i) => PRESETS.push({ id: `x${73 + i}`, group: 'x', name, params: { kind: 'creature', species, c1, c2, c3, eye: '#2b2b2b' } }));
+// 두더지 (2026-12-10 게시판 건의 "두더지 스킨 / 펫?"). 위와 같은 이유로 맨 뒤에 새 id(x98·x99)로 붙인다. 갈색은 두더지 잡기 오락기의 두더지 빛깔이다
+const MOLES: [string, [string, string, string]][] = [['갈색', ['#8b5a2b', '#ecd2a8', '#f2a0a8']], ['회색', ['#6f6873', '#ded6da', '#f2a0a8']]];
+MOLES.forEach(([label, [c1, c2, c3]], i) => PRESETS.push({ id: `x${98 + i}`, group: 'x', name: `두더지 ${label}`, params: { kind: 'creature', species: 'mole', c1, c2, c3, eye: '#2b2b2b' } }));
 
 const byId = new Map(PRESETS.map((p) => [p.id, p]));
 export function presetById(id: string): Preset { return byId.get(id) || PRESETS[0]; }

@@ -106,6 +106,12 @@ export const PET_GOODS: ShopItem[] = [
   { id: 'petturtle', kind: 'pet', name: '거북이', price: 5000, icon: '🐢', desc: PET_DESC },
   { id: 'pethamster', kind: 'pet', name: '햄스터', price: 5000, icon: '🐹', desc: PET_DESC }, // 2026-11-16 건의 반영
   { id: 'petparrot', kind: 'pet', name: '앵무새', price: 5000, icon: '🦜', desc: PET_DESC + ' 주인이 한 말을 따라 해요.' }, // 2026-11-19 사용자 요청
+  // 2026-12-10 건의 반영 다섯 마리 (저장소 주인이 낸 여덟 가운데 그리기 쉬운 넷 + 두더지). 두더지는 이모지가 없어 굴(🕳)로 적는다
+  { id: 'petmole', kind: 'pet', name: '두더지', price: 5000, icon: '🕳', desc: PET_DESC },
+  { id: 'pethedgehog', kind: 'pet', name: '고슴도치', price: 5000, icon: '🦔', desc: PET_DESC },
+  { id: 'petpenguin', kind: 'pet', name: '펭귄', price: 5000, icon: '🐧', desc: PET_DESC },
+  { id: 'petraccoon', kind: 'pet', name: '너구리', price: 5000, icon: '🦝', desc: PET_DESC },
+  { id: 'petbat', kind: 'pet', name: '박쥐', price: 5000, icon: '🦇', desc: PET_DESC },
   { id: 'petginger', kind: 'pet', name: '진저브레드', price: 20000, icon: '🍪', desc: PET_DESC + ' 크리스마스 한정.' }, // 2026-12-01 (XMAS_IDS. 저장소 주인이 직접 그린 그림. 지갑 px·규칙 생성기 PET_IDS)
 ];
 // 펫 꾸미기 (2026-11-20 건의): 펫 모자(착용 칸 ph)·펫 안경(pg). 데리고 다니는 펫이 쓴다. 그림은 cosmetics.ts drawPetHat·drawPet

@@ -19,7 +19,7 @@ const priceB = `root.child('config/prices/' + newData.child('b').val()).val()`;
 const sameAr = `${n('ar')} == ${d('ar')}`, sameAb = `${n('ab')} == ${d('ab')}`, baitNoUp = `${n('bait')} <= ${d('bait')}`;
 const bIs = (id) => `newData.child('b').val() == '${id}'`;
 // 펫 종류 (shared/shop.ts 의 PET_IDS 와 같아야 한다). 먹이 쓰기에서 pp 에 적은 펫만 px 가 오르고 나머지는 그대로
-const PET_IDS = ['petdog', 'petcat', 'petchick', 'petrabbit', 'petslime', 'petturtle', 'pethamster', 'petparrot', 'petginger'];
+const PET_IDS = ['petdog', 'petcat', 'petchick', 'petrabbit', 'petslime', 'petturtle', 'pethamster', 'petparrot', 'petmole', 'pethedgehog', 'petpenguin', 'petraccoon', 'petbat', 'petginger'];
 const PET_FOOD_STEP = 4;  // 먹이 하나마다 다음 먹이 +4 코인 (shared/shop.ts 의 PET_FOOD_STEP 과 같아야 한다)
 const ROULETTE_MAX = 20000; // 룰렛 한 번의 최고 당첨 (shared/roulette.ts 의 ROULETTE_MAX 와 같아야 한다. tests/ambience.test.mjs 가 대조)
 const pxSame = PET_IDS.map((id) => `${n('px/' + id)} == ${d('px/' + id)}`).join(' && ');

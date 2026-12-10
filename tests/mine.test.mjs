@@ -413,6 +413,25 @@ test('펫 목록이 규칙 생성기와 같고, 햄스터 캐릭터는 기존 �
   assert.ok(rules.includes("px/pethamster"), '규칙 원본에 새 펫이 들어 있어야 한다 (node tools/gen-rules.cjs final)');
   assert.ok(PET_IDS.includes('petparrot') && rules.includes("px/petparrot"), '앵무새도 규칙 원본에 들어 있어야 한다');
   assert.ok(PET_IDS.includes('petginger') && rules.includes("px/petginger"), '진저브레드도 규칙 원본에 들어 있어야 한다');
+  // 2026-12-10 건의 반영 다섯 마리: 목록 · 값(보통 펫과 같다) · 규칙 원본 · 그림(눈이 가장 어두운 빛깔이고 한 줄에 둘: 안경·모자 자리의 기준)
+  const cos = readFileSync(new URL('../src/game/cosmetics.ts', import.meta.url), 'utf8').replace(/\r/g, '');
+  for (const id of ['petmole', 'pethedgehog', 'petpenguin', 'petraccoon', 'petbat']) {
+    assert.ok(PET_IDS.includes(id) && itemById(id)?.kind === 'pet' && itemById(id).price === 5000, id);
+    assert.ok(rules.includes(`px/${id}`), `${id}: 규칙 원본에 없다 (node tools/gen-rules.cjs final)`);
+    const from = cos.indexOf(`  ${id}: { pal: {`); assert.ok(from > 0, `${id}: 그림이 없다`);
+    const block = cos.slice(from, cos.indexOf('  ] },', from));
+    const pal = Object.fromEntries([...block.slice(0, block.indexOf('rows:')).matchAll(/(\w): '(#[0-9a-f]{6})'/g)].map((m) => [m[1], m[2]]));
+    const rows = [...block.slice(block.indexOf('rows:')).matchAll(/'([^']+)'/g)].map((m) => m[1]);
+    assert.equal(rows.length, 10, `${id}: 열 줄`);
+    for (const r of rows) { assert.equal(r.length, 12, `${id}: 한 줄 12칸 (${r})`); for (const ch of r) assert.ok(ch === '.' || pal[ch], `${id}: 빛깔표에 없는 글자 ${ch}`); }
+    const lum = (hex) => { const n = parseInt(hex.slice(1), 16); return ((n >> 16) & 255) * 0.3 + ((n >> 8) & 255) * 0.59 + (n & 255) * 0.11; };
+    const dark = Object.entries(pal).sort((a, b) => lum(a[1]) - lum(b[1]))[0][0];
+    assert.equal(dark, 'k', `${id}: 눈(k)이 가장 어두운 빛깔이어야 한다`);
+    const eyeRow = rows.findIndex((r, i) => i >= 1 && i < 7 && [...r].filter((c) => c === 'k').length >= 2);
+    assert.ok(eyeRow >= 1, `${id}: 위쪽 일곱 줄 안에 눈 둘`);
+    const xs = [...rows[eyeRow]].map((c, i) => (c === 'k' ? i : -1)).filter((i) => i >= 0);
+    assert.ok(xs[xs.length - 1] - xs[0] >= 3, `${id}: 두 눈이 세 칸 넘게 떨어져 있다`);
+  }
   const { PRESETS, presetById } = await import('../src/game/sprites/presets.ts');
   assert.ok(PRESETS.slice(0, 150).every((p) => p.params.kind !== 'creature' || p.params.species !== 'hamster'), '앞 150종은 그대로');
   assert.deepEqual(PRESETS.slice(150, 153).map((p) => [p.id, p.params.species]), [['x51', 'hamster'], ['x52', 'hamster'], ['x53', 'hamster']]);
@@ -421,7 +440,19 @@ test('펫 목록이 규칙 생성기와 같고, 햄스터 캐릭터는 기존 �
   // 직접 그린 캐릭터 6종 (2026-12-02 기여자 PR #8): 음식 뒤에 x62~x67. 개수 확인은 PR 이 지운 것을 되살렸다 (목록이 늘면 숫자를 고칠 것)
   // 시트로 받은 캐릭터 5종 (2026-12-03): 그 뒤에 x68~x72
   // 음식·술 캐릭터 둘째 묶음 25종 (2026-12-04): 그 뒤에 x73~x97 (자세한 시험은 tests/sprites-food.test.mjs)
-  assert.equal(PRESETS.length, 197);
+  // 두더지 2종 (2026-12-10 건의 반영): 그 뒤에 x98·x99
+  assert.equal(PRESETS.length, 199);
+  assert.deepEqual(PRESETS.slice(197).map((p) => [p.id, p.params.species, p.name]), [['x98', 'mole', '두더지 갈색'], ['x99', 'mole', '두더지 회색']]);
+  {
+    // 두더지: 모든 방향·걸음을 그리고, 눈은 앞·옆에만, 기본 그림(모르는 종)과 다르다
+    const { drawCreature } = await import('../src/game/sprites/creature.ts');
+    const mole = presetById('x98').params, sig = (b) => b.data.map((c) => c || '.').join('');
+    for (const dir of [0, 1, 3]) for (let frame = 0; frame < 4; frame++) for (const pose of ['none', 'laugh', 'jump', 'heart']) assert.ok(drawCreature(mole, dir, frame, pose).data.filter(Boolean).length > 120);
+    assert.ok(drawCreature(mole, 0, 0, 'none').data.includes('#2b2b2b') && drawCreature(mole, 1, 0, 'none').data.includes('#2b2b2b'), '앞·옆에 눈');
+    assert.ok(!drawCreature(mole, 3, 0, 'none').data.includes('#2b2b2b'), '뒤에는 눈이 없다');
+    assert.notEqual(sig(drawCreature(mole, 0, 0, 'none')), sig(drawCreature({ ...mole, species: '-' }, 0, 0, 'none')), '기본 그림으로 떨어지지 않는다');
+    assert.notEqual(sig(drawCreature(mole, 0, 0, 'none')), sig(drawCreature({ ...mole, species: 'hamster' }, 0, 0, 'none')));
+  }
   assert.deepEqual(PRESETS.slice(161, 172).map((p) => [p.id, p.params.kind, p.params.id]), [['x62', 'custom', 'armor'], ['x63', 'custom', 'diver'], ['x64', 'custom', 'post'], ['x65', 'custom', 'fox'], ['x66', 'custom', 'keeper'], ['x67', 'custom', 'croc'],
     ['x68', 'custom', 'raccoon'], ['x69', 'custom', 'shark'], ['x70', 'custom', 'sunfish'], ['x71', 'custom', 'snowman'], ['x72', 'custom', 'nugget']]);
   assert.equal(new Set(PRESETS.map((p) => p.id)).size, PRESETS.length);

@@ -553,7 +553,7 @@ export const CLUB_SEATS: readonly { x: number; y: number; n: 2 | 4 }[] = [
   { x: 3, y: 4, n: 4 }, { x: 3, y: 7, n: 2 }, { x: 3, y: 9, n: 4 }, { x: 3, y: 12, n: 2 },
   { x: 18, y: 5, n: 2 }, { x: 18, y: 7, n: 4 }, { x: 18, y: 10, n: 2 }, { x: 18, y: 12, n: 4 },
 ];
-export const CLUB_DANCERS: readonly { x: number; y: number }[] = [{ x: 7, y: 6 }, { x: 10, y: 5 }, { x: 14, y: 6 }, { x: 8, y: 9 }, { x: 12, y: 8 }, { x: 14, y: 9 }, { x: 11, y: 10 }, { x: 9, y: 7 }, { x: 12, y: 6 }]; // 맨 끝은 진저브레드 자리 (2026-12-01)
+export const CLUB_DANCERS: readonly { x: number; y: number }[] = [{ x: 7, y: 6 }, { x: 10, y: 5 }, { x: 14, y: 6 }, { x: 8, y: 9 }, { x: 12, y: 8 }, { x: 14, y: 9 }, { x: 11, y: 10 }, { x: 9, y: 7 }, { x: 12, y: 6 }, { x: 6, y: 8 }, { x: 15, y: 7 }, { x: 10, y: 8 }, { x: 7, y: 10 }, { x: 13, y: 10 }]; // 자리 순서 = 펫 목록(PET_IDS) 순서. 끝의 다섯은 2026-12-10 에 펫 다섯 마리를 더하며 넣었다
 // DJ 기계에 닿는 자리 (2026-11-20 밤, 사용자 요청: 사방에서. 전에는 탁자 뒤의 두 칸뿐이었다): 디제이 탁자(CLUB_DJ_DECK)의 위·아래·양옆 여섯 칸.
 // 여기 서서 F 를 누르면 노래 예약 창이 뜬다 (game/dj.ts). 규칙의 club/q 에 이 좌표가 글자로 들어 있다 (tests/ambience.test.mjs 가 대조)
 export const CLUB_DJ_DECK: readonly { x: number; y: number }[] = [{ x: 10, y: 2 }, { x: 11, y: 2 }];
