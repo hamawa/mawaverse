@@ -105,16 +105,16 @@ export function derbyForm(h: DerbyHorse, week: number): number {
 
 export interface DerbyJockey { id: number; name: string; skill: number; silk: { body: string; sleeve: string; cap: string } }
 export const DERBY_JOCKEYS: readonly DerbyJockey[] = [
-  { id: 0, name: '한도윤', skill: 0.95, silk: { body: '#d32f2f', sleeve: '#ffffff', cap: '#d32f2f' } },
-  { id: 1, name: '서지호', skill: 0.92, silk: { body: '#1565c0', sleeve: '#ffeb3b', cap: '#ffffff' } },
-  { id: 2, name: '문하준', skill: 0.88, silk: { body: '#2e7d32', sleeve: '#2e7d32', cap: '#fbc02d' } },
-  { id: 3, name: '배서연', skill: 0.86, silk: { body: '#6a1b9a', sleeve: '#f8bbd0', cap: '#6a1b9a' } },
-  { id: 4, name: '유태민', skill: 0.84, silk: { body: '#ff6f00', sleeve: '#212121', cap: '#ff6f00' } },
-  { id: 5, name: '노은채', skill: 0.82, silk: { body: '#ffffff', sleeve: '#c62828', cap: '#1565c0' } },
-  { id: 6, name: '구민혁', skill: 0.80, silk: { body: '#212121', sleeve: '#ffd54f', cap: '#212121' } },
-  { id: 7, name: '탁수아', skill: 0.78, silk: { body: '#00838f', sleeve: '#ffffff', cap: '#00838f' } },
-  { id: 8, name: '변재원', skill: 0.75, silk: { body: '#f9a825', sleeve: '#1b5e20', cap: '#f9a825' } },
-  { id: 9, name: '방예린', skill: 0.72, silk: { body: '#ad1457', sleeve: '#ad1457', cap: '#ffffff' } },
+  { id: 0, name: '민병관', skill: 0.95, silk: { body: '#d32f2f', sleeve: '#ffffff', cap: '#d32f2f' } },
+  { id: 1, name: '김은수', skill: 0.92, silk: { body: '#1565c0', sleeve: '#ffeb3b', cap: '#ffffff' } },
+  { id: 2, name: '나기봉', skill: 0.88, silk: { body: '#2e7d32', sleeve: '#2e7d32', cap: '#fbc02d' } },
+  { id: 3, name: '강호식', skill: 0.86, silk: { body: '#6a1b9a', sleeve: '#f8bbd0', cap: '#6a1b9a' } },
+  { id: 4, name: '변민석', skill: 0.84, silk: { body: '#ff6f00', sleeve: '#212121', cap: '#ff6f00' } },
+  { id: 5, name: '안상태', skill: 0.82, silk: { body: '#ffffff', sleeve: '#c62828', cap: '#1565c0' } },
+  { id: 6, name: '정태철', skill: 0.80, silk: { body: '#212121', sleeve: '#ffd54f', cap: '#212121' } },
+  { id: 7, name: '홍성빈', skill: 0.78, silk: { body: '#00838f', sleeve: '#ffffff', cap: '#00838f' } },
+  { id: 8, name: '이호창', skill: 0.75, silk: { body: '#f9a825', sleeve: '#1b5e20', cap: '#f9a825' } },
+  { id: 9, name: '김순찬', skill: 0.72, silk: { body: '#ad1457', sleeve: '#ad1457', cap: '#ffffff' } },
 ];
 
 export interface DerbyRunner {
