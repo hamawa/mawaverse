@@ -460,3 +460,69 @@ test('펫 목록이 규칙 생성기와 같고, 햄스터 캐릭터는 기존 �
   assert.equal(presetById('x01').params.species, 'cat');
   assert.equal(presetById('x50').params.species, 'ghost');
 });
+
+// ---- 캔 것 팔기 (2026-12-14, v91. src/shared/sell.ts, src/game/sell.ts) ----
+test('캔 것 팔기: 값·하루 한도·오늘 판 수 계산', async () => {
+  const S = await import('../src/shared/sell.ts');
+  const shop = await import('../src/shared/shop.ts');
+  // 저장소 주인이 고른 값: 금덩이 5코인 · 나무 10코인, 하루 금덩이 3,000개 · 나무 1,500개
+  assert.deepEqual([S.sellPrice('gold'), S.sellPrice('wood'), S.SELLS.gold.cap, S.SELLS.wood.cap], [5, 10, 3000, 1500]);
+  assert.equal(S.SELLS.gold.cap * S.sellPrice('gold') + S.SELLS.wood.cap * S.sellPrice('wood'), 30000, '다 팔면 하루 3만 코인');
+  assert.equal(S.sellPrice('gold', { sellgold: 7 }), 7, '가격표의 값이 우선 (관리자 설정에서 바꾼다)');
+  // 가격표에 두려고 품목 모양으로 적은 것이다: 보관함 품목이 아니고 팔 수도 없다
+  for (const it of [shop.SELL_GOLD, shop.SELL_WOOD]) assert.ok(shop.ALL_ITEMS.includes(it) && it.kind === 'use' && !shop.isOwnItem(it.id) && !shop.canSell(it), it.id);
+  // 하루는 한국 날짜 (서버 시각)
+  const DAY = S.sellDay(Date.UTC(2026, 11, 14, 3, 0, 0)); // 한국 시각 12/14 12:00
+  assert.equal(S.sellDay(Date.UTC(2026, 11, 14, 14, 59, 59)), DAY, '한국 시각 23:59 까지 같은 날');
+  assert.equal(S.sellDay(Date.UTC(2026, 11, 14, 15, 0, 0)), DAY + 86400000, '한국 시각 밤 12시에 넘어간다');
+  // 오늘 판 수: 날짜가 다르면 0, 이상한 값도 0
+  assert.equal(S.soldToday('gold', { d: DAY, g: 1200, w: 30 }, DAY), 1200);
+  assert.equal(S.soldToday('wood', { d: DAY, g: 1200, w: 30 }, DAY), 30);
+  assert.equal(S.soldToday('gold', { d: DAY - 86400000, g: 1200 }, DAY), 0);
+  for (const bad of [null, undefined, {}, { d: DAY, g: -5 }, { d: DAY, g: 'x' }, { d: DAY, g: NaN }]) assert.equal(S.soldToday('gold', bad, DAY), 0);
+  // 지금 팔 수 있는 수: 가진 수와 남은 한도 가운데 작은 쪽
+  assert.equal(S.sellRoom('gold', 5000, null, DAY), 3000);
+  assert.equal(S.sellRoom('gold', 800, null, DAY), 800);
+  assert.equal(S.sellRoom('gold', 5000, { d: DAY, g: 2900 }, DAY), 100);
+  assert.equal(S.sellRoom('gold', 5000, { d: DAY, g: 3000 }, DAY), 0);
+  assert.equal(S.sellRoom('gold', 5000, { d: DAY, g: 9999 }, DAY), 0, '한도를 넘은 기록이어도 0 아래로 가지 않는다');
+  assert.equal(S.sellRoom('wood', 2000, { d: DAY, g: 3000, w: 0 }, DAY), 1500, '금덩이 한도와 나무 한도는 따로');
+  // 단추의 수량: 100 · 1,000 가운데 되는 것과 전부
+  assert.deepEqual(S.sellChoices(0), []);
+  assert.deepEqual(S.sellChoices(60), [60]);
+  assert.deepEqual(S.sellChoices(100), [100]);
+  assert.deepEqual(S.sellChoices(1000), [100, 1000]);
+  assert.deepEqual(S.sellChoices(1913), [100, 1000, 1913]);
+  // 파는 계획: 받는 코인과 새 기록
+  assert.deepEqual(S.sellPlan('gold', 1000, 1913, null, DAY), { coins: 5000, mark: { d: DAY, g: 1000, w: 0 } });
+  assert.deepEqual(S.sellPlan('wood', 200, 300, { d: DAY, g: 1000, w: 100 }, DAY), { coins: 2000, mark: { d: DAY, g: 1000, w: 300 } });
+  assert.deepEqual(S.sellPlan('wood', 200, 300, { d: DAY - 86400000, g: 3000, w: 1500 }, DAY), { coins: 2000, mark: { d: DAY, g: 0, w: 200 } }, '날이 바뀌면 기록을 새로 쓴다');
+  for (const n of [0, -1, 1.5, NaN, 1914]) assert.equal(S.sellPlan('gold', n, 1913, null, DAY), null, String(n));
+  assert.equal(S.sellPlan('gold', 200, 1913, { d: DAY, g: 2900 }, DAY), null, '남은 한도보다 많이');
+  assert.equal(S.sellPlan('gold', 100, 1913, null, DAY, { sellgold: 0 }), null, '값이 0 이면 팔지 않는다');
+  assert.equal(S.sellGainText('gold', 1000, 5000), '코인 +5,000 · 금덩이 -1,000개');
+  assert.equal(S.sellGainText('wood', 200, 2000), '코인 +2,000 · 나무 -200개');
+});
+
+test('캔 것 팔기: 지갑 규칙은 보통 획득에서 금덩이가 주는 것만 더 받고, 상점은 묻고 나서 쓰기 한 번으로 판다', () => {
+  const rd = (p) => readFileSync(new URL(p, import.meta.url), 'utf8');
+  const gen = rd('../tools/gen-rules.cjs'), rules = rd('../database.rules.json');
+  // 생성기: "금덩이가 늘지 않았다"는 보통 획득 갈래 한 곳에만 쓴다 (구매·강화·환급 갈래는 전처럼 "그대로")
+  assert.ok(gen.includes("const gnNoUp = `${n('gn')} <= ${d('gn')}`;"));
+  assert.equal(gen.split('${gnNoUp}').length - 1, 1);
+  assert.ok(gen.includes('|| ${mineW} || (${esNoUp} && ${gnNoUp} && ${gaSame} && ${piSame} && ${rsKeep} && ${ksKeep})))`;'), '보통 획득 갈래');
+  // 원본 규칙에도 그렇게 들어가 있다 (생성기를 고치고 final 을 돌리지 않으면 여기서 걸린다)
+  const LE = "(newData.child('gn').exists() ? newData.child('gn').val() : 0) <= (data.child('gn').exists() ? data.child('gn').val() : 0)";
+  assert.equal(rules.split(LE).length - 1, 1, '지갑 식에 한 번');
+  assert.ok(!rules.includes(LE.replace('<=', '>=')), '금덩이가 느는 길은 채광뿐이다');
+  // 화면: 지갑은 바뀐 칸만 보내고(코인·누적 획득 +, 금덩이 −), 나무와 오늘 판 수를 같은 쓰기에 싣는다
+  const wallet = rd('../src/game/wallet.ts'), mgr = rd('../src/game/sell.ts'), shopui = rd('../src/game/shopui.ts');
+  assert.ok(/sellMined\(coins: number, gold: number, extra: Record<string, unknown>\)/.test(wallet));
+  assert.ok(wallet.includes('[`${p}/c`]: increment(coins), [`${p}/e`]: increment(coins), ...(gold > 0 ? { [`${p}/gn`]: increment(-gold) } : {}), ...extra'));
+  assert.ok(mgr.includes('[`users/${uid}/sold`]: plan.mark') && mgr.includes('extra[`homes/${uid}/w`] = increment(-n)'));
+  assert.equal(mgr.split('sellMined(').length - 1, 1, '쓰기는 한 곳에서 한 번');
+  assert.ok(mgr.includes("if (this.busy) return { r: 'busy', coins: 0 };"), '쓰기가 가는 중이면 또 누른 것을 받지 않는다');
+  // 상점: 코인이 들어오는 단추라 누르면 한 번 묻는다
+  const at = shopui.indexOf('await s.sell(kind, n)');
+  assert.ok(at > 0 && shopui.slice(at - 400, at).includes('await confirmModal('), '팔기 앞에 확인창');
+});

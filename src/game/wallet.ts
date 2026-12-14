@@ -488,6 +488,13 @@ export class WalletMgr {
 
   // ---- 금광 채광 (2026-11-11) ----
   get gold(): number { return this.wallet.gn || 0; }
+  // 캔 것 팔기 (2026-12-14, v91. game/sell.ts 가 부른다): 코인과 누적 획득이 같이 오르고(보통 획득), 금덩이를 판 것이면 금덩이가 준다.
+  // 같은 쓰기에 다른 경로(오늘 판 수 · 나무)를 싣는다. 규칙: 보통 획득 갈래가 "금덩이가 늘지 않았다"를 본다 (gen-rules.cjs gnNoUp). 금덩이가 모자라면 0 아래가 되어 통째로 거부된다
+  sellMined(coins: number, gold: number, extra: Record<string, unknown>): Promise<boolean> {
+    if (!Number.isInteger(coins) || coins <= 0 || !Number.isInteger(gold) || gold < 0 || gold > this.gold) return Promise.resolve(false);
+    const p = `wallet/${this.w.uid}`;
+    return update(ref(db), { [`${p}/c`]: increment(coins), [`${p}/e`]: increment(coins), ...(gold > 0 ? { [`${p}/gn`]: increment(-gold) } : {}), ...extra }).then(() => true).catch(() => false);
+  }
   // 곡괭이질 한 번의 보상: 금덩이 n 개와 채광 시각. 규칙이 지난 채광(ga)에서 MINE_GAP_MS 이상 지났는지, n 이 내 지갑의 곡괭이 단계로 나올 수 있는 최대(goldMax) 이하인지 본다.
   // 코인·구매 기록·곡괭이 단계는 건드리지 않는다
   mine(n: number): Promise<boolean> {

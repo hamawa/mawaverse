@@ -1459,6 +1459,22 @@ await expect('게시판: 일반 사용자가 패치 노트 알림 칸 읽기', '
   await expect('금고: 다 꺼내면 0', 'allow', () => ok.ref().update({ 'wallet/OK/c': 10000, 'wallet/OK/e': 13000, 'homes/OK/vc': 0 }));
   await expect('금고: 집이 없으면 못 쓴다', 'deny', () => third.ref().update({ 'wallet/THIRD/c': 9000, 'homes/THIRD/vc': 1000 }));
 
+  // 캔 것 팔기 (2026-12-14, v91. shared/sell.ts): 금덩이는 보통 획득 쓰기에서 줄 수 있고(늘 수는 없다), 나무는 집 자료에서 줄며, 오늘 판 수는 내 프로필에 같은 쓰기로 적는다
+  await root.ref().update({ 'wallet/OK': { c: 10000, e: 10000, gn: 500 }, 'homes/OK/w': 300, 'users/OK/sold': null });
+  await expect('팔기: 금덩이 100개 → 코인 +500, 오늘 판 수를 프로필에', 'allow', () => ok.ref().update({ 'wallet/OK/c': 10500, 'wallet/OK/e': 10500, 'wallet/OK/gn': 400, 'users/OK/sold': { d: 1, g: 100, w: 0 } }));
+  await expect('팔기: 가진 금덩이보다 많이', 'deny', () => ok.ref().update({ 'wallet/OK/c': 13000, 'wallet/OK/e': 13000, 'wallet/OK/gn': -100, 'users/OK/sold': { d: 1, g: 600, w: 0 } }));
+  await expect('팔기: 금덩이 0.5개', 'deny', () => ok.ref().update({ 'wallet/OK/c': 10505, 'wallet/OK/e': 10505, 'wallet/OK/gn': 399.5 }));
+  await expect('팔기: 획득 쓰기에 금덩이를 끼워 늘리기', 'deny', () => ok.ref().update({ 'wallet/OK/c': 10510, 'wallet/OK/e': 10510, 'wallet/OK/gn': 401 }));
+  await expect('팔기: 나무 200개 → 코인 +2,000', 'allow', () => ok.ref().update({ 'wallet/OK/c': 12500, 'wallet/OK/e': 12500, 'homes/OK/w': 100, 'users/OK/sold': { d: 1, g: 100, w: 200 } }));
+  await expect('팔기: 가진 나무보다 많이', 'deny', () => ok.ref().update({ 'wallet/OK/c': 14500, 'wallet/OK/e': 14500, 'homes/OK/w': -100, 'users/OK/sold': { d: 1, g: 100, w: 400 } }));
+  await expect('팔기: 남의 판매 기록은 못 읽는다', 'deny', () => other.ref('users/OK/sold').get());
+  await expect('팔기: 남의 판매 기록은 못 쓴다', 'deny', () => other.ref('users/OK/sold').set({ d: 1, g: 0, w: 0 }));
+  {
+    const left = (await root.ref('wallet/OK').get()).val() || {}, wood = (await root.ref('homes/OK/w').get()).val();
+    if (left.c === 12500 && left.gn === 400 && wood === 100) pass++; else { fail++; console.log('  ✖ 팔기 뒤 값이 다름 (코인·금덩이·나무)', left.c, left.gn, wood); }
+  }
+  await root.ref().update({ 'users/OK/sold': null, 'homes/OK/w': 0, 'wallet/OK': { c: 10000, e: 13000 } });
+
   // 사진 액자
   const PIC = 'data:image/jpeg;base64,' + 'A'.repeat(200);
   await root.ref().update({ homepic: null, 'users/OK/own/frame1': true });

@@ -30,6 +30,9 @@ const MINE_GAP_MS = 2500, MINE_MAX = 3, KING_CRAFT_GOLD = 100;
 // 금덩이가 함께 드는 품목 (2026-11-18): 품목 id → 금덩이 수. shared/shop.ts 의 GOLD_COST 와 같아야 한다 (tests/mine.test.mjs 가 대조). id 는 gg 로 시작한다
 const GOLD_GOODS = { gg40: 200, gg41: 500, ggname: 1000, ggrose: 3000, ggwhite: 3000, ggchamp: 3000, gggreen: 3000, ggblack: 3000 };
 const gnSame = `${n('gn')} == ${d('gn')}`, gaSame = `${n('ga')} == ${d('ga')}`, ksSame = `${n('ks')} == ${d('ks')}`;
+// 캔 것 팔기 (2026-12-14, shared/sell.ts): 보통 획득(noSpend 의 마지막 갈래)에서는 금덩이가 줄 수 있다 (금덩이를 팔아 코인을 받는 쓰기). 늘 수는 없다: 느는 길은 채광(mineW)뿐이다.
+//  받는 코인은 보지 않는다 (획득 금액은 원래 보지 않는다). 그 밖의 갈래(구매·강화·환급 등)는 전처럼 gnSame 이다
+const gnNoUp = `${n('gn')} <= ${d('gn')}`;
 // 빠따(bt): b='bat' 결제에서만 늘고, 그 밖의 쓰기에서는 줄기만 한다 (방어를 깨는 밀치기·말랑이·끌기 쓰기가 줄인다. 2026-11-11)
 // 어둠의 빠따(bd, 2026-11-17): 빠따와 같은 식이다. b='darkbat' 결제에서만 늘고, 그 밖의 쓰기에서는 줄기만 한다 (b=2 가 붙은 밀치기·말랑이·끌기 쓰기가 줄인다).
 // "빠따가 안 늘었다"를 묻는 모든 분기가 두 칸을 같이 보게 btNoUp 에 넣었다
@@ -125,7 +128,7 @@ function walletValidate(pre = '') {
   // 구매 표시(b)는 안 쓰면 그대로. 예외: 강화에 실패해 낚싯대가 부서지는 쓰기(주문서 −1, 성 0)는 b 를 지울 수 있다.
   //  b 가 그 낚싯대로 남아 있으면 부서진 뒤에도 보유 등록 규칙(own: b 가 그 품목)이 통과해 공짜로 되살릴 수 있었다 (2026-11-11 수정)
   const bKeep = `(${n('b', "''")} == ${d('b', "''")} || (!newData.child('b').exists() && ${n('es')} == ${d('es')} - 1 && (${n('rs')} == 0 || ${n('ks')} == 0)))`;
-  const noSpend = `(${dS} == 0 && ${i4Same} && ${bKeep} && ${n('gt', "''")} == ${d('gt', "''")} && ${sameAr} && ${sameAb} && ${baitNoUp} && ${btNoUp} && (${enhance} || ${kEnhance} || ${mineW} || (${esNoUp} && ${gnSame} && ${gaSame} && ${piSame} && ${rsKeep} && ${ksKeep})))`;
+  const noSpend = `(${dS} == 0 && ${i4Same} && ${bKeep} && ${n('gt', "''")} == ${d('gt', "''")} && ${sameAr} && ${sameAb} && ${baitNoUp} && ${btNoUp} && (${enhance} || ${kEnhance} || ${mineW} || (${esNoUp} && ${gnNoUp} && ${gaSame} && ${piSame} && ${rsKeep} && ${ksKeep})))`;
   const buyBait = `(${bIs('bait')} && ${n('bait')} > ${d('bait')} && ${dS} == ${price('bait')} * (${n('bait')} - ${d('bait')}) && ${sameAr} && ${sameAb} && ${gearSame} && ${i4Same})`;
   // 강화 주문서 묶음 구매: es 가 늘어난 만큼 × 가격 (2026-11-10)
   const buyScroll = `(${bIs('scroll')} && ${n('es')} > ${d('es')} && ${dS} == ${price('scroll')} * (${n('es')} - ${d('es')}) && ${sameAr} && ${sameAb} && ${baitNoUp} && ${rsSame} && ${kingSame} && ${btNoUp} && ${i4Same})`;

@@ -1,6 +1,7 @@
 import type { ContestCfg } from './contest';
 import type { Equip, GiftMark } from './shop';
 import type { CardPick } from './card';
+import type { SoldMark } from './sell';
 
 export type Dir = 0 | 1 | 2 | 3; // 0 아래, 1 왼쪽, 2 오른쪽, 3 위
 
@@ -21,6 +22,7 @@ export interface UserProfile {
   gift?: GiftMark | null;          // 마지막으로 받은 선물 (알림용)
   ach?: Record<string, boolean>;   // 업적 수첩의 달성 표시 (2026-12-07. 표시 id → true. shared/achieve.ts)
   card?: CardPick | null;          // 프로필 카드에 고른 것 (2026-12-14. 배경·테두리·표정·대표 업적. shared/card.ts)
+  sold?: SoldMark | null;          // 캔 것 팔기의 오늘 판 수 (2026-12-14. d 한국 날짜의 0시 · g 금덩이 · w 나무. shared/sell.ts)
   snowBrokenAt?: number;           // 눈사람을 마지막으로 부순 서버 시각 (벌칙 SNOW_PENALTY_MS. 쓰기는 규칙이 now 와 같을 때만 받는다)
 }
 

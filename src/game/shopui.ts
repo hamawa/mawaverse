@@ -15,6 +15,8 @@ import { serverNow } from '../firebase/db';
 import { fmtGold, PICK_MAX, PICK_TOTAL_COST, pickAttempts, pickBonus } from '../shared/mine';
 import { woodBonus } from '../shared/home';
 import type { WalletMgr } from './wallet';
+import type { SellMgr } from './sell';
+import { SELLS, SELL_KINDS, sellChoices, sellGainText, type SellKind } from '../shared/sell';
 import type { UserProfile, ServerConfig } from '../shared/types';
 import { sfx } from './audio';
 
@@ -25,6 +27,7 @@ export interface ShopHost {
   namePet?: (id: string) => void;                                      // 펫 이름 짓기 (2026-11-20)
   petTending?: (id: string) => boolean;                                // 앞마당 밭을 맡은 펫인가 (2026-12-07): 맡은 동안은 데리고 다닐 수 없다
   nameTitle?: () => void;                                              // 작명 칭호의 글자 짓기 (2026-11-27)
+  sell?: SellMgr;                                                      // 캔 것 팔기: 금덩이·나무를 코인으로 (2026-12-14. shared/sell.ts)
   kick?: { on: () => boolean; set: (on: boolean) => void; points?: () => number };             // 날라차기 장착 (배우는 값 없음. 쓸 때마다 드는 값만 보여 준다)
   previewFx?: (id: string) => void;                                  // 이펙트를 잠깐 입혀 본다 (2026-11-19 건의. 내 화면에만)
   catchTotals?: () => Promise<{ fish: number; bug: number; ach: number }>;          // 내 누적 낚시·채집 마릿수 (달성 칭호의 조건. 2026-11-25)
@@ -479,6 +482,39 @@ export function openShop(h: ShopHost): void {
     };
     box.append(el('h4', { style: 'margin:0', text: '⛏ 곡괭이' }));
     box.append(pickRow());
+    // 💰 캔 것 팔기 (2026-12-14, v91, 저장소 주인 요청. 값·하루 한도는 shared/sell.ts): 금덩이·나무를 코인으로 바꾼다. 누르면 한 번 묻고 판다
+    const sellRow = (kind: SellKind) => {
+      const s = h.sell!, def = SELLS[kind], n0 = (v: number): string => v.toLocaleString('ko-KR');
+      const have = s.have(kind), sold = s.sold(kind), room = s.room(kind), price = s.price(kind);
+      const why = room > 0 ? '' : have <= 0 ? ` 지금은 팔 ${def.name}가 없어요 (${def.where}).` : ' 오늘 한도를 다 채웠어요.';
+      const row = el('div', { class: 'shop-good enh' });
+      row.append(el('div', { class: 'ic', text: def.icon }), el('div', { class: 'txt' }, [
+        el('div', { class: 'nm', text: `${def.name} 팔기 · 1개에 코인 +${n0(price)}` }),
+        el('div', { class: 'ds', text: `가진 ${def.name} ${n0(have)}개 · 오늘 판 수 ${n0(sold)} / ${n0(def.cap)}개 (하루 한도는 한국 시각 밤 12시에 다시 찹니다).${why}` }),
+      ]));
+      const btns = sellChoices(room).map((n) => {
+        const all = n === room;
+        // 가진 것이 오늘 남은 한도보다 많으면 "전부"가 아니다 (에뮬레이터 화면에서 봄: 금덩이 4,200개인데 "전부 3,000개"라고 떴다)
+        const b = el('button', { class: 'btn small' + (all ? ' primary' : ''), text: !all ? `${n0(n)}개` : room < have ? `한도까지 ${n0(n)}개` : `전부 ${n0(n)}개` });
+        b.dataset.sell = `${kind}-${all ? 'all' : n}`;
+        b.onclick = async () => {
+          b.disabled = true;
+          if (!(await confirmModal(`${def.name} ${n0(n)}개를 팔까요? ${sellGainText(kind, n, n * price)} (1개에 ${n0(price)}코인)`, '팔기'))) { b.disabled = false; return; }
+          const { r, coins } = await s.sell(kind, n);
+          if (r === 'ok') h.toast(`${def.icon} ${def.name} ${n0(n)}개를 팔았어요. ${sellGainText(kind, n, coins)}`);
+          else h.toast(r === 'none' ? `${def.name}가 모자랍니다.` : r === 'cap' ? '오늘 팔 수 있는 한도를 넘습니다.' : r === 'busy' ? '앞의 판매를 처리하는 중입니다.' : '팔지 못했습니다. 잠시 후 다시 시도하세요.', true);
+          render(`[data-sell^="${kind}-"]`);
+        };
+        return b;
+      });
+      if (!btns.length) { const b = el('button', { class: 'btn small', text: have <= 0 ? '없음' : '한도 끝' }); b.disabled = true; b.dataset.sell = `${kind}-none`; btns.push(b); }
+      row.append(el('div', { class: 'row', style: 'gap:6px;justify-content:flex-end;flex-wrap:wrap' }, btns));
+      return row;
+    };
+    if (h.sell) {
+      box.append(el('h4', { style: 'margin:10px 0 0', text: '💰 캔 것 팔기' }));
+      for (const kind of SELL_KINDS) box.append(sellRow(kind));
+    }
     box.append(el('h4', { style: 'margin:10px 0 0', text: '🎣 낚싯대 · 🥅 잠자리채' }));
     box.append(gearRow(ROD_GOODS[0], '희귀 이상이 더 잘 뭅니다.'));
     box.append(gearRow(ROD_GOODS[1], '최고의 낚싯대! 희귀 이상 2.5배.', !h.wallet.owns('rod1') ? '좋은 낚싯대를 먼저 사야 합니다' : undefined));

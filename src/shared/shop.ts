@@ -469,6 +469,10 @@ export const CARD_GOODS: ShopItem[] = [
   { id: 'cfr-wood', kind: 'card', name: '프로필 테두리 · 나무', price: 20000, icon: '🖼', desc: '프로필 카드의 테두리.' },
   { id: 'cfr-gold', kind: 'card', name: '프로필 테두리 · 금테', price: 50000, icon: '🖼', desc: '프로필 카드의 테두리.' },
 ];
+// 캔 것 팔기의 값 (2026-12-14, v91. 설계와 하루 한도는 shared/sell.ts). 사는 품목이 아니라 "상점이 1개를 사 주는 값"이다:
+// 가격표(config/prices)에 두어 관리자 설정에서 배포 없이 바꾸려고 품목 모양으로 적었다 (요금 품목과 같은 kind 'use': 보관함에 들어가지 않는다)
+export const SELL_GOLD: ShopItem = { id: 'sellgold', kind: 'use', name: '금덩이 매입가 (1개)', price: 5, icon: '🟡', desc: '상점이 금덩이 1개를 사 주는 값.' };
+export const SELL_WOOD: ShopItem = { id: 'sellwood', kind: 'use', name: '나무 매입가 (1개)', price: 10, icon: '🌲', desc: '상점이 나무 1개를 사 주는 값.' };
 // 변경 요금 (2026-11-17, 사용자 요청): 외모·닉네임을 바꿀 때 낸다. 소모품이라 지갑에만 기록된다. 요금은 화면이 받는다: 규칙이 변경과 결제를 묶어 보지는 않는다
 export const AVATAR_FEE: ShopItem = { id: 'avatarfee', kind: 'use', name: '외모 변경 요금', price: 1000, icon: '🎨', desc: '외모를 바꿀 때마다 낸다.' };
 export const NICK_FEE: ShopItem = { id: 'nickfee', kind: 'use', name: '닉네임 변경 요금', price: 5000, icon: '✏', desc: '닉네임을 바꿀 때마다 낸다.' };
@@ -510,7 +514,7 @@ export function sellPrice(item: ShopItem | undefined, prices?: Record<string, nu
 // 값을 냈는데 보유 등록이 안 된 구매를 마저 등록할지. own: 그 품목의 보관함 값(true 가짐 · false 가졌다가 팖 · 없음).
 // 판 것은 다시 주지 않는다. 다만 이 기기에서 방금 값을 내고 아직 등록을 못 끝낸 것(pendingHere)이면 준다: 판 품목을 다시 사다가 끊긴 경우
 export function shouldDeliver(own: unknown, pendingHere: boolean): boolean { return own === true ? false : own === false ? pendingHere : true; }
-export const ALL_ITEMS: ShopItem[] = [...HATS, ...PINS, ...WINGS, ...HANDS, ...NAME_COLORS, ...FX, ...TITLES, ...BUBBLES, ...PET_GOODS, ...PET_HATS, ...PET_GLASSES, PET_NAME_FEE, TITLE_NAME_FEE, PET_FOOD, ...FISH_GOODS, SCROLL, BAT, ...PUSH_GOODS, ...GEAR_GOODS, ...ROD_GOODS, ICE_ROD, SKI_GLOVES, ...NET_GOODS, ...HOME_GOODS, ...CARD_GOODS, AVATAR_FEE, NICK_FEE, DARK_BAT, AVATAR_TICKET, NICK_TICKET];
+export const ALL_ITEMS: ShopItem[] = [...HATS, ...PINS, ...WINGS, ...HANDS, ...NAME_COLORS, ...FX, ...TITLES, ...BUBBLES, ...PET_GOODS, ...PET_HATS, ...PET_GLASSES, PET_NAME_FEE, TITLE_NAME_FEE, PET_FOOD, ...FISH_GOODS, SCROLL, BAT, ...PUSH_GOODS, ...GEAR_GOODS, ...ROD_GOODS, ICE_ROD, SKI_GLOVES, ...NET_GOODS, ...HOME_GOODS, ...CARD_GOODS, SELL_GOLD, SELL_WOOD, AVATAR_FEE, NICK_FEE, DARK_BAT, AVATAR_TICKET, NICK_TICKET];
 const byId = new Map(ALL_ITEMS.map((i) => [i.id, i]));
 export function itemById(id: string): ShopItem | undefined { return byId.get(id); }
 // 보관함(users/{uid}/own)에 들어가는 품목인가 (소모품인 자동 낚시·미끼·자동 채집·펫 먹이·강화 주문서는 지갑에만 기록된다)

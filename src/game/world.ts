@@ -86,6 +86,7 @@ import { shootPhoto, showPhoto, photoFlash } from './photo';
 import { AchMgr } from './achieve';
 import { openAchievements } from './achieveui';
 import { openProfile } from './cardui';
+import { SellMgr } from './sell';
 import { cardOf, encodeCard, type CardPick } from '../shared/card';
 import { PHOTO_COUNT_FROM, PHOTO_COUNT_MS } from '../shared/photo';
 import { fireworkLevel, fireworkBursts, newYearCount, newYearGreeting, FW_RISE_MS } from '../shared/newyear';
@@ -169,6 +170,7 @@ export class World implements WorldCtx {
   contest = new ContestMgr(this);
   weekTop = new WeekTopMgr(this); // 지난 주 랭킹 1위 표시 (2026-11-21)
   ach = new AchMgr(this);         // 업적 수첩 (2026-12-07. shared/achieve.ts)
+  sell = new SellMgr(this);       // 캔 것 팔기 (2026-12-14. shared/sell.ts)
   bugs = new BugHunt(this, this.net, { swing: () => this.doEmote(11), petHop: () => this.pets.hop(this.uid, performance.now()), calm: () => this.petRide.calm(), petXp: () => this.petRide.xp() });
   pets = new Pets();
   petRide = new PetRide(this, this.net);
@@ -2139,6 +2141,7 @@ export class World implements WorldCtx {
       onlineList: () => [...this.players.values()].map((p) => ({ uid: p.uid, nick: p.st.n })),
       previewFx: (id) => this.previewFx(id),
       kick: { on: () => this.kickOn, set: (on) => this.setKick(on), points: () => this.farm.points },
+      sell: this.sell,
       namePet: (id) => { void this.petNameFlow(id); },
       petTending: (id) => this.farm.tending().has(id),
       nameTitle: () => { void this.titleNameFlow(); },

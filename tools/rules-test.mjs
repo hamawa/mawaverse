@@ -283,6 +283,17 @@ await expect('allow', 'O182 획득 (금덩이·채광 시각 그대로)', () => 
 await sleep(2700);
 w = await cur();
 await expect('allow', 'O183 2.5초 뒤 다시 채광 +1', () => W({ ...w, gn: w.gn + 1, ga: TS }));
+// 캔 것 팔기 (2026-12-14, shared/sell.ts): 보통 획득 쓰기에서 금덩이가 줄 수 있다 (늘 수는 없다. 받는 코인은 보지 않는다)
+await seed({ c: 50000, e: 50000, gn: 150, ga: Date.now() - 60000 });
+w = await cur();
+await expect('allow', 'O184 금덩이 100개를 팔아 코인 +500', () => W({ ...w, c: w.c + 500, e: w.e + 500, gn: w.gn - 100 }));
+w = await cur();
+await expect('deny', 'O185 가진 것보다 많이 팖 (금덩이가 0 아래)', () => W({ ...w, c: w.c + 500, e: w.e + 500, gn: -50 }));
+await expect('deny', 'O186 금덩이 0.5개를 팖', () => W({ ...w, c: w.c + 5, e: w.e + 5, gn: w.gn - 0.5 }));
+await expect('deny', 'O187 획득 쓰기에 금덩이를 끼워 늘림', () => W({ ...w, c: w.c + 10, e: w.e + 10, gn: w.gn + 1 }));
+await expect('deny', 'O188 팔면서 채광 시각을 바꿈', () => W({ ...w, c: w.c + 5, e: w.e + 5, gn: w.gn - 1, ga: TS }));
+await expect('deny', 'O189a 팔면서 곡괭이 단계를 올림', () => W({ ...w, c: w.c + 5, e: w.e + 5, gn: w.gn - 1, pi: 1 }));
+await expect('allow', 'O189b 남은 금덩이를 전부 팖', () => W({ ...w, c: w.c + 250, e: w.e + 250, gn: 0 }));
 // 제작
 await seed({ c: 50000, e: 50000, gn: 150, rs: 29, es: 5 });
 w = await cur();
