@@ -119,7 +119,9 @@ export function turnOf(h: HomeData | null | undefined, x: number, y: number): nu
   return (r === 1 || r === 2 || r === 3) && canTurn(h?.d?.[`${x}_${y}`]) ? r : 0;
 }
 // 바닥재 (g 는 맵 바닥 id, map.ts G). 바꿀 때마다 나무 FLOOR_WOOD 개
-export const FLOORS: readonly { g: number; name: string }[] = [{ g: 7, name: '모래' }, { g: 4, name: '나무 바닥' }, { g: 5, name: '타일' }, { g: 8, name: '카펫' }];
+// tier: 그 단계부터 고를 수 있다 (없으면 어느 집이나). 대리석(맵 바닥 17 = map.ts G_MARBLE)은 저택 전용이다 (2026-12-14. 규칙 homes/fl 이 집 단계를 본다)
+export const FLOORS: readonly { g: number; name: string; tier?: number }[] = [{ g: 7, name: '모래' }, { g: 4, name: '나무 바닥' }, { g: 5, name: '타일' }, { g: 8, name: '카펫' }, { g: 17, name: '대리석', tier: 4 }];
+export const floorsFor = (tierNo: number): readonly { g: number; name: string; tier?: number }[] => FLOORS.filter((f) => (f.tier ?? 1) <= tierNo);
 export const FLOOR_WOOD = 30;
 export const posKey = (x: number, y: number): string => `${x}_${y}`;
 // 놓은 가구 목록 (알 수 없는 값은 버린다). r: 방향 (0 앞 · 1 왼쪽 · 2 오른쪽 · 3 뒤)

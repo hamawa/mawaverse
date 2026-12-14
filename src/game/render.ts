@@ -2,9 +2,9 @@ import { TILE, BUBBLE_MS, EMOTE_MS } from '../shared/config';
 import type { Dir, RoomState } from '../shared/types';
 import { wrapText } from '../shared/util';
 import type { Engine } from './engine';
-import { G, O, G_DANCE, O_XMAS_TREE, TALL_OBJECTS, waterDepth, type MapData, type Zone } from './map';
+import { G, O, G_DANCE, G_PODIUM, edgeMask, O_XMAS_TREE, TALL_OBJECTS, waterDepth, type MapData, type Zone } from './map';
 import type { DayTint } from '../shared/daylight';
-import { groundTile, objectSprite, seasonTree } from './tiles';
+import { groundTile, objectSprite, seasonTree, staffFrame } from './tiles';
 import { PARROT_ID, parrotEcho, AWAKEN_MAX, AWAKEN_TINTS } from '../shared/shop';
 import { goldNugget, drawGoldSparks } from './goldart';
 import { KICK_EMOTE, KICK_FLAME_MS, kickFlames, kickLean } from '../shared/flyingkick';
@@ -156,7 +156,7 @@ export function render(eng: Engine, st: RenderState): void {
   for (let y = vis.y0; y <= vis.y1; y++) for (let x = vis.x0; x <= vis.x1; x++) {
     const id = map.ground[y * map.w + x];
     if (id === G_DANCE) { drawDanceTile(ctx, x, y, st.now, st.club?.bpm ?? 126); continue; }
-    const variant = (x * 7 + y * 13) % 3;
+    const variant = id === G_PODIUM ? edgeMask(map, x, y) : (x * 7 + y * 13) % 3; // 저택의 전시대는 이웃 칸에 따라 금테가 달라진다
     ctx.drawImage(groundTile(id, variant, id === G.WATER ? waterFrame : 0), x * TILE, y * TILE);
   }
 
@@ -192,7 +192,7 @@ export function render(eng: Engine, st: RenderState): void {
     if (tv && x >= tv.x && x < tv.x + TREE_SIZE && y >= tv.y && y < tv.y + TREE_SIZE) continue; // 크리스마스 철: 분수 자리에는 분수 대신 큰 트리를 그린다 (맵 데이터는 그대로라 길은 계속 막힌다)
     const id = st.objAt ? st.objAt(x, y, raw) : raw;
     const spr = id === O.TREE && st.treeLook ? seasonTree(st.treeLook, (Math.imul(x, 73856093) ^ Math.imul(y, 19349663)) >>> 0) // 계절 나무: 칸마다 빛깔이 조금 다르다
-      : objectSprite(id, map.dirs?.[y * map.w + x] ?? 0); // 집 안의 돌려 놓은 가구는 그 방향 그림으로
+      : objectSprite(id, map.dirs?.[y * map.w + x] ?? 0, staffFrame(id, x, st.now)); // 집 안의 돌려 놓은 가구는 그 방향 그림으로. 저택의 사람들은 지금의 동작 그림으로
     if (!spr) continue;
     const tall = TALL_OBJECTS.has(id);
     if (st.xmas && id === O.PINE) { // 벤 소나무(그루터기·덤불)에는 달지 않는다: id 는 지금 보이는 모습이다
@@ -203,7 +203,8 @@ export function render(eng: Engine, st: RenderState): void {
       items.push({ sortY: y + 0.9, order: 0, draw: () => { ctx.drawImage(spr.cv, x * TILE, (y - 1) * TILE); drawXmasBulbs(ctx, x * TILE, (y - 1) * TILE, XMAS_MINI_BULBS, XMAS_MINI_STAR_DY, (Math.imul(x, 73856093) ^ Math.imul(y, 19349663)) >>> 0, st.now, null); } });
       continue;
     }
-    items.push({ sortY: y + 0.9, order: 0, draw: () => ctx.drawImage(spr.cv, x * TILE, y * TILE - (tall ? TILE : 0)) });
+    const dx = (spr as { dx?: number }).dx ?? 0; // 칸보다 넓은 그림 (저택의 인사하는 사람들)
+    items.push({ sortY: y + 0.9, order: 0, draw: () => ctx.drawImage(spr.cv, x * TILE + dx, y * TILE - (tall ? TILE : 0)) });
   }
   // 집 벽의 물고기 박제: 나무 판에 물고기 그림, 아래에 이름과 크기
   for (const p of st.plaques ?? []) items.push({ sortY: p.y + 0.95, order: 1, draw: () => {

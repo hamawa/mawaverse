@@ -1026,11 +1026,19 @@ await expect('게시판: 일반 사용자가 패치 노트 알림 칸 읽기', '
     await expect('저택: 벽돌집의 넷째 박제 자리', 'allow', () => ok.ref(H + '/tr').update({ 3: TR }));
     await expect('저택: 벽돌집의 다섯째 박제 자리', 'deny', () => ok.ref(H + '/tr').update({ 4: TR }));
     await expect('저택: 벽돌집의 다섯째 사진 자리', 'deny', () => root.ref('users/OK/own/frame1').set(true).then(() => ok.ref(H + '/ph/4').set({ k: 1, at: SV })));
+    // 대리석 바닥(17)은 저택 전용 (2026-12-14)
+    await root.ref(H + '/w').set(100);
+    await expect('저택: 벽돌집에서 대리석 바닥', 'deny', () => ok.ref(H).update({ fl: 17, w: 70 }));
     await root.ref(H + '/w').set(1999);
     await expect('저택: 나무 1,999개로 짓기', 'deny', () => ok.ref(H).update({ t: 4, w: 0 }));
     await root.ref(H + '/w').set(2000);
     await expect('저택: 남이 지어 주기', 'deny', () => other.ref(H).update({ t: 4, w: 0 }));
     await expect('저택: 값을 낸 뒤 짓기 (나무 -2000)', 'allow', () => ok.ref(H).update({ t: 4, w: 0 }));
+    await root.ref(H + '/w').set(30);
+    await expect('저택: 나무를 안 내고 대리석 바닥', 'deny', () => ok.ref(H).update({ fl: 17 }));
+    await expect('저택: 대리석 바닥 (나무 -30)', 'allow', () => ok.ref(H).update({ fl: 17, w: 0 }));
+    await root.ref(H + '/w').set(30);
+    await expect('저택: 대리석에서 다른 바닥으로 (나무 -30)', 'allow', () => ok.ref(H).update({ fl: 5, w: 0 }));
     await expect('저택: 다섯째·여섯째 박제 자리', 'allow', () => ok.ref(H + '/tr').update({ 4: TR, 5: TR }));
     await expect('저택: 일곱째 박제 자리는 없다', 'deny', () => ok.ref(H + '/tr').update({ 6: TR }));
     await expect('저택: 여섯째 사진 자리', 'allow', () => ok.ref().update({ 'homepic/OK/5': 'data:image/jpeg;base64,' + 'A'.repeat(200), [H + '/ph/5']: { k: 1, at: SV } }));

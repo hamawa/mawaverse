@@ -1,13 +1,13 @@
 import { ref, get, onValue, update, increment, serverTimestamp, set, remove } from 'firebase/database';
 import { db } from '../firebase/app';
 import { serverNow } from '../firebase/db';
-import { O, O_BED, O_CHEST, objectAt, homeCanPlace } from './map';
+import { O, O_BED, O_CHEST, O_ROYAL_BED, O_ROYAL_CHEST, objectAt, homeCanPlace } from './map';
 import { dirVec } from './area';
 import { homeMapId, homeOwnerOf, isHomeMapId } from '../shared/maps';
 import {
   type HomeData, type Bundle, HOME_SAFE_TIER, homeTier, tierOf, nextTier, woodOf, fishOf, slotsOf, capacityOf, extraSlotsOf, shieldOf,
   CHOP_MS, CHOP_SWINGS, WOOD_MAX, rollWood, slotItem, STORE_FLUSH_MS, STORE_MAX, SLEEP_MS, SHIELD_FISH, SHIELD_MAX, fmtWood,
-  furnitureOf, FLOORS, FLOOR_WOOD, decoList, posKey,
+  furnitureOf, floorsFor, FLOOR_WOOD, decoList, posKey,
 } from '../shared/home';
 import { itemById, priceOf } from '../shared/shop';
 import type { Net } from './net';
@@ -321,7 +321,7 @@ export class HomeMgr {
     } catch (e) { console.warn('벽지 바꾸기 실패', e); return 'fail'; } finally { this.busy = false; }
   }
   async setFloor(g: number): Promise<'ok' | 'wood' | 'fail'> {
-    if (!this.tier || !FLOORS.some((f) => f.g === g) || this.data?.fl === g || this.busy) return 'fail';
+    if (!this.tier || !floorsFor(this.tier).some((f) => f.g === g) || this.data?.fl === g || this.busy) return 'fail'; // 대리석은 저택에서만 (규칙도 본다)
     if (this.wood < FLOOR_WOOD) return 'wood';
     this.busy = true;
     try { await update(ref(db, `homes/${this.w.uid}`), { fl: g, w: increment(-FLOOR_WOOD) }); return 'ok'; } catch { return 'fail'; } finally { this.busy = false; }
@@ -419,7 +419,7 @@ export class HomeMgr {
     if (!this.inMine() || w.switching || me.moving || me.locked) return null;
     const [dx, dy] = dirVec(me.dir);
     const o = objectAt(w.map, me.x + dx, me.y + dy);
-    return o === O_BED ? 'bed' : o === O_CHEST ? 'chest' : null;
+    return o === O_BED || o === O_ROYAL_BED ? 'bed' : o === O_CHEST || o === O_ROYAL_CHEST ? 'chest' : null; // 저택의 침대·상자는 그림만 다르다
   }
   beginSleep(): boolean {
     const w = this.w;

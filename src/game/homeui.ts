@@ -2,7 +2,7 @@ import { ref, get } from 'firebase/database';
 import { db } from '../firebase/app';
 import { el } from '../shared/util';
 import { modal, withCloseX, confirmModal, promptModal } from './ui';
-import { BUNDLES, SLOT_FISH, SHIELD_FISH, SHIELD_MAX, SLEEP_MS, CHOP_SWINGS, MAX_EXTRA_SLOTS, homeTier, nextTier, extraSlotsOf, slotItem, fmtWood, FURNITURE, FLOORS, FLOOR_WOOD, WALLS, GUEST_MAX, TROPHY_MIN_RARITY, PHOTO_FRAMES, PHOTO_EDGE, PHOTO_MAX_CHARS, furnitureOf, TURN_NAMES, TURN_ORDER, woodBonus } from '../shared/home';
+import { BUNDLES, SLOT_FISH, SHIELD_FISH, SHIELD_MAX, SLEEP_MS, CHOP_SWINGS, MAX_EXTRA_SLOTS, homeTier, nextTier, extraSlotsOf, slotItem, fmtWood, FURNITURE, floorsFor, FLOOR_WOOD, WALLS, GUEST_MAX, TROPHY_MIN_RARITY, PHOTO_FRAMES, PHOTO_EDGE, PHOTO_MAX_CHARS, furnitureOf, TURN_NAMES, TURN_ORDER, woodBonus } from '../shared/home';
 import { fishById, fmtSize, RARITY_NAME, type FishBookEntry } from '../shared/fish';
 import { winterFishById } from '../shared/winter';
 import { itemById, priceOf, fmtCoins, GOLD_COST, isXmasItem } from '../shared/shop';
@@ -118,7 +118,7 @@ export function openHome(w: World): void {
     body.append(pbox);
 
     body.append(title('바닥'));
-    body.append(row(...FLOORS.map((f) => btn(h.data?.fl === f.g ? `✔ ${f.name}` : f.name, async () => {
+    body.append(row(...floorsFor(h.tier).map((f) => btn(h.data?.fl === f.g ? `✔ ${f.name}` : f.name, async () => {
       const r = await h.setFloor(f.g);
       if (r !== 'ok') w.toast(r === 'wood' ? '나무가 모자랍니다.' : '바꾸지 못했습니다.', true);
     }, h.data?.fl !== f.g && h.wood >= FLOOR_WOOD))));

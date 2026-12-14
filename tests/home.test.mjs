@@ -20,12 +20,14 @@ registerHooks({
 });
 
 const H = await import('../src/shared/home.ts');
-const { YARD_ROWS } = await import('../src/shared/farm.ts');
+const { YARD_ROWS, yardRows, plotSpots } = await import('../src/shared/farm.ts');
 const { itemById, isOwnItem, AVATAR_FEE, NICK_FEE, GOLD_COST } = await import('../src/shared/shop.ts');
 const { isHomeMapId, homeMapId, homeOwnerOf, isMapId, occupancyKey } = await import('../src/shared/maps.ts');
 const { mapSource, savedMapId, arrivalTile } = await import('../src/game/portal.ts');
 const { buildHomeMap, homeCanPlace, HOME_EXIT_ZONE, O, G, O_BED, O_CHEST, objectAt, groundAt, isWalkable, portalNear } = await import('../src/game/map.ts');
+const { MANSION_WALL_BASE, O_ROYAL_BED, O_ROYAL_CHEST, O_MDOOR, O_SHOWCAR, SHOWCAR_W, O_GUARD, O_SERVANT_L, O_SERVANT_R, O_TOPIARY, O_GATE_LAMP, G_PODIUM, G_MARBLE, TALL_OBJECTS, edgeMask } = await import('../src/game/map.ts');
 const rules = JSON.parse(readFileSync(new URL('../database.rules.json', import.meta.url), 'utf8')).rules;
+const read = (f) => readFileSync(new URL(f, import.meta.url), 'utf8');
 
 test('집 단계: 값이 오르고, 코인이 드는 단계는 보관함 품목으로 낸다', () => {
   assert.deepEqual(H.HOME_TIERS.map((t) => [t.tier, t.wood, t.coins, t.extraSlots]), [[1, 30, 0, 0], [2, 300, 10000, 3], [3, 1000, 50000, 6], [4, 2000, 500000, 6]]);
@@ -128,13 +130,13 @@ test('집 안 맵: 단계마다 커지고, 문 앞에 서며, 침대와 창고 �
   let area = 0;
   for (const t of H.HOME_TIERS) {
     const m = buildHomeMap('h-x', t.tier, '시험');
-    assert.equal(m.w, t.iw + 2); assert.equal(m.h, t.ih + 2 + YARD_ROWS, '방 아래에 앞마당이 붙는다');
+    assert.equal(m.w, t.iw + 2); assert.equal(m.h, t.ih + 2 + yardRows(t.tier), '방 아래에 앞마당이 붙는다 (저택은 한 줄 더 깊다)');
     assert.ok(m.w * m.h > area); area = m.w * m.h;
     assert.ok(isWalkable(m, m.spawn.x, m.spawn.y));
     assert.deepEqual(arrivalTile(m, m.spawn, () => false), m.spawn, '들어오면 문 앞에 선다');
     assert.equal(portalNear(m, m.spawn.x, m.spawn.y)?.id, HOME_EXIT_ZONE, '문 앞에서 F 로 나간다');
-    assert.equal(objectAt(m, 1, 1), O_BED);
-    assert.equal(objectAt(m, m.w - 2, 1), O_CHEST);
+    assert.equal(objectAt(m, 1, 1), t.tier >= 4 ? O_ROYAL_BED : O_BED, '저택의 침대는 그림만 다르다');
+    assert.equal(objectAt(m, m.w - 2, 1), t.tier >= 4 ? O_ROYAL_CHEST : O_CHEST);
     // 침대·창고 상자 앞 칸은 걸을 수 있고, 문(포탈) 범위와 겹치지 않아 F 가 그쪽으로 간다
     for (const [x, y] of [[1, 2], [m.w - 2, 2]]) { assert.ok(isWalkable(m, x, y), `${t.name} (${x},${y})`); assert.equal(portalNear(m, x, y), undefined); }
     // 테두리는 전부 막혀 있다 (문 한 칸만 열림)
@@ -205,9 +207,92 @@ test('꾸미기: 가구 값이 규칙과 같고, 단계마다 놓을 수 있는 
   // 박제 자리: 벽 위(창문이 아닌 칸)이고 방 너비 안
   for (const t of H.HOME_TIERS) {
     const m = buildHomeMap('h-x', t.tier, '시험');
-    for (const x of t.trophyX) assert.equal(objectAt(m, x, 0), O.WALL, `${t.name} 박제 자리 x=${x}`);
+    for (const x of t.trophyX) assert.equal(objectAt(m, x, 0), t.tier >= 4 ? MANSION_WALL_BASE : O.WALL, `${t.name} 박제 자리 x=${x}`);
   }
   assert.equal(H.TROPHY_MIN_RARITY, 3);
+});
+
+// 2026-12-14 저장소 주인 요청: 저택이 벽돌집을 크기만 키운 모습이라 "뭔가 부족하다". 보이는 것만 바뀌고 하는 일은 벽돌집과 같다
+test('저택의 겉모습: 벽·정면·앞마당이 저택 것이고, 사람들과 전시용 차는 그 칸만 막으며, 밭은 길 왼쪽에 모여 있다', () => {
+  const t = H.HOME_TIERS[3], m = buildHomeMap('h-x', 4, '시험'), door = Math.floor(m.w / 2), top = t.ih + 2;
+  assert.equal(m.h, top + YARD_ROWS + 1, '저택의 앞마당은 한 줄 더 깊다');
+  for (const tt of H.HOME_TIERS.slice(0, 3)) assert.equal(yardRows(tt.tier), YARD_ROWS, '다른 집의 앞마당은 그대로');
+  // 벽: 벽지 빛깔마다 저택 벽 (벽면 · 옆벽 · 창). 벽지 값은 그대로 쓴다
+  for (const wl of [0, 1, 2, 3]) {
+    const w = buildHomeMap('h-x', 4, '시험', wl ? { t: 4, wl } : { t: 4 });
+    assert.equal(objectAt(w, 0, 0), MANSION_WALL_BASE + wl * 3);
+    assert.equal(objectAt(w, 2, 0), MANSION_WALL_BASE + wl * 3 + 2, '창');
+    assert.equal(objectAt(w, 0, 3), MANSION_WALL_BASE + wl * 3 + 1, '옆벽');
+  }
+  // 테두리: 정면은 정문 한 칸, 울타리 줄은 대문 한 칸만 열린다
+  for (let x = 0; x < m.w; x++) {
+    assert.equal(isWalkable(m, x, 0), false);
+    assert.equal(isWalkable(m, x, top - 1), x === door, `정면 x=${x}`);
+    assert.equal(isWalkable(m, x, m.h - 1), x === door, `울타리 줄 x=${x}`);
+  }
+  for (let y = 0; y < m.h; y++) { assert.equal(isWalkable(m, 0, y), false); assert.equal(isWalkable(m, m.w - 1, y), false); }
+  assert.equal(objectAt(m, door, top - 1), O_MDOOR);
+  // 사람들: 정문 양옆의 집사·메이드, 대문 양옆의 등과 그 바깥의 경호원. 정면 양 끝에는 정원수
+  assert.deepEqual([objectAt(m, door - 1, top), objectAt(m, door + 1, top)], [O_SERVANT_L, O_SERVANT_R]);
+  assert.deepEqual([-2, -1, 1, 2].map((d) => objectAt(m, door + d, m.h - 1)), [O_GUARD, O_GATE_LAMP, O_GATE_LAMP, O_GUARD]);
+  assert.deepEqual([objectAt(m, 1, top), objectAt(m, m.w - 2, top)], [O_TOPIARY, O_TOPIARY]);
+  for (const o of [O_GUARD, O_SERVANT_L, O_SERVANT_R, O_TOPIARY, O_GATE_LAMP]) assert.ok(TALL_OBJECTS.has(o), '두 칸 높이로 그린다');
+  // 전시대와 차: 길 오른쪽의 가로 5 · 세로 3칸, 차는 가운데 줄 (그 줄만 막힌다)
+  for (let i = 0; i < SHOWCAR_W; i++) {
+    const x = door + 2 + i;
+    assert.equal(objectAt(m, x, top + 2), O_SHOWCAR + i);
+    assert.ok(TALL_OBJECTS.has(O_SHOWCAR + i));
+    for (const dy of [1, 2, 3]) assert.equal(groundAt(m, x, top + dy), G_PODIUM);
+    assert.ok(isWalkable(m, x, top + 1) && isWalkable(m, x, top + 3), '차 앞뒤 줄은 걸어 다닌다');
+    assert.equal(isWalkable(m, x, top + 2), false);
+  }
+  assert.equal(door + 2 + SHOWCAR_W - 1, m.w - 2, '전시대는 마당 오른쪽 끝(울타리 안쪽)까지');
+  assert.equal(edgeMask(m, door + 2, top + 1), 2 | 4, '왼쪽 위 모서리: 오른쪽과 아래로만 이어진다 (금테는 위·왼쪽)');
+  assert.equal(edgeMask(m, door + 4, top + 2), 15, '가운데 칸에는 금테가 없다');
+  // 밭: 16칸이 전부 길 왼쪽이고, 맨 아랫줄의 밭과 울타리 줄(등·경호원: 두 칸 높이) 사이에 빈 줄이 있어 밭이 가려지지 않는다
+  const spots = plotSpots(4);
+  assert.equal(spots.length, 16);
+  for (const p of spots) assert.ok(p.x >= 1 && p.x < door, `밭 ${p.i}번은 길 왼쪽`);
+  assert.equal(Math.max(...spots.map((p) => p.y)), m.h - 3);
+  assert.deepEqual(spots.slice(0, 6).map((p) => p.y), Array(6).fill(top + 2), '기본 6칸은 가운데 줄');
+  for (const p of spots) for (const o of [objectAt(m, p.x, p.y + 1)]) assert.ok(!TALL_OBJECTS.has(o), '밭 바로 아래에 두 칸 높이의 그림이 없다');
+  // 문 앞 길은 정문에서 대문까지 비어 있고, 걸어서 침대·상자 앞과 전시대 앞뒤에 닿는다
+  for (let y = top - 1; y < m.h; y++) assert.ok(isWalkable(m, door, y));
+  const seen = new Set([`${m.spawn.x},${m.spawn.y}`]), q = [[m.spawn.x, m.spawn.y]];
+  while (q.length) { const [x, y] = q.pop(); for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const k = `${x + dx},${y + dy}`; if (!seen.has(k) && isWalkable(m, x + dx, y + dy)) { seen.add(k); q.push([x + dx, y + dy]); } } }
+  for (const [x, y] of [[1, 2], [m.w - 2, 2], [door + 4, top + 1], [door + 4, top + 3], [1, top + 1]]) assert.ok(seen.has(`${x},${y}`), `(${x},${y}) 에 걸어서 닿는다`);
+  assert.deepEqual(m.spawn, { x: door, y: m.h - 2 });
+  // 침대·상자는 그림만 다르고, 놓아 둔 가구와 고른 바닥재는 그대로다
+  assert.equal(objectAt(m, 1, 1), O_ROYAL_BED); assert.equal(objectAt(m, m.w - 2, 1), O_ROYAL_CHEST);
+  const deco = buildHomeMap('h-x', 4, '시험', { t: 4, d: { '3_3': 22 }, fl: 5 });
+  assert.equal(objectAt(deco, 3, 3), 22); assert.equal(groundAt(deco, 2, 2), 5);
+  assert.ok(read('../src/game/home.ts').includes("o === O_BED || o === O_ROYAL_BED ? 'bed' : o === O_CHEST || o === O_ROYAL_CHEST ? 'chest'"), '저택의 침대·상자 앞에서도 F 가 된다');
+  // 대리석 바닥재: 저택에서만 고르고 깔린다 (규칙도 집 단계를 본다)
+  assert.deepEqual(H.floorsFor(3).map((f) => f.g), [7, 4, 5, 8]);
+  assert.deepEqual(H.floorsFor(4).map((f) => f.g), [7, 4, 5, 8, G_MARBLE]);
+  assert.equal(groundAt(buildHomeMap('h-x', 4, '시험', { t: 4, fl: G_MARBLE }), 2, 2), G_MARBLE);
+  assert.equal(groundAt(buildHomeMap('h-x', 3, '시험', { t: 3, fl: G_MARBLE }), 1, 3), G.TILE_FLOOR, '벽돌집에 대리석 값이 있어도 깔리지 않는다');
+  assert.ok(rules.homes.$uid.fl['.validate'].includes(`(newData.val() == ${G_MARBLE} && newData.parent().child('t').val() >= 4)`));
+  assert.ok(read('../src/game/homeui.ts').includes('floorsFor(h.tier).map('), '집 창의 바닥 단추는 그 집이 고를 수 있는 것만');
+});
+
+test('저택의 사람들: 집사·메이드는 3초마다 숙였다 일어나고, 경호원은 가끔 옆을 본다 (서버와 무관한 화면 동작)', async () => {
+  const { staffFrame, BOW_STEPS, BOW_CYCLE_MS } = await import('../src/game/tiles.ts');
+  const seen = new Set(); let deep = 0;
+  for (let t = 0; t < BOW_CYCLE_MS; t += 50) {
+    const f = staffFrame(O_SERVANT_L, 6, t);
+    assert.ok(Number.isInteger(f) && f >= 0 && f <= BOW_STEPS);
+    seen.add(f); if (f === BOW_STEPS) deep++;
+    assert.equal(staffFrame(O_SERVANT_R, 8, t), f, '둘이 같이 숙인다');
+  }
+  assert.equal(seen.size, BOW_STEPS + 1, '서 있는 모습부터 깊이 숙인 모습까지 다 거친다');
+  assert.ok(deep * 50 >= BOW_CYCLE_MS / 2, '절반 넘게 숙이고 있다');
+  assert.equal(staffFrame(O_SERVANT_L, 6, 123 + BOW_CYCLE_MS * 7), staffFrame(O_SERVANT_L, 6, 123), '되풀이한다');
+  const line = (x) => Array.from({ length: 90 }, (_, i) => staffFrame(O_GUARD, x, i * 100)).join('');
+  assert.deepEqual([...new Set(line(5))].sort(), ['0', '1', '2'], '앞 · 왼쪽 · 오른쪽');
+  assert.ok(line(5).split('0').length - 1 > 54, '대부분은 앞을 본다');
+  assert.notEqual(line(5), line(9), '두 경호원이 같이 돌지 않는다');
+  assert.equal(staffFrame(O.TABLE, 3, 1234), 0, '다른 오브젝트는 그림이 하나다');
 });
 
 test('꾸미기: 놓은 가구가 방에 나타나고, 침대·창고 상자·문 앞은 막을 수 없다', () => {

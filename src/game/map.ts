@@ -1,7 +1,7 @@
 import { mulberry32 } from '../shared/hash';
 import { MAIN_MAP_ID, GARDEN_MAP_ID, GOLD_MINE_MAP_ID, WINTER_MAP_ID, isMapId, CLUB_MAP_ID, RACE_PARK_MAP_ID } from '../shared/maps';
-import { HOME_TIERS, HOME_MAX_TIER, FLOORS, decoList, type HomeData } from '../shared/home';
-import { plotSpots, YARD_ROWS } from '../shared/farm';
+import { HOME_TIERS, HOME_MAX_TIER, floorsFor, decoList, type HomeData } from '../shared/home';
+import { plotSpots, yardRows } from '../shared/farm';
 
 // 바닥 타일
 export const G = {
@@ -13,6 +13,8 @@ export const G_GOLD = 12;
 export const G_ICE = 13;
 export const G_ICE_HOLE = 14;
 export const G_SNOW = 15;
+export const G_MARBLE = 17; // 저택의 대리석 바닥 (저택 전용 바닥재: shared/home.ts FLOORS 의 17. 편집기 팔레트에는 없다)
+export const G_PODIUM = 18; // 저택 앞마당의 전시대 (금테 두른 대리석 판): 가장자리의 금테는 render.ts 가 이웃 칸을 보고 고른다 (edgeMask)
 export const G_DANCE = 16; // 클럽의 춤추는 바닥: 칸마다 빛깔이 박자에 맞춰 바뀐다 (render.ts 가 직접 그린다. 편집기 팔레트에는 없다)
 
 // 오브젝트 (0 = 없음)
@@ -52,11 +54,22 @@ export function wallpaperObjects(n: number | null | undefined): { wall: number; 
   return { wall: b, side: b + 1, window: b + 2 };
 }
 
-export const WALKABLE_OBJECTS = new Set<number>([O.NONE, O.MAT]);
+// 저택 (집 4단계)의 벽·정면·정문·앞마당 (2026-12-14, 저장소 주인 요청: 저택답게). 집 안 맵 빌더만 쓴다. 편집기 팔레트에는 없다
+export const MANSION_WALL_BASE = 56; // 벽지 n(0 기본 · 1~3)마다 벽·옆 벽·창문 벽 세 가지 (56부터 차례로 12개)
+export const O_MFRONT = 68, O_MFRONT_WIN = 69, O_MFRONT_PILLAR = 70; // 마당에서 보이는 정면 벽: 돌벽 · 창 · 문 옆 기둥
+export const O_MDOOR = 71;       // 정문 (지나갈 수 있다)
+export const O_GATE_LAMP = 72;   // 대문 기둥과 등 (두 칸 높이)
+export const O_ROYAL_BED = 73, O_ROYAL_CHEST = 74; // 저택의 침대·창고 상자 (하는 일은 O_BED·O_CHEST 와 같다)
+export const O_TOPIARY = 75;     // 다듬은 정원수 (두 칸 높이)
+// 저택의 사람들과 전시용 차: 보이기만 한다 (말을 걸거나 탈 수 없다. 길은 막는다)
+export const O_GUARD = 76;                       // 대문 옆의 경호원 (두 칸 높이)
+export const O_SERVANT_L = 77, O_SERVANT_R = 78; // 정문 앞의 집사·메이드: 길 쪽으로 허리 숙여 인사한다 (두 칸 높이)
+export const O_SHOWCAR = 79, SHOWCAR_W = 5;      // 앞마당 전시대 위의 차 (가로 다섯 칸 79~83: 차는 가운데 네 칸쯤이고 양 끝은 여백 · 두 칸 높이)
+export const WALKABLE_OBJECTS = new Set<number>([O.NONE, O.MAT, O_MDOOR]);
 // 들어갈 수 없는 바닥. 물은 수영으로 들어갈 수 있으므로 현재 비어 있음
 export const SOLID_GROUND = new Set<number>([G_GOLD, G_ICE_HOLE]);
 // 2타일 높이로 그려지는 오브젝트 (아랫칸 기준, 윗칸을 덮음)
-export const TALL_OBJECTS = new Set<number>([O.TREE, O.PINE, O.LAMP, O.SIGN, O.BOARD_L, O.BOARD_R, O.BOOKSHELF, O.VENDING, O.UMBRELLA, O.ARCADE, O_GOLD_STATUE, O_SPEAKER, O_ARCADE_ZOO, O_XMAS_TREE]);
+export const TALL_OBJECTS = new Set<number>([O.TREE, O.PINE, O.LAMP, O.SIGN, O.BOARD_L, O.BOARD_R, O.BOOKSHELF, O.VENDING, O.UMBRELLA, O.ARCADE, O_GOLD_STATUE, O_SPEAKER, O_ARCADE_ZOO, O_XMAS_TREE, O_GATE_LAMP, O_TOPIARY, O_SHOWCAR, O_SHOWCAR + 1, O_SHOWCAR + 2, O_SHOWCAR + 3, O_SHOWCAR + 4, O_GUARD, O_SERVANT_L, O_SERVANT_R]);
 
 export interface Zone {
   id: string;
@@ -689,14 +702,46 @@ export function homeCanPlace(tierNo: number, x: number, y: number): boolean {
   if ((x === 1 || x === W - 2) && (y === 1 || y === 2)) return false;
   return !(x === door && y === H - 2);
 }
+// 저택의 겉모습 (2026-12-14, 저장소 주인 요청: 벽돌집을 크기만 키운 모습이라 "뭔가 부족하다"). 보이는 것만 바뀌고 하는 일은 벽돌집과 같다.
+//   방: 벽 (벽지 빛깔은 벽면에 그대로 남는다) · 금빛 침대와 상자          정면: 돌벽 · 꽃 상자 창 · 정문 양옆의 기둥과 등
+//   앞마당: 생울타리 · 돌길 · 길 오른쪽의 꽃 · 대문 기둥의 등 · 정면 양 끝의 정원수 · 대문 옆의 경호원 둘 · 정문 앞에서 인사하는 집사와 메이드
+//          길 왼쪽에는 밭 16칸 (shared/farm.ts PLOT_SPOTS), 오른쪽에는 전시대(가로 5 · 세로 3칸)와 그 가운데 줄의 차
+// 놓아 둔 가구·고른 바닥재·박제 자리는 건드리지 않는다. 사람들과 차는 오브젝트라 그 칸은 지나갈 수 없다 (전시대의 앞줄·뒷줄은 걸어 다닌다)
+function dressMansion(m: MapData, W: number, H: number, YH: number, door: number, wl: number): void {
+  const setG = (x: number, y: number, g: number) => { if (inBounds(m, x, y)) m.ground[y * W + x] = g; };
+  const setO = (x: number, y: number, o: number) => { if (inBounds(m, x, y)) m.objects[y * W + x] = o; };
+  const b = MANSION_WALL_BASE + wl * 3;
+  for (let x = 0; x < W; x++) {
+    const d = Math.abs(x - door);
+    setO(x, 0, x > 1 && x < W - 2 && x % 3 === 2 ? b + 2 : b);
+    setO(x, H - 1, d === 0 ? O_MDOOR : d === 1 ? O_MFRONT_PILLAR : d === 3 || d === 5 ? O_MFRONT_WIN : O_MFRONT);
+  }
+  for (let y = 1; y < H - 1; y++) { setO(0, y, b + 1); setO(W - 1, y, b + 1); }
+  setO(1, 1, O_ROYAL_BED); setO(W - 2, 1, O_ROYAL_CHEST);
+  for (let y = H; y < YH; y++) {
+    setG(door, y, G.PLAZA); setO(0, y, O.HEDGE); setO(W - 1, y, O.HEDGE);
+    if (y < YH - 1) setG(door + 1, y, G.FLOWER); // 길 왼쪽은 밭이 길까지 닿는다
+  }
+  for (let x = 0; x < W; x++) { const d = Math.abs(x - door); if (d) setO(x, YH - 1, d === 1 ? O_GATE_LAMP : d === 2 ? O_GUARD : O.HEDGE); }
+  setO(1, H, O_TOPIARY); setO(W - 2, H, O_TOPIARY);
+  setO(door - 1, H, O_SERVANT_L); setO(door + 1, H, O_SERVANT_R);
+  for (let y = H + 1; y <= H + 3; y++) for (let x = door + 2; x < door + 2 + SHOWCAR_W; x++) setG(x, y, G_PODIUM);
+  for (let i = 0; i < SHOWCAR_W; i++) setO(door + 2 + i, H + 2, O_SHOWCAR + i);
+}
+// 같은 바닥이 이어지는 쪽: 1 위 · 2 오른쪽 · 4 아래 · 8 왼쪽 (전시대의 금테를 두를 가장자리를 고른다)
+export function edgeMask(m: MapData, x: number, y: number): number {
+  const id = m.ground[y * m.w + x];
+  const at = (xx: number, yy: number) => inBounds(m, xx, yy) && m.ground[yy * m.w + xx] === id;
+  return (at(x, y - 1) ? 1 : 0) | (at(x + 1, y) ? 2 : 0) | (at(x, y + 1) ? 4 : 0) | (at(x - 1, y) ? 8 : 0);
+}
 // deco: 그 집의 꾸미기 값(homes/{uid} 의 d·fl). 가구를 하나라도 놓았으면 단계별 기본 가구는 치우고 놓은 것만 보여 준다. 바닥재를 골랐으면 방 전체를 그것으로 깐다
 export function buildHomeMap(id: string, tierNo: number, label: string, deco?: HomeData | null): MapData {
   const t = HOME_TIERS[Math.max(1, Math.min(HOME_MAX_TIER, Math.floor(tierNo) || 1)) - 1];
-  const W = t.iw + 2, H = t.ih + 2, YH = H + YARD_ROWS; // 방 아래에 앞마당이 붙는다 (H 줄이 앞마당 첫 줄, 맨 아래 줄이 울타리와 출입구)
+  const W = t.iw + 2, H = t.ih + 2, YH = H + yardRows(t.tier); // 방 아래에 앞마당이 붙는다 (H 줄이 앞마당 첫 줄, 맨 아래 줄이 울타리와 출입구. 저택은 한 줄 더 깊다)
   const m = emptyMap(id, label, W, YH);
   const setG = (x: number, y: number, g: number) => { if (inBounds(m, x, y)) m.ground[y * W + x] = g; };
   const setO = (x: number, y: number, o: number) => { if (inBounds(m, x, y)) m.objects[y * W + x] = o; };
-  const floor = FLOORS.some((f) => f.g === deco?.fl) ? deco!.fl! : null;
+  const floor = floorsFor(t.tier).some((f) => f.g === deco?.fl) ? deco!.fl! : null;
   const placed = decoList(deco).filter((p) => homeCanPlace(t.tier, p.x, p.y));
   m.ground.fill(floor ?? (t.tier === 1 ? G.SAND : t.tier === 2 ? G.WOOD : G.TILE_FLOOR)); // 벽돌집·저택은 타일 바닥에 양탄자
   const wp = wallpaperObjects(deco?.wl) ?? { wall: O.WALL, side: O.WALL_SIDE, window: O.WALL_WINDOW }; // 벽지
@@ -714,6 +759,7 @@ export function buildHomeMap(id: string, tierNo: number, label: string, deco?: H
   if (placed.length) for (const p of placed) { setO(p.x, p.y, p.o); if (p.r) (m.dirs ||= {})[p.y * W + p.x] = p.r; }
   else if (t.tier === 2) { setO(4, 2, O.TABLE); setO(5, 2, O.CHAIR); setO(1, H - 2, O.PLANT); }
   else if (t.tier >= 3) { setO(4, 1, O.BOOKSHELF); setO(5, 3, O.TABLE_ROUND); setO(4, 3, O.CHAIR); setO(2, H - 2, O.SOFA); setO(W - 2, H - 2, O.PLANT); }
+  if (t.tier >= 4) dressMansion(m, W, H, YH, door, wallpaperObjects(deco?.wl) ? deco!.wl! : 0);
   m.zones.push({ id: 'lbl-home', kind: 'label', x: 1, y: 1, w: W - 2, h: H - 2, label });
   m.zones.push({ id: HOME_EXIT_ZONE, kind: 'portal', x: door, y: YH - 1, w: 1, h: 1, label: '밖으로', targetMap: MAIN_MAP_ID });
   m.spawn = { x: door, y: YH - 2 };
