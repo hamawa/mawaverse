@@ -624,6 +624,8 @@ export function openShop(h: ShopHost): void {
             if (!(await confirmModal(`킹 낚싯대를 각성할까요? ${lv + 1}단계가 되고 킹 낚싯대는 ★${KING_MAX_STARS} → ★0 으로 돌아갑니다. 코인 -${ap.toLocaleString('ko-KR')} · 주문서 -1장 · 금덩이 -${KING_ENHANCE_GOLD}개`, '각성'))) { ab.disabled = false; return; }
             const r = await h.wallet.awakenKing(ap);
             if (r === 'ok') h.toast(`${AWAKEN_ICON} 각성 ${lv + 1}단계! ${awakenEffectText(lv + 1)}. 킹 낚싯대는 ★0 으로 돌아갔습니다.`);
+            else if (r === 'half') h.toast(`각성 단계는 올랐지만 킹 낚싯대를 ★0 으로 되돌리지 못했습니다. 다시 접속하거나 각성을 한 번 더 누르면 마저 처리됩니다.`, true);
+            else if (r === 'resumed') h.toast('앞에서 끝내지 못한 각성을 마저 처리해서 킹 낚싯대가 ★0 으로 돌아갔습니다.');
             else h.toast(r === 'need' ? `킹 낚싯대 ★${KING_MAX_STARS} 이 필요합니다.` : r === 'coins' ? '코인이 모자랍니다.' : r === 'scroll' ? '강화 주문서가 1장 필요합니다.' : r === 'gold' ? '금덩이가 모자랍니다.' : '각성하지 못했습니다. 잠시 후 다시 시도하세요.', true);
             render('[data-king="awaken"]');
           };

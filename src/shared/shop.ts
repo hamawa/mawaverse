@@ -351,6 +351,10 @@ export const AWAKEN_KING_STEP = 0.01;  // 단계마다 킹 사이즈 확률 +1%p
 export const AWAKEN_ICON = '🌠';
 const awakenClamp = (level: number): number => Math.max(0, Math.min(AWAKEN_MAX, Math.floor(level) || 0));
 export const awakenItem = (n: number): string => `kaw${n}`;
+// 각성한 킹 낚싯대의 빛깔 (2026-12-14, v93. 저장소 주인이 시안 A안에서 골랐다): 낚싯대와 끝의 왕관, 왕관 찌가 단계의 빛깔이 된다.
+// 각성 전은 금색 그대로이고 1단계 초록 · 2단계 파랑 · 3단계 남색 · 4단계 보라 (rgb), 5단계는 흐르는 무지개다 (그리기는 render.ts 의 awPaint).
+// 풀밭·물 위에서 묻히지 않게 풀빛·물빛보다 밝고 진하게 잡았다. 남에게 보이는 단계는 접속 표시의 찌 칸(players/{uid}/f/w)이고 표시용이다 (규칙이 대조하지 않는다: 낚싯대 성 rs·s 와 같다)
+export const AWAKEN_TINTS: readonly string[] = ['', '70, 226, 128', '72, 150, 255', '92, 92, 232', '186, 112, 255'];
 export const AWAKEN_GOODS: ShopItem[] = [1, 2, 3, 4, 5].map((n): ShopItem => ({ id: awakenItem(n), kind: 'gear', name: `킹 낚싯대 각성 ${n}단계`, price: 500000 * n, icon: AWAKEN_ICON, desc: '킹 낚싯대 ★30 에서 각성한다. 신화와 킹 사이즈가 더 잘 나온다.' }));
 export function awakenLevelOf(own?: Readonly<Record<string, unknown>> | null): number { let n = 0; while (n < AWAKEN_MAX && own?.[awakenItem(n + 1)] === true) n++; return n; }
 export const awakenMythMul = (level: number): number => 1 + AWAKEN_MYTH_STEP * awakenClamp(level);

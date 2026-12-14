@@ -54,7 +54,7 @@ export class WalletMgr {
       this.wallet = (s.val() as Wallet | null) || { c: 0, e: 0 };
       const first = !this.loaded;
       this.loaded = true;
-      if (first) { void this.deliverPending().then(() => this.healAwaken()); void this.healStars(); void this.settlePendingInstant(); void this.settlePendingDerby(); }
+      if (first) { void this.deliverPending().then(() => { void this.healAwaken(); }); void this.healStars(); void this.settlePendingInstant(); void this.settlePendingDerby(); }
       this.checkGift();
       this.listeners.forEach((f) => f());
     });
@@ -588,7 +588,8 @@ export class WalletMgr {
   get awaken(): number { return awakenLevelOf(this.w.profile.own); }
   // 각성: ① 다음 단계의 품목을 산다 (보통 구매) ② 킹 낚싯대를 ★0 으로 되돌린다 (킹 강화 실패와 같은 모양의 쓰기: 주문서 −1 · 금덩이 −1 · ks 0. 낚싯대는 그대로).
   // ①과 ② 사이에 끊기면 다음 접속 때 ②를 마저 한다 (이 기기에 적어 둔 표시로: healAwaken). 다른 기기로 들어오면 ★30 이 남는다 (감수)
-  async awakenKing(price: number): Promise<'ok' | 'need' | 'max' | 'coins' | 'scroll' | 'gold' | 'fail'> {
+  // 돌려주는 값: 'half' = 단계는 올랐는데 ★0 으로 되돌리지 못했다 (다음에 마저 한다) · 'resumed' = 앞에서 못 끝낸 되돌리기를 지금 마저 했다 (새로 각성하지는 않았다)
+  async awakenKing(price: number): Promise<'ok' | 'half' | 'resumed' | 'need' | 'max' | 'coins' | 'scroll' | 'gold' | 'fail'> {
     const lv = this.awaken;
     if (lv >= AWAKEN_MAX) return 'max';
     if (!this.owns(KING_ROD_ID) || this.kingStars < KING_MAX_STARS) return 'need';
@@ -598,10 +599,13 @@ export class WalletMgr {
     if (this.enhancing || price <= 0) return 'fail';
     this.enhancing = true;
     try {
+      // 앞의 각성에서 ★0 으로 되돌리지 못한 것이 남아 있으면 그것부터 마저 한다: 되돌리지 않은 ★30 으로 한 단계를 더 올리지 못하게
+      const owed = await this.healAwaken();
+      if (owed === 'reset') return 'resumed';
+      if (owed === 'failed') return 'half';
       this.awakenMark(lv + 1);
       if (!(await this.buyCosmetic(awakenItem(lv + 1), price))) { if (!this.owns(awakenItem(lv + 1))) this.awakenMark(0); return 'fail'; }
-      await this.resetKingStars();
-      return 'ok';
+      return (await this.resetKingStars()) ? 'ok' : 'half';
     } finally { this.enhancing = false; }
   }
   private awakenMark(level: number): void {
@@ -614,12 +618,14 @@ export class WalletMgr {
     return true;
   }
   // 값은 냈는데 ★0 으로 되돌리기 전에 끊긴 각성을 마저 한다 (접속할 때 한 번. deliverPending 이 품목 등록을 끝낸 뒤)
-  private async healAwaken(): Promise<void> {
+  // 돌려주는 값: 'none' 남은 것이 없다 · 'reset' 지금 되돌렸다 · 'failed' 되돌려야 하는데 쓰기가 실패했다 (표시는 남는다) · 'cleared' 되돌릴 것이 아니어서 표시만 지웠다
+  private async healAwaken(): Promise<'none' | 'reset' | 'failed' | 'cleared'> {
     let lv = 0;
-    try { lv = Number(localStorage.getItem(`mv-kaw-${this.w.uid}`)) || 0; } catch { return; }
-    if (!lv) return;
-    if (this.owns(awakenItem(lv)) && this.owns(KING_ROD_ID) && (this.wallet.ks || 0) >= KING_MAX_STARS && this.scrolls > 0 && this.gold >= KING_ENHANCE_GOLD) await this.resetKingStars();
-    else this.awakenMark(0);
+    try { lv = Number(localStorage.getItem(`mv-kaw-${this.w.uid}`)) || 0; } catch { return 'none'; }
+    if (!lv) return 'none';
+    if (this.owns(awakenItem(lv)) && this.owns(KING_ROD_ID) && (this.wallet.ks || 0) >= KING_MAX_STARS && this.scrolls > 0 && this.gold >= KING_ENHANCE_GOLD) return (await this.resetKingStars()) ? 'reset' : 'failed';
+    this.awakenMark(0);
+    return 'cleared';
   }
   // 낚싯대 계열별 성 (낚시가 맵에 맞는 계열을 고른다). 얼음 낚싯대는 가졌을 때만 명품 20성으로 고정, 남에게 보이는 성·킹 성은 없다 (강화·킹 사이즈 불가)
   fishStarsFor(family: RodFamily = 'normal'): number { return family === 'ice' ? (this.owns(ICE_ROD_ID) ? ICE_ROD_STARS : 0) : this.fishStars; }

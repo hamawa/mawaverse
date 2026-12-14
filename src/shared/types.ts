@@ -51,7 +51,7 @@ export interface PlayerState {
   tp?: TpEvent | null;
   j?: number;           // joined at
   hb?: number;          // last heartbeat (server time)
-  f?: { x: number; y: number; a?: number; r?: number; s?: number } | null; // 낚시 중이면 찌가 있는 물 타일 (a=1: 자동 회수 버프 중, r: 낚싯대 등급, s: 강화 성)
+  f?: { x: number; y: number; a?: number; r?: number; s?: number; w?: number } | null; // 낚시 중이면 찌가 있는 물 타일 (a=1: 자동 회수 버프 중, r: 낚싯대 등급, s: 강화 성, w: 킹 낚싯대의 각성 단계)
   h?: string | null;    // 착용한 모자
   hp?: string | null;   // 머리핀 (2026-11-26. 모자와 따로 쓴다)
   wg?: string | null;   // 날개

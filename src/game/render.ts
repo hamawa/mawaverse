@@ -5,7 +5,7 @@ import type { Engine } from './engine';
 import { G, O, G_DANCE, O_XMAS_TREE, TALL_OBJECTS, waterDepth, type MapData, type Zone } from './map';
 import type { DayTint } from '../shared/daylight';
 import { groundTile, objectSprite, seasonTree } from './tiles';
-import { PARROT_ID, parrotEcho } from '../shared/shop';
+import { PARROT_ID, parrotEcho, AWAKEN_MAX, AWAKEN_TINTS } from '../shared/shop';
 import { goldNugget, drawGoldSparks } from './goldart';
 import { KICK_EMOTE, KICK_FLAME_MS, kickFlames, kickLean } from '../shared/flyingkick';
 import { derbyItems, derbyNameTags, type DerbyFrame } from './derbyshow';
@@ -146,6 +146,7 @@ export function spriteTop(cv: HTMLCanvasElement): number {
 export function render(eng: Engine, st: RenderState): void {
   const { ctx } = eng;
   const { map } = st;
+  rodGlows.length = 0;
   eng.clear('#12201a');
   eng.beginWorld();
   const vis = eng.visibleTiles(map.w, map.h);
@@ -443,7 +444,7 @@ export function render(eng: Engine, st: RenderState): void {
   // ---- 낮과 밤: 이름표·말풍선·안내보다 먼저 덧칠한다 (글자는 어두워지지 않는다) ----
   // 큰 트리의 밤 불빛은 나무가 화면 바로 밖에 있어도 넘어 들어온다 (그리는 판정보다 넉넉히 본다)
   const treeGlow = tv && eng.isTileVisible(tv.x + 0.5, tv.y - 1.5, TILE * 9) ? { x: (tv.x + TREE_SIZE / 2) * TILE, y: (tv.y + TREE_SIZE) * TILE } : null;
-  if (st.night && st.night.a > 0.005) { drawNight(eng, map, vis, st.night, st.fires, xmasLights, treeGlow); drawFxGlow(ctx, st.now, eng.cam.x, eng.cam.y, eng.scale * eng.dpr, st.night.lamp); } // 별가루는 밤에 빛난다 (덧칠 뒤에 한 번 더)
+  if (st.night && st.night.a > 0.005) { drawNight(eng, map, vis, st.night, st.fires, xmasLights, treeGlow); drawFxGlow(ctx, st.now, eng.cam.x, eng.cam.y, eng.scale * eng.dpr, st.night.lamp); drawRodGlow(ctx, eng.cam.x, eng.cam.y, eng.scale * eng.dpr, st.night.lamp); } // 별가루는 밤에 빛난다 (덧칠 뒤에 한 번 더)
   if (st.club) drawClubLights(eng, st.club, st.now);
   // 새해 불꽃놀이 (2026-12-07): 낮밤 덧칠 뒤에 월드 좌표로 그린다 (밤에도 제 빛깔로 밝다). 이름표·말풍선보다는 아래
   if (st.fireworks) { eng.beginWorld(); drawFireworks(ctx, st.fireworks.at, st.fireworks.x * TILE, st.fireworks.y * TILE, TILE, st.fireworks.level, st.night?.lamp ?? 0); }
@@ -496,7 +497,7 @@ export function render(eng: Engine, st: RenderState): void {
     }
   }
   // 이름표 묶음(벌칙 칭호·칭호·이름)의 아래 끝 (화면 y). 아래 줄을 가리키는 안내 글자가 여기서부터 내려간다
-  const autoBelow = (e: Entity): boolean => !!e.fishing && (!!e.fishing.auto || !!e.fishing.stars) && standsBelow(e.x, e.y, e.fishing.x, e.fishing.y); // 남쪽으로 던진 찌의 "자동 ★n" 은 이름표 아래에 붙는다
+  const autoBelow = (e: Entity): boolean => !!e.fishing && (!!e.fishing.auto || !!e.fishing.stars || awLevel(e.fishing) > 0) && standsBelow(e.x, e.y, e.fishing.x, e.fishing.y); // 남쪽으로 던진 찌의 "자동 ★n" 은 이름표 아래에 붙는다
   const stackBottom = (e: Entity): number => {
     const [, feet] = eng.worldToScreen(0, e.y * TILE + TILE + (posByUid.get(e.uid)?.feet ?? 0));
     return feet + 2 + 18 + (snowActive(e.snowBrokenAt, st.serverNow) ? 17 : 0) + (titleStyle(e.title, e.titleText) ? 16 : 0) + (autoBelow(e) ? 17 : 0);
@@ -554,12 +555,13 @@ export function render(eng: Engine, st: RenderState): void {
     // 입질! (본인 화면에만)
     if (e.fishing?.bite) { const bounce = Math.abs(Math.sin(st.now / 110)) * 6 * s; drawLabel(ctx, '!', sx, top - 2 - bounce, '#ffd84d', 'rgba(0,0,0,0.7)', 18); }
     // 자동 회수 버프 중이면 찌 위에 표시 (남들도 본다: 밀러 갈 재미). 강화한 명품 낚싯대는 ★n (2026-11-10)
-    if (e.fishing?.auto || e.fishing?.stars) {
+    if (e.fishing && (e.fishing.auto || e.fishing.stars || awLevel(e.fishing) > 0)) {
       const [bx, by] = eng.worldToScreen(e.fishing.x * TILE + TILE / 2, e.fishing.y * TILE);
-      const txt = `${e.fishing.auto ? '자동' : ''}${e.fishing.auto && e.fishing.stars ? ' ' : ''}${e.fishing.stars ? `★${e.fishing.stars}` : ''}`;
+      const aw = awLevel(e.fishing), lead = `${e.fishing.auto ? '자동' : ''}${e.fishing.auto && e.fishing.stars ? ' ' : ''}${e.fishing.stars ? `★${e.fishing.stars}` : ''}`;
+      const txt = aw ? `${lead}${lead ? ' · ' : ''}각성 ${aw}` : lead; // 각성한 킹 낚싯대 (2026-12-14): "★30 · 각성 3". 막 각성해 ★0 이면 "각성 3" 만
       // 남쪽으로 던졌으면 찌 위는 내 다리다: 이름표 바로 아래에 한 줄로 붙인다 (2026-11-20. 연못 위쪽 벤치에서 낚으면 늘 이 방향이다)
-      if (autoBelow(e)) drawLabel(ctx, txt, sx, under + 17, e.fishing.stars ? '#ffd84d' : '#cfe9dc', 'rgba(0,0,0,0.5)', 9);
-      else drawLabel(ctx, txt, bx, by - 4 * s, e.fishing.stars ? '#ffd84d' : '#cfe9dc', 'rgba(0,0,0,0.5)', 9);
+      if (autoBelow(e)) drawLabel(ctx, txt, sx, under + 17, e.fishing.stars || aw ? '#ffd84d' : '#cfe9dc', 'rgba(0,0,0,0.5)', 9);
+      else drawLabel(ctx, txt, bx, by - 4 * s, e.fishing.stars || aw ? '#ffd84d' : '#cfe9dc', 'rgba(0,0,0,0.5)', 9);
     }
     // 이모트 아이콘
     const pt = st.now - e.poseAt;
@@ -874,13 +876,42 @@ function drawBobber(ctx: CanvasRenderingContext2D, e: Entity, fv: FishingView, n
     ctx.strokeStyle = `rgba(255,255,255,${0.6 * (1 - k)})`; ctx.lineWidth = 1;
     ctx.beginPath(); ctx.ellipse(bx, by + 2, 4 + k * (fv.bite ? 10 : 6), 2 + k * (fv.bite ? 5 : 3), 0, 0, Math.PI * 2); ctx.stroke();
   }
-  if (fv.rod === 3) { drawCrown(ctx, bx, by + 2, 1, now); return; } // 킹 낚싯대: 찌가 금색 왕관
+  if (fv.rod === 3) { // 킹 낚싯대: 찌가 금색 왕관 (각성하면 단계의 빛깔)
+    const aw = awLevel(fv);
+    drawCrown(ctx, bx, by + 2, 1, now, aw);
+    if (aw) rodGlows.push({ x: bx, y: by - 2, r: 8, c: aw >= AWAKEN_MAX ? '255, 240, 200' : AWAKEN_TINTS[aw], a: 0.24 });
+    return;
+  }
   ctx.fillStyle = '#e8402a'; ctx.beginPath(); ctx.arc(bx, by, 3, Math.PI, Math.PI * 2); ctx.fill();
   ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(bx, by, 3, 0, Math.PI); ctx.fill();
   ctx.strokeStyle = '#262626'; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(bx, by, 3, 0, Math.PI * 2); ctx.stroke();
 }
 // 금색 왕관 (킹 낚싯대의 찌와 낚싯대 끝). (cx, base) = 아랫변 가운데, k = 크기 배수. 가끔 반짝인다
-function drawCrown(ctx: CanvasRenderingContext2D, cx: number, base: number, k: number, now: number): void {
+// ---- 각성한 킹 낚싯대의 빛깔 (2026-12-14, v93. 빛깔표는 shared/shop.ts AWAKEN_TINTS) ----
+// 낚싯대 · 끝의 왕관 · 왕관 찌가 단계의 빛깔이 된다 (1 초록 · 2 파랑 · 3 남색 · 4 보라 · 5 흐르는 무지개). 밤에는 그 빛깔로 은은하게 빛난다:
+// 그릴 때 자리를 모아 두었다가(rodGlows) 낮밤 덧칠 뒤에 한 번 더 얹는다 (별가루와 같은 자리)
+interface RodGlow { x: number; y: number; r: number; c: string; a: number }
+const rodGlows: RodGlow[] = [];
+const awLevel = (fv: FishingView): number => (fv.rod === 3 ? Math.max(0, Math.min(AWAKEN_MAX, Math.floor(fv.aw || 0))) : 0);
+// 단계의 빛깔. shade < 1 이면 그만큼 어둡게(왕관의 아래 띠). 5단계는 (x0,y0)→(x1,y1) 을 따라 흐르는 무지개
+function awPaint(ctx: CanvasRenderingContext2D, aw: number, now: number, x0: number, y0: number, x1: number, y1: number, shade = 1): string | CanvasGradient {
+  if (aw < AWAKEN_MAX) { const [r, g, b] = AWAKEN_TINTS[aw].split(',').map((v) => Math.round(Number(v) * shade)); return `rgb(${r}, ${g}, ${b})`; }
+  const grad = ctx.createLinearGradient(x0, y0, x1, y1);
+  for (let i = 0; i <= 4; i++) grad.addColorStop(i / 4, `hsl(${Math.round((now / 9 + i * 60) % 360)}, 95%, ${Math.round(68 * shade)}%)`);
+  return grad;
+}
+function drawRodGlow(ctx: CanvasRenderingContext2D, camX: number, camY: number, k: number, lamp: number): void {
+  if (lamp <= 0.02 || !rodGlows.length) return;
+  ctx.globalCompositeOperation = 'lighter';
+  for (const g of rodGlows) {
+    const sx = (g.x - camX) * k, sy = (g.y - camY) * k, r = g.r * k;
+    const gr = ctx.createRadialGradient(sx, sy, 0, sx, sy, r);
+    gr.addColorStop(0, `rgba(${g.c}, ${g.a * lamp})`); gr.addColorStop(1, `rgba(${g.c}, 0)`);
+    ctx.fillStyle = gr; ctx.fillRect(sx - r, sy - r, r * 2, r * 2);
+  }
+  ctx.globalCompositeOperation = 'source-over';
+}
+function drawCrown(ctx: CanvasRenderingContext2D, cx: number, base: number, k: number, now: number, aw = 0): void {
   const w = 5 * k, h = 6 * k;
   const path = () => {
     ctx.beginPath();
@@ -889,9 +920,9 @@ function drawCrown(ctx: CanvasRenderingContext2D, cx: number, base: number, k: n
   };
   ctx.lineJoin = 'round';
   path(); ctx.strokeStyle = '#3a2406'; ctx.lineWidth = 2.5; ctx.stroke();
-  path(); ctx.fillStyle = '#ffd84d'; ctx.fill();
-  ctx.fillStyle = '#b8791a'; ctx.fillRect(cx - w, base - 1.5 * k, w * 2, 1.5 * k); // 아래 띠
-  ctx.fillStyle = '#e8402a'; ctx.fillRect(Math.round(cx) - 1, Math.round(base - h / 2) - 1, 2, 2); // 가운데 보석
+  path(); ctx.fillStyle = aw ? awPaint(ctx, aw, now, cx - w, base, cx + w, base) : '#ffd84d'; ctx.fill();
+  ctx.fillStyle = aw ? awPaint(ctx, aw, now, cx - w, base, cx + w, base, 0.62) : '#b8791a'; ctx.fillRect(cx - w, base - 1.5 * k, w * 2, 1.5 * k); // 아래 띠
+  ctx.fillStyle = aw ? '#fff6c8' : '#e8402a'; ctx.fillRect(Math.round(cx) - 1, Math.round(base - h / 2) - 1, 2, 2); // 가운데 보석
   ctx.lineJoin = 'miter';
   const t = Math.sin(now / 380 + cx * 0.7);
   if (t > 0.75) { ctx.fillStyle = '#ffffff'; const x = Math.round(cx + w - 1), y = Math.round(base - h); ctx.fillRect(x - 2, y, 5, 1); ctx.fillRect(x, y - 2, 1, 5); }
@@ -903,18 +934,22 @@ function drawRod(ctx: CanvasRenderingContext2D, e: Entity, fv: FishingView, now:
   const tx = hx + (bx - hx) * 0.5, ty = Math.min(hy, by) - 12;
   ctx.lineCap = 'round';
   // 낚싯대 색: 기본 나무색, 좋은 낚싯대 은색, 명품 낚싯대 금색. 킹 낚싯대는 더 굵은 금색에 붉은 마디, 끝에 왕관
-  const king = fv.rod === 3;
-  const rodColor = (fv.rod || 0) >= 2 ? '#ffd84d' : fv.rod === 1 ? '#cfd8e3' : '#8a5a2b';
+  const king = fv.rod === 3, aw = awLevel(fv);
+  let rodColor: string | CanvasGradient = (fv.rod || 0) >= 2 ? '#ffd84d' : fv.rod === 1 ? '#cfd8e3' : '#8a5a2b';
+  if (aw) { // 각성한 킹 낚싯대: 단계의 빛깔 (5단계는 손 → 끝으로 흐르는 무지개)
+    rodColor = awPaint(ctx, aw, now, hx, hy, tx, ty);
+    for (const q of [0.2, 0.55, 0.9]) rodGlows.push({ x: hx + (tx - hx) * q, y: hy + (ty - hy) * q, r: 9, c: aw >= AWAKEN_MAX ? '255, 240, 200' : AWAKEN_TINTS[aw], a: 0.3 });
+  }
   ctx.strokeStyle = king ? '#3a2406' : '#262626'; ctx.lineWidth = king ? 4.5 : 3.5; ctx.beginPath(); ctx.moveTo(hx, hy); ctx.lineTo(tx, ty); ctx.stroke();
   ctx.strokeStyle = rodColor; ctx.lineWidth = king ? 3 : 2; ctx.beginPath(); ctx.moveTo(hx, hy); ctx.lineTo(tx, ty); ctx.stroke();
   if (king) {
-    ctx.fillStyle = '#e8402a';
+    ctx.fillStyle = aw ? '#fff6c8' : '#e8402a';
     for (const q of [0.3, 0.62]) ctx.fillRect(Math.round(hx + (tx - hx) * q) - 1, Math.round(hy + (ty - hy) * q) - 1, 3, 3);
   }
   ctx.strokeStyle = king ? 'rgba(255,236,160,0.9)' : 'rgba(255,255,255,0.8)'; ctx.lineWidth = 1;
   ctx.beginPath(); ctx.moveTo(tx, ty); ctx.quadraticCurveTo((tx + bx) / 2, Math.max(ty, by) + 3, bx, by - 3); ctx.stroke();
   ctx.lineCap = 'butt';
-  if (king) drawCrown(ctx, tx, ty + 1, 0.8, now);
+  if (king) drawCrown(ctx, tx, ty + 1, 0.8, now, aw);
 }
 
 // 화면 밖 목표(월드 px)를 가리키는 가장자리 화살표 + 이름표. 화면 중심에서 목표로 향하는 선이 화면 테두리(여백 안쪽)와 만나는 점에 그린다

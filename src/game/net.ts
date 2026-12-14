@@ -628,8 +628,9 @@ export class Net {
     set(ref(db, `players/${this.w.uid}/r`), roomId).catch(() => {});
   }
   // 낚시 중이면 찌가 있는 물 타일, 아니면 null. a=1 자동 낚시, r=낚싯대 등급(1~3, 남의 화면에서 색이 다르다. 3 = 킹 낚싯대), s=강화 성(★n 표시. 킹 낚싯대면 킹 성)
-  setFishing(t: { x: number; y: number } | null, auto = false, rod = 0, stars = 0): void {
-    set(ref(db, `players/${this.w.uid}/f`), t ? { ...t, ...(auto ? { a: 1 } : {}), ...(rod ? { r: rod } : {}), ...(stars ? { s: stars } : {}) } : null).catch(() => {});
+  // w=킹 낚싯대의 각성 단계 (2026-12-14. 낚싯대·왕관의 빛깔. 표시용)
+  setFishing(t: { x: number; y: number } | null, auto = false, rod = 0, stars = 0, aw = 0): void {
+    set(ref(db, `players/${this.w.uid}/f`), t ? { ...t, ...(auto ? { a: 1 } : {}), ...(rod ? { r: rod } : {}), ...(stars ? { s: stars } : {}), ...(aw ? { w: aw } : {}) } : null).catch(() => {});
   }
   // 채광 중 표시 (금광): 곡괭이질마다 쓰지 않고 처음 칠 때 켜고, 자리를 뜨거나 한동안 안 치면 끈다 (mine.ts). 맵을 옮길 때는 mapSwitchUpdate 가 같이 비운다
   // 든든함(빠따 막기 횟수)과 겨울잠 표시 (shared/home.ts). 표시용이라 규칙이 값을 대조하지 않는다

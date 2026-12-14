@@ -569,8 +569,43 @@ test('킹 낚싯대 각성: 뽑기에서 신화만 배수를 타고, 그 밖의 
   const a = wallet.indexOf('async awakenKing('), b = wallet.indexOf('private awakenMark(');
   const body = wallet.slice(a, b);
   assert.ok(body.indexOf('this.kingStars < KING_MAX_STARS') > 0 && body.indexOf('buyCosmetic(awakenItem(lv + 1), price)') < body.indexOf('resetKingStars()'), '★30 확인 → 구매 → ★0');
+  // ★0 으로 되돌리는 쓰기의 성패를 본다 (2026-12-14 배포 전 점검): 실패했는데 "돌아갔습니다"라고 알리거나, 되돌리지 않은 ★30 으로 한 단계를 더 올리지 못하게
+  assert.ok(body.includes("return (await this.resetKingStars()) ? 'ok' : 'half';"), '되돌리기가 실패하면 half');
+  assert.ok(body.indexOf('await this.healAwaken()') > 0 && body.indexOf('await this.healAwaken()') < body.indexOf('this.awakenMark(lv + 1)'), '남은 되돌리기를 새 각성보다 먼저 마저 한다');
+  assert.ok(shopui.includes("r === 'half'") && shopui.includes("r === 'resumed'"), '상점이 두 결과를 따로 알린다');
   const at = shopui.indexOf('await h.wallet.awakenKing(ap)');
   assert.ok(at > 0 && shopui.slice(at - 420, at).includes('await confirmModal('), '각성 앞에 확인창');
   // 상점의 킹 사이즈 확률 글은 지금 값도 다음 값도 각성을 넣어 계산한다 (에뮬레이터 화면에서 '3.0% → 다음 1.1%' 를 보고 고쳤다)
   assert.ok(!/kingChance\(ks( \+ 1)?\)/.test(shopui), '각성을 빼고 계산하는 곳이 없다');
+});
+
+// ---- 각성한 킹 낚싯대의 빛깔 (2026-12-14, v93. 저장소 주인이 시안에서 고른 차례: 금 → 초록 → 파랑 → 남색 → 보라 → 무지개) ----
+test('킹 낚싯대 각성: 낚싯대·왕관의 빛깔이 단계마다 다르고, 단계는 접속 표시의 찌 칸(w)으로 오간다', async () => {
+  const S = await import('../src/shared/shop.ts');
+  // 빛깔표: 1~4단계 (0 은 각성 전 = 금색 그대로, 5단계는 그리는 쪽의 흐르는 무지개)
+  assert.equal(S.AWAKEN_TINTS.length, S.AWAKEN_MAX);
+  assert.equal(S.AWAKEN_TINTS[0], '');
+  const rgb = S.AWAKEN_TINTS.slice(1).map((t) => { assert.match(t, /^\d{1,3}, \d{1,3}, \d{1,3}$/); return t.split(',').map(Number); });
+  assert.equal(new Set(S.AWAKEN_TINTS).size, S.AWAKEN_TINTS.length, '단계마다 다른 빛깔');
+  // 차례: 초록(초록이 가장 큼) → 파랑(파랑이 가장 크고 초록이 빨강보다 큼) → 남색(빨강·초록이 비슷하게 낮고 파랑) → 보라(빨강이 초록보다 뚜렷이 큼)
+  const [g1, b2, i3, v4] = rgb;
+  assert.ok(g1[1] > g1[0] && g1[1] > g1[2], '1단계 초록');
+  assert.ok(b2[2] > b2[1] && b2[1] > b2[0], '2단계 파랑');
+  assert.ok(i3[2] > i3[0] && Math.abs(i3[0] - i3[1]) <= 12 && i3[2] < b2[2] + 1, '3단계 남색');
+  assert.ok(v4[2] > v4[0] && v4[0] > v4[1] + 50, '4단계 보라');
+  // 금색(255, 216, 77)·풀빛·물빛과 헷갈리지 않게 금색과는 뚜렷이 다르다
+  for (const c of rgb) assert.ok(Math.abs(c[0] - 255) + Math.abs(c[1] - 216) + Math.abs(c[2] - 77) > 150, `금색과 다르다: ${c}`);
+  const rd = (p) => readFileSync(new URL(p, import.meta.url), 'utf8');
+  const fishing = rd('../src/game/fishing.ts'), net = rd('../src/game/net.ts'), world = rd('../src/game/world.ts'), render = rd('../src/game/render.ts');
+  // 킹 낚싯대로 낚을 때만 단계를 싣는다 (얼음 낚시·부서진 동안에는 0). 찌 칸의 w 는 단계가 있을 때만
+  assert.ok(fishing.includes("fam !== 'ice' && rodTierOf(this.w.profile.own, fam) >= 3 ? this.w.wallet.awaken || 0 : 0"));
+  assert.ok(fishing.includes('this.net.setFishing(t, auto, rod, stars, aw)') && fishing.includes('s?.stars, s?.aw)'), '찌를 다시 쓸 때도 단계를 싣는다');
+  assert.ok(net.includes('...(aw ? { w: aw } : {})'));
+  assert.ok(world.includes('aw: rp.st.f.w || 0'));
+  // 그리기: 낚싯대 · 끝의 왕관 · 왕관 찌가 같은 단계의 빛깔, 받은 값은 0~5 로 다듬고 킹 낚싯대가 아니면 0
+  assert.ok(render.includes('const awLevel = (fv: FishingView): number => (fv.rod === 3 ? Math.max(0, Math.min(AWAKEN_MAX, Math.floor(fv.aw || 0))) : 0);'));
+  assert.ok(render.includes('drawCrown(ctx, tx, ty + 1, 0.8, now, aw)') && render.includes('drawCrown(ctx, bx, by + 2, 1, now, aw)'));
+  assert.ok(render.includes('rodColor = awPaint(ctx, aw, now, hx, hy, tx, ty)'));
+  assert.ok(render.includes("`${lead}${lead ? ' · ' : ''}각성 ${aw}`"), '찌 위 글자');
+  assert.ok(render.includes('drawRodGlow(ctx, eng.cam.x, eng.cam.y, eng.scale * eng.dpr, st.night.lamp)'), '밤에는 덧칠 뒤에 빛을 얹는다');
 });

@@ -31,7 +31,7 @@ function makeTicker(ms: number, fn: () => void): () => void {
 }
 
 // 렌더러에 넘기는 낚시 상태 (내 캐릭터와 다른 사람 모두 같은 형태)
-export interface FishingView { x: number; y: number; bite: boolean; since: number; auto?: boolean; rod?: number; stars?: number } // rod: 낚싯대 등급 0~3 (색이 다르다. 3 = 킹 낚싯대: 왕관), stars: 강화 성 (찌 옆에 ★n. 킹 낚싯대면 킹 성)
+export interface FishingView { x: number; y: number; bite: boolean; since: number; auto?: boolean; rod?: number; stars?: number; aw?: number } // rod: 낚싯대 등급 0~3 (색이 다르다. 3 = 킹 낚싯대: 왕관), stars: 강화 성 (찌 옆에 ★n. 킹 낚싯대면 킹 성), aw: 킹 낚싯대의 각성 단계 (낚싯대·왕관의 빛깔. 2026-12-14)
 
 // 낚시: 물가에 서서 물을 바라보고 F → 찌를 던지고 3~10초 기다림 → "!" 가 뜨면 제한시간 안에 F.
 // 서버 코드가 없으므로 어떤 물고기가 걸렸는지는 클라이언트가 정한다 (작은 모임용이라 이 정도로).
@@ -53,7 +53,7 @@ export class Fishing {
   // 지금 presence(players/{uid}/f)에 올라가 있는 찌. 자동 낚시 중에는 잡을 때마다 거두고 다시 던지는 걸 알리지 않고 그대로 둔다:
   // 낚시의 90% 가 자동이라, 매번 알리면 그것만으로 전체 전송의 5분의 1 이었다 (2026-11-10). 남의 화면에서는 찌가 계속 떠 있다
   private shown: string | null = null;
-  private shownAt: { x: number; y: number; auto: boolean; rod: number; stars: number } | null = null; // shown 의 내용 (어긋났을 때 다시 쓰려고)
+  private shownAt: { x: number; y: number; auto: boolean; rod: number; stars: number; aw: number } | null = null; // shown 의 내용 (어긋났을 때 다시 쓰려고)
   private from = { x: 0, y: 0 }; // 던질 때 서 있던 자리
   private drift = 0;             // 서버의 내 찌가 내 상태와 다르게 보인 횟수 (autoTick 마다)
   private lastFix = -1e9;
@@ -86,8 +86,10 @@ export class Fishing {
   get active(): boolean { return this.state !== 'idle'; }
   view(): FishingView | null {
     const fam = this.family();
-    return this.state === 'idle' ? null : { x: this.target.x, y: this.target.y, bite: this.state === 'bite', since: this.castAt, auto: this.w.wallet.autoReelActive(), rod: rodTierOf(this.w.profile.own, fam), stars: this.w.wallet.shownStarsFor(fam) };
+    return this.state === 'idle' ? null : { x: this.target.x, y: this.target.y, bite: this.state === 'bite', since: this.castAt, auto: this.w.wallet.autoReelActive(), rod: rodTierOf(this.w.profile.own, fam), stars: this.w.wallet.shownStarsFor(fam), aw: this.awakenShown(fam) };
   }
+  // 남에게 보이는 각성 단계: 킹 낚싯대로 낚을 때만 (얼음 낚시·낚싯대가 부서진 동안에는 0)
+  private awakenShown(fam: RodFamily): number { return fam !== 'ice' && rodTierOf(this.w.profile.own, fam) >= 3 ? this.w.wallet.awaken || 0 : 0; }
   // 겨울 맵에서는 얼음 낚싯대(단일 품목, 명품 20성급 고정)와 겨울 전용 물고기 풀만, 그 밖의 맵은 일반 낚싯대와 일반 풀
   private family(): RodFamily { return this.w.mapId === WINTER_MAP_ID ? 'ice' : 'normal'; }
   private castFamily: RodFamily = 'normal'; // 던질 때의 계열 (잡을 때까지 유지)
@@ -124,7 +126,7 @@ export class Fishing {
     this.fish = fam === 'ice' ? pickWinterFish(undefined, opt) : pickFish(undefined, undefined, { contest: !!this.w.contest.active(), rain: this.w.raining(), snow: this.w.snowing(), ...opt });
     this.state = 'cast';
     this.castAt = performance.now();
-    this.show(t, wallet.autoReelActive(), rod, wallet.shownStarsFor(fam));
+    this.show(t, wallet.autoReelActive(), rod, wallet.shownStarsFor(fam), this.awakenShown(fam));
     if (!auto) sfx('cast'); // 자동 낚시는 던질 때마다 소리를 내지 않는다 (잡을 때만 작게)
     if (baited) {
       const left = wallet.bait - 1;
@@ -162,7 +164,7 @@ export class Fishing {
     const now = performance.now();
     if (++this.drift < 3 || now - this.lastFix < BOBBER_FIX_GAP_MS) return;
     this.drift = 0; this.lastFix = now;
-    this.net.setFishing(s ? { x: s.x, y: s.y } : null, s?.auto, s?.rod, s?.stars);
+    this.net.setFishing(s ? { x: s.x, y: s.y } : null, s?.auto, s?.rod, s?.stars, s?.aw);
   }
 
   private bite(): void {
@@ -194,12 +196,12 @@ export class Fishing {
   }
 
   // 찌 표시를 presence 에 맞춘다: 이미 같은 내용이 올라가 있으면 쓰지 않는다
-  private show(t: { x: number; y: number } | null, auto = false, rod = 0, stars = 0): void {
-    const key = t ? `${t.x},${t.y},${auto ? 1 : 0},${rod},${stars}` : null;
+  private show(t: { x: number; y: number } | null, auto = false, rod = 0, stars = 0, aw = 0): void {
+    const key = t ? `${t.x},${t.y},${auto ? 1 : 0},${rod},${stars},${aw}` : null;
     if (key === this.shown) return;
     this.shown = key;
-    this.shownAt = t ? { x: t.x, y: t.y, auto, rod, stars } : null;
-    this.net.setFishing(t, auto, rod, stars);
+    this.shownAt = t ? { x: t.x, y: t.y, auto, rod, stars, aw } : null;
+    this.net.setFishing(t, auto, rod, stars, aw);
   }
 
   private miss(): void {
