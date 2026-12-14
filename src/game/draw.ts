@@ -5,6 +5,9 @@
 //   - 판정: 그리는 사람의 화면이 방 채팅을 보다가 제시어와 같은 글이 오면 결과(g.win)를 적는다
 //   - 시간 끝·다음 차례·끝·정리: 참가한 화면 아무나. 먼저 나설 화면(그리는 사람·다음에 그릴 사람)이 있고 나머지는 저마다 조금 기다렸다가 한다.
 //     여럿이 한꺼번에 보내도 규칙이 한 번만 받는다 (결과는 한 번만, 차례 번호는 늘어야 한다)
+//   - 참가자가 한 명도 남지 않은 판 (2026-12-14 제보: 모두 나갔는데 판이 안 끝난다): 진행을 맡을 화면이 없다.
+//     마지막 참가자가 나갈 때 제 칸과 판을 같이 지우고(unjoin), 끊겨서 남은 판은 그것을 본 화면이 참가하지 않았어도 걷는다 (tick 의 dead).
+//     규칙이 "이 쓰기 뒤에 참가자가 없을 때"만 받으므로, 내가 못 본 참가자가 남아 있으면 거부된다
 // **내가 보낸 쓰기는 화면에 먼저 반영된다(서버가 거부하면 되돌아온다).** 그래서 결과에 따르는 일(코인·안내)은 내 쓰기가 끝난 뒤에만 한다 (settle):
 // 그리는 사람의 판정과 남의 "시간 끝"이 엇갈려 내 쓰기가 거부됐는데 코인을 받는 일이 없게.
 import { ref, onValue, onChildAdded, update, set, get, remove, push, onDisconnect, increment, serverTimestamp } from 'firebase/database';
@@ -43,6 +46,8 @@ export class DrawMgr {
   private strokeId = 0;
   private lastChatAt = 0;
   private lastTry = 0;
+  private gotPlayers = false;               // 참가자 목록을 한 번이라도 받았다 (받기 전의 빈 목록을 "아무도 없다"로 읽지 않는다)
+  private deadTry = 0;                      // 참가자 없는 판을 걷으려고 마지막으로 보낸 시각 (거부되면 3초 뒤에 다시)
   private recent: number[] = [];            // 이 방에서 내가 본 정답들 (지난 판들 포함. 방을 나갔다 와도 남긴다): 판을 시작할 때 "또 나오면 안 되는 낱말"로 실어 준다
 
   constructor(private w: WorldCtx) {}
@@ -67,13 +72,15 @@ export class DrawMgr {
   timeLeft(): number { return this.game && this.game.st === 'play' && !this.game.win ? turnLeft(this.game, serverNow()) : 0; }
   canStart(): boolean { return !this.game && this.joined() && Object.keys(this.players).length >= DRAW_MIN; }
   count(): number { return Object.keys(this.players).length; }
+  // 참가자가 한 명도 남지 않은 판: 진행할 화면이 없다 (모두 방을 나갔거나 끊겼다). 본 화면이 걷는다
+  dead(): boolean { return !!this.game && this.gotPlayers && this.count() === 0; }
 
   // ---- 그림방에 들어왔다 / 나갔다 ----
   open(): void {
     if (this.opened) return;
     this.opened = true;
     this.jitter = 600 + Math.random() * 1400;
-    this.offs.push(onValue(ref(db, 'draw/o/p'), (s) => { this.players = (s.val() as Record<string, DrawPlayer> | null) || {}; this.emit(); }, () => {}));
+    this.offs.push(onValue(ref(db, 'draw/o/p'), (s) => { this.players = (s.val() as Record<string, DrawPlayer> | null) || {}; this.gotPlayers = true; this.emit(); }, () => {}));
     this.offs.push(onValue(ref(db, 'draw/o/g'), (s) => this.onGame(s.val() as DrawGame | null), () => {}));
     this.offs.push(onChildAdded(ref(db, 'draw/o/s'), (s) => this.onStroke(s.key || '', s.val()), () => {}));
     this.offs.push(onNewChild('draw/o/c', serverNow() - 1000, 30, (s) => this.onChat(s.key || '', s.val() as DrawChat)));
@@ -87,7 +94,7 @@ export class DrawMgr {
     this.offs = [];
     clearInterval(this.timer);
     this.players = {}; this.game = null; this.ops = []; this.myKeys.clear(); this.turnKey = ''; this.word = -1; this.wordFor = ''; this.shown = -1; this.shownFor = '';
-    this.busy = false;
+    this.busy = false; this.gotPlayers = false; this.deadTry = 0;
   }
 
   async join(): Promise<boolean> {
@@ -98,9 +105,18 @@ export class DrawMgr {
       return true;
     } catch { w.toast('참가하지 못했습니다. 잠시 후 다시 눌러 주세요.', true); return false; }
   }
+  // 판이 도는데 내가 마지막 참가자면 판도 같은 쓰기에서 지운다: 참가자가 없는 판은 끝낼 화면이 없어 그대로 남는다.
+  // (close 가 부른 직후 목록을 비우므로, 마지막인지는 기다리는 일 앞에서 정한다)
   async unjoin(): Promise<void> {
-    const me = ref(db, `draw/o/p/${this.w.uid}`);
-    try { await onDisconnect(me).cancel(); await remove(me); } catch { /* 연결이 끊겼으면 onDisconnect 가 지운다 */ }
+    const uid = this.w.uid, me = ref(db, `draw/o/p/${uid}`);
+    const last = !!this.game && !!this.players[uid] && this.count() === 1;
+    try {
+      await onDisconnect(me).cancel();
+      if (last) {
+        try { await update(ref(db), { [`draw/o/p/${uid}`]: null, 'draw/o/g': null }); return; } catch { /* 그 사이에 누가 남아 있었다: 나만 빠진다 */ }
+      }
+      await remove(me);
+    } catch { /* 연결이 끊겼으면 onDisconnect 가 지운다 */ }
   }
 
   // 판 시작: 지금 참가한 사람들이 참가한 순서로 두 바퀴를 돈다 (ord 에 순서를 두 번 이어 적는다). 점수·획·방 채팅·숨은 칸을 같은 쓰기에서 비운다.
@@ -134,7 +150,7 @@ export class DrawMgr {
   // 판의 상태에 따르는 일들 (한 번씩만): 차례 안내, 결과에 따른 코인, 끝난 판의 1등 보너스. 내 쓰기가 진행 중일 때는 부르지 않는다
   private settle(): void {
     const g = this.game, w = this.w;
-    if (!g) return;
+    if (!g || this.dead()) return; // 참가자가 없는 판: 곧 걷힌다 (차례 안내를 띄우지 않는다)
     const key = this.key(g), me = w.uid;
     if (g.st === 'play' && !g.win && !this.did.has('turn:' + key)) {
       this.did.add('turn:' + key);
@@ -180,8 +196,11 @@ export class DrawMgr {
   // ---- 0.5초마다: 내가 맡을 진행이 있나 ----
   async tick(): Promise<void> {
     const g = this.game;
-    if (!g || this.busy || !this.joined()) return; // 참가하지 않은 사람은 진행을 맡지 않는다 (규칙도 참가자의 쓰기만 받는다)
+    if (!g || this.busy) return;
     const now = serverNow(), me = this.w.uid, key = this.key(g);
+    // 참가자가 한 명도 없는 판은 누가 보든 걷는다 (참가하지 않은 구경꾼·방에 막 들어온 사람도). 판만 지운다: 남은 획·방 채팅·숨은 칸은 다음 판을 시작하는 쓰기가 비운다
+    if (this.dead()) { if (now - this.deadTry >= 3000) { this.deadTry = now; await this.write({ 'draw/o/g': null }); } return; }
+    if (!this.joined()) return; // 그 밖의 진행은 참가한 사람만 맡는다 (규칙도 참가자의 쓰기만 받는다)
     if (g.st === 'play' && !g.win) {
       const mine = g.d === me;
       if (mine && this.wordFor !== key) { if (now - this.lastTry > 1500) { this.lastTry = now; await this.pickWord(key); } return; }

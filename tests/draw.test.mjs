@@ -251,6 +251,7 @@ test('규칙의 숫자가 화면의 숫자와 같다 (차례 80초 · 채팅 1.5
   assert.ok(blk.includes(`length <= ${D.SEG_MAX_LEN}`), '획 길이');
   assert.ok(blk.includes(`length <= ${D.DRAW_CHAT_MAX}`), '채팅 길이');
   assert.ok(blk.includes(`+ ${D.DRAW_STALL_MS}`), '멈춘 판 정리');
+  assert.ok(blk.includes("|| (!newData.exists() && !newData.parent().child('p').exists()) || (root.child('draw/o/p/' + auth.uid).exists() && (newData.exists() ||"), '참가자가 한 명도 없는 판은 누구든 지운다 (이 쓰기 뒤의 참가자 칸을 본다)');
   assert.ok(blk.includes(`rooms/${D.DRAW_ROOM}/members/`), '방 이름');
   assert.ok(blk.includes(`'${D.DRAW_NOBODY}'`), '맞힌 사람 없음 표시');
   assert.ok(blk.includes(`newData.child('tot').val() >= ${D.DRAW_MIN * D.DRAW_ROUNDS} && newData.child('tot').val() <= ${D.DRAW_MAX * D.DRAW_ROUNDS}`), '판의 차례 수: 세 명부터 여덟 명까지, 두 바퀴 (6~16)');
@@ -369,6 +370,68 @@ test('진행: 시간 끝은 그리는 사람이 먼저, 남은 사람은 조금 
   s = setup('zz'); s.mgr.onGame(game());
   FB.now += D.DRAW_TURN_MS + 60000; await tickAll(s.mgr);
   assert.equal(FB.updates.length, 0);
+});
+
+// 2026-12-14 제보: 참가자가 모두 나갔는데 판이 안 끝난다. 진행은 참가한 화면만 맡아서, 참가자가 없으면 판을 끝낼 화면이 없었다
+test('진행: 참가자가 모두 나간 판은 본 화면이 걷는다 (참가하지 않았어도. 목록을 받기 전에는 아니고, 참가자가 남아 있으면 아니다)', async () => {
+  // 참가자 목록을 받기 전: 빈 목록을 "아무도 없다"로 읽지 않는다
+  let s = setup('zz'); s.mgr.players = {}; s.mgr.onGame(game({ d: 'a', n: 3 }));
+  assert.equal(s.mgr.dead(), false);
+  await tickAll(s.mgr);
+  assert.equal(FB.updates.length, 0);
+  // 방에 막 들어온 사람 (참가하지 않았다): 판은 도는 중인데 참가자가 없다
+  s = setup('zz'); s.mgr.players = {}; s.mgr.gotPlayers = true; s.mgr.onGame(game({ d: 'a', n: 3 }));
+  assert.equal(s.mgr.dead(), true);
+  assert.equal(s.logs.length, 0, '곧 걷힐 판의 차례 안내는 띄우지 않는다');
+  await tickAll(s.mgr);
+  assert.deepEqual(FB.updates, [{ 'draw/o/g': null }], '판만 지운다 (획·방 채팅·숨은 칸은 다음 판을 시작하는 쓰기가 비운다)');
+  // 아직 남아 있다 (거부됐다: 내가 못 본 참가자가 있다) → 바로 또 보내지 않고 3초 뒤에 다시
+  FB.updates.length = 0; await tickAll(s.mgr);
+  assert.equal(FB.updates.length, 0);
+  FB.now += 3000; await tickAll(s.mgr);
+  assert.equal(FB.updates.length, 1);
+  // 결과 화면·끝난 화면에서 멈춘 판도 같다
+  for (const g of [game({ d: 'a', win: { u: D.DRAW_NOBODY, at: FB.now } }), game({ d: 'a', st: 'end', end: FB.now })]) {
+    s = setup('zz'); s.mgr.players = {}; s.mgr.gotPlayers = true; s.mgr.onGame(g);
+    await tickAll(s.mgr);
+    assert.deepEqual(FB.updates, [{ 'draw/o/g': null }]);
+    assert.equal(s.earned.length, 0);
+  }
+  // 참가자가 한 명이라도 남아 있으면 참가하지 않은 화면은 손대지 않는다
+  s = setup('zz'); s.mgr.players = { a: P('가', 2) }; s.mgr.gotPlayers = true; s.mgr.onGame(game({ d: 'a' }));
+  assert.equal(s.mgr.dead(), false);
+  FB.now += D.DRAW_TURN_MS + 60000; await tickAll(s.mgr);
+  assert.equal(FB.updates.length, 0);
+  // 판이 없으면(대기실) 할 일이 없다
+  s = setup('zz'); s.mgr.players = {}; s.mgr.gotPlayers = true; s.mgr.onGame(null);
+  await tickAll(s.mgr);
+  assert.equal(FB.updates.length, 0);
+});
+
+test('나가기: 판이 도는데 내가 마지막 참가자면 제 칸과 판을 한 번에 지운다 (남이 있으면 나만 빠지고, 대기실에서는 내 칸만)', async () => {
+  let s = setup('me'); s.mgr.players = { me: P('나', 1) }; s.mgr.onGame(game());
+  await s.mgr.unjoin();
+  assert.deepEqual(FB.updates, [{ 'draw/o/p/me': null, 'draw/o/g': null }]);
+  assert.equal(FB.removes.length, 0);
+  // 남이 있다: 판은 남은 사람들이 이어 간다
+  s = setup('me'); s.mgr.onGame(game());
+  await s.mgr.unjoin();
+  assert.equal(FB.updates.length, 0);
+  assert.deepEqual(FB.removes, ['draw/o/p/me']);
+  // 대기실에서 참가 취소 (판이 없다)
+  s = setup('me'); s.mgr.players = { me: P('나', 1) };
+  await s.mgr.unjoin();
+  assert.equal(FB.updates.length, 0);
+  assert.deepEqual(FB.removes, ['draw/o/p/me']);
+  // 같이 지우는 쓰기가 거부됐다 (내가 못 본 참가자가 있었다): 나만 빠진다
+  s = setup('me'); s.mgr.players = { me: P('나', 1) }; s.mgr.onGame(game()); FB.fail = true;
+  await s.mgr.unjoin();
+  assert.deepEqual(FB.removes, ['draw/o/p/me']);
+  // 방을 나갈 때 (close 는 부른 직후 목록을 비운다): 마지막인지는 그 전에 정해져 있어야 한다
+  s = setup('me'); s.mgr.players = { me: P('나', 1) }; s.mgr.onGame(game()); s.mgr.opened = true;
+  s.mgr.close(); await settle(); await settle();
+  assert.deepEqual(FB.updates, [{ 'draw/o/p/me': null, 'draw/o/g': null }]);
+  assert.equal(s.mgr.game, null);
 });
 
 test('진행: 결과를 보여 준 뒤 다음 차례로 (다음에 그릴 사람이 먼저 나선다), 마지막이면 끝, 끝난 뒤 정리', async () => {

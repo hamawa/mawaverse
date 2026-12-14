@@ -2101,6 +2101,24 @@ await expect('게시판: 일반 사용자가 패치 노트 알림 칸 읽기', '
   await expect('그림방: 접속해 있는 남의 참가 지우기', 'deny', () => ok.ref('draw/o/p/OTHER').remove());
   await expect('그림방: 접속이 끊긴 사람의 참가 지우기', 'allow', () => ok.ref('draw/o/p/THIRD').remove());
   await expect('그림방: 내 참가 지우기', 'allow', () => ok.ref('draw/o/p/OK').remove());
+
+  // 참가자가 한 명도 없는 판 (2026-12-14 제보: 모두 나가면 판을 끝낼 화면이 없어 판이 남았다).
+  // 판을 지우는 쓰기는 "이 쓰기 뒤에 참가자가 한 명도 없을 때" 누구에게나 받는다 (멈춘 시간을 기다리지 않는다)
+  const stuck = { id: 'G4', st: 'play', n: 2, tot: 6, d: 'THIRD', at: ago(1000), ord: ['THIRD', 'OK', 'OTHER', 'THIRD', 'OK', 'OTHER'] };
+  await root.ref('draw/o').set({ g: stuck, p: { OK: P({ j: 1 }), OTHER: P({ j: 2 }) } });
+  await expect('그림방: 남이 남아 있는데 제 칸과 판을 같이 지우기', 'deny', () => ok.ref().update({ 'draw/o/p/OK': null, 'draw/o/g': null }));
+  await root.ref('draw/o/p/OTHER').remove();
+  await expect('그림방: 참가자가 남은 판을 참가하지 않은 사람이 지우기', 'deny', () => other.ref('draw/o/g').remove());
+  await expect('그림방: 혼자 남은 참가자가 제 칸은 두고 도는 판만 지우기', 'deny', () => ok.ref('draw/o/g').remove());
+  await expect('그림방: 마지막 참가자가 제 칸과 판을 같이 지우기', 'allow', () => ok.ref().update({ 'draw/o/p/OK': null, 'draw/o/g': null }));
+  await root.ref('draw/o/g').set(stuck);
+  await expect('그림방: 참가자가 없는 판을 대기 중인 사용자가 지우기', 'deny', () => pend.ref('draw/o/g').remove());
+  await expect('그림방: 참가자가 없는 판을 참가하지 않은 사람이 지우기', 'allow', () => other.ref('draw/o/g').remove());
+  await root.ref('draw/o/g').set({ ...stuck, win: { u: '-', at: ago(1000) } });
+  await expect('그림방: 참가자가 없는 판 (결과 화면에서 멈춤)', 'allow', () => other.ref('draw/o/g').remove());
+  await root.ref('draw/o/g').set({ ...stuck, st: 'end', win: { u: '-', at: ago(2000) }, end: ago(1000) });
+  await expect('그림방: 참가자가 없는 판 (끝난 화면에서 멈춤)', 'allow', () => other.ref('draw/o/g').remove());
+  await expect('그림방: 참가자가 없는 대기실에서 참가하지 않은 사람이 판을 시작', 'deny', () => other.ref().update({ 'draw/o/g': game('OTHER') }));
   await root.ref().update({ draw: null, 'rooms/draw': null, 'users/OK': null, 'users/OTHER': null, 'players/OTHER': null, 'approved/OTHER': null });
 }
 
