@@ -100,7 +100,7 @@ export class Net {
 
   private currentState(): PlayerState {
     const w = this.w;
-    return { n: w.profile.nick, a: w.profile.avatar, x: w.me.x, y: w.me.y, d: w.me.dir, s: w.sessionId, e: null, r: w.me.roomId, j: serverNow(), ...cosmetics(w.profile, (id) => w.wallet.petXp(id)), ...(w.wallet.shownStars > 0 ? { rs: w.wallet.shownStars } : {}), z: this.afk ? true : null, v: CLIENT_VERSION, ...this.mapField(), ...this.guardField(), ...this.snowField(), ...this.duelField(), ...w.homeMarks(), ...(w.sitting() ? { si: true } : {}) };
+    return { n: w.profile.nick, a: w.profile.avatar, x: w.me.x, y: w.me.y, d: w.me.dir, s: w.sessionId, e: null, r: w.me.roomId, j: serverNow(), ...cosmetics(w.profile, (id) => w.wallet.petXp(id)), ...(w.wallet.shownStars > 0 ? { rs: w.wallet.shownStars } : {}), z: this.afk ? true : null, v: CLIENT_VERSION, ...this.mapField(), ...this.guardField(), ...this.snowField(), ...this.duelField(), ...this.cardField(), ...w.homeMarks(), ...(w.sitting() ? { si: true } : {}) };
   }
 
   // 월드 입장: 현재 접속자 스냅샷을 읽고 빈 타일을 잡은 뒤 presence 등록
@@ -108,7 +108,7 @@ export class Net {
     const w = this.w;
     if (!this.snowAt) this.snowAt = w.profile.snowBrokenAt || 0; // 입장 직전에 읽은 프로필의 저장 시각 (구독이 아직 안 왔어도 규칙이 요구하는 sn 을 싣는다)
     const st: PlayerState = {
-      n: w.profile.nick, a: w.profile.avatar, x: spawnX, y: spawnY, d: dir, s: w.sessionId, e: null, r: null, j: serverNow(), ...cosmetics(w.profile, (id) => w.wallet.petXp(id)), v: CLIENT_VERSION, ...this.mapField(), ...this.guardField(), ...this.snowField(), ...this.duelField(),
+      n: w.profile.nick, a: w.profile.avatar, x: spawnX, y: spawnY, d: dir, s: w.sessionId, e: null, r: null, j: serverNow(), ...cosmetics(w.profile, (id) => w.wallet.petXp(id)), v: CLIENT_VERSION, ...this.mapField(), ...this.guardField(), ...this.snowField(), ...this.duelField(), ...this.cardField(),
     };
     await onDisconnect(this.playerRef()).remove();
     // 자리(occ)와 presence 를 한 번에 올린다. 자리는 규칙이 지킨다(비었거나, 내 것이거나, 적힌 사람이 거기 없을 때만). 방금 누가 그 자리를 잡아 거부되면 자리 없이 들어가고 다음 걸음에서 잡는다
@@ -471,6 +471,21 @@ export class Net {
     return update(ref(db, `users/${w.uid}`), { lastPos: lastPosOf(w.mapId, w.me.x, w.me.y, w.me.dir) }).catch(() => {});
   }
 
+  // 프로필 카드 (2026-12-14, v90. shared/card.ts): 고른 배경·테두리·표정·대표 뱃지와 업적 달성 수를 접속 표시의 cd 한 줄에 싣는다 (전부 기본이면 싣지 않는다).
+  // 표시용이라 규칙이 보지 않는다. 접속 표시를 통째로 쓰는 곳(입장·재등록)이 같이 싣고, 달라졌을 때만 그 칸을 고쳐 보낸다
+  private cardSent = '';
+  private cardField(): { cd?: string } { const cd = this.w.cardNow(); this.cardSent = cd; return cd ? { cd } : {}; }
+  syncCard(): void {
+    const cd = this.w.cardNow();
+    if (cd === this.cardSent) return;
+    this.cardSent = cd;
+    update(this.playerRef(), { cd: cd || null }).catch(() => {});
+  }
+  // 내 프로필 창에 그릴 지금의 내 겉모습 (남의 것은 접속 표시로 그린다. 내 접속 표시는 내가 받지 않는다)
+  selfLook(): Pick<PlayerState, 'n' | 'a' | 'h' | 'hp' | 'wg' | 'bl' | 'nc' | 'fx' | 'tt' | 'ttn' | 'bb' | 'pt' | 'pl' | 'pa' | 'ta' | 'ph' | 'pg' | 'pn' | 'rs'> {
+    const w = this.w;
+    return { n: w.profile.nick, a: w.profile.avatar, ...cosmetics(w.profile, (id) => w.wallet.petXp(id)), rs: w.wallet.shownStars > 0 ? w.wallet.shownStars : null };
+  }
   // 낚싯대 강화 성이 바뀌었다: 프로필에 보이게 presence 에 싣는다 (2026-11-20)
   setStars(n: number): void { update(this.playerRef(), { rs: n > 0 ? n : null }).catch(() => {}); }
   setDir(dir: Dir): void {

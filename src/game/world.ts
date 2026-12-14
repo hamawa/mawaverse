@@ -1,4 +1,4 @@
-import { ref, get, onValue } from 'firebase/database';
+import { ref, get, set, onValue } from 'firebase/database';
 import { db } from '../firebase/app';
 import { serverNow } from '../firebase/db';
 import { changeNick, changePassword, logout, idPathKey, withdraw } from '../firebase/auth';
@@ -37,7 +37,7 @@ import { DRAW_ROOM } from '../shared/draw';
 import { MafiaMgr } from './mafia';
 import { MafiaHud, openMafiaLobby } from './mafiaui';
 import { openBoard } from './boardui';
-import { openFishBook, fishSummaryOf } from './fishui';
+import { openFishBook } from './fishui';
 import { WalletMgr } from './wallet';
 import { ContestMgr } from './contest';
 import { WeekTopMgr } from './weektop';
@@ -72,7 +72,7 @@ import { openDigMap } from './digui';
 import { fmtLeft } from '../shared/contest';
 import { openShop } from './shopui';
 import { fishDuelMarked } from '../shared/duel';
-import { MAWAPHONE_ID, batResultText, BAT_CHECK_MS, type BatKind, PET_NAME_FEE, PET_NAME_MAX, cleanPetName, rodTierOf, ROD_GOODS, fmtCoins, AVATAR_FEE, NICK_FEE, AVATAR_TICKET, NICK_TICKET, priceOf, PUSH_COOLDOWN_BY_TIER, pushTierOf, itemById, PET_IDS, petLevel, petGuard, guardedOf, kickCostText, guardBrokenOf, assignBats, GUARD_BREAK_MS, SKI_GLOVES_ID, SKI_GLOVES_EQ, CUSTOM_TITLE_ID, TITLE_NAME_FEE, TITLE_NAME_MAX, cleanTitleName, titleNameError } from '../shared/shop';
+import { MAWAPHONE_ID, batResultText, BAT_CHECK_MS, type BatKind, PET_NAME_FEE, PET_NAME_MAX, cleanPetName, fmtCoins, AVATAR_FEE, NICK_FEE, AVATAR_TICKET, NICK_TICKET, priceOf, PUSH_COOLDOWN_BY_TIER, pushTierOf, itemById, PET_IDS, guardedOf, kickCostText, guardBrokenOf, assignBats, GUARD_BREAK_MS, SKI_GLOVES_ID, SKI_GLOVES_EQ, CUSTOM_TITLE_ID, TITLE_NAME_FEE, TITLE_NAME_MAX, cleanTitleName, titleNameError } from '../shared/shop';
 import { SnowfightState, snowGateAt, snowfightAction, SNOW_PACK_HINT, SNOW_THROW_HINT, type SnowGate } from './snowfight';
 import { TASK_FOOTPRINT, FOG_RADIUS, MAFIA_VIEW } from '../shared/mafia';
 import { dirVec, frontTiles } from './area';
@@ -85,6 +85,8 @@ import { sfx, setScene, setRain, stopSound, soundOn, setSoundOn, soundPrefs, set
 import { shootPhoto, showPhoto, photoFlash } from './photo';
 import { AchMgr } from './achieve';
 import { openAchievements } from './achieveui';
+import { openProfile } from './cardui';
+import { cardOf, encodeCard, type CardPick } from '../shared/card';
 import { PHOTO_COUNT_FROM, PHOTO_COUNT_MS } from '../shared/photo';
 import { fireworkLevel, fireworkBursts, newYearCount, newYearGreeting, FW_RISE_MS } from '../shared/newyear';
 import { ACH_TOTAL } from '../shared/achieve';
@@ -343,6 +345,7 @@ export class World implements WorldCtx {
     this.contest.start();
     this.weekTop.start();
     this.ach.start();
+    this.ach.listen(() => this.net.syncCard()); // 업적이 늘면 프로필 카드의 달성 수·뱃지 단계도 따라간다
     this.snowPenalty.start();
     this.bugs.start();
     this.dig.start();
@@ -1919,6 +1922,7 @@ export class World implements WorldCtx {
       { label: `🎨 외모 변경${this.wallet.owns(AVATAR_TICKET.id) ? ' (🎟 교환권 있음)' : ''}`, onClick: () => this.changeAvatarFlow() },
       { label: '📖 도감 · 내 기록', onClick: () => this.openFishBook() },
       { label: `🏅 업적 수첩 (${this.ach.count()} / ${ACH_TOTAL})`, onClick: () => openAchievements(this) },
+      { label: '👤 내 프로필 · 꾸미기', onClick: () => this.showProfile(this.uid) },
       { label: '🛍 상점', onClick: () => this.openShop() },
       { label: '📈 거래소', onClick: () => this.openStock() },
       { label: this.home.tier ? `🏠 내 집 (${homeTier(this.home.tier)?.name})` : '🏠 내 집 짓기', onClick: () => openHome(this) },
@@ -1961,6 +1965,7 @@ export class World implements WorldCtx {
       this.photoHide = false;
       photoFlash();
       sfx('shutter');
+      this.events.emit('ach', 'photoShot'); // 업적 수첩: 찰칵 (2026-12-14)
       await showPhoto(shot, at);
     } catch { this.toast('사진을 찍지 못했습니다.', true); } finally { this.photoHide = false; this.photoBusy = false; }
   }
@@ -1970,7 +1975,7 @@ export class World implements WorldCtx {
     const r = await this.campfire.light(wood, this.outdoors());
     const msg: Record<string, string> = { ok: '🔥 모닥불을 피웠어요. 10분 동안 타요.', noitem: '모닥불 키트가 있어야 해요. (상점 → 장비)', nowood: `나무가 ${CAMPFIRE_WOOD}개 있어야 해요. (지금 ${wood}개. 나무를 보고 F 로 캘 수 있어요)`, indoor: '모닥불은 바깥에서만 피울 수 있어요.', blocked: '바로 앞 칸이 비어 있어야 해요. (물·벽·사람·다른 불이 없는 칸)', have: '내 모닥불이 이미 타고 있어요.', fail: '피우지 못했습니다.' };
     this.toast(msg[r], r !== 'ok');
-    if (r === 'ok') sfx('on');
+    if (r === 'ok') { sfx('on'); this.events.emit('ach', 'campfire'); } // 업적 수첩: 모닥불 (2026-12-14)
   }
   // 내 메뉴 → 리스폰: 구석에서 다른 사람이 길을 막아 갇혔을 때 시작 지점으로 순간이동. 낚시 중이면 취소, 방에 있으면 나간다
   private async respawnFlow(): Promise<void> {
@@ -2233,25 +2238,17 @@ export class World implements WorldCtx {
     if (fee > 0) await this.wallet.payFee(TITLE_NAME_FEE.id, fee);
     this.toast(`✏ 이제 칭호는 “${name}”!${fee > 0 ? ` (-${fmtCoins(fee)})` : ''}`);
   }
-  private async showProfile(uid: string): Promise<void> {
-    const rp = this.players.get(uid);
-    // 2026-11-20 건의: 낚싯대·강화 성·칭호·집·갑옷도 보여 준다. 낚싯대 종류는 보유 목록(누구나 읽을 수 있다), 성은 presence 의 rs, 집은 homes 의 단계
-    const [fish, own, ht] = await Promise.all([
-      fishSummaryOf(uid),
-      get(ref(db, `users/${uid}/own`)).then((s) => (s.val() || {}) as Record<string, true>).catch(() => ({} as Record<string, true>)),
-      get(ref(db, `homes/${uid}/t`)).then((s) => s.val() as unknown).catch(() => null),
-    ]);
-    const esc = (t: string) => t.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
-    const pet = rp?.st.pt ? itemById(rp.st.pt) : null;
-    const pn = cleanPetName(rp?.st.pn);
-    const petTxt = pet ? `펫: ${pet.icon} ${pet.name}${pn ? ` “${esc(pn)}”` : ''} Lv.${petLevel(rp?.st.pl || 0)}${petGuard(rp?.st.pl || 0) ? ' (방어)' : ''}<br>` : '';
-    const tier = rodTierOf(own), rod = tier > 0 ? ROD_GOODS[tier - 1] : null, rs = typeof rp?.st.rs === 'number' ? rp.st.rs : 0;
-    const rodTxt = `낚싯대: ${rod ? `${rod.icon} ${rod.name}${rs > 0 ? ` ★${rs}` : ''}` : '기본 낚싯대'}${own.iceRod ? ' · 🧊 얼음 낚싯대' : ''}<br>`;
-    const title = rp?.st.tt ? itemById(rp.st.tt) : null, home = homeTier(ht);
-    const titleName = !title ? '' : title.id === CUSTOM_TITLE_ID ? cleanTitleName(rp?.st.ttn) : title.name; // 작명 칭호는 지은 글자를 보여 준다 (글자가 없으면 줄을 뺀다)
-    const more = `${title && titleName ? `칭호: ${title.icon} ${esc(titleName)}<br>` : ''}${home ? `집: ${home.icon} ${home.name}<br>` : ''}${rp?.st.pa || rp?.st.ta ? `갑옷: ${[rp?.st.pa ? '🛡 철벽' : '', rp?.st.ta ? '🧥 푹신' : ''].filter(Boolean).join(' · ')}<br>` : ''}`;
-    const body = el('div', { html: `<p><b>${esc(this.nickOf(uid))}</b></p><p class="muted">${rodTxt}${petTxt}${more}${fish}</p>` });
-    modal('프로필', body, [{ label: '닫기', onClick: () => {} }]);
+  // 프로필 카드 (2026-12-14, v90. game/cardui.ts · shared/card.ts). 남의 캐릭터를 눌러 열거나 내 메뉴에서 내 것을 연다
+  private showProfile(uid: string): void { void openProfile(this, uid); }
+  gone(): boolean { return this.stopped; } // 게임에서 나갔다 (기다렸다가 창을 띄우는 쪽이 본다)
+  // 지금 남에게 보일 내 카드를 접속 표시에 싣는 글자로 (전부 기본이면 빈 글자)
+  cardNow(): string { return encodeCard(cardOf(this.profile.card, this.profile.ach, this.profile.own)); }
+  // 내 카드에 고른 것을 저장한다: 내 프로필에 적고(주인만 읽는다) 접속 표시의 한 줄을 고친다
+  async saveCard(pick: CardPick): Promise<boolean> {
+    try { await set(ref(db, `users/${this.uid}/card`), pick); } catch (e) { console.warn('프로필 카드 저장 실패', e); return false; }
+    this.profile.card = pick; // 구독으로 돌아오기 전에 바로 쓴다
+    this.net.syncCard();
+    return true;
   }
 
   // ---------- 종료 ----------

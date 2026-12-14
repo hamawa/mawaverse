@@ -1,5 +1,6 @@
 import type { ContestCfg } from './contest';
 import type { Equip, GiftMark } from './shop';
+import type { CardPick } from './card';
 
 export type Dir = 0 | 1 | 2 | 3; // 0 아래, 1 왼쪽, 2 오른쪽, 3 위
 
@@ -19,6 +20,7 @@ export interface UserProfile {
   gifts?: Record<string, true>;    // 선물로 받은 품목 (보낸 사람이 own 과 함께 적는다)
   gift?: GiftMark | null;          // 마지막으로 받은 선물 (알림용)
   ach?: Record<string, boolean>;   // 업적 수첩의 달성 표시 (2026-12-07. 표시 id → true. shared/achieve.ts)
+  card?: CardPick | null;          // 프로필 카드에 고른 것 (2026-12-14. 배경·테두리·표정·대표 업적. shared/card.ts)
   snowBrokenAt?: number;           // 눈사람을 마지막으로 부순 서버 시각 (벌칙 SNOW_PENALTY_MS. 쓰기는 규칙이 now 와 같을 때만 받는다)
 }
 
@@ -62,6 +64,7 @@ export interface PlayerState {
   ph?: string | null;   // 펫 모자 (2026-11-20)
   pg?: string | null;   // 펫 안경
   pn?: string | null;   // 데리고 다니는 펫의 이름 (8자까지)
+  cd?: string | null;   // 프로필 카드 (2026-12-14): "배경.테두리.표정.뱃지,뱃지,뱃지.업적 달성 수". 표시용이라 규칙이 보지 않는다 (shared/card.ts decodeCard 가 모양을 거른다)
   rs?: number | null;   // 낚싯대 강화 성 (보이는 성: 킹이면 킹 성. 2026-11-20 프로필 표시용. 규칙이 지갑과 대조하지는 않는다)
   pl?: number | null;   // 그 펫의 누적 먹이(경험치). 남들이 크기·방어(Lv8 이상이면 밀치기 무효)를 보는 데 쓴다 (규칙: 지갑 px 이하)
   pa?: boolean | null;  // 철벽 갑옷 입는 중 (밀치기 무효)

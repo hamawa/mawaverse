@@ -115,6 +115,7 @@ export class DjMgr {
         [`club/q/${key}`]: { v: id, u: w.uid, n: w.profile.nick, at: serverTimestamp(), ...(title ? { t: title } : {}), ...(prio ? { p: 1 } : {}) },
         [`logs/chat/${logKey}`]: { u: w.uid, n: w.profile.nick, c: 'dj', t: `🎧 ${prio ? '우선 예약' : '예약'} ${id}${title ? ` ${title}` : ''}`.slice(0, 120), ts: serverTimestamp() },
       });
+      w.events.emit('ach', 'djBook'); // 업적 수첩: 클럽 DJ (2026-12-14)
       return 'ok';
     } catch (e) { console.warn('노래 예약 실패', e); return 'fail'; }
   }

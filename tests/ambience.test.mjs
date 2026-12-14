@@ -418,6 +418,18 @@ test('이름표: 닉네임 앞뒤의 표시는 따로 넘기고, 이름표 효�
   assert.ok(render.includes("color: e.isMe ? '#ffe9a8' : '#ffffff' } : undefined;"), '표시는 기본 빛깔');
 });
 
+// 2026-12-14 (저장소 주인 요청): 가로등·모닥불처럼 큰 트리의 둘레도 밤에 밝아진다. 전구만 켜져 있을 때는 나무가 통째로 어두웠다
+test('큰 트리: 밤에는 나무와 그 둘레가 밝다 (가로등보다 넓게, 낮에는 아무것도 하지 않는다)', () => {
+  const render = readFileSync(new URL('../src/game/render.ts', import.meta.url), 'utf8');
+  const m = /const TREE_GLOW_UP = (\d+), TREE_GLOW_R = ([\d.]+) \* TILE, TREE_GLOW_GROUND_R = ([\d.]+) \* TILE;/.exec(render);
+  assert.ok(m, '불빛의 자리와 반지름');
+  const [up, r, ground] = [Number(m[1]), Number(m[2]), Number(m[3])];
+  assert.ok(up > 60 && up < 204, '몸통 불빛은 나무(높이 204px)의 가운데쯤');
+  assert.ok(r > 3.4 && r <= 7, '몸통 불빛은 가로등(3칸)·모닥불(3.4칸)보다 넓다: 나무가 다섯 칸 너비다');
+  assert.ok(ground >= 3 && ground <= r, '밑동 둘레의 바닥도 밝힌다');
+  assert.ok(render.includes('if (tree && n.lamp > 0.02) {'), '밤에만 (낮에는 불빛을 넣지 않는다)');
+  assert.ok(render.includes('const treeGlow = tv && eng.isTileVisible(tv.x + 0.5, tv.y - 1.5, TILE * 9)'), '나무가 화면 바로 밖에 있어도 불빛은 넘어 들어온다');
+});
 test('별가루·눈송이·선물 뿌리기: 낮밤 덧칠 뒤에 한 번 더 얹는다 (밤에 어두워지지 않게)', () => {
   const read = (p) => readFileSync(new URL(p, import.meta.url), 'utf8');
   const cos = read('../src/game/cosmetics.ts'), render = read('../src/game/render.ts');
@@ -429,7 +441,7 @@ test('별가루·눈송이·선물 뿌리기: 낮밤 덧칠 뒤에 한 번 더 �
   const glow = cos.slice(cos.indexOf('export function drawFxGlow'), cos.indexOf('// 펫에게 모자·안경을 입혀 본 그림'));
   assert.equal(glow.split('${0.4 * a})').length - 1, 2, '둘레 빛의 세기는 별가루와 눈송이가 같다');
   assert.ok(glow.includes("Math.sin((now - p.born) / 140 + p.hue) * 2.5") && cos.split("Math.sin((now - p.born) / 140 + p.hue) * 2.5").length - 1 === 2, '눈송이는 낮의 그림과 같은 자리에 얹는다 (살랑이는 식이 같다)');
-  assert.ok(/drawNight\(eng, map, vis, st\.night, st\.fires, xmasLights\); drawFxGlow\(ctx, st\.now, eng\.cam\.x, eng\.cam\.y, eng\.scale \* eng\.dpr, st\.night\.lamp\);/.test(render), '덧칠 바로 뒤');
+  assert.ok(/drawNight\(eng, map, vis, st\.night, st\.fires, xmasLights, treeGlow\); drawFxGlow\(ctx, st\.now, eng\.cam\.x, eng\.cam\.y, eng\.scale \* eng\.dpr, st\.night\.lamp\);/.test(render), '덧칠 바로 뒤');
   // 선물 뿌리기 (저장소 주인 요청: 은은하게, 빨강·초록으로): 둘레 빛은 별가루보다 약하고, 상자마다 빨강·초록이 번갈아 나온다
   const gift = glow.slice(glow.indexOf("if (p.kind === 'giftfx') {"), glow.indexOf("if (p.kind === 'snowfx') {"));
   assert.ok(gift.length > 0, '눈송이 갈래보다 앞에서 가른다');

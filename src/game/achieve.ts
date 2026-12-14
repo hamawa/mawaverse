@@ -72,12 +72,12 @@ export class AchMgr {
     const gain = Object.values(w.stock.holds).reduce((s, h) => s + (h?.r || 0), 0);
     return {
       ...this.books,
-      mafiaWin: 0, drawTop: 0, derbyHit: 0, // 그 일이 일어난 순간에만 아는 것: 아직이면 0 (수첩에 "기록을 읽는 중"으로 남지 않게)
+      mafiaWin: 0, drawTop: 0, derbyHit: 0, duelWin: 0, photoShot: 0, campfire: 0, djBook: 0, guest: 0, gift: 0, // 그 일이 일어난 순간에만 아는 것: 아직이면 0 (수첩에 "기록을 읽는 중"으로 남지 않게)
       ...this.flags,
-      rodStars: w.wallet.stars, kingRod: own.rod3 === true ? 1 : 0, kingStars: w.wallet.kingStars, pick: w.wallet.pickLevel, gold: w.wallet.gold,
-      earned: wl.e || 0,
-      homeTier: w.home.tier, furniture: Object.keys(home?.fu || {}).length, trophy: Object.keys(home?.tr || {}).length ? 1 : 0, photo: Object.keys(home?.ph || {}).length ? 1 : 0,
-      harvests: farm?.fh || 0, expand: (farm?.xn || 0) > 0 ? 1 : 0, petPlot: Object.values(farm?.pl || {}).some((p) => !!p?.p) ? 1 : 0,
+      rodStars: w.wallet.stars, kingRod: own.rod3 === true ? 1 : 0, kingStars: w.wallet.kingStars, pick: w.wallet.pickLevel, gold: w.wallet.gold, iceRod: own.iceRod === true ? 1 : 0,
+      earned: wl.e || 0, vault: home?.vc || 0,
+      homeTier: w.home.tier, furniture: Object.keys(home?.fu || {}).length, trophy: Object.keys(home?.tr || {}).length ? 1 : 0, photo: Object.keys(home?.ph || {}).length ? 1 : 0, wood: home?.w || 0, shield: home?.sh || 0,
+      harvests: farm?.fh || 0, expand: farm?.xn || 0, petPlot: Object.values(farm?.pl || {}).filter((p) => !!p?.p).length, farmPoints: farm?.fp || 0,
       pets: pets.length, maxPets: pets.filter((id) => petLevel(w.wallet.petXp(id)) >= PET_MAX_LEVEL).length,
       digAll: w.dig.dug.size >= DIG_SPOTS ? 1 : 0, chest: box && w.dig.dug.has(box.i) ? 1 : 0,
       weekTop: w.weekTop.marks(w.uid) ? 1 : 0, medal: medal ? 1 : 0, champ: medal === '🏆' ? 1 : 0, stockGain: Math.max(0, gain),

@@ -694,7 +694,9 @@ export class WalletMgr {
     const ok = await this.spend(itemId, price, (n) => ({ ...n, gt: to.uid }));
     if (!ok) return 'coins';
     this.markPending(`${itemId}>${to.uid}`);
-    return (await this.deliverGift(itemId, to.uid, msg)) ? 'ok' : 'fail';
+    if (!(await this.deliverGift(itemId, to.uid, msg))) return 'fail';
+    this.w.events.emit('ach', 'gift'); // 업적 수첩: 선물하기 (2026-12-14)
+    return 'ok';
   }
   private async deliverGift(itemId: string, toUid: string, msg: string): Promise<boolean> {
     const mark: GiftMark = { f: this.w.uid, fn: this.w.profile.nick, i: itemId, at: serverTimestamp() as unknown as number, ...(msg ? { m: msg.slice(0, GIFT_MSG_MAX) } : {}) };

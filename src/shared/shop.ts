@@ -3,8 +3,8 @@
 import { snowActive, SNOW_PENALTY_TITLE } from './snowpenalty';
 import { nickCharOk } from './util';
 
-export type ItemKind = 'hat' | 'pin' | 'wing' | 'hand' | 'name' | 'fx' | 'title' | 'bubble' | 'pet' | 'pethat' | 'petglass' | 'fish' | 'use' | 'push' | 'gear' | 'rod' | 'net' | 'home' | 'ticket'; // use: 소모품 (펫 먹이·강화 주문서. 지갑에만 기록, 2026-11-10)
-export type CosmeticKind = Exclude<ItemKind, 'fish' | 'use' | 'push' | 'gear' | 'rod' | 'net' | 'home' | 'ticket'>; // 착용하는 것들 (펫도 "착용": 한 번에 한 마리)
+export type ItemKind = 'hat' | 'pin' | 'wing' | 'hand' | 'name' | 'fx' | 'title' | 'bubble' | 'pet' | 'pethat' | 'petglass' | 'fish' | 'use' | 'push' | 'gear' | 'rod' | 'net' | 'home' | 'ticket' | 'card'; // use: 소모품 (펫 먹이·강화 주문서. 지갑에만 기록, 2026-11-10)
+export type CosmeticKind = Exclude<ItemKind, 'fish' | 'use' | 'push' | 'gear' | 'rod' | 'net' | 'home' | 'ticket' | 'card'>; // 착용하는 것들 (펫도 "착용": 한 번에 한 마리)
 export interface ShopItem { id: string; kind: ItemKind; name: string; price: number; icon: string; desc: string; color?: string }
 
 export const HATS: ShopItem[] = [
@@ -458,6 +458,17 @@ export const HOME_GOODS: ShopItem[] = [
   { id: 'wall2', kind: 'home', name: '민트 벽지', price: 30000, icon: '🍃', desc: '집 벽을 민트빛으로.' },
   { id: 'wall3', kind: 'home', name: '밤하늘 벽지', price: 50000, icon: '🌙', desc: '집 벽을 짙은 남빛으로.' },
 ];
+// 프로필 카드 꾸미기 (2026-12-14, v90. shared/card.ts 의 CARD_BGS·CARD_FRAMES 가 이 id 를 가리킨다). 상점에는 안 나오고 프로필 꾸미기 창에서 산다.
+// 착용 칸이 아니다: 고른 것은 users/{uid}/card 에 적는다. 보통 구매(보관함 품목)라 지갑 규칙은 그대로다. 팔 수 없다 (SELL_KINDS 에 없다)
+export const CARD_GOODS: ShopItem[] = [
+  { id: 'cbg-flower', kind: 'card', name: '프로필 배경 · 꽃밭', price: 10000, icon: '🌼', desc: '프로필 카드의 배경.' },
+  { id: 'cbg-plaza', kind: 'card', name: '프로필 배경 · 광장', price: 10000, icon: '🏛', desc: '프로필 카드의 배경.' },
+  { id: 'cbg-wood', kind: 'card', name: '프로필 배경 · 마루', price: 10000, icon: '🏠', desc: '프로필 카드의 배경.' },
+  { id: 'cbg-beach', kind: 'card', name: '프로필 배경 · 물가', price: 20000, icon: '🏖', desc: '프로필 카드의 배경.' },
+  { id: 'cbg-snow', kind: 'card', name: '프로필 배경 · 눈밭', price: 20000, icon: '❄', desc: '프로필 카드의 배경.' },
+  { id: 'cfr-wood', kind: 'card', name: '프로필 테두리 · 나무', price: 20000, icon: '🖼', desc: '프로필 카드의 테두리.' },
+  { id: 'cfr-gold', kind: 'card', name: '프로필 테두리 · 금테', price: 50000, icon: '🖼', desc: '프로필 카드의 테두리.' },
+];
 // 변경 요금 (2026-11-17, 사용자 요청): 외모·닉네임을 바꿀 때 낸다. 소모품이라 지갑에만 기록된다. 요금은 화면이 받는다: 규칙이 변경과 결제를 묶어 보지는 않는다
 export const AVATAR_FEE: ShopItem = { id: 'avatarfee', kind: 'use', name: '외모 변경 요금', price: 1000, icon: '🎨', desc: '외모를 바꿀 때마다 낸다.' };
 export const NICK_FEE: ShopItem = { id: 'nickfee', kind: 'use', name: '닉네임 변경 요금', price: 5000, icon: '✏', desc: '닉네임을 바꿀 때마다 낸다.' };
@@ -499,7 +510,7 @@ export function sellPrice(item: ShopItem | undefined, prices?: Record<string, nu
 // 값을 냈는데 보유 등록이 안 된 구매를 마저 등록할지. own: 그 품목의 보관함 값(true 가짐 · false 가졌다가 팖 · 없음).
 // 판 것은 다시 주지 않는다. 다만 이 기기에서 방금 값을 내고 아직 등록을 못 끝낸 것(pendingHere)이면 준다: 판 품목을 다시 사다가 끊긴 경우
 export function shouldDeliver(own: unknown, pendingHere: boolean): boolean { return own === true ? false : own === false ? pendingHere : true; }
-export const ALL_ITEMS: ShopItem[] = [...HATS, ...PINS, ...WINGS, ...HANDS, ...NAME_COLORS, ...FX, ...TITLES, ...BUBBLES, ...PET_GOODS, ...PET_HATS, ...PET_GLASSES, PET_NAME_FEE, TITLE_NAME_FEE, PET_FOOD, ...FISH_GOODS, SCROLL, BAT, ...PUSH_GOODS, ...GEAR_GOODS, ...ROD_GOODS, ICE_ROD, SKI_GLOVES, ...NET_GOODS, ...HOME_GOODS, AVATAR_FEE, NICK_FEE, DARK_BAT, AVATAR_TICKET, NICK_TICKET];
+export const ALL_ITEMS: ShopItem[] = [...HATS, ...PINS, ...WINGS, ...HANDS, ...NAME_COLORS, ...FX, ...TITLES, ...BUBBLES, ...PET_GOODS, ...PET_HATS, ...PET_GLASSES, PET_NAME_FEE, TITLE_NAME_FEE, PET_FOOD, ...FISH_GOODS, SCROLL, BAT, ...PUSH_GOODS, ...GEAR_GOODS, ...ROD_GOODS, ICE_ROD, SKI_GLOVES, ...NET_GOODS, ...HOME_GOODS, ...CARD_GOODS, AVATAR_FEE, NICK_FEE, DARK_BAT, AVATAR_TICKET, NICK_TICKET];
 const byId = new Map(ALL_ITEMS.map((i) => [i.id, i]));
 export function itemById(id: string): ShopItem | undefined { return byId.get(id); }
 // 보관함(users/{uid}/own)에 들어가는 품목인가 (소모품인 자동 낚시·미끼·자동 채집·펫 먹이·강화 주문서는 지갑에만 기록된다)

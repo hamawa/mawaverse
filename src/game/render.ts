@@ -441,7 +441,9 @@ export function render(eng: Engine, st: RenderState): void {
   }
 
   // ---- 낮과 밤: 이름표·말풍선·안내보다 먼저 덧칠한다 (글자는 어두워지지 않는다) ----
-  if (st.night && st.night.a > 0.005) { drawNight(eng, map, vis, st.night, st.fires, xmasLights); drawFxGlow(ctx, st.now, eng.cam.x, eng.cam.y, eng.scale * eng.dpr, st.night.lamp); } // 별가루는 밤에 빛난다 (덧칠 뒤에 한 번 더)
+  // 큰 트리의 밤 불빛은 나무가 화면 바로 밖에 있어도 넘어 들어온다 (그리는 판정보다 넉넉히 본다)
+  const treeGlow = tv && eng.isTileVisible(tv.x + 0.5, tv.y - 1.5, TILE * 9) ? { x: (tv.x + TREE_SIZE / 2) * TILE, y: (tv.y + TREE_SIZE) * TILE } : null;
+  if (st.night && st.night.a > 0.005) { drawNight(eng, map, vis, st.night, st.fires, xmasLights, treeGlow); drawFxGlow(ctx, st.now, eng.cam.x, eng.cam.y, eng.scale * eng.dpr, st.night.lamp); } // 별가루는 밤에 빛난다 (덧칠 뒤에 한 번 더)
   if (st.club) drawClubLights(eng, st.club, st.now);
   // 새해 불꽃놀이 (2026-12-07): 낮밤 덧칠 뒤에 월드 좌표로 그린다 (밤에도 제 빛깔로 밝다). 이름표·말풍선보다는 아래
   if (st.fireworks) { eng.beginWorld(); drawFireworks(ctx, st.fireworks.at, st.fireworks.x * TILE, st.fireworks.y * TILE, TILE, st.fireworks.level, st.night?.lamp ?? 0); }
@@ -767,7 +769,7 @@ function drawRain(eng: Engine, now: number, level: number, snow: boolean): void 
 // 낮과 밤 (2026-11-18): 화면 전체에 그 시각의 빛깔을 덧칠하고, 가로등·창문 둘레는 덜 어둡게 남긴 뒤 따뜻한 불빛을 살짝 더한다.
 // 불빛이 화면에 없으면 한 번 칠하는 것으로 끝난다. 있으면 따로 둔 캔버스에 어둠을 칠하고 불빛 자리를 도려내 얹는다
 let nightCv: HTMLCanvasElement | null = null;
-function drawNight(eng: Engine, map: MapData, vis: { x0: number; y0: number; x1: number; y1: number }, n: DayTint, fires?: { x: number; y: number }[], bulbs: XmasLight[] = []): void {
+function drawNight(eng: Engine, map: MapData, vis: { x0: number; y0: number; x1: number; y1: number }, n: DayTint, fires?: { x: number; y: number }[], bulbs: XmasLight[] = [], tree: { x: number; y: number } | null = null): void {
   const { ctx, canvas } = eng;
   const k = eng.scale * eng.dpr;
   const lights: { x: number; y: number; r: number; s: number }[] = [];
@@ -777,6 +779,12 @@ function drawNight(eng: Engine, map: MapData, vis: { x0: number; y0: number; x1:
     else if (o === O.WALL_WINDOW) lights.push({ x: ((x + 0.5) * TILE - eng.cam.x) * k, y: ((y + 0.5) * TILE - eng.cam.y) * k, r: 1.4 * TILE * k, s: 0.6 });
   }
   if (n.lamp > 0.02) for (const f of fires ?? []) lights.push({ x: ((f.x + 0.5) * TILE - eng.cam.x) * k, y: ((f.y + 0.5) * TILE - eng.cam.y) * k, r: 3.4 * TILE * k, s: 1 }); // 모닥불 둘레도 밝다
+  // 광장의 큰 트리 (2026-12-14, 저장소 주인 요청: 가로등·모닥불처럼 둘레가 밝아지게). 전구는 작은 불빛이라 제 자리만 밝혀서 밤에는 나무가 통째로 어두웠다.
+  // 나무 몸통을 덮는 불빛 하나와 밑동 둘레의 바닥을 밝히는 불빛 하나. tree 는 나무 밑동 가운데의 월드 좌표다
+  if (tree && n.lamp > 0.02) {
+    lights.push({ x: (tree.x - eng.cam.x) * k, y: (tree.y - TREE_GLOW_UP - eng.cam.y) * k, r: TREE_GLOW_R * k, s: 1 });
+    lights.push({ x: (tree.x - eng.cam.x) * k, y: (tree.y - 8 - eng.cam.y) * k, r: TREE_GLOW_GROUND_R * k, s: 0.7 });
+  }
   const glow = n.lamp > 0.02 ? bulbs : []; // 소나무 전구·별 (크리스마스 철): 작은 불빛이라 어둠을 조금만 도려내고 제 빛깔을 얹는다
   const fill = `rgba(${n.r},${n.g},${n.b},${n.a})`;
   ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -835,6 +843,7 @@ function drawXmasBulbs(ctx: CanvasRenderingContext2D, px: number, py: number, bu
   lights?.push({ x: px + 16.5, y: py + 3 + starDy, c: -1 });
 }
 const xmasGlowR = (c: number): number => (c < 0 ? 7 : 5); // 빛이 번지는 반지름 (그림 좌표)
+const TREE_GLOW_UP = 96, TREE_GLOW_R = 5.2 * TILE, TREE_GLOW_GROUND_R = 4.2 * TILE; // 큰 트리의 밤 불빛: 몸통 가운데(밑동에서 96px 위)의 반지름과 밑동 둘레의 반지름
 const XMAS_HOLE_R = 3; // 어둠을 도려내는 반지름: 전구 자신만큼만 (넓게 도려내면 별 둘레로 낮의 풀밭 빛깔이 동그랗게 비친다)
 const xmasGlowCache = new Map<number, HTMLCanvasElement>();
 // 둥글게 번지는 빛 한 점 (빛깔마다 한 번 만들어 둔다). c: 빛깔 번호, -1 별, -2 어둠을 도려내는 데 쓰는 검은 점

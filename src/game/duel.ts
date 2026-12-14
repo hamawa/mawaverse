@@ -195,6 +195,7 @@ export class DuelMgr {
     res.textContent = won ? `${da} : ${db2} · 이겼다! 💰 +${num(pay)}` : `${da} : ${db2} · ${winNick} 님 승리. 판돈 ${num(d.s)}코인을 잃었습니다.`;
     if (won) {
       const ok = await w.wallet.duelClaim(id, pay);
+      w.events.emit('ach', 'duelWin'); // 업적 수첩: 내기 승리 (2026-12-14)
       if (ok) w.toast(`🎲 주사위 대결 승리! 💰 +${num(pay)}`);
       else res.textContent += ' (정산을 못 했어요. 다시 접속하면 받습니다)';
     }
@@ -271,6 +272,7 @@ export class DuelMgr {
       text = `🎣 낚시 내기 비김 (${score}). ${got ? `판돈 ${num(d.s)}코인을 돌려받았습니다.` : '판돈은 다시 접속하면 돌려받습니다.'}`;
     } else if (res === me) {
       const got = d.paid ? true : await w.wallet.duelClaim(id, pay);
+      w.events.emit('ach', 'duelWin');
       text = `🎣 낚시 내기 승리! (${score}) ${got ? `💰 +${num(pay)}` : '정산은 다시 접속하면 받습니다.'}`;
     } else text = `🎣 낚시 내기 패배 (${score}). 판돈 ${num(d.s)}코인을 잃었습니다.`;
     if (!announce) { if (res === me || res === 'tie') w.toast(text); return; }

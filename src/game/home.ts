@@ -297,7 +297,11 @@ export class HomeMgr {
   async signGuestbook(owner: string, text: string): Promise<boolean> {
     const t = text.trim().slice(0, GUEST_MAX);
     if (!t) return false;
-    try { await set(ref(db, `homes/${owner}/gb/${this.w.uid}`), { n: this.w.profile.nick, t, at: serverTimestamp() }); return true; }
+    try {
+      await set(ref(db, `homes/${owner}/gb/${this.w.uid}`), { n: this.w.profile.nick, t, at: serverTimestamp() });
+      if (owner !== this.w.uid) this.w.events.emit('ach', 'guest'); // 업적 수첩: 방명록 손님 (남의 집에 남겼을 때만. 2026-12-14)
+      return true;
+    }
     catch (e) { console.warn('방명록 쓰기 실패', e); return false; }
   }
   // 방명록의 한 줄을 지운다 (내가 쓴 것, 또는 내 집에 남이 쓴 것)

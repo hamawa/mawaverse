@@ -673,3 +673,45 @@ body.dj-dock #big-banner { top: calc(var(--dj-dock, 0px) + 22%); }
 .ach-row .gl { grid-column: 2 / span 2; font-size: 12px; color: var(--muted); }
 .ach-row .ach-bar { grid-column: 2 / span 2; height: 4px; margin-top: 3px; }
 .ach-row.done .pv { color: var(--accent); }
+
+/* ---- 프로필 카드 (2026-12-14, v90. game/cardui.ts) ----
+   위: 무대(배경 위의 캐릭터·펫·이름표·칭호) / 가운데: 대표 뱃지와 업적 달성 수 / 아래: 정보.
+   테두리는 창(.modal) 자체에 두른다. 창의 크기가 변하지 않게 안쪽 그림자와 같은 굵기의 테두리로만 그린다 */
+.pc-stage { display: block; width: 100%; border-radius: 10px; border: 1px solid rgba(255,255,255,0.14); image-rendering: pixelated; }
+.pc-badges { display: flex; align-items: flex-start; gap: 6px; margin: 12px 0 2px; min-height: 62px; }
+.pc-bdg { width: 74px; text-align: center; }
+.pc-bdg.sm { width: auto; }
+.pc-bdg .ring { width: 42px; height: 42px; margin: 0 auto; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 20px; background: #0f1a14; border: 3px solid #c98a4b; box-shadow: 0 1px 3px rgba(0,0,0,0.5); }
+.pc-bdg.sm .ring { width: 34px; height: 34px; font-size: 16px; border-width: 2px; }
+.pc-bdg.t2 .ring { border-color: #c9d1d9; }
+.pc-bdg.t3 .ring { border-color: #ffd84d; }
+.pc-bdg.t4 .ring { border-color: #7fe3ff; box-shadow: 0 0 6px rgba(127,227,255,0.55); }
+.pc-bdg small { display: block; font-size: 11px; margin-top: 4px; line-height: 1.2; }
+.pc-bdg .st { display: block; font-size: 9px; color: #ffd84d; letter-spacing: 1px; min-height: 12px; }
+.pc-none { align-self: center; }
+.pc-achn { margin-left: auto; text-align: right; font-size: 12px; color: var(--muted); padding-top: 2px; white-space: nowrap; }
+.pc-achn b { display: block; font-size: 20px; color: #ffd84d; line-height: 1.2; }
+.pc-achn b i { font-style: normal; font-size: 12px; color: var(--muted); font-weight: 400; }
+.pc-info { display: grid; grid-template-columns: 50px 1fr; gap: 5px 8px; font-size: 13px; border-top: 1px solid rgba(255,255,255,0.14); padding-top: 10px; margin: 10px 0 0; }
+.pc-info dt { color: var(--muted); }
+.pc-info dd { margin: 0; }
+.modal.pcard { max-width: 440px; }
+.modal.pc-fr-wood { border: 3px solid #8a5a2b; box-shadow: inset 0 0 0 1px #c08a4e, 0 0 0 1px #4f3216; }
+.modal.pc-fr-gold { border: 2px solid #e8c24a; box-shadow: inset 0 0 0 2px #16211b, inset 0 0 0 3px #8a6d1c; }
+.modal.pc-fr-silver { border: 2px solid #c9d1d9; box-shadow: inset 0 0 0 2px #16211b, inset 0 0 0 3px #6f7a84, 0 0 8px rgba(201,209,217,0.35); }
+.modal.pc-fr-sky { border: 2px solid #7fe3ff; box-shadow: inset 0 0 0 2px #16211b, inset 0 0 0 3px #2f8fb0, 0 0 10px rgba(127,227,255,0.5); }
+/* 꾸미기 창: 미리보기는 붙박아 두고 아래 목록만 스크롤한다 */
+.pc-edit .pc-opts { max-height: min(46vh, 380px); overflow: auto; margin-top: 10px; padding-right: 2px; }
+.pc-sec { margin-bottom: 12px; }
+.pc-sec-t { font-size: 13px; font-weight: 700; margin-bottom: 6px; }
+.pc-sec-t small { font-weight: 400; color: var(--muted); font-size: 11px; margin-left: 6px; }
+.pc-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.pc-chip { display: inline-flex; flex-direction: column; align-items: center; gap: 1px; min-width: 62px; padding: 6px 10px; border-radius: 10px; border: 1px solid var(--border); background: rgba(255,255,255,0.05); color: var(--text); font-size: 13px; cursor: pointer; }
+.pc-chip small { font-size: 10px; color: var(--muted); }
+.pc-chip.lock { opacity: 0.75; border-style: dashed; }
+.pc-chip.on { border-color: var(--accent); background: rgba(255,216,77,0.14); }
+/* 대표 뱃지 고르기: 줄을 꽉 채운다 (폰 338px 에서 다섯 칸. 붙박은 너비로 두면 오른쪽이 비었다) */
+.pc-chips.picks { display: grid; grid-template-columns: repeat(auto-fill, minmax(60px, 1fr)); }
+.pc-pick { padding: 6px 2px 4px; border-radius: 10px; border: 1px solid transparent; background: rgba(255,255,255,0.04); color: var(--text); cursor: pointer; text-align: center; }
+.pc-pick small { display: block; font-size: 10px; margin-top: 3px; line-height: 1.15; word-break: keep-all; }
+.pc-pick.on { border-color: var(--accent); background: rgba(255,216,77,0.14); }

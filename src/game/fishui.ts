@@ -189,8 +189,9 @@ export function openFishBook(user: FishUser): void {
   void m;
 }
 
-// 다른 사람 프로필에 보여줄 한 줄 요약
-export async function fishSummaryOf(uid: string): Promise<string> {
+// 프로필 카드에 보여 줄 낚시·곤충 요약 (2026-12-14: 한 줄 글자에서 두 칸으로. game/cardui.ts)
+export async function fishSummaryOf(uid: string): Promise<{ fish: string; bug: string }> {
+  const n = (v: number): string => v.toLocaleString('ko-KR');
   try {
     const [b, w, bb] = await Promise.all([get(ref(db, `fish/book/${uid}`)), get(ref(db, `fish/week/${weekKey()}/${uid}`)), get(ref(db, `bug/book/${uid}`))]);
     const book = (b.val() || {}) as Record<string, BookEntry>;
@@ -199,6 +200,6 @@ export async function fishSummaryOf(uid: string): Promise<string> {
     const week = w.val() as WeekEntry | null;
     const bugs = (bb.val() || {}) as Record<string, BookEntry>;
     const bugKinds = Object.keys(bugs).filter((id) => bugColl.byId(id) && !bugColl.byId(id)!.junk).length;
-    return `낚시: ${kinds}종 발견, ${total}마리, 이번 주 ${week?.p || 0}점 · 곤충: ${bugKinds}종`;
-  } catch { return '낚시: 기록을 볼 수 없음'; }
+    return { fish: `${kinds}종 · ${n(total)}마리 · 이번 주 ${n(week?.p || 0)}점`, bug: `${bugKinds}종` };
+  } catch { return { fish: '기록을 볼 수 없음', bug: '' }; }
 }
