@@ -326,6 +326,12 @@ await expect('deny', 'O205 한 번에 킹 성 +2', () => W({ ...w, es: w.es - 1,
 await expect('deny', 'O206 킹 강화에 명품 성 변경 끼워 넣기', () => W({ ...w, es: w.es - 1, gn: w.gn - 1, ks: 1, rs: 0 }));
 await expect('allow', 'O207 킹 강화 성공 (+1성, 주문서 −1, 금덩이 −1)', () => W({ ...w, es: w.es - 1, gn: w.gn - 1, ks: 1 }));
 w = await cur();
+// 킹 낚싯대 각성 (2026-12-14, v92): 단계 품목을 산 뒤 ★0 으로 되돌리는 쓰기. 구매 표시(b)와 낚싯대는 그대로 둔다
+await expect('deny', 'O207a 각성 되돌리기를 주문서·금덩이 없이 (성만 0)', () => W({ ...w, ks: 0 }));
+await expect('allow', 'O207b 각성 되돌리기 (주문서 −1, 금덩이 −1, 킹 성 0, 구매 표시 그대로)', () => W({ ...w, es: w.es - 1, gn: w.gn - 1, ks: 0 }));
+w = await cur();
+await expect('allow', 'O207c 되돌린 뒤 다시 킹 강화 (+1성)', () => W({ ...w, es: w.es - 1, gn: w.gn - 1, ks: 1 }));
+w = await cur();
 await expect('deny', 'O208 강화 성공인데 구매 표시(b)를 지움 (실패 쓰기에서만 지울 수 있다)', () => { const n = { ...w, es: w.es - 1, gn: w.gn - 1, ks: 2 }; delete n.b; return W(n); });
 await expect('deny', 'O209 아무것도 안 하고 구매 표시(b)만 지움', () => { const n = { ...w }; delete n.b; return W(n); });
 await expect('allow', 'O210 킹 강화 실패 (킹 성 0, 구매 표시 지움)', () => { const n = { ...w, es: w.es - 1, gn: w.gn - 1, ks: 0 }; delete n.b; return W(n); });
@@ -499,6 +505,22 @@ if (prices.ggname && prices.gg41) {
   await seed({ c: 500000, e: 500000, gn: 500 });
   w = await cur();
   await expect('allow', 'G411 황금 동상 (금덩이 −500, 남은 것 0)', () => W(gg('gg41', 500)));
+}
+// 저택 짓는 값 (2026-12-14, v92): 코인 50만 + 금덩이 1,000개. 각성 단계 품목(kaw)은 보통 구매다
+if (prices.gghouse4 && prices.kaw1) {
+  await seed({ c: 3000000, e: 3000000, gn: 1500 });
+  w = await cur();
+  const gg = (id, gold, over = {}) => ({ ...w, c: w.c - prices[id], sp: (w.sp || 0) + prices[id], b: id, gn: w.gn - gold, ...over });
+  await expect('deny', 'G420 저택 짓는 값을 코인만 내고', () => W(gg('gghouse4', 0)));
+  await expect('deny', 'G421 저택 짓는 값에 금덩이 999개', () => W(gg('gghouse4', 999)));
+  await expect('deny', 'G422 저택 짓는 값을 선물로', () => W(gg('gghouse4', 1000, { gt: 'zz-rules-gift' })));
+  await expect('allow', 'G423 저택 짓는 값 (코인 −50만, 금덩이 −1000)', () => W(gg('gghouse4', 1000)));
+  w = await cur();
+  await expect('deny', 'G424 각성 1단계를 값을 덜 내고', () => W({ ...w, c: w.c - prices.kaw1 + 1, sp: (w.sp || 0) + prices.kaw1 - 1, b: 'kaw1' }));
+  await expect('deny', 'G425 각성 1단계를 사면서 금덩이를 줄임 (금덩이 품목이 아니다)', () => W({ ...w, c: w.c - prices.kaw1, sp: (w.sp || 0) + prices.kaw1, b: 'kaw1', gn: w.gn - 1 }));
+  await expect('allow', 'G426 각성 1단계 (보통 구매)', () => W({ ...w, c: w.c - prices.kaw1, sp: (w.sp || 0) + prices.kaw1, b: 'kaw1' }));
+  if (!ONLY_WALLET) await expect('allow', 'G427 결제 뒤 각성 1단계 보유 등록', () => userDb.ref(`${UP}/own/kaw1`).set(true));
+  if (!ONLY_WALLET) await expect('deny', 'G428 값을 안 낸 각성 2단계 보유 등록', () => userDb.ref(`${UP}/own/kaw2`).set(true));
 }
 await rootDb.ref().update({ [WP]: null, [UP]: null, [PP]: null });
 await rootDb.ref('approved').update({ [T]: null, 'zz-rules-gift': null });

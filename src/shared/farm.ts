@@ -27,27 +27,31 @@
 //     덜 자란 몫은 버리지 않는다: 새 at = 옛 at + n × 자라는 시간 (가득 찼으면 서버 시각). 한 번 수확의 보상은 petReward: 코인은 직접 수확과 같고(딸기는 물 준 값), 포인트는 심는 값(딸기 4P)을 뺀다.
 //   맡은 펫은 데리고 다닐 수 없다: 규칙은 맡길 때만 보고(users/eq/pt), 그 뒤는 화면이 막는다 (상점의 데리고 다니기. 코인과 무관해서 규칙을 더 쓰지 않았다)
 // - 날라차기(shared/flyingkick.ts): 발동 한 번이 농사 포인트 5P 를 낸다. fp 와 같은 쓰기에 발동 표식 farms/{uid}/k = { t 서버 시각, u 맞춘 사람 }, 규칙이 둘을 묶는다
-import { homeTier, HOME_MAX_TIER } from './home';
+import { homeTier, HOME_SAFE_TIER } from './home';
 
 // 수확 코인은 PR 의 값의 절반으로 시작한다 (2026-12-01 저장소 주인 결정: 상추 400 · 감자 1,600 · 딸기 2,750 / 물 주면 4,500. 포인트는 그대로).
 //  처음 값(800 · 3,200 · 5,500 / 9,000)이면 벽돌집 6칸에서 상추를 매시간 돌려 하루 4~5만, 12칸이면 8~10만이었다 (그날 낚시 수입의 가운데 값이 하루 9만쯤).
 //  올릴 때는 CROPS 와 규칙 farms/$uid/pl/$i/d 의 숫자를 같이 (tests/farm.test.mjs 가 대조)
 export const HOUR_MS = 3600000;
-export const PLOT_MAX = 12;
+export const PLOT_MAX = 16;                        // 2026-12-14 에 12 → 16 (저택에서 확장 두 번 더)
 export const MASTERY_HARVESTS = 10;                // 딸기를 심으려면 이만큼 수확해 봐야 한다 (농사 숙련)
 export const WORK_MS = 5000;                       // 갈기·물주기 일 하나의 시간 (규칙 farms/pl/t·w 의 최소 시간과 같아야 한다)
 export const WORK_MAX_AGE_MS = 300000;             // 시작한 일은 이 안에 끝내야 한다 (규칙의 300000). 버려진 일이 나중에 이어지지 않게
 export const WORK_SLACK_MS = 1000;                 // 화면이 끝내는 쓰기를 보내는 때: WORK_MS 에 이만큼 더 (서버 시각 어림이 서버보다 앞서도 규칙에 걸리지 않게)
 export type WorkKind = 't' | 'w';
-export const PLOT_EXPAND_COSTS: readonly number[] = [250000, 500000, 1000000]; // 확장 1·2·3번째 값 (규칙 farms/xn 과 같아야 한다)
+export const PLOT_EXPAND_COSTS: readonly number[] = [250000, 500000, 1000000, 2000000, 4000000]; // 확장 1~5번째 값 (규칙 farms/xn 과 같아야 한다). 4·5번째는 저택에서만
+export const PLOT_BASE_MAX = 6;                    // 기본으로 열리는 밭의 상한: 벽돌집의 6칸. 저택을 지어도 공짜로 늘지 않는다 (저장소 주인 결정: 살 수 있는 칸만 늘린다)
+// 살 수 있는 확장의 수: 벽돌집 3번 · 저택 5번 (규칙 farms/xn)
+export function expandCap(homeTierNo: number): number { return homeTierNo >= 4 ? 5 : homeTierNo >= HOME_SAFE_TIER ? 3 : 0; }
 export const PLOT_EXPAND_STEP = 2;                 // 확장 한 번에 늘어나는 밭 수
 export const YARD_ROWS = 6;                        // 집 안 맵 아래에 붙는 앞마당 줄 수 (map.ts buildHomeMap)
 // 밭 자리: 방 가로 x, 방 맨 아래 벽 줄에서 몇 줄 아래인가 dy (앞마당 첫 줄이 dy 0). 문 앞 길(가운데 칸)은 비워 둔다. 번호는 단계가 올라도 그대로 쓴다.
-// 벽돌집의 6~11번은 확장으로 사는 자리
+// 벽돌집의 6~11번, 저택의 6~15번은 확장으로 사는 자리
 const PLOT_SPOTS: readonly (readonly (readonly [number, number])[])[] = [
   [[1, 1], [5, 1]],
   [[1, 1], [3, 1], [5, 1], [7, 1]],
   [[1, 1], [3, 1], [8, 1], [10, 1], [1, 3], [10, 3], [3, 3], [8, 3], [5, 1], [7, 1], [5, 3], [7, 3]],
+  [[1, 1], [4, 1], [10, 1], [13, 1], [1, 3], [13, 3], [4, 3], [10, 3], [2, 1], [12, 1], [2, 3], [12, 3], [5, 1], [9, 1], [5, 3], [9, 3]], // 저택 (가로 15칸, 문 앞 길은 x 7)
 ];
 
 export type CropId = 1 | 2 | 3;
@@ -73,15 +77,21 @@ export const masteryOf = (f: FarmData | null | undefined): boolean => harvestsOf
 export const expansionsOf = (f: FarmData | null | undefined): number => Math.min(PLOT_EXPAND_COSTS.length, whole(f?.xn));
 
 // ---- 밭 자리 ----
-// 쓸 수 있는 밭 수: 집 단계마다 2칸, 벽돌집은 산 확장마다 2칸 더
+// 쓸 수 있는 밭 수: 집 단계마다 2칸(6칸까지), 벽돌집부터는 산 확장마다 2칸 더 (벽돌집 3번 · 저택 5번)
 export function plotCount(homeTierNo: number, expansions = 0): number {
   if (!homeTier(homeTierNo)) return 0;
-  return homeTierNo * 2 + (homeTierNo >= HOME_MAX_TIER ? Math.min(PLOT_EXPAND_COSTS.length, expansions) * PLOT_EXPAND_STEP : 0);
+  return Math.min(PLOT_BASE_MAX, homeTierNo * 2) + Math.min(expandCap(homeTierNo), Math.max(0, expansions)) * PLOT_EXPAND_STEP;
 }
-// 다음 확장 (없으면 null: 벽돌집이 아니거나 다 샀다)
+// 다음 확장 (없으면 null: 벽돌집이 아니거나, 그 집에서 살 수 있는 만큼 다 샀다)
 export function nextExpansion(homeTierNo: number, farm: FarmData | null | undefined): { cost: number; plots: number } | null {
   const n = expansionsOf(farm);
-  return homeTierNo >= HOME_MAX_TIER && n < PLOT_EXPAND_COSTS.length ? { cost: PLOT_EXPAND_COSTS[n], plots: plotCount(homeTierNo, n + 1) } : null;
+  return n < expandCap(homeTierNo) ? { cost: PLOT_EXPAND_COSTS[n], plots: plotCount(homeTierNo, n + 1) } : null;
+}
+// 더 늘릴 수 없는 까닭 (늘릴 수 있으면 빈 글)
+export function expandWhy(homeTierNo: number, farm: FarmData | null | undefined): string {
+  if (nextExpansion(homeTierNo, farm)) return '';
+  if (homeTierNo < HOME_SAFE_TIER) return '벽돌집이 되면 밭을 늘릴 수 있어요';
+  return expansionsOf(farm) >= PLOT_EXPAND_COSTS.length ? '밭을 모두 열었어요' : '저택이 되면 밭을 더 늘릴 수 있어요';
 }
 export const plotUsable = (homeTierNo: number, farm: FarmData | null | undefined, i: number): boolean => i >= 0 && i < plotCount(homeTierNo, expansionsOf(farm));
 // 지도 좌표의 밭 자리 (번호 순. 아직 안 산 자리도 포함). 앞마당은 방(집 단계의 ih + 2 줄) 바로 아래에서 시작한다

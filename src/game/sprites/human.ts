@@ -1,6 +1,6 @@
 import { PixelBuf, shade } from '../pixel';
 import { drawEyes } from './face';
-import { FRAME_W, FRAME_H, type HumanParams, type Pose } from './types';
+import { FRAME_W, FRAME_H, faceOf, type HumanParams, type Pose } from './types';
 import type { Dir } from '../../shared/types';
 
 export function drawHuman(p: HumanParams, dir: Dir, frame: number, pose: Pose): PixelBuf {
@@ -9,8 +9,10 @@ export function drawHuman(p: HumanParams, dir: Dir, frame: number, pose: Pose): 
   const side = d === 1, back = d === 3, front = d === 0;
   frame = frame & 3;
   const step = frame === 1 ? 1 : frame === 3 ? -1 : 0;
-  const bob = step !== 0 ? -1 : 0;
-  const jump = pose === 'jump';
+  const face = faceOf(pose);                 // 눈·입의 표정. 카드 포즈(p…)는 표정과 팔다리가 따로다
+  const sit = pose === 'psit';               // 바닥에 앉은 모습: 몸을 5칸 내린다
+  const bob = sit ? 5 : step !== 0 ? -1 : 0;
+  const jump = pose === 'jump' || pose === 'pjump' || pose === 'pcheer';
   const skinD = shade(p.skin, -0.3);
   const topD = shade(p.topColor, -0.25);
   const topL = shade(p.topColor, 0.2);
@@ -29,8 +31,11 @@ export function drawHuman(p: HumanParams, dir: Dir, frame: number, pose: Pose): 
     } else b.rect(x, legY, w, h, legColor);
     b.rect(x, legY + h - 2, w, 3, p.shoe);
   };
-  if (!side) {
-    const liftL = jump ? 3 : step === 1 ? 2 : 0;
+  if (sit) {
+    // 다리를 앞으로 뻗어 짧게 보인다 (발끝의 높이는 서 있을 때와 같다)
+    for (const x of [6, 14]) { b.rect(x, 29, 4, 3, legsSkin ? p.skin : legColor); if (legsSkin && p.bottom === 1) b.rect(x, 29, 4, 2, p.bottomColor); b.rect(x, 31, 4, 3, p.shoe); }
+  } else if (!side) {
+    const liftL = jump ? 3 : step === 1 || pose === 'pdance' ? 2 : 0;
     const liftR = jump ? 3 : step === -1 ? 2 : 0;
     drawLeg(8, liftL, 3);
     drawLeg(13, liftR, 3);
@@ -43,7 +48,7 @@ export function drawHuman(p: HumanParams, dir: Dir, frame: number, pose: Pose): 
   // 치마
   if (p.bottom === 2 || p.bottom === 3) {
     const sc = p.bottomColor;
-    const sh = p.bottom === 2 ? 4 : 7;
+    const sh = sit ? 3 : p.bottom === 2 ? 4 : 7;
     if (!side) { b.rect(7, 24 + bob, 10, sh - 1, sc); b.rect(6, 24 + bob + sh - 2, 12, 2, sc); b.hline(6, 24 + bob + sh - 1, 12, shade(sc, -0.25)); }
     else { b.rect(8, 24 + bob, 8, sh - 1, sc); b.rect(7, 24 + bob + sh - 2, 10, 2, sc); b.hline(7, 24 + bob + sh - 1, 10, shade(sc, -0.25)); }
   }
@@ -62,7 +67,7 @@ export function drawHuman(p: HumanParams, dir: Dir, frame: number, pose: Pose): 
       if (front) { b.rect(tx + 2, ty + 5, tw - 4, 3, topD); b.px(tx + 4, ty + 1, '#ffffff'); b.px(tx + 5, ty + 1, '#ffffff'); }
       break;
     case 3: {
-      const sh = 6;
+      const sh = sit ? 3 : 6;
       if (!side) { b.rect(6, 25 + bob, 12, sh - 1, p.topColor); b.rect(5, 25 + bob + sh - 2, 14, 2, p.topColor); b.hline(5, 25 + bob + sh - 1, 14, topD); b.hline(7, 24 + bob, 10, topD); }
       else { b.rect(7, 25 + bob, 10, sh - 1, p.topColor); b.rect(6, 25 + bob + sh - 2, 12, 2, p.topColor); b.hline(6, 25 + bob + sh - 1, 12, topD); }
       if (front) { b.px(tx + 3, ty + 1, topL); b.px(tx + tw - 4, ty + 1, topL); }
@@ -89,17 +94,38 @@ export function drawHuman(p: HumanParams, dir: Dir, frame: number, pose: Pose): 
     b.rect(x, y, 2, h, p.skin);
     if (armSleeve) b.rect(x, y, 2, Math.min(h, armSleeve), p.topColor);
   };
+  // 카드 포즈의 팔: 조각마다 [x, y(몸통 위에서부터), 너비, 높이, 부위]. 부위는 위팔 U(소매가 있으면 옷 빛깔) · 아래팔 F(긴소매만 옷 빛깔) · 손 H(살빛).
+  // 그림의 오른쪽 팔로 적고 왼쪽 팔은 좌우를 뒤집는다. 머리 옆으로 올라가는 팔은 머리에서 한 칸 띄우고(외곽선이 그 사이에 들어간다) 머리카락에 덮이지 않게 맨 나중에 그린다
+  const late: (() => void)[] = [];
+  const segs = (list: readonly Seg[], left: boolean, after = false): void => {
+    const go = (): void => { for (const [x, y, w, h, part] of list) b.rect(left ? FRAME_W - x - w : x, ty + y, w, h, part === 'H' ? p.skin : part === 'U' ? (armSleeve ? p.topColor : p.skin) : longSleeve ? p.topColor : p.skin); };
+    if (after) late.push(go); else go();
+  };
   const armsUp = pose === 'dance';
   if (!side) {
-    if (armsUp) { drawArm(4, ty - 6, 8); drawArm(18, ty - 6, 8); }
+    if (pose === 'pwave') { drawArm(5, ty, 8); segs(ARM_WAVE, false, true); }
+    else if (pose === 'pcheer') { segs(ARM_UP, false, true); segs(ARM_UP, true, true); }
+    else if (pose === 'pyawn') { drawArm(5, ty, 8); segs(ARM_UP, false, true); }
+    else if (pose === 'pv') { drawArm(5, ty, 8); segs(ARM_V, false, true); }
+    else if (pose === 'pdance') { segs(ARM_UP, true, true); segs(ARM_SIDE, false); }
+    else if (pose === 'pjump') { segs(ARM_OUT, false); segs(ARM_OUT, true); }
+    else if (pose === 'phips') { segs(ARM_HIPS, false); segs(ARM_HIPS, true); }
+    else if (pose === 'pheart') { segs(ARM_HOLD, false); segs(ARM_HOLD, true); }
+    else if (pose === 'pcry') { segs(ARM_FIST, false); segs(ARM_FIST, true); }
+    else if (pose === 'plaugh') { segs(ARM_BELLY, false); segs(ARM_BELLY, true); }
+    else if (armsUp) { drawArm(4, ty - 6, 8); drawArm(18, ty - 6, 8); }
     else if (pose === 'push') { drawArm(5, ty + 2, 6); drawArm(17, ty + 2, 6); b.rect(5, ty + 7, 2, 2, p.skin); b.rect(17, ty + 7, 2, 2, p.skin); }
     else {
       drawArm(5, ty + step, 8);
       if (pose === 'wave' && front) { b.rect(17, ty - 7, 2, 9, p.skin); if (armSleeve) b.rect(17, ty - 1, 2, Math.min(5, armSleeve), p.topColor); b.rect(17, ty - 8, 2, 1, p.skin); }
       else drawArm(17, ty - step, 8);
+      if (pose === 'pback' && back) b.rect(10, ty + 6, 4, 2, p.skin); // 뒷짐
     }
   } else {
-    if (armsUp) drawArm(10, ty - 6, 8);
+    const sleeve = armSleeve ? p.topColor : p.skin;
+    if (pose === 'pfish') { b.rect(4, ty + 3, 6, 2, sleeve); b.rect(4, ty + 3, 2, 2, p.skin); }          // 낚싯대를 든 팔 (앞으로)
+    else if (pose === 'prun') { b.rect(5, ty + 2, 5, 2, sleeve); b.rect(5, ty + 2, 2, 2, p.skin); b.rect(14, ty + 3, 4, 2, sleeve); b.rect(16, ty + 3, 2, 2, p.skin); } // 앞뒤로 흔드는 팔
+    else if (armsUp) drawArm(10, ty - 6, 8);
     else if (pose === 'push') { b.rect(4, ty + 3, 6, 2, p.topColor); b.rect(4, ty + 3, 2, 2, p.skin); }
     else drawArm(10 + (step === 1 ? -1 : step === -1 ? 1 : 0), ty + 1, 7);
   }
@@ -111,25 +137,38 @@ export function drawHuman(p: HumanParams, dir: Dir, frame: number, pose: Pose): 
   b.rect(5, hy + 6, 1, 2, p.skin);
   b.rect(18, hy + 6, 1, 2, p.skin);
   if (front) {
-    drawEyes(b, 8, hy + 6, 14, p.eye, pose, p.female);
-    if (pose === 'laugh') { b.rect(10, hy + 9, 4, 2, skinD); b.rect(11, hy + 10, 2, 1, '#e86a6a'); }
-    else if (pose === 'yawn') { b.rect(11, hy + 9, 2, 3, skinD); }
-    else if (pose === 'angry' || pose === 'cry') { b.px(10, hy + 10, skinD); b.px(11, hy + 9, skinD); b.px(12, hy + 9, skinD); b.px(13, hy + 10, skinD); }
+    drawEyes(b, 8, hy + 6, 14, p.eye, face, p.female);
+    if (face === 'laugh') { b.rect(10, hy + 9, 4, 2, skinD); b.rect(11, hy + 10, 2, 1, '#e86a6a'); }
+    else if (face === 'yawn') { b.rect(11, hy + 9, 2, 3, skinD); }
+    else if (face === 'angry' || face === 'cry') { b.px(10, hy + 10, skinD); b.px(11, hy + 9, skinD); b.px(12, hy + 9, skinD); b.px(13, hy + 10, skinD); }
     else { b.px(11, hy + 9, skinD); b.px(12, hy + 9, skinD); }
-    if (p.female || pose === 'heart') { b.px(7, hy + 8, '#f7a1a1'); b.px(16, hy + 8, '#f7a1a1'); }
-    if (pose === 'heart') { b.px(6, hy + 8, '#f7a1a1'); b.px(17, hy + 8, '#f7a1a1'); }
+    if (p.female || face === 'heart') { b.px(7, hy + 8, '#f7a1a1'); b.px(16, hy + 8, '#f7a1a1'); }
+    if (face === 'heart') { b.px(6, hy + 8, '#f7a1a1'); b.px(17, hy + 8, '#f7a1a1'); }
   } else if (side) {
-    drawEyes(b, 7, hy + 6, -1, p.eye, pose, p.female);
+    drawEyes(b, 7, hy + 6, -1, p.eye, face, p.female);
     b.px(5, hy + 8, p.skin);
     b.px(7, hy + 9, skinD);
     b.rect(15, hy + 6, 2, 2, skinD);
-    if (p.female || pose === 'heart') b.px(7, hy + 8, '#f7a1a1');
+    if (p.female || face === 'heart') b.px(7, hy + 8, '#f7a1a1');
   }
 
   drawHair(b, p, d, hy);
   drawAcc(b, p, d, hy);
+  for (const f of late) f();
   return b;
 }
+
+// 카드 포즈의 팔 조각 (drawHuman 의 segs 가 그린다)
+type Seg = readonly [x: number, y: number, w: number, h: number, part: 'U' | 'F' | 'H'];
+const ARM_UP: readonly Seg[] = [[17, 0, 3, 2, 'U'], [19, -4, 2, 5, 'U'], [20, -9, 2, 5, 'F'], [20, -11, 3, 2, 'H']];    // 위로 뻗은 팔 (만세·하품·춤)
+const ARM_WAVE: readonly Seg[] = [[17, 0, 3, 2, 'U'], [19, -4, 2, 5, 'U'], [20, -9, 2, 5, 'F'], [19, -12, 4, 3, 'H']];  // 손바닥을 펴서 흔드는 팔
+const ARM_V: readonly Seg[] = [[17, 1, 4, 2, 'U'], [20, -4, 2, 6, 'F'], [20, -6, 3, 2, 'H'], [20, -8, 1, 2, 'H'], [22, -8, 1, 2, 'H']]; // 얼굴 옆의 브이
+const ARM_OUT: readonly Seg[] = [[17, 1, 2, 2, 'U'], [19, 1, 2, 2, 'F'], [21, 1, 2, 2, 'H']];                           // 옆으로 쭉 편 팔 (점프)
+const ARM_SIDE: readonly Seg[] = [[17, 1, 2, 3, 'U'], [18, 3, 3, 2, 'F'], [21, 3, 2, 2, 'H']];                          // 비스듬히 내린 팔 (춤)
+const ARM_HIPS: readonly Seg[] = [[17, 0, 2, 2, 'U'], [18, 2, 2, 3, 'U'], [17, 5, 2, 2, 'H']];                          // 허리에 올린 손 (화남)
+const ARM_HOLD: readonly Seg[] = [[17, 0, 2, 5, 'U'], [15, 4, 3, 2, 'F']];                                              // 가슴 앞에 든 팔 (하트를 든다)
+const ARM_FIST: readonly Seg[] = [[17, 0, 2, 4, 'U'], [15, 2, 3, 2, 'F'], [14, 0, 2, 2, 'H']];                          // 가슴에 모은 주먹 (울기)
+const ARM_BELLY: readonly Seg[] = [[17, 0, 2, 6, 'U'], [14, 5, 4, 2, 'F'], [13, 5, 2, 2, 'H']];                         // 배를 잡은 손 (웃음)
 
 function drawHair(b: PixelBuf, p: HumanParams, d: Dir, hy: number): void {
   const c = p.hairColor;

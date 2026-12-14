@@ -74,7 +74,7 @@ export class AchMgr {
       ...this.books,
       mafiaWin: 0, drawTop: 0, derbyHit: 0, duelWin: 0, photoShot: 0, campfire: 0, djBook: 0, guest: 0, gift: 0, // 그 일이 일어난 순간에만 아는 것: 아직이면 0 (수첩에 "기록을 읽는 중"으로 남지 않게)
       ...this.flags,
-      rodStars: w.wallet.stars, kingRod: own.rod3 === true ? 1 : 0, kingStars: w.wallet.kingStars, pick: w.wallet.pickLevel, gold: w.wallet.gold, iceRod: own.iceRod === true ? 1 : 0,
+      rodStars: w.wallet.stars, kingRod: own.rod3 === true ? 1 : 0, kingStars: w.wallet.kingStars, pick: w.wallet.pickLevel, gold: w.wallet.gold, iceRod: own.iceRod === true ? 1 : 0, awaken: w.wallet.awaken,
       earned: wl.e || 0, vault: home?.vc || 0,
       homeTier: w.home.tier, furniture: Object.keys(home?.fu || {}).length, trophy: Object.keys(home?.tr || {}).length ? 1 : 0, photo: Object.keys(home?.ph || {}).length ? 1 : 0, wood: home?.w || 0, shield: home?.sh || 0,
       harvests: farm?.fh || 0, expand: farm?.xn || 0, petPlot: Object.values(farm?.pl || {}).filter((p) => !!p?.p).length, farmPoints: farm?.fp || 0,

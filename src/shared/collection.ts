@@ -30,7 +30,7 @@ export interface CollDef {
 export interface CollDefRecord { name: string; icon: string; rarity: Rarity; junk?: boolean; min: number; max: number; w: number; time?: DefTime; desc: string; on?: boolean; ord: number }
 // pick 옵션: noJunk 꽝 제외, minRarity 그 등급 미만 제외(미끼: 희귀 이상만), boost 희귀 이상 가중치 배수(낚싯대), heroMul 영웅 이상 가중치 배수(지금은 안 씀), junkMul 꽝 가중치 배수(낚싯대),
 // tierMul 등급 거듭제곱 배수(낚싯대 강화: 등급 r 의 가중치 × tierMul^r, 2026-11-10), contest 대회 한정 종 포함. 신화에는 어느 배수도 안 붙는다
-export interface PickOpt { noJunk?: boolean; minRarity?: number; boost?: number; heroMul?: number; junkMul?: number; tierMul?: number; contest?: boolean; rain?: boolean; snow?: boolean } // rain: 지금 비가 온다 (비 한정 종 포함), snow: 지금 눈이 온다 (눈 한정 종 포함)
+export interface PickOpt { noJunk?: boolean; minRarity?: number; boost?: number; heroMul?: number; junkMul?: number; tierMul?: number; mythMul?: number; contest?: boolean; rain?: boolean; snow?: boolean } // rain: 지금 비가 온다 (비 한정 종 포함), snow: 지금 눈이 온다 (눈 한정 종 포함)
 
 export function timeActive(t: DefTime | undefined, d = new Date(), contest = false, rain = false, snow = false): boolean {
   if (!t) return true;
@@ -80,7 +80,8 @@ export class Collection {
     const myth = pool.filter((f) => !f.junk && f.rarity >= MYTHIC);
     if (myth.length) {
       let r = rand() * pool.reduce((s, f) => s + f.w, 0);
-      for (const f of myth) { r -= f.w; if (r <= 0) return f; }
+      const mm = opt?.mythMul && opt.mythMul > 0 ? opt.mythMul : 1; // 킹 낚싯대 각성 (2026-12-14): 신화만 이 배수를 탄다. 그 밖의 장비·미끼 배수는 전처럼 신화에 붙지 않는다
+      for (const f of myth) { r -= f.w * mm; if (r <= 0) return f; }
       pool = pool.filter((f) => f.junk || f.rarity < MYTHIC);
     }
     if (opt?.noJunk && pool.some((f) => !f.junk)) pool = pool.filter((f) => !f.junk);

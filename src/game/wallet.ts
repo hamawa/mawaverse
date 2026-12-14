@@ -1,7 +1,7 @@
 import { ref, get, set, query, orderByChild, equalTo, onValue, runTransaction, update, serverTimestamp, increment } from 'firebase/database';
 import { db } from '../firebase/app';
 import { serverNow } from '../firebase/db';
-import { type BatKind, cleanPetName, GOLD_COST, AUTO_MAX_MS, GIFT_MSG_MAX, ROD_MAX_STARS, KING_ROD_ID, ICE_ROD_ID, ICE_ROD_STARS, KING_CRAFT_GOLD, KING_ENHANCE_GOLD, KING_NEED_STARS, KING_BASE_STARS, KING_MAX_STARS, autoItemMs, autoKindOf, enhanceChance, foodCost, CUSTOM_TITLE_ID, cleanTitleName, EQUIP_KEY, SKI_GLOVES_EQ, isOwnItem, itemById, canSell, shouldDeliver, type ShopItem, type Wallet, type Equip, type CosmeticKind, type ToggleKey, type GiftMark, type RodFamily } from '../shared/shop';
+import { type BatKind, cleanPetName, GOLD_COST, AWAKEN_MAX, awakenItem, awakenLevelOf, AUTO_MAX_MS, GIFT_MSG_MAX, ROD_MAX_STARS, KING_ROD_ID, ICE_ROD_ID, ICE_ROD_STARS, KING_CRAFT_GOLD, KING_ENHANCE_GOLD, KING_NEED_STARS, KING_BASE_STARS, KING_MAX_STARS, autoItemMs, autoKindOf, enhanceChance, foodCost, CUSTOM_TITLE_ID, cleanTitleName, EQUIP_KEY, SKI_GLOVES_EQ, isOwnItem, itemById, canSell, shouldDeliver, type ShopItem, type Wallet, type Equip, type CosmeticKind, type ToggleKey, type GiftMark, type RodFamily } from '../shared/shop';
 import { PICK_MAX, PICK_ITEM, pickCost, pickLevelOf, goldMax } from '../shared/mine';
 import { dayKey, kstDayStart } from '../shared/util';
 import { JACKPOT_SEED, jackpotAdd, slotResult, oddEvenPayout, type InstantKind } from '../shared/slots';
@@ -54,7 +54,7 @@ export class WalletMgr {
       this.wallet = (s.val() as Wallet | null) || { c: 0, e: 0 };
       const first = !this.loaded;
       this.loaded = true;
-      if (first) { void this.deliverPending(); void this.healStars(); void this.settlePendingInstant(); void this.settlePendingDerby(); }
+      if (first) { void this.deliverPending().then(() => this.healAwaken()); void this.healStars(); void this.settlePendingInstant(); void this.settlePendingDerby(); }
       this.checkGift();
       this.listeners.forEach((f) => f());
     });
@@ -584,6 +584,43 @@ export class WalletMgr {
   get fishStars(): number { return this.w.profile.own?.rod3 ? KING_BASE_STARS : this.stars; }
   // 남에게 보이는 성 (찌 옆 ★n): 킹 낚싯대면 킹 성
   get shownStars(): number { return this.w.profile.own?.rod3 ? this.kingStars : this.stars; }
+  // ---- 킹 낚싯대 각성 (2026-12-14. shared/shop.ts 의 "킹 낚싯대 각성") ----
+  get awaken(): number { return awakenLevelOf(this.w.profile.own); }
+  // 각성: ① 다음 단계의 품목을 산다 (보통 구매) ② 킹 낚싯대를 ★0 으로 되돌린다 (킹 강화 실패와 같은 모양의 쓰기: 주문서 −1 · 금덩이 −1 · ks 0. 낚싯대는 그대로).
+  // ①과 ② 사이에 끊기면 다음 접속 때 ②를 마저 한다 (이 기기에 적어 둔 표시로: healAwaken). 다른 기기로 들어오면 ★30 이 남는다 (감수)
+  async awakenKing(price: number): Promise<'ok' | 'need' | 'max' | 'coins' | 'scroll' | 'gold' | 'fail'> {
+    const lv = this.awaken;
+    if (lv >= AWAKEN_MAX) return 'max';
+    if (!this.owns(KING_ROD_ID) || this.kingStars < KING_MAX_STARS) return 'need';
+    if (this.balance < price) return 'coins';
+    if (this.scrolls <= 0) return 'scroll';
+    if (this.gold < KING_ENHANCE_GOLD) return 'gold';
+    if (this.enhancing || price <= 0) return 'fail';
+    this.enhancing = true;
+    try {
+      this.awakenMark(lv + 1);
+      if (!(await this.buyCosmetic(awakenItem(lv + 1), price))) { if (!this.owns(awakenItem(lv + 1))) this.awakenMark(0); return 'fail'; }
+      await this.resetKingStars();
+      return 'ok';
+    } finally { this.enhancing = false; }
+  }
+  private awakenMark(level: number): void {
+    try { const k = `mv-kaw-${this.w.uid}`; if (level > 0) localStorage.setItem(k, String(level)); else localStorage.removeItem(k); } catch { /* 저장소를 못 쓰는 브라우저 */ }
+  }
+  private async resetKingStars(): Promise<boolean> {
+    const p = `wallet/${this.w.uid}`;
+    try { await update(ref(db), { [`${p}/es`]: increment(-1), [`${p}/gn`]: increment(-KING_ENHANCE_GOLD), [`${p}/ks`]: 0 }); } catch (e) { console.warn('각성 뒤 ★0 으로 되돌리기 실패', e); return false; }
+    this.awakenMark(0);
+    return true;
+  }
+  // 값은 냈는데 ★0 으로 되돌리기 전에 끊긴 각성을 마저 한다 (접속할 때 한 번. deliverPending 이 품목 등록을 끝낸 뒤)
+  private async healAwaken(): Promise<void> {
+    let lv = 0;
+    try { lv = Number(localStorage.getItem(`mv-kaw-${this.w.uid}`)) || 0; } catch { return; }
+    if (!lv) return;
+    if (this.owns(awakenItem(lv)) && this.owns(KING_ROD_ID) && (this.wallet.ks || 0) >= KING_MAX_STARS && this.scrolls > 0 && this.gold >= KING_ENHANCE_GOLD) await this.resetKingStars();
+    else this.awakenMark(0);
+  }
   // 낚싯대 계열별 성 (낚시가 맵에 맞는 계열을 고른다). 얼음 낚싯대는 가졌을 때만 명품 20성으로 고정, 남에게 보이는 성·킹 성은 없다 (강화·킹 사이즈 불가)
   fishStarsFor(family: RodFamily = 'normal'): number { return family === 'ice' ? (this.owns(ICE_ROD_ID) ? ICE_ROD_STARS : 0) : this.fishStars; }
   shownStarsFor(family: RodFamily = 'normal'): number { return family === 'ice' ? 0 : this.shownStars; }

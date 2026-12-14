@@ -8,14 +8,15 @@ import { el } from '../shared/util';
 import { TILE } from '../shared/config';
 import type { PlayerState } from '../shared/types';
 import { modal, confirmModal, withCloseX } from './ui';
-import { getSprite, FRAME_W, FRAME_H, type Pose } from './sprites';
-import { drawHat, hatBehind, hatAbove, nameStyle, titleStyle, drawPet } from './cosmetics';
-import { drawLabel, spriteTop } from './render';
+import { FRAME_W } from './sprites';
+import { nameStyle, titleStyle, drawPet } from './cosmetics';
+import { drawLabel } from './render';
+import { drawPosed } from './cardpose';
 import { groundTile } from './tiles';
 import { G, G_SNOW } from './map';
 import { ACHS, ACH_TOTAL, achOf } from '../shared/achieve';
-import { CARD_BGS, CARD_FRAMES, CARD_POSES, CARD_BADGE_MAX, cardBg, cardFrame, cardPose, cardOf, decodeCard, cardAllowed, pickedBadges, topMark, badgeTier, bgUsable, frameUsable, BADGE_TIER_NAMES, type CardPick, type CardView } from '../shared/card';
-import { itemById, priceOf, fmtCoins, rodTierOf, ROD_GOODS, petLevel, petGuard, petScale, cleanPetName, cleanTitleName, CUSTOM_TITLE_ID } from '../shared/shop';
+import { CARD_BGS, CARD_FRAMES, CARD_POSES, CARD_BADGE_MAX, cardBg, cardFrame, cardPose, cardOf, decodeCard, cardAllowed, pickedBadges, topMark, badgeTier, bgUsable, frameUsable, poseUsable, BADGE_TIER_NAMES, type CardPick, type CardView } from '../shared/card';
+import { itemById, priceOf, fmtCoins, rodTierOf, ROD_GOODS, awakenLevelOf, AWAKEN_ICON, petLevel, petGuard, petScale, cleanPetName, cleanTitleName, CUSTOM_TITLE_ID } from '../shared/shop';
 import { homeTier } from '../shared/home';
 import { fishSummaryOf } from './fishui';
 import type { World } from './world';
@@ -47,18 +48,11 @@ export function drawStage(cv: HTMLCanvasElement, w: number, h: number, bg: strin
   for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) ctx.drawImage(groundTile(bgTile(bg, c, r, rows), (c * 3 + r * 5) % 4), ox + c * T, oy + r * T, T, T);
 
   const pet = look.pt || null;
-  const cw = FRAME_W * zoom, ch = FRAME_H * zoom, feet = h - 16;
+  const cw = FRAME_W * zoom, feet = h - 16;
   const cx = Math.round(w / 2 - (pet ? 28 : 0));
-  ctx.fillStyle = 'rgba(0,0,0,0.22)'; ctx.beginPath(); ctx.ellipse(cx, feet - zoom, 8 * zoom, 2.6 * zoom, 0, 0, Math.PI * 2); ctx.fill();
-  // 캐릭터: 몸 뒤에 그리는 것(기계날개)을 먼저, 그 밖의 것은 몸 위에 (render.ts 의 순서: 날개 → 모자 → 머리핀 → 손에 든 것)
-  const spr = getSprite(look.a, 0, 0, (pose || 'none') as Pose), top = spriteTop(getSprite(look.a, 0, 0, 'none'));
+  // 캐릭터: 포즈대로 그린다 (cardpose.ts. 쓴 것을 그리는 순서는 게임과 같다: 날개 → 모자 → 머리핀 → 손에 든 것)
   const wear = [look.wg, look.h, look.hp, look.bl].filter((id): id is string => !!id);
-  const x0 = Math.round(cx - cw / 2), y0 = feet - ch;
-  ctx.save(); ctx.translate(x0, y0); ctx.scale(zoom, zoom); ctx.imageSmoothingEnabled = false;
-  for (const id of wear) if (hatBehind(id)) drawHat(ctx, id, 0, 0, top, 0);
-  ctx.drawImage(spr, 0, 0);
-  for (const id of wear) if (!hatBehind(id)) drawHat(ctx, id, 0, 0, top, 0);
-  ctx.restore();
+  const labelY = drawPosed(ctx, look.a, wear, pose || 'none', cx, feet, zoom);
   // 펫: 게임과 같은 그리기(모자·안경 포함)를 작은 판에 그린 뒤 키워 옮긴다. 크기는 레벨을 따른다
   if (pet) {
     const tmp = document.createElement('canvas'); tmp.width = 64; tmp.height = 64;
@@ -74,8 +68,7 @@ export function drawStage(cv: HTMLCanvasElement, w: number, h: number, bg: strin
   if (!labels) return;
   // 머리 위의 칭호·이름표 (게임 안에서 뜨는 모습 그대로). 높은 모자·풍선 위로 올리되 무대 밖으로 나가지 않게 가둔다
   const ts = titleStyle(look.tt ?? null, look.ttn ?? null);
-  const above = wear.length ? Math.max(0, ...wear.map(hatAbove)) : 0;
-  const nb = Math.max(y0 + (top - above) * zoom - 6, ts ? 40 : 20);
+  const nb = Math.max(labelY - 6, ts ? 40 : 20);
   const ns = nameStyle(look.nc ?? null);
   drawLabel(ctx, look.n, cx, nb, ns ? ns.color : '#ffe9a8', ns ? ns.bg : 'rgba(0,0,0,0.55)', 13, ns?.border);
   if (ts) drawLabel(ctx, ts.text, cx, nb - 21, ts.color, ts.bg, 11, ts.border);
@@ -119,7 +112,8 @@ export async function openProfile(w: World, uid: string): Promise<void> {
   const view = mine ? cardOf(w.profile.card, w.profile.ach, own) : cardAllowed(decodeCard(st?.cd), own);
   const rows: [string, string][] = [];
   const tier = rodTierOf(own), rod = tier > 0 ? ROD_GOODS[tier - 1] : null, rs = typeof st?.rs === 'number' ? st.rs : 0;
-  rows.push(['낚싯대', `${rod ? `${rod.icon} ${rod.name}${rs > 0 ? ` ★${rs}` : ''}` : '기본 낚싯대'}${own.iceRod === true ? ' · 🧊 얼음 낚싯대' : ''}`]);
+  const aw = awakenLevelOf(own); // 킹 낚싯대 각성 (보관함의 kaw1~5: 누구나 읽는다)
+  rows.push(['낚싯대', `${rod ? `${rod.icon} ${rod.name}${rs > 0 ? ` ★${rs}` : ''}` : '기본 낚싯대'}${aw > 0 ? ` · ${AWAKEN_ICON} 각성 ${aw}단계` : ''}${own.iceRod === true ? ' · 🧊 얼음 낚싯대' : ''}`]);
   const pet = st?.pt ? itemById(st.pt) : null, pn = cleanPetName(st?.pn);
   if (pet) rows.push(['펫', `${pet.icon} ${pet.name}${pn ? ` “${pn}”` : ''} Lv.${petLevel(st?.pl || 0)}${petGuard(st?.pl || 0) ? ' (방어)' : ''}`]);
   // 칭호는 무대의 머리 위에 보인다. 무대를 못 그리는 경우(접속 표시가 없음)에만 글자로 적는다
@@ -146,7 +140,9 @@ export async function openProfile(w: World, uid: string): Promise<void> {
 // 내 카드 꾸미기. 배경·테두리·표정·대표 뱃지를 고른다. 상점 품목인 배경·테두리는 여기서 산다 (사기 전에 한 번 묻는다)
 export function openCardEdit(w: World): void {
   const saved0: CardPick = w.profile.card || {};
-  const draft = { bg: cardBg(saved0.bg).id, fr: cardFrame(saved0.fr).id, ps: cardPose(saved0.ps).id, b: pickedBadges(saved0.b) };
+  const own0 = (w.profile.own || {}) as Record<string, boolean>;
+  const draft = { bg: cardBg(saved0.bg).id, fr: cardFrame(saved0.fr).id, ps: poseUsable(cardPose(saved0.ps), own0) ? cardPose(saved0.ps).id : CARD_POSES[0].id, b: pickedBadges(saved0.b) };
+  let peek: string | null = null; // 아직 안 산 포즈의 미리보기 (저장하지 않는다)
   const before = JSON.stringify(draft);
   const body = el('div', { class: 'pc pc-edit' });
   const stage = document.createElement('canvas'); stage.className = 'pc-stage';
@@ -157,7 +153,7 @@ export function openCardEdit(w: World): void {
   const own = (): Record<string, boolean> => (w.profile.own || {}) as Record<string, boolean>;
   const count = (): number => w.ach.count();
   const paint = (): void => {
-    drawStage(stage, stageWidth(body), EDIT_STAGE_H, draft.bg, draft.ps, w.net.selfLook(), false); // 낮은 무대라 이름표·칭호는 뺀다 (모자를 덮는다)
+    drawStage(stage, stageWidth(body), EDIT_STAGE_H, draft.bg, peek ?? draft.ps, w.net.selfLook(), false); // 낮은 무대라 이름표·칭호는 뺀다 (모자를 덮는다)
     if (box) frameClass(box, draft.fr);
   };
   const buy = async (itemId: string, then: () => void): Promise<void> => {
@@ -185,6 +181,7 @@ export function openCardEdit(w: World): void {
     const bgs = CARD_BGS.map((bg) => {
       const usable = bgUsable(bg, o), it = bg.item ? itemById(bg.item) : undefined;
       return chip(bg.name, draft.bg === bg.id, usable ? '' : it ? fmtCoins(priceOf(it, w.config.prices)) : '', !usable, () => {
+        peek = null;
         if (usable) { draft.bg = bg.id; draw(); } else if (bg.item) void buy(bg.item, () => { draft.bg = bg.id; });
       });
     });
@@ -192,12 +189,22 @@ export function openCardEdit(w: World): void {
       const usable = frameUsable(fr, o, n), it = fr.item ? itemById(fr.item) : undefined;
       const sub = usable ? '' : fr.ach ? `업적 ${fr.ach}개 (지금 ${n}개)` : it ? fmtCoins(priceOf(it, w.config.prices)) : '';
       return chip(fr.name, draft.fr === fr.id, sub, !usable, () => {
+        peek = null;
         if (usable) { draft.fr = fr.id; draw(); }
         else if (fr.item) void buy(fr.item, () => { draft.fr = fr.id; });
         else w.toast(`업적을 ${fr.ach}개 달성하면 쓸 수 있어요. (지금 ${n}개)`, true);
       });
     });
-    const poses = CARD_POSES.map((p) => chip(p.name, draft.ps === p.id, '', false, () => { draft.ps = p.id; draw(); }));
+    const poses = CARD_POSES.map((p) => {
+      const usable = poseUsable(p, o), it = p.item ? itemById(p.item) : undefined;
+      const b = chip(p.name, (peek ?? draft.ps) === p.id, usable ? '' : it ? fmtCoins(priceOf(it, w.config.prices)) : '', !usable, () => {
+        if (usable) { peek = null; draft.ps = p.id; draw(); }
+        else if (peek !== p.id) { peek = p.id; draw(); }                      // 첫 번째: 미리보기
+        else if (p.item) void buy(p.item, () => { peek = null; draft.ps = p.id; }); // 두 번째: 구매
+      });
+      if (!usable && peek === p.id) b.title = '한 번 더 누르면 삽니다';
+      return b;
+    });
     // 대표 뱃지: 한 단계라도 달성한 업적만 나온다. 누르면 고르고 다시 누르면 뺀다
     const got = ACHS.map((def) => ({ def, mark: topMark(def.id, w.profile.ach) })).filter((x): x is { def: typeof ACHS[number]; mark: string } => !!x.mark);
     const badges = got.map(({ def, mark }) => {
@@ -217,7 +224,7 @@ export function openCardEdit(w: World): void {
     list.replaceChildren(
       section('배경', '', bgs),
       section('테두리', '', frs),
-      section('표정', '그림으로 받은 캐릭터 5종은 바뀌지 않아요', poses),
+      section('포즈', '잠긴 포즈는 한 번 누르면 미리 보고, 한 번 더 누르면 삽니다', poses),
       section(`대표 뱃지 ${draft.b.length} / ${CARD_BADGE_MAX}`, got.length ? '달성한 업적 가운데 고릅니다' : '아직 달성한 업적이 없어요 (내 메뉴 → 업적 수첩)', badges, 'picks'),
     );
     list.scrollTop = top;

@@ -65,17 +65,28 @@ test('작물 표: 감자 20시간 공짜, 딸기 44시간 4P, 상추 1시간 공
   assert.deepEqual(F.harvestReward(POTATO, true), { coins: 1600, points: 4 }, '물주기는 딸기만');
 });
 
-test('밭 수: 집 단계마다 2칸 (2·4·6), 벽돌집만 확장 세 번으로 12칸까지, 확장 값은 250k·500k·1m', () => {
-  assert.deepEqual(HOME_TIERS.map((t) => F.plotCount(t.tier)), [2, 4, 6]);
+test('밭 수: 집 단계마다 2칸 (2·4·6, 저택도 6), 벽돌집은 확장 세 번으로 12칸 · 저택은 다섯 번으로 16칸', () => {
+  assert.deepEqual(HOME_TIERS.map((t) => F.plotCount(t.tier)), [2, 4, 6, 6], '저택을 지어도 기본 밭은 늘지 않는다 (2026-12-14 저장소 주인 결정)');
+  assert.deepEqual([0, 1, 2, 3, 4, 5, 6].map((n) => F.plotCount(4, n)), [6, 8, 10, 12, 14, 16, 16], '저택: 확장 다섯 번까지');
+  assert.deepEqual([1, 2, 3, 4].map(F.expandCap), [0, 0, 3, 5]);
+  assert.deepEqual([3, 4, 5].map((n) => F.nextExpansion(4, { xn: n })), [{ cost: 2000000, plots: 14 }, { cost: 4000000, plots: 16 }, null]);
+  assert.equal(F.plotUsable(4, { xn: 4 }, 13), true);
+  assert.equal(F.plotUsable(4, { xn: 4 }, 14), false);
+  assert.equal(F.plotUsable(3, { xn: 5 }, 12), false, '벽돌집은 넷째 확장을 쓰지 못한다');
+  assert.equal(F.expandWhy(2, null), '벽돌집이 되면 밭을 늘릴 수 있어요');
+  assert.equal(F.expandWhy(3, { xn: 2 }), '');
+  assert.equal(F.expandWhy(3, { xn: 3 }), '저택이 되면 밭을 더 늘릴 수 있어요');
+  assert.equal(F.expandWhy(4, { xn: 5 }), '밭을 모두 열었어요');
   assert.equal(F.plotCount(0), 0);
   assert.deepEqual([0, 1, 2, 3, 4].map((n) => F.plotCount(3, n)), [6, 8, 10, 12, 12], '확장은 세 번까지');
   assert.deepEqual([F.plotCount(1, 3), F.plotCount(2, 3)], [2, 4], '벽돌집이 아니면 확장이 없다');
-  assert.deepEqual([...F.PLOT_EXPAND_COSTS], [250000, 500000, 1000000]);
-  assert.equal(F.PLOT_MAX, 12);
+  assert.deepEqual([...F.PLOT_EXPAND_COSTS], [250000, 500000, 1000000, 2000000, 4000000]);
+  assert.equal(F.PLOT_MAX, 16);
+  assert.equal(F.PLOT_BASE_MAX, 6);
   assert.deepEqual([0, 1, 2, 3].map((n) => F.nextExpansion(3, { xn: n })?.cost ?? null), [250000, 500000, 1000000, null]);
   assert.deepEqual(F.nextExpansion(3, { xn: 1 }), { cost: 500000, plots: 10 });
   assert.equal(F.nextExpansion(2, null), null, '통나무집은 확장이 없다');
-  assert.equal(F.expansionsOf({ xn: 99 }), 3);
+  assert.equal(F.expansionsOf({ xn: 99 }), 5);
   assert.equal(F.expansionsOf({ ps: 30, pa: 7 }), 0, '옛 쟁기 칸은 읽지 않는다');
   assert.deepEqual([5, 6, 7, 11].map((i) => F.plotUsable(3, { xn: 1 }, i)), [true, true, true, false], '산 자리만 쓴다');
   assert.equal(F.plotUsable(3, { xn: 3 }, 12), false);
@@ -84,11 +95,11 @@ test('밭 수: 집 단계마다 2칸 (2·4·6), 벽돌집만 확장 세 번으�
   assert.deepEqual(F.rawPlots({ pl: {} }, 3), [0, 1, 2, 3, 4, 5], '확장 전에는 6칸');
 });
 
-test('밭 자리: 집 단계마다 2칸 (2·4·6), 벽돌집은 확장 자리까지 12자리가 늘 있고 앞마당 맵과 맞고 손님이 걸어서 닿는다', () => {
+test('밭 자리: 집 단계마다 2칸 (2·4·6), 벽돌집은 12자리 · 저택은 16자리가 늘 있고 앞마당 맵과 맞고 손님이 걸어서 닿는다', () => {
   for (const t of HOME_TIERS) {
     const m = buildHomeMap('h-x', t.tier, '시험');
     const spots = F.plotSpots(t.tier);
-    assert.equal(spots.length, t.tier === 3 ? F.PLOT_MAX : t.tier * 2);
+    assert.equal(spots.length, t.tier === 4 ? F.PLOT_MAX : t.tier === 3 ? 12 : t.tier * 2);
     assert.equal(new Set(spots.map((s) => `${s.x},${s.y}`)).size, spots.length, '자리가 겹치지 않는다');
     const door = Math.floor(m.w / 2);
     // 방에서 걸어 나가 앞마당을 지나 출입구까지 이어진다: 방 문에서 퍼져 나가 모든 밭 곁(네 방향 중 하나)에 닿는다
@@ -301,7 +312,14 @@ test('규칙: 밭 자리는 집 단계와 산 확장 안에서만 (벽돌집 6�
   assert.equal(till(10, 3, 2), false);
   assert.equal(till(10, 3, 3), true);
   assert.equal(till(11, 3, 3), true);
-  assert.equal(till(12, 3, 3), false, '열두 칸이 끝');
+  assert.equal(till(12, 3, 3), false, '확장 세 번이면 열두 칸까지');
+  // 저택 (2026-12-14): 확장 넷째·다섯째로 13~16번째 밭
+  assert.equal(till(12, 4, 4), true);
+  assert.equal(till(13, 4, 4), true);
+  assert.equal(till(14, 4, 4), false, '확장 네 번이면 14칸까지');
+  assert.equal(till(14, 4, 5), true);
+  assert.equal(till(15, 4, 5), true);
+  assert.equal(till(16, 4, 5), false, '열여섯 칸이 끝');
   assert.equal(till(6, 2, 3), false, '통나무집은 xn 이 있어도 확장 밭이 없다');
 });
 
@@ -318,7 +336,14 @@ test('규칙: 확장은 벽돌집에서만, 값이 정확히 줄면서 한 단�
   assert.equal(allowed(rich(), { 'farms/me/xn': 1 }), false, '코인을 안 내고');
   assert.equal(allowed(rich(), { 'wallet/me/c': { inc: 250000 }, 'farms/me/xn': 1 }), false, '코인이 늘면서');
   assert.equal(allowed(rich(), buy(750000, 2)), false, '두 단계를 한 번에');
-  assert.equal(allowed(rich({ xn: 3 }), buy(1000000, 4)), false, '네 번째');
+  assert.equal(allowed(rich({ xn: 3 }), buy(1000000, 4)), false, '네 번째를 셋째 값으로');
+  // 저택 (2026-12-14): 넷째 200만 · 다섯째 400만. 벽돌집에서는 못 산다
+  assert.equal(allowed(rich({ xn: 3 }, 3), buy(2000000, 4)), false, '벽돌집의 네 번째');
+  assert.equal(allowed(rich({ xn: 3 }, 4), buy(2000000, 4)), true, '저택의 네 번째');
+  assert.equal(allowed(rich({ xn: 4 }, 4), buy(4000000, 5)), true, '저택의 다섯 번째');
+  assert.equal(allowed(rich({ xn: 4 }, 4), buy(2000000, 5)), false, '다섯째를 넷째 값으로');
+  assert.equal(allowed(rich({ xn: 5 }, 4, 9_000_000), buy(4000000, 6)), false, '여섯 번째는 없다');
+  assert.equal(allowed(rich({ xn: 2 }, 4), buy(1000000, 3)), true, '저택에서도 앞의 확장은 같은 값');
   assert.equal(allowed(rich({ xn: 1 }), buy(250000, 1)), false, '같은 값을 다시');
   assert.equal(allowed(rich({}, 2), buy(250000, 1)), false, '통나무집');
   assert.equal(allowed(rich({}, 1), buy(250000, 1)), false, '초가집');
@@ -694,7 +719,7 @@ test('딸기 안내: 수확 10회 전에는 심을 수 없다 (규칙 숫자는 
   assert.equal('mastery' in mgr({ farm: null }), false, '쓰이지 않는 mastery getter 는 없다');
 });
 
-test('밭 늘리기: 벽돌집만, 코인과 xn 이 한 쓰기, 코인이 모자라거나 다 샀으면 쓰지 않는다', async () => {
+test('밭 늘리기: 벽돌집부터(넷째·다섯째는 저택), 코인과 xn 이 한 쓰기, 코인이 모자라거나 다 샀으면 쓰지 않는다', async () => {
   const ok = mgr({ tier: 3, farm: { xn: 1 } });
   assert.equal(await ok.expand(), 'ok');
   assert.deepEqual(last(), { path: '', upd: { 'wallet/me/c': { inc: -500000 }, 'farms/me/xn': 2 } });
@@ -702,8 +727,13 @@ test('밭 늘리기: 벽돌집만, 코인과 xn 이 한 쓰기, 코인이 모자
   assert.deepEqual(last().upd, { 'wallet/me/c': { inc: -250000 }, 'farms/me/xn': 1 });
   assert.equal(await mgr({ tier: 3, farm: { xn: 2 } }).expand(), 'ok');
   assert.deepEqual(last().upd, { 'wallet/me/c': { inc: -1000000 }, 'farms/me/xn': 3 });
+  assert.equal(await mgr({ tier: 4, farm: { xn: 3 }, balance: 5_000_000 }).expand(), 'ok');
+  assert.deepEqual(last().upd, { 'wallet/me/c': { inc: -2000000 }, 'farms/me/xn': 4 });
+  assert.equal(await mgr({ tier: 4, farm: { xn: 4 }, balance: 5_000_000 }).expand(), 'ok');
+  assert.deepEqual(last().upd, { 'wallet/me/c': { inc: -4000000 }, 'farms/me/xn': 5 });
   FB.updates.length = 0;
-  assert.equal(await mgr({ tier: 3, farm: { xn: 3 } }).expand(), 'max');
+  assert.equal(await mgr({ tier: 3, farm: { xn: 3 } }).expand(), 'tier', '벽돌집은 세 번까지: 더 늘리려면 저택');
+  assert.equal(await mgr({ tier: 4, farm: { xn: 5 } }).expand(), 'max');
   assert.equal(await mgr({ tier: 2, farm: null }).expand(), 'tier');
   assert.equal(await mgr({ tier: 3, farm: { xn: 1 }, balance: 499999 }).expand(), 'coins');
   assert.equal(await mgr({ tier: 3, farm: null, mine: false }).expand(), 'fail');

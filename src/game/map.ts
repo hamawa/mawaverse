@@ -698,7 +698,7 @@ export function buildHomeMap(id: string, tierNo: number, label: string, deco?: H
   const setO = (x: number, y: number, o: number) => { if (inBounds(m, x, y)) m.objects[y * W + x] = o; };
   const floor = FLOORS.some((f) => f.g === deco?.fl) ? deco!.fl! : null;
   const placed = decoList(deco).filter((p) => homeCanPlace(t.tier, p.x, p.y));
-  m.ground.fill(floor ?? (t.tier === 1 ? G.SAND : t.tier === 2 ? G.WOOD : G.TILE_FLOOR));
+  m.ground.fill(floor ?? (t.tier === 1 ? G.SAND : t.tier === 2 ? G.WOOD : G.TILE_FLOOR)); // 벽돌집·저택은 타일 바닥에 양탄자
   const wp = wallpaperObjects(deco?.wl) ?? { wall: O.WALL, side: O.WALL_SIDE, window: O.WALL_WINDOW }; // 벽지
   for (let x = 0; x < W; x++) { setO(x, 0, x > 1 && x < W - 2 && x % 3 === 2 ? wp.window : wp.wall); setO(x, H - 1, wp.wall); }
   for (let y = 1; y < H - 1; y++) { setO(0, y, wp.side); setO(W - 1, y, wp.side); }
@@ -710,10 +710,10 @@ export function buildHomeMap(id: string, tierNo: number, label: string, deco?: H
   setO(door, YH - 1, O.MAT);
   for (const p of plotSpots(t.tier)) setO(p.x, p.y, O_FARM_PLOT);
   setO(1, 1, O_BED); setO(W - 2, 1, O_CHEST);
-  if (t.tier === 3 && floor === null) for (let y = 2; y <= H - 3; y++) for (let x = 3; x <= W - 4; x++) setG(x, y, G.CARPET);
+  if (t.tier >= 3 && floor === null) for (let y = 2; y <= H - 3; y++) for (let x = 3; x <= W - 4; x++) setG(x, y, G.CARPET);
   if (placed.length) for (const p of placed) { setO(p.x, p.y, p.o); if (p.r) (m.dirs ||= {})[p.y * W + p.x] = p.r; }
   else if (t.tier === 2) { setO(4, 2, O.TABLE); setO(5, 2, O.CHAIR); setO(1, H - 2, O.PLANT); }
-  else if (t.tier === 3) { setO(4, 1, O.BOOKSHELF); setO(5, 3, O.TABLE_ROUND); setO(4, 3, O.CHAIR); setO(2, H - 2, O.SOFA); setO(W - 2, H - 2, O.PLANT); }
+  else if (t.tier >= 3) { setO(4, 1, O.BOOKSHELF); setO(5, 3, O.TABLE_ROUND); setO(4, 3, O.CHAIR); setO(2, H - 2, O.SOFA); setO(W - 2, H - 2, O.PLANT); }
   m.zones.push({ id: 'lbl-home', kind: 'label', x: 1, y: 1, w: W - 2, h: H - 2, label });
   m.zones.push({ id: HOME_EXIT_ZONE, kind: 'portal', x: door, y: YH - 1, w: 1, h: 1, label: '밖으로', targetMap: MAIN_MAP_ID });
   m.spawn = { x: door, y: YH - 2 };

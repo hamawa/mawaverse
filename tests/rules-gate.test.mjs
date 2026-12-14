@@ -1010,6 +1010,39 @@ await expect('게시판: 일반 사용자가 패치 노트 알림 칸 읽기', '
   await expect('꾸미기: 안 잡은 물고기 박제', 'deny', () => ok.ref(H + '/tr').update({ 1: { id: 'nothing', s: 10 } }));
   await expect('꾸미기: 통나무집의 3번째 박제 자리', 'deny', () => ok.ref(H + '/tr').update({ 2: { id: 'dragonking', s: 150 } }));
   await expect('꾸미기: 박제 내리기', 'allow', () => ok.ref(H + '/tr/0').remove());
+  // ---- 저택 (2026-12-14, v92): 단계 4 = 나무 −2000 + 저택 짓는 값(gghouse4). 박제·사진 자리 다섯째·여섯째는 저택부터, 창고 칸은 벽돌집과 같은 6칸 ----
+  {
+    const keep = (await root.ref(H).get()).val();
+    const TR = { id: 'dragonking', s: 150 };
+    await root.ref().update({ [H]: { t: 2, w: 2000, wa: 1 }, 'users/OK/own/gghouse4': true, 'users/OK/own/house3': true });
+    await expect('저택: 통나무집에서 바로 짓기 (두 단계)', 'deny', () => ok.ref(H).update({ t: 4, w: 0 }));
+    await root.ref().update({ [H]: { t: 3, w: 2000, wa: 1 }, 'users/OK/own/gghouse4': null });
+    await expect('저택: 값을 안 내고 짓기', 'deny', () => ok.ref(H).update({ t: 4, w: 0 }));
+    await root.ref('users/OK/own/gghouse4').set(false);
+    await expect('저택: 판 품목(false)으로 짓기', 'deny', () => ok.ref(H).update({ t: 4, w: 0 }));
+    await root.ref('users/OK/own/gghouse4').set(true);
+    await expect('저택: 나무를 덜 내고 짓기', 'deny', () => ok.ref(H).update({ t: 4, w: 1 }));
+    await expect('저택: 나무를 안 내고 짓기', 'deny', () => ok.ref(H).update({ t: 4 }));
+    await expect('저택: 벽돌집의 넷째 박제 자리', 'allow', () => ok.ref(H + '/tr').update({ 3: TR }));
+    await expect('저택: 벽돌집의 다섯째 박제 자리', 'deny', () => ok.ref(H + '/tr').update({ 4: TR }));
+    await expect('저택: 벽돌집의 다섯째 사진 자리', 'deny', () => root.ref('users/OK/own/frame1').set(true).then(() => ok.ref(H + '/ph/4').set({ k: 1, at: SV })));
+    await root.ref(H + '/w').set(1999);
+    await expect('저택: 나무 1,999개로 짓기', 'deny', () => ok.ref(H).update({ t: 4, w: 0 }));
+    await root.ref(H + '/w').set(2000);
+    await expect('저택: 남이 지어 주기', 'deny', () => other.ref(H).update({ t: 4, w: 0 }));
+    await expect('저택: 값을 낸 뒤 짓기 (나무 -2000)', 'allow', () => ok.ref(H).update({ t: 4, w: 0 }));
+    await expect('저택: 다섯째·여섯째 박제 자리', 'allow', () => ok.ref(H + '/tr').update({ 4: TR, 5: TR }));
+    await expect('저택: 일곱째 박제 자리는 없다', 'deny', () => ok.ref(H + '/tr').update({ 6: TR }));
+    await expect('저택: 여섯째 사진 자리', 'allow', () => ok.ref().update({ 'homepic/OK/5': 'data:image/jpeg;base64,' + 'A'.repeat(200), [H + '/ph/5']: { k: 1, at: SV } }));
+    await expect('저택: 일곱째 사진 파일은 없다', 'deny', () => ok.ref('homepic/OK/6').set('data:image/jpeg;base64,' + 'A'.repeat(200)));
+    await expect('저택: 다섯 번째 단계는 없다', 'deny', () => ok.ref(H).update({ t: 5 }));
+    await expect('저택: 단계 내리기', 'deny', () => ok.ref(H).update({ t: 3 }));
+    // 창고 칸: 저택도 6칸까지 (칸마다 hslot 품목)
+    await root.ref().update({ [H + '/s']: 5, 'users/OK/own/hslot6': true });
+    await expect('저택: 창고 여섯째 칸', 'allow', () => ok.ref(H).update({ s: 6 }));
+    await expect('저택: 창고 일곱째 칸은 없다', 'deny', () => root.ref('users/OK/own/hslot7').set(true).then(() => ok.ref(H).update({ s: 7 })));
+    await root.ref().update({ [H]: keep, homepic: null, 'users/OK/own/gghouse4': null, 'users/OK/own/house3': null, 'users/OK/own/hslot6': null, 'users/OK/own/hslot7': null, 'users/OK/own/frame1': null });
+  }
   // ---- 벤 나무 (trees/{맵}/{x_y}): 나무를 받는 쓰기와 함께, 다 자란 뒤에만 다시 ----
   await root.ref().update({ trees: null, [H + '/wa']: 1, [H + '/w']: 10 });
   await expect('나무: 나무를 받지 않고 벤 표시만', 'deny', () => ok.ref('trees/main/5_7').set(SV));
@@ -1642,7 +1675,17 @@ await expect('게시판: 일반 사용자가 패치 노트 알림 칸 읽기', '
   await root.ref('wallet/OK/c').set(5000000);
   await expect('농장: 둘째 확장 (500,000코인)', 'allow', () => buy(500000, 2));
   await expect('농장: 셋째 확장 (1,000,000코인)', 'allow', () => buy(1000000, 3));
-  await expect('농장: 네 번째 확장', 'deny', () => buy(1000000, 4));
+  await expect('농장: 네 번째 확장을 셋째 값으로', 'deny', () => buy(1000000, 4));
+  // 저택 (2026-12-14, v92): 넷째 200만 · 다섯째 400만. 벽돌집에서는 못 산다
+  await root.ref('wallet/OK/c').set(9000000);
+  await expect('농장: 벽돌집의 네 번째 확장 (값을 다 내도)', 'deny', () => buy(2000000, 4));
+  await root.ref('homes/OK/t').set(4);
+  await expect('농장: 저택의 네 번째 확장을 덜 내고', 'deny', () => buy(1999999, 4));
+  await expect('농장: 저택의 네 번째 확장 (2,000,000코인)', 'allow', () => buy(2000000, 4));
+  await expect('농장: 다섯 번째 확장을 넷째 값으로', 'deny', () => buy(2000000, 5));
+  await expect('농장: 저택의 다섯 번째 확장 (4,000,000코인)', 'allow', () => buy(4000000, 5));
+  await expect('농장: 여섯 번째 확장은 없다', 'deny', () => root.ref('wallet/OK/c').set(9000000).then(() => buy(4000000, 6)));
+  await root.ref().update({ 'homes/OK/t': 3, 'wallet/OK/c': 5000000 });
   await expect('농장: 남이 늘리기', 'deny', () => other.ref().update({ 'wallet/OK/c': inc(-1), 'farms/OK/xn': 4 }));
   // 산 자리만 쓴다: 벽돌집 6칸 + 확장 3번
   await reset({ xn: 1 });
@@ -1650,7 +1693,16 @@ await expect('게시판: 일반 사용자가 패치 노트 알림 칸 읽기', '
   await expect('농장: 확장 한 번이면 아홉째 밭은 못 쓴다', 'deny', () => seedJob(8, 't', 60 * SEC).then(() => tillDone(8)));
   await reset({ xn: 3 });
   await expect('농장: 열두째 밭', 'allow', () => seedJob(11, 't', 60 * SEC).then(() => tillDone(11)));
-  await expect('농장: 열셋째 밭은 없다', 'deny', () => seedJob(12, 't', 60 * SEC).then(() => tillDone(12)));
+  await expect('농장: 벽돌집에 열셋째 밭은 없다', 'deny', () => seedJob(12, 't', 60 * SEC).then(() => tillDone(12)));
+  // 벽돌집에 xn 4·5 가 있는 경우는 시험하지 않는다: 넷째 확장은 저택에서만 살 수 있고 집 단계는 내려가지 않아서 생길 수 없는 상태다 (밭 규칙은 13번째부터 xn 만 본다)
+  await root.ref('homes/OK/t').set(4);
+  await reset({ xn: 4 });
+  await expect('농장: 저택 확장 네 번이면 열넷째 밭', 'allow', () => seedJob(13, 't', 60 * SEC).then(() => tillDone(13)));
+  await expect('농장: 저택 확장 네 번이면 열다섯째 밭은 못 쓴다', 'deny', () => seedJob(14, 't', 60 * SEC).then(() => tillDone(14)));
+  await reset({ xn: 5 });
+  await expect('농장: 저택의 열여섯째 밭', 'allow', () => seedJob(15, 't', 60 * SEC).then(() => tillDone(15)));
+  await expect('농장: 열일곱째 밭은 없다', 'deny', () => seedJob(16, 't', 60 * SEC).then(() => tillDone(16)));
+  await root.ref('homes/OK/t').set(3);
   await reset({});
   await expect('농장: 확장하지 않은 벽돌집은 일곱째 밭이 없다', 'deny', () => seedJob(6, 't', 60 * SEC).then(() => tillDone(6)));
   await root.ref('homes/OK/t').set(2);

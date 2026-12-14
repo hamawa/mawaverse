@@ -526,3 +526,51 @@ test('캔 것 팔기: 지갑 규칙은 보통 획득에서 금덩이가 주는 �
   const at = shopui.indexOf('await s.sell(kind, n)');
   assert.ok(at > 0 && shopui.slice(at - 400, at).includes('await confirmModal('), '팔기 앞에 확인창');
 });
+
+// ---- 킹 낚싯대 각성 (2026-12-14, v92. shared/shop.ts 의 "킹 낚싯대 각성") ----
+test('킹 낚싯대 각성: 단계는 보관함 품목으로, 신화 확률과 킹 사이즈 확률만 올린다', async () => {
+  const S = await import('../src/shared/shop.ts');
+  assert.equal(S.AWAKEN_MAX, 5);
+  assert.deepEqual(S.AWAKEN_GOODS.map((g) => [g.id, g.price]), [['kaw1', 500000], ['kaw2', 1000000], ['kaw3', 1500000], ['kaw4', 2000000], ['kaw5', 2500000]]);
+  for (const g of S.AWAKEN_GOODS) assert.ok(S.ALL_ITEMS.includes(g) && S.isOwnItem(g.id) && !S.canSell(g) && !(g.id in S.GOLD_COST), g.id);
+  // 단계: 1단계부터 이어서 가진 만큼 (건너뛴 것·판 것은 세지 않는다)
+  assert.equal(S.awakenLevelOf(null), 0);
+  assert.equal(S.awakenLevelOf({ kaw1: true }), 1);
+  assert.equal(S.awakenLevelOf({ kaw1: true, kaw2: true, kaw3: true }), 3);
+  assert.equal(S.awakenLevelOf({ kaw2: true, kaw3: true }), 0);
+  assert.equal(S.awakenLevelOf({ kaw1: true, kaw2: false, kaw3: true }), 1);
+  assert.equal(S.awakenLevelOf({ kaw1: true, kaw2: true, kaw3: true, kaw4: true, kaw5: true, kaw6: true }), 5);
+  // 효과: 신화 ×(1 + 0.5 × 단계), 킹 사이즈 +1%p × 단계
+  assert.deepEqual([0, 1, 2, 5, 9, -3].map(S.awakenMythMul), [1, 1.5, 2, 3.5, 3.5, 1]);
+  assert.ok(Math.abs(S.kingChance(30, 0) - 0.05) < 1e-12 && Math.abs(S.kingChance(0, 2) - 0.03) < 1e-12 && Math.abs(S.kingChance(30, 5) - 0.10) < 1e-12);
+  assert.equal(S.awakenEffectText(2), '신화 확률 ×2.0 · 킹 사이즈 확률 +2%p');
+});
+
+test('킹 낚싯대 각성: 뽑기에서 신화만 배수를 타고, 그 밖의 등급의 비율은 그대로다', async () => {
+  const { fishColl } = await import('../src/shared/fish.ts');
+  // 정해진 순서의 난수로 뽑기를 많이 돌려 신화가 나온 수를 센다 (기본 목록: 신화 가중치 0.0015 / 전체 약 100)
+  const run = (mythMul, n = 1000000) => {
+    let seed = 12345, myth = 0, legend = 0;
+    const rand = () => { seed = (seed * 1664525 + 1013904223) % 4294967296; return seed / 4294967296; };
+    const day = new Date(2026, 5, 10, 15, 0, 0); // 상시 종만 나오는 평일 오후
+    for (let i = 0; i < n; i++) { const f = fishColl.pick(rand, day, mythMul ? { mythMul } : undefined); if (f.rarity >= 4) myth++; else if (f.rarity === 3) legend++; }
+    return { myth, legend };
+  };
+  const base = run(0), x35 = run(3.5);
+  assert.ok(base.myth >= 1, '배수가 없어도 신화는 나온다');
+  assert.ok(x35.myth > base.myth * 2 && x35.myth < base.myth * 6, `3.5배: ${base.myth} → ${x35.myth}`);
+  assert.ok(Math.abs(x35.legend - base.legend) / base.legend < 0.05, '전설의 수는 거의 그대로');
+  // 화면: 킹 낚싯대로 낚을 때만 배수를 넘기고(얼음 낚시 제외), 각성은 구매 뒤 ★0 으로 되돌린다 (킹 강화 실패와 같은 모양의 쓰기)
+  const rd = (p) => readFileSync(new URL(p, import.meta.url), 'utf8');
+  const fishing = rd('../src/game/fishing.ts'), wallet = rd('../src/game/wallet.ts'), shopui = rd('../src/game/shopui.ts');
+  assert.ok(fishing.includes("...(fam !== 'ice' && rod >= 3 ? { mythMul: awakenMythMul(wallet.awaken) } : {})"));
+  assert.ok(fishing.includes('kingChance(w.wallet.kingStars, w.wallet.awaken)'));
+  assert.ok(wallet.includes("[`${p}/es`]: increment(-1), [`${p}/gn`]: increment(-KING_ENHANCE_GOLD), [`${p}/ks`]: 0"));
+  const a = wallet.indexOf('async awakenKing('), b = wallet.indexOf('private awakenMark(');
+  const body = wallet.slice(a, b);
+  assert.ok(body.indexOf('this.kingStars < KING_MAX_STARS') > 0 && body.indexOf('buyCosmetic(awakenItem(lv + 1), price)') < body.indexOf('resetKingStars()'), '★30 확인 → 구매 → ★0');
+  const at = shopui.indexOf('await h.wallet.awakenKing(ap)');
+  assert.ok(at > 0 && shopui.slice(at - 420, at).includes('await confirmModal('), '각성 앞에 확인창');
+  // 상점의 킹 사이즈 확률 글은 지금 값도 다음 값도 각성을 넣어 계산한다 (에뮬레이터 화면에서 '3.0% → 다음 1.1%' 를 보고 고쳤다)
+  assert.ok(!/kingChance\(ks( \+ 1)?\)/.test(shopui), '각성을 빼고 계산하는 곳이 없다');
+});

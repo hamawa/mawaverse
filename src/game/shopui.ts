@@ -6,7 +6,7 @@ import { drawHat, hatBehind, hatPadX, nameStyle, titleStyle, petCanvas, petLookC
 import {
   HATS, PINS, WINGS, HANDS, NAME_COLORS, FX, TITLES, BUBBLES, GOLD_COST, PET_GOODS, PET_HATS, PET_GLASSES, FISH_GOODS, PUSH_GOODS, GEAR_GOODS, ROD_GOODS, NET_GOODS, TOGGLE_KEY, SKI_GLOVES, SKI_GLOVES_EQ, GIFT_MSG_MAX, priceOf, fmtCoins, autoItemMs, autoKindOf, type ShopItem, type CosmeticKind,
   PET_FOOD, PET_RANGE_LEVEL, PET_GUARD_LEVEL, PET_SPEED_PER_LEVEL, PET_LEVEL_XP, petLevel, petNextXp, petScale, petGuard, foodPrice, foodCost, SCROLL, ROD_MAX_STARS, enhanceChance, starFactor,
-  BAT, DARK_BAT, KICK_GEAR, kickCostText, AVATAR_TICKET, NICK_TICKET, ICE_ROD, KING_ROD_ID, KING_CRAFT_GOLD, KING_ENHANCE_GOLD, KING_NEED_STARS, KING_BASE_STARS, KING_MAX_STARS, kingChance, isXmasItem, isNewYearItem, TITLE_NEEDS, SELL_PCT, sellPrice, CUSTOM_TITLE_ID, TITLE_NAME_FEE,
+  itemById, BAT, DARK_BAT, KICK_GEAR, kickCostText, AVATAR_TICKET, NICK_TICKET, ICE_ROD, KING_ROD_ID, KING_CRAFT_GOLD, KING_ENHANCE_GOLD, KING_NEED_STARS, KING_BASE_STARS, KING_MAX_STARS, kingChance, AWAKEN_MAX, AWAKEN_ICON, awakenItem, awakenEffectText, isXmasItem, isNewYearItem, TITLE_NEEDS, SELL_PCT, sellPrice, CUSTOM_TITLE_ID, TITLE_NAME_FEE,
 } from '../shared/shop';
 import { xmasSeason } from '../shared/season';
 import { newYearSeason } from '../shared/newyear';
@@ -581,7 +581,7 @@ export function openShop(h: ShopHost): void {
         const pct = (v: number) => `${(v * 100).toFixed(1)}%`;
         row.append(el('div', { class: 'ic', text: king.icon }), el('div', { class: 'txt' }, [
           el('div', { class: 'nm', text: `${king.name} ★${ks}${ks >= KING_MAX_STARS ? ' (최고)' : ''} · 주문서 ${scrolls}장 · ${fmtGold(gold)}` }),
-          el('div', { class: 'ds', text: `${ks >= KING_MAX_STARS ? '더 강화할 수 없습니다.' : `강화 1회에 주문서 1장 + 금덩이 ${KING_ENHANCE_GOLD}개. 다음 강화 성공 ${Math.round(chance * 100)}%, 실패하면 ${king.name}가 부서져 명품 ★${KING_NEED_STARS} 으로 돌아갑니다(다시 제작).`} 지금 킹 사이즈 확률 ${pct(kingChance(ks))}${ks < KING_MAX_STARS ? ` → 다음 ${pct(kingChance(ks + 1))}` : ''}. 낚시 확률은 명품 ★${KING_BASE_STARS} 과 같다(고정).` }),
+          el('div', { class: 'ds', text: `${ks >= KING_MAX_STARS ? '더 강화할 수 없습니다.' : `강화 1회에 주문서 1장 + 금덩이 ${KING_ENHANCE_GOLD}개. 다음 강화 성공 ${Math.round(chance * 100)}%, 실패하면 ${king.name}가 부서져 명품 ★${KING_NEED_STARS} 으로 돌아갑니다(다시 제작).`} 지금 킹 사이즈 확률 ${pct(kingChance(ks, h.wallet.awaken))}${ks < KING_MAX_STARS ? ` → 다음 ${pct(kingChance(ks + 1, h.wallet.awaken))}` : ''}. 낚시 확률은 명품 ★${KING_BASE_STARS} 과 같다(고정).` }),
         ]));
         for (const n of [1, 10]) {
           const b = el('button', { class: 'btn small', text: `주문서 ${n}장 ${fmtCoins(sp * n)}` });
@@ -605,6 +605,34 @@ export function openShop(h: ShopHost): void {
       }
       row.append(btns);
       box.append(row);
+      // 🌠 킹 낚싯대 각성 (2026-12-14. shared/shop.ts 의 "킹 낚싯대 각성"): 킹 낚싯대가 있거나 각성한 적이 있으면 보인다
+      const lv = h.wallet.awaken;
+      if (h.wallet.owns(KING_ROD_ID) || lv > 0) {
+        const ks = h.wallet.kingStars, nextIt = lv < AWAKEN_MAX ? itemById(awakenItem(lv + 1)) : undefined, ap = nextIt ? priceOf(nextIt, prices) : 0;
+        const why = !nextIt ? '' : !h.wallet.owns(KING_ROD_ID) ? '킹 낚싯대를 다시 만들어야 합니다' : ks < KING_MAX_STARS ? `킹 낚싯대 ★${KING_MAX_STARS} 이 필요합니다 (지금 ★${ks})` : h.wallet.balance < ap ? '코인이 모자랍니다' : scrolls <= 0 ? '주문서가 없습니다' : gold < KING_ENHANCE_GOLD ? '금덩이가 없습니다' : '';
+        const arow = el('div', { class: 'shop-good enh' });
+        arow.append(el('div', { class: 'ic', text: AWAKEN_ICON }), el('div', { class: 'txt' }, [
+          el('div', { class: 'nm', text: `킹 낚싯대 각성 · ${lv > 0 ? `${lv}단계` : '아직 안 함'}${lv >= AWAKEN_MAX ? ' (최고)' : ''}` }),
+          el('div', { class: 'ds', text: `${lv > 0 ? `지금 효과: ${awakenEffectText(lv)}. ` : ''}${nextIt ? `★${KING_MAX_STARS} 에서 각성하면 ★0 으로 돌아가고 ${lv + 1}단계가 됩니다 (${awakenEffectText(lv + 1)}). 드는 것: 코인 -${ap.toLocaleString('ko-KR')} · 주문서 -1장 · 금덩이 -${KING_ENHANCE_GOLD}개. 각성 단계는 낚싯대가 부서져도 남습니다.${why ? ` 지금은 할 수 없어요: ${why}.` : ''}` : '각성을 끝까지 했습니다.'}` }),
+        ]));
+        if (nextIt) {
+          const ab = el('button', { class: 'btn small primary', text: `각성 ${fmtCoins(ap)}` });
+          ab.dataset.king = 'awaken';
+          if (why) { ab.disabled = true; ab.title = why; }
+          ab.onclick = async () => {
+            ab.disabled = true;
+            if (!(await confirmModal(`킹 낚싯대를 각성할까요? ${lv + 1}단계가 되고 킹 낚싯대는 ★${KING_MAX_STARS} → ★0 으로 돌아갑니다. 코인 -${ap.toLocaleString('ko-KR')} · 주문서 -1장 · 금덩이 -${KING_ENHANCE_GOLD}개`, '각성'))) { ab.disabled = false; return; }
+            const r = await h.wallet.awakenKing(ap);
+            if (r === 'ok') h.toast(`${AWAKEN_ICON} 각성 ${lv + 1}단계! ${awakenEffectText(lv + 1)}. 킹 낚싯대는 ★0 으로 돌아갔습니다.`);
+            else h.toast(r === 'need' ? `킹 낚싯대 ★${KING_MAX_STARS} 이 필요합니다.` : r === 'coins' ? '코인이 모자랍니다.' : r === 'scroll' ? '강화 주문서가 1장 필요합니다.' : r === 'gold' ? '금덩이가 모자랍니다.' : '각성하지 못했습니다. 잠시 후 다시 시도하세요.', true);
+            render('[data-king="awaken"]');
+          };
+          const abox = el('div', { class: 'row', style: 'gap:6px;flex-wrap:wrap;justify-content:flex-end' });
+          abox.append(ab);
+          arow.append(abox);
+        }
+        box.append(arow);
+      }
     }
     // 🧊 얼음 낚싯대: 겨울 맵 전용 단일 영구 품목 (명품 20성급 고정, 강화 불가)
     box.append(gearRow(ICE_ROD, '겨울 맵에서 명품 낚싯대 20성급으로 낚습니다. (강화 불가)'));

@@ -5,7 +5,7 @@ import { O, O_BED, O_CHEST, objectAt, homeCanPlace } from './map';
 import { dirVec } from './area';
 import { homeMapId, homeOwnerOf, isHomeMapId } from '../shared/maps';
 import {
-  type HomeData, type Bundle, HOME_MAX_TIER, homeTier, tierOf, nextTier, woodOf, fishOf, slotsOf, capacityOf, extraSlotsOf, shieldOf,
+  type HomeData, type Bundle, HOME_SAFE_TIER, homeTier, tierOf, nextTier, woodOf, fishOf, slotsOf, capacityOf, extraSlotsOf, shieldOf,
   CHOP_MS, CHOP_SWINGS, WOOD_MAX, rollWood, slotItem, STORE_FLUSH_MS, STORE_MAX, SLEEP_MS, SHIELD_FISH, SHIELD_MAX, fmtWood,
   furnitureOf, FLOORS, FLOOR_WOOD, decoList, posKey,
 } from '../shared/home';
@@ -20,7 +20,7 @@ import { WALLS, GUEST_MAX, canTurn, turnOf, vaultOf, PHOTO_FRAMES, PHOTO_RULE_CH
 // 내 집 (2026-11-17, shared/home.ts 머리말에 설계). 이 클래스는 내 homes/{uid} 를 구독하고, 나무 캐기·짓기·창고·겨울잠과 "지금 들어와 있는 집"의 상태를 맡는다.
 // 맵 이동(들어가기·나가기)은 world.ts 가 포탈과 같은 길(usePortal)로 한다.
 interface Chop { x: number; y: number; tx: number; ty: number; mapId: string; left: number; done: number; gained: number; start: number; until: number; saving: boolean }
-export type BuildResult = 'ok' | 'wood' | 'coins' | 'max' | 'fail';
+export type BuildResult = 'ok' | 'wood' | 'coins' | 'gold' | 'max' | 'fail';
 
 export class HomeMgr {
   data: HomeData | null = null;                 // 내 집 (없으면 null)
@@ -81,7 +81,7 @@ export class HomeMgr {
   inHome(): boolean { return isHomeMapId(this.w.mapId); }
   inMine(): boolean { return this.w.mapId === homeMapId(this.w.uid); }
   // 벽돌집 안: 밀치기·끌기·말랑이가 안 통한다 (보내는 쪽·받는 쪽 둘 다 이걸 본다)
-  safeHere(): boolean { return this.inHome() && (this.inMine() ? this.tier : tierOf(this.hereData)) >= HOME_MAX_TIER; }
+  safeHere(): boolean { return this.inHome() && (this.inMine() ? this.tier : tierOf(this.hereData)) >= HOME_SAFE_TIER; }
   // 맵을 옮겼다 (world.enterMap). 집 안이면 그 집을 지켜본다: 남의 집이 잠기거나 다시 지어지면 밖으로 나온다
   entered(mapId: string): void {
     this.chop = null; this.wake(); this.decorating = false;
@@ -209,6 +209,7 @@ export class HomeMgr {
     const w = this.w, next = nextTier(this.data);
     if (!next) return 'max';
     if (this.wood < next.wood) return 'wood';
+    if (next.item && !w.wallet.owns(next.item) && (GOLD_COST[next.item] || 0) > w.wallet.gold) return 'gold'; // 저택: 금덩이도 함께 든다
     if (this.busy) return 'fail';
     this.busy = true;
     try {

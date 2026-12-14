@@ -28,7 +28,7 @@ const { buildHomeMap, homeCanPlace, HOME_EXIT_ZONE, O, G, O_BED, O_CHEST, object
 const rules = JSON.parse(readFileSync(new URL('../database.rules.json', import.meta.url), 'utf8')).rules;
 
 test('집 단계: 값이 오르고, 코인이 드는 단계는 보관함 품목으로 낸다', () => {
-  assert.deepEqual(H.HOME_TIERS.map((t) => [t.tier, t.wood, t.coins, t.extraSlots]), [[1, 30, 0, 0], [2, 300, 10000, 3], [3, 1000, 50000, 6]]);
+  assert.deepEqual(H.HOME_TIERS.map((t) => [t.tier, t.wood, t.coins, t.extraSlots]), [[1, 30, 0, 0], [2, 300, 10000, 3], [3, 1000, 50000, 6], [4, 2000, 500000, 6]]);
   for (const t of H.HOME_TIERS) {
     if (!t.item) { assert.equal(t.coins, 0); continue; }
     const it = itemById(t.item);
@@ -39,7 +39,13 @@ test('집 단계: 값이 오르고, 코인이 드는 단계는 보관함 품목�
   assert.equal(H.tierOf({ t: 2 }), 2);
   assert.equal(H.tierOf({ t: 9 }), 0);
   assert.equal(H.nextTier(null).tier, 1);
-  assert.equal(H.nextTier({ t: 3 }), null);
+  assert.equal(H.nextTier({ t: 3 }).tier, 4);
+  assert.equal(H.nextTier({ t: 4 }), null);
+  // 저택 (2026-12-14): 나무는 들 수 있는 최대치, 금덩이도 함께 든다 (gg 품목), 벽돌집의 기능은 벽돌집부터
+  assert.equal(H.HOME_TIERS[3].wood, H.WOOD_MAX);
+  assert.equal(H.HOME_TIERS[3].item, 'gghouse4');
+  assert.equal(GOLD_COST.gghouse4, 1000);
+  assert.deepEqual([H.HOME_MAX_TIER, H.HOME_SAFE_TIER], [4, 3]);
   assert.equal(H.needsWood({ t: 1, w: 299 }), true);
   assert.equal(H.needsWood({ t: 1, w: 300 }), false);
 });
@@ -87,6 +93,10 @@ test('규칙에 든 숫자가 코드와 같다', () => {
   const v = rules.homes.$uid['.validate'];
   for (const t of H.HOME_TIERS) assert.ok(v.includes(` - ${t.wood})`) || v.includes(` - ${t.wood} &&`), `나무 ${t.wood}`);
   assert.ok(v.includes("/own/house2').val() == true") && v.includes("/own/house3').val() == true"));
+  // 저택: 단계 4 · 나무 −2000 · 저택 짓는 값을 산 사람. 창고 칸의 상한은 벽돌집부터 6
+  assert.ok(v.includes("== 4 && (newData.child('w').exists() ? newData.child('w').val() : 0) == (data.child('w').exists() ? data.child('w').val() : 0) - 2000 && root.child('users/' + $uid + '/own/gghouse4').val() == true"));
+  assert.ok(v.includes(">= 3 ? 6 : (") && !v.includes("== 3 ? 6 : ("));
+  assert.ok(rules.homes.$uid.t['.validate'].includes('<= 4'));
   // 나무: 한 번에 CHOP_MAX 개까지, 곡괭이 단계가 있으면 그 절반만큼 더 (2026-11-19)
   assert.ok(v.includes(` + ${H.CHOP_MAX} || (root.child('wallet/' + $uid + '/pi').isNumber()`) && v.includes(` - ${H.CHOP_MAX}) * 2 <= root.child('wallet/' + $uid + '/pi').val())) && newData.child('wa').val() == now`) && v.includes(`now - ${H.CHOP_GAP_MS}`));
   assert.deepEqual([0, 1, 2, 3, 9, 10].map((l) => H.woodBonus(l)), [0, 0, 1, 1, 4, 5]);
@@ -185,7 +195,11 @@ test('꾸미기: 가구 값이 규칙과 같고, 단계마다 놓을 수 있는 
   }
   assert.ok(fu.includes("? 100 : (") && fu.includes("? 60 : (") && fu.includes("? 50 : (") && fu.includes("? 40 : (") && fu.includes("? 30 : 20"));
   assert.equal((fu.match(/\(([0-9]+\|)+[0-9]+\)/)[0].match(/[0-9]+/g) || []).length, woodFurniture.length, '규칙의 목록과 나무 가구 수가 같다');
-  assert.deepEqual(H.HOME_TIERS.map((t) => [t.deco, t.trophyX.length]), [[4, 1], [10, 2], [24, 4]]);
+  assert.deepEqual(H.HOME_TIERS.map((t) => [t.deco, t.trophyX.length]), [[4, 1], [10, 2], [24, 4], [40, 6]]);
+  assert.deepEqual(H.HOME_TIERS[3].trophyX.slice(0, 4), [...H.HOME_TIERS[2].trophyX], '저택으로 올려도 걸어 둔 박제·사진의 자리(번호와 x)가 그대로다');
+  // 규칙: 박제·사진 자리 0~5 (넷째까지는 벽돌집부터, 다섯째·여섯째는 저택), 사진 파일도 0~5
+  for (const k of ['tr', 'ph']) assert.ok(rules.homes.$uid[k].$slot['.validate'].includes("(($slot == '2' || $slot == '3') && newData.parent().parent().child('t').val() >= 3) || (($slot == '4' || $slot == '5') && newData.parent().parent().child('t').val() >= 4)"), k);
+  assert.ok(rules.homepic.$uid.$slot['.validate'].includes('$slot.matches(/^[0-5]$/)'));
   assert.ok(rules.homes.$uid.fl['.validate'].includes(`- ${H.FLOOR_WOOD})`));
   for (const f of H.FLOORS) assert.ok(rules.homes.$uid.fl['.validate'].includes(`newData.val() == ${f.g}`), f.name);
   // 박제 자리: 벽 위(창문이 아닌 칸)이고 방 너비 안

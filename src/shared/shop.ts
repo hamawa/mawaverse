@@ -337,7 +337,24 @@ export const KING_NEED_STARS = ROD_MAX_STARS; // 제작 자격: 명품 낚싯대
 export const KING_BASE_STARS = 35;    // 킹 낚싯대의 낚시 확률 = 명품 35성 (고정)
 export const KING_MAX_STARS = 30;
 // 킹 사이즈 확률: 0성 1% → 30성 5%
-export function kingChance(stars: number): number { return 0.01 + (0.04 / KING_MAX_STARS) * Math.max(0, Math.min(KING_MAX_STARS, stars)); }
+export function kingChance(stars: number, awaken = 0): number { return 0.01 + (0.04 / KING_MAX_STARS) * Math.max(0, Math.min(KING_MAX_STARS, stars)) + AWAKEN_KING_STEP * awakenClamp(awaken); }
+// ---- 킹 낚싯대 각성 (2026-12-14, v92, 저장소 주인 요청: 코인을 쓸 곳 · 강화를 더) ----
+// 킹 낚싯대 ★30 에서 값을 내면 ★0 으로 돌아가고 각성 단계가 1 오른다 (최대 5). 다시 ★30 을 채우면 다음 단계에 도전한다.
+//  - 단계는 보관함 품목(kaw1~kaw5)으로 남는다: 보통 구매라 지갑 규칙은 그대로이고, 킹 낚싯대가 부서져도 남는다. 값은 가격표(config/prices)에서 바꾼다.
+//  - ★0 으로 되돌리는 쓰기는 "킹 강화 실패"와 같은 모양이다 (주문서 −1 · 금덩이 −1 · ks 0. 낚싯대는 지우지 않는다): 규칙을 더 만들지 않으려고.
+//  - 효과는 코인이 거의 늘지 않는 것만 (저장소 주인: "표시만 늘려 주는 거면 강화를 할 필요가 없다"): 신화가 나올 확률 ×(1 + 0.5 × 단계), 킹 사이즈 확률 +1%p × 단계.
+//    그날 라이브 목록으로 신화는 한 번 낚을 때 7만 1천 분의 1 이고 한 마리 1,000코인이라, 가장 많이 낚는 사람(하루 8천 마리)의 확률이 2배가 되어도 하루 110코인쯤 는다.
+//  - 조건(★30 · 앞 단계 보유)과 효과는 화면이 지킨다 (달성 칭호와 같다. 낚시의 뽑기는 원래 화면이 한다).
+export const AWAKEN_MAX = 5;
+export const AWAKEN_MYTH_STEP = 0.5;   // 단계마다 신화 확률 +50%
+export const AWAKEN_KING_STEP = 0.01;  // 단계마다 킹 사이즈 확률 +1%p
+export const AWAKEN_ICON = '🌠';
+const awakenClamp = (level: number): number => Math.max(0, Math.min(AWAKEN_MAX, Math.floor(level) || 0));
+export const awakenItem = (n: number): string => `kaw${n}`;
+export const AWAKEN_GOODS: ShopItem[] = [1, 2, 3, 4, 5].map((n): ShopItem => ({ id: awakenItem(n), kind: 'gear', name: `킹 낚싯대 각성 ${n}단계`, price: 500000 * n, icon: AWAKEN_ICON, desc: '킹 낚싯대 ★30 에서 각성한다. 신화와 킹 사이즈가 더 잘 나온다.' }));
+export function awakenLevelOf(own?: Readonly<Record<string, unknown>> | null): number { let n = 0; while (n < AWAKEN_MAX && own?.[awakenItem(n + 1)] === true) n++; return n; }
+export const awakenMythMul = (level: number): number => 1 + AWAKEN_MYTH_STEP * awakenClamp(level);
+export const awakenEffectText = (level: number): string => `신화 확률 ×${awakenMythMul(level).toFixed(1)} · 킹 사이즈 확률 +${awakenClamp(level)}%p`;
 // 상위 잠자리채 2단계 (영구). 1단계는 실패 확률 절반, 2단계는 무조건 성공 (2026-11-09)
 export const NET_GOODS: ShopItem[] = [
   { id: 'net1', kind: 'net', name: '튼튼한 잠자리채', price: 3000, icon: '🥅', desc: '채집에 실패할 확률이 절반으로. 영구.' },
@@ -435,11 +452,12 @@ export const BUBBLES: ShopItem[] = [
 ];
 // 금덩이로 만드는 것 (2026-11-18, 금광 살리기: 킹 낚싯대를 만든 뒤에는 금덩이 쓸 곳이 없어 채광이 하루 2,400번에서 200번 아래로 줄었다). id 는 gg 로 시작한다: 지갑 규칙이 그 접두사로 가른다.
 // 코인 값(가격표)과 함께 금덩이가 정확히 이만큼 줄어야 한다 (gen-rules.cjs 의 GOLD_GOODS 와 같아야 한다). 선물할 수 없다
-export const GOLD_COST: Readonly<Record<string, number>> = { gg40: 200, gg41: 500, ggname: 1000, ggrose: 3000, ggwhite: 3000, ggchamp: 3000, gggreen: 3000, ggblack: 3000 };
+export const GOLD_COST: Readonly<Record<string, number>> = { gg40: 200, gg41: 500, ggname: 1000, ggrose: 3000, ggwhite: 3000, ggchamp: 3000, gggreen: 3000, ggblack: 3000, gghouse4: 1000 };
 export const isGoldItem = (id: string): boolean => id in GOLD_COST;
 export const HOME_GOODS: ShopItem[] = [
   { id: 'house2', kind: 'home', name: '통나무집 짓는 값', price: 10000, icon: '🌲', desc: '통나무집으로 올릴 때 나무 300개와 함께 낸다.' },
   { id: 'house3', kind: 'home', name: '벽돌집 짓는 값', price: 50000, icon: '🧱', desc: '벽돌집으로 올릴 때 나무 1,000개와 함께 낸다.' },
+  { id: 'gghouse4', kind: 'home', name: '저택 짓는 값', price: 500000, icon: '🏰', desc: '저택으로 올릴 때 나무 2,000개와 함께 낸다. 금덩이 1,000개가 함께 든다.' }, // 2026-12-14 (GOLD_COST)
   ...[1, 2, 3, 4, 5, 6].map((n): ShopItem => ({ id: `hslot${n}`, kind: 'home', name: `창고 ${4 + n}번째 칸`, price: 5000 * n, icon: '📦', desc: '창고 한 칸(물고기 100마리)을 늘린다.' })),
   // 코인으로 사는 고급 가구 (2026-11-18): id 는 fn{오브젝트 번호}. 사면 집에 몇 개든 놓을 수 있다 (shared/home.ts FURNITURE 의 item)
   { id: 'fn39', kind: 'home', name: '텔레비전', price: 60000, icon: '📺', desc: '집에 놓는 가구.' },
@@ -458,6 +476,13 @@ export const HOME_GOODS: ShopItem[] = [
   { id: 'wall2', kind: 'home', name: '민트 벽지', price: 30000, icon: '🍃', desc: '집 벽을 민트빛으로.' },
   { id: 'wall3', kind: 'home', name: '밤하늘 벽지', price: 50000, icon: '🌙', desc: '집 벽을 짙은 남빛으로.' },
 ];
+// 프로필 카드의 포즈 이름 (shared/card.ts CARD_POSES 와 game/cardpose.ts POSES 가 이 id 를 쓴다. id 는 접속 표시에 실리므로 영문 소문자·숫자만)
+export const CARD_POSE_NAMES: readonly (readonly [id: string, name: string])[] = [
+  ['wave', '손 흔들기'], ['laugh', '웃음'], ['heart', '하트'], ['yawn', '하품'], ['sleep', '잠'], ['cry', '울기'], ['angry', '화남'], ['dance', '춤'], ['jump', '점프'],
+  ['cheer', '만세'], ['vsign', '브이'], ['fish', '낚시'], ['sit', '앉기'], ['back', '뒷모습'], ['run', '달리기'],
+];
+export const CARD_POSE_PRICE = 20000;
+export const cardPoseItem = (id: string): string => `cps-${id}`;
 // 프로필 카드 꾸미기 (2026-12-14, v90. shared/card.ts 의 CARD_BGS·CARD_FRAMES 가 이 id 를 가리킨다). 상점에는 안 나오고 프로필 꾸미기 창에서 산다.
 // 착용 칸이 아니다: 고른 것은 users/{uid}/card 에 적는다. 보통 구매(보관함 품목)라 지갑 규칙은 그대로다. 팔 수 없다 (SELL_KINDS 에 없다)
 export const CARD_GOODS: ShopItem[] = [
@@ -468,6 +493,8 @@ export const CARD_GOODS: ShopItem[] = [
   { id: 'cbg-snow', kind: 'card', name: '프로필 배경 · 눈밭', price: 20000, icon: '❄', desc: '프로필 카드의 배경.' },
   { id: 'cfr-wood', kind: 'card', name: '프로필 테두리 · 나무', price: 20000, icon: '🖼', desc: '프로필 카드의 테두리.' },
   { id: 'cfr-gold', kind: 'card', name: '프로필 테두리 · 금테', price: 50000, icon: '🖼', desc: '프로필 카드의 테두리.' },
+  // 포즈 (2026-12-14, v92). 서 있기만 무료이고 나머지는 전부 같은 값이다 (저장소 주인 결정: "포즈는 다 2만 코인")
+  ...CARD_POSE_NAMES.map(([id, name]): ShopItem => ({ id: cardPoseItem(id), kind: 'card', name: `프로필 포즈 · ${name}`, price: CARD_POSE_PRICE, icon: '🕺', desc: '프로필 카드의 포즈.' })),
 ];
 // 캔 것 팔기의 값 (2026-12-14, v91. 설계와 하루 한도는 shared/sell.ts). 사는 품목이 아니라 "상점이 1개를 사 주는 값"이다:
 // 가격표(config/prices)에 두어 관리자 설정에서 배포 없이 바꾸려고 품목 모양으로 적었다 (요금 품목과 같은 kind 'use': 보관함에 들어가지 않는다)
@@ -514,7 +541,7 @@ export function sellPrice(item: ShopItem | undefined, prices?: Record<string, nu
 // 값을 냈는데 보유 등록이 안 된 구매를 마저 등록할지. own: 그 품목의 보관함 값(true 가짐 · false 가졌다가 팖 · 없음).
 // 판 것은 다시 주지 않는다. 다만 이 기기에서 방금 값을 내고 아직 등록을 못 끝낸 것(pendingHere)이면 준다: 판 품목을 다시 사다가 끊긴 경우
 export function shouldDeliver(own: unknown, pendingHere: boolean): boolean { return own === true ? false : own === false ? pendingHere : true; }
-export const ALL_ITEMS: ShopItem[] = [...HATS, ...PINS, ...WINGS, ...HANDS, ...NAME_COLORS, ...FX, ...TITLES, ...BUBBLES, ...PET_GOODS, ...PET_HATS, ...PET_GLASSES, PET_NAME_FEE, TITLE_NAME_FEE, PET_FOOD, ...FISH_GOODS, SCROLL, BAT, ...PUSH_GOODS, ...GEAR_GOODS, ...ROD_GOODS, ICE_ROD, SKI_GLOVES, ...NET_GOODS, ...HOME_GOODS, ...CARD_GOODS, SELL_GOLD, SELL_WOOD, AVATAR_FEE, NICK_FEE, DARK_BAT, AVATAR_TICKET, NICK_TICKET];
+export const ALL_ITEMS: ShopItem[] = [...HATS, ...PINS, ...WINGS, ...HANDS, ...NAME_COLORS, ...FX, ...TITLES, ...BUBBLES, ...PET_GOODS, ...PET_HATS, ...PET_GLASSES, PET_NAME_FEE, TITLE_NAME_FEE, PET_FOOD, ...FISH_GOODS, SCROLL, BAT, ...PUSH_GOODS, ...GEAR_GOODS, ...ROD_GOODS, ...AWAKEN_GOODS, ICE_ROD, SKI_GLOVES, ...NET_GOODS, ...HOME_GOODS, ...CARD_GOODS, SELL_GOLD, SELL_WOOD, AVATAR_FEE, NICK_FEE, DARK_BAT, AVATAR_TICKET, NICK_TICKET];
 const byId = new Map(ALL_ITEMS.map((i) => [i.id, i]));
 export function itemById(id: string): ShopItem | undefined { return byId.get(id); }
 // 보관함(users/{uid}/own)에 들어가는 품목인가 (소모품인 자동 낚시·미끼·자동 채집·펫 먹이·강화 주문서는 지갑에만 기록된다)

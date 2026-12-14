@@ -2,7 +2,7 @@ import { ref, update, push, set, runTransaction, serverTimestamp, increment, onV
 import { db } from '../firebase/app';
 import { serverNow, onNewChild, readOwn, rememberOwn, forgetOwn } from '../firebase/db';
 import { isWater, isFishable } from './map';
-import { AUTO_REST_MS, ROD_BOOST, ROD_JUNK, rodTierOf, starFactor, kingChance } from '../shared/shop';
+import { AUTO_REST_MS, ROD_BOOST, ROD_JUNK, rodTierOf, starFactor, kingChance, awakenMythMul } from '../shared/shop';
 import { WINTER_MAP_ID } from '../shared/maps';
 import { pickWinterFish, winterFishById } from '../shared/winter';
 import type { RodFamily } from '../shared/shop';
@@ -119,7 +119,8 @@ export class Fishing {
     // 확률에 쓰는 성: 킹 낚싯대(2026-11-11)는 킹 성과 상관없이 명품 35성으로 고정. 남에게 보이는 성(찌 옆 ★)은 킹 성. 얼음 낚싯대는 20성 고정·표시 성 없음
     const stars = wallet.fishStarsFor(fam);
     // 미끼: 꽝·일반 제외(희귀 이상 확정)만. 영웅·전설 배수는 없다 (2026-11-09 두 번째 조정). 신화는 장비·미끼·강화와 무관 (collection.ts)
-    const opt = { boost: ROD_BOOST[rod], junkMul: ROD_JUNK[rod], tierMul: starFactor(stars), ...(baited ? { noJunk: true, minRarity: 1 } : {}) };
+    // 킹 낚싯대 각성 (2026-12-14): 킹 낚싯대로 낚을 때 신화가 나올 확률만 올린다 (얼음 낚시·낚싯대가 부서진 동안에는 없다)
+    const opt = { boost: ROD_BOOST[rod], junkMul: ROD_JUNK[rod], tierMul: starFactor(stars), ...(fam !== 'ice' && rod >= 3 ? { mythMul: awakenMythMul(wallet.awaken) } : {}), ...(baited ? { noJunk: true, minRarity: 1 } : {}) };
     this.fish = fam === 'ice' ? pickWinterFish(undefined, opt) : pickFish(undefined, undefined, { contest: !!this.w.contest.active(), rain: this.w.raining(), snow: this.w.snowing(), ...opt });
     this.state = 'cast';
     this.castAt = performance.now();
@@ -219,7 +220,7 @@ export class Fishing {
     if (!this.w.wallet.autoReelActive()) this.show(null); // 자동 낚시 중에는 곧 같은 자리에 다시 던지므로 찌를 그대로 둔다 (자리를 뜨면 cancel·autoTick 이 거둔다)
     const w = this.w;
     // 킹 사이즈 (킹 낚싯대, 2026-11-11): 1% + 킹 성마다 조금씩(30성 5%) 확률로 최대 크기 × 1.5~2.0. 꽝은 해당 없음. 등급·코인·점수는 그대로 (크기와 무관)
-    const king = !f.junk && this.castFamily === 'normal' && rodTierOf(w.profile.own) >= 3 && Math.random() < kingChance(w.wallet.kingStars); // 얼음 낚싯대는 킹 사이즈 없음
+    const king = !f.junk && this.castFamily === 'normal' && rodTierOf(w.profile.own) >= 3 && Math.random() < kingChance(w.wallet.kingStars, w.wallet.awaken); // 얼음 낚싯대는 킹 사이즈 없음
     const size = king ? rollKingSize(f) : rollSize(f);
     const contest = this.w.contest.active();
     const mult = this.w.contest.multiplier(); // 대회 중이거나 크리스마스 이틀이면 2배 (겹쳐도 2배: shared/contest.ts fishMult)

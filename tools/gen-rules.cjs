@@ -28,7 +28,7 @@ const esNoUp = `${n('es')} <= ${d('es')}`, rsSame = `${n('rs')} == ${d('rs')}`;
 // 금광·킹 낚싯대 (2026-11-11). gn: 금덩이, ga: 마지막 채광 시각, ks: 킹 낚싯대 성. 아래 세 값은 shared/mine.ts·shared/shop.ts 와 같아야 한다
 const MINE_GAP_MS = 2500, MINE_MAX = 3, KING_CRAFT_GOLD = 100;
 // 금덩이가 함께 드는 품목 (2026-11-18): 품목 id → 금덩이 수. shared/shop.ts 의 GOLD_COST 와 같아야 한다 (tests/mine.test.mjs 가 대조). id 는 gg 로 시작한다
-const GOLD_GOODS = { gg40: 200, gg41: 500, ggname: 1000, ggrose: 3000, ggwhite: 3000, ggchamp: 3000, gggreen: 3000, ggblack: 3000 };
+const GOLD_GOODS = { gg40: 200, gg41: 500, ggname: 1000, ggrose: 3000, ggwhite: 3000, ggchamp: 3000, gggreen: 3000, ggblack: 3000, gghouse4: 1000 };
 const gnSame = `${n('gn')} == ${d('gn')}`, gaSame = `${n('ga')} == ${d('ga')}`, ksSame = `${n('ks')} == ${d('ks')}`;
 // 캔 것 팔기 (2026-12-14, shared/sell.ts): 보통 획득(noSpend 의 마지막 갈래)에서는 금덩이가 줄 수 있다 (금덩이를 팔아 코인을 받는 쓰기). 늘 수는 없다: 느는 길은 채광(mineW)뿐이다.
 //  받는 코인은 보지 않는다 (획득 금액은 원래 보지 않는다). 그 밖의 갈래(구매·강화·환급 등)는 전처럼 gnSame 이다

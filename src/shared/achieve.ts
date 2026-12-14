@@ -19,7 +19,7 @@ export const ACH_CATS: readonly { id: AchCat; name: string }[] = [
 export interface AchStats {
   fish?: number; fishKinds?: number; king?: number; mythic?: number;
   bug?: number; bugKinds?: number;
-  rodStars?: number; kingRod?: number; kingStars?: number; pick?: number; gold?: number; iceRod?: number;
+  rodStars?: number; kingRod?: number; kingStars?: number; pick?: number; gold?: number; iceRod?: number; awaken?: number;
   earned?: number; vault?: number;
   homeTier?: number; furniture?: number; trophy?: number; photo?: number; wood?: number; shield?: number; guest?: number;
   harvests?: number; expand?: number; petPlot?: number; pets?: number; maxPets?: number; farmPoints?: number;
@@ -41,7 +41,7 @@ export interface AchDef {
 const num = (n: number): string => n.toLocaleString('ko-KR');
 // 큰 금액은 "10만 · 100만 · 1,000만"으로 적는다
 export const achBig = (n: number): string => (n >= 100000000 && n % 100000000 === 0 ? `${num(n / 100000000)}억` : n >= 10000 && n % 10000 === 0 ? `${num(n / 10000)}만` : num(n));
-const HOUSES = ['초가집', '통나무집', '벽돌집'];
+const HOUSES = ['초가집', '통나무집', '벽돌집', '저택'];
 
 export const ACHS: readonly AchDef[] = [
   // 낚시
@@ -59,11 +59,12 @@ export const ACHS: readonly AchDef[] = [
   { id: 'pick', cat: 'gear', icon: '⛏', name: '곡괭이 강화', key: 'pick', steps: [1, 5, 10], unit: '단계', goal: (n) => `곡괭이를 ${n}단계까지 강화하기` },
   { id: 'gold', cat: 'gear', icon: '🟡', name: '금덩이 모으기', key: 'gold', steps: [100, 1000], unit: '개', goal: (n) => `금덩이 ${num(n)}개를 한꺼번에 갖기` },
   { id: 'icerod', cat: 'gear', icon: '🧊', name: '얼음 낚시꾼', key: 'iceRod', steps: [1], unit: '', goal: () => '얼음 낚싯대 마련하기' },
+  { id: 'awaken', cat: 'gear', icon: '🌠', name: '킹 낚싯대 각성', key: 'awaken', steps: [1, 3, 5], unit: '단계', goal: (n) => `킹 낚싯대를 ${n}단계까지 각성하기` }, // 2026-12-14 (shop.ts 의 "킹 낚싯대 각성")
   // 코인
   { id: 'earned', cat: 'coin', icon: '💰', name: '코인 벌기', key: 'earned', steps: [100000, 1000000, 10000000, 100000000], unit: '코인', goal: (n) => `지금까지 번 코인을 합쳐 ${achBig(n)} 채우기` },
   { id: 'vault', cat: 'coin', icon: '🏦', name: '저축왕', key: 'vault', steps: [100000, 1000000], unit: '코인', goal: (n) => `집 금고에 ${achBig(n)} 넣어 두기` },
   // 내 집
-  { id: 'house', cat: 'home', icon: '🏠', name: '내 집 마련', key: 'homeTier', steps: [1, 2, 3], unit: '단계', goal: (n) => `${HOUSES[n - 1] ?? '집'} 짓기` },
+  { id: 'house', cat: 'home', icon: '🏠', name: '내 집 마련', key: 'homeTier', steps: [1, 2, 3, 4], unit: '단계', goal: (n) => `${HOUSES[n - 1] ?? '집'} 짓기` },
   { id: 'furniture', cat: 'home', icon: '🛋', name: '가구 만들기', key: 'furniture', steps: [1, 5, 15], unit: '종', goal: (n) => `가구 ${n}종 만들기` },
   { id: 'trophy', cat: 'home', icon: '🖼', name: '박제', key: 'trophy', steps: [1], unit: '', goal: () => '집 벽에 물고기 박제 걸기' },
   { id: 'photo', cat: 'home', icon: '📷', name: '사진 액자', key: 'photo', steps: [1], unit: '', goal: () => '집 벽에 사진 걸기' },
@@ -72,7 +73,7 @@ export const ACHS: readonly AchDef[] = [
   { id: 'guest', cat: 'home', icon: '✍', name: '방명록 손님', key: 'guest', steps: [1], unit: '', goal: () => '남의 집 방명록에 글 남기기' },
   // 텃밭 · 펫
   { id: 'harvest', cat: 'farm', icon: '🌱', name: '농부', key: 'harvests', steps: [10, 100, 500], unit: '번', goal: (n) => `텃밭에서 직접 ${num(n)}번 수확하기` },
-  { id: 'expand', cat: 'farm', icon: '🚜', name: '밭 넓히기', key: 'expand', steps: [1, 3], unit: '번', goal: (n) => (n === 1 ? '앞마당 밭을 한 번 넓히기' : `앞마당 밭을 ${n}번 넓히기 (끝까지)`) },
+  { id: 'expand', cat: 'farm', icon: '🚜', name: '밭 넓히기', key: 'expand', steps: [1, 3, 5], unit: '번', goal: (n) => (n === 1 ? '앞마당 밭을 한 번 넓히기' : `앞마당 밭을 ${n}번 넓히기${n >= 5 ? ' (끝까지)' : ''}`) },
   { id: 'petplot', cat: 'farm', icon: '🐾', name: '펫 농부', key: 'petPlot', steps: [1, 4, 8], unit: '칸', goal: (n) => (n === 1 ? '만렙 펫에게 밭 맡기기' : `만렙 펫에게 밭 ${n}칸 맡기기`) },
   { id: 'pets', cat: 'farm', icon: '🐶', name: '펫 입양', key: 'pets', steps: [1, 5, 10], unit: '마리', goal: (n) => `펫 ${n}마리 입양하기` },
   { id: 'maxpets', cat: 'farm', icon: '💪', name: '펫 키우기', key: 'maxPets', steps: [1, 3, 5, 10], unit: '마리', goal: (n) => `펫 ${n}마리를 Lv10 까지 키우기` },

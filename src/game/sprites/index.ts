@@ -2,7 +2,7 @@ import { drawHuman } from './human';
 import { drawCreature } from './creature';
 import { drawCustom } from './custom';
 import { presetById } from './presets';
-import { OUTLINE, type Pose } from './types';
+import { OUTLINE, faceOf, type Pose } from './types';
 import type { Dir } from '../../shared/types';
 import type { PixelBuf } from '../pixel';
 
@@ -21,11 +21,11 @@ export function getSprite(presetId: string, dir: Dir, frame: number, pose: Pose 
   const drawDir: Dir = dir === 2 ? 1 : dir;
   let buf: PixelBuf;
   if (preset.params.kind === 'custom') {
-    buf = drawCustom(preset.params.id, drawDir, frame, pose);
+    buf = drawCustom(preset.params.id, drawDir, frame, faceOf(pose));
   } else {
     buf = (preset.params.kind === 'human'
       ? drawHuman(preset.params, drawDir, frame, pose)
-      : drawCreature(preset.params, drawDir, frame, pose)
+      : drawCreature(preset.params, drawDir, frame, faceOf(pose)) // 카드 포즈의 팔·다리는 사람만 따로 그린다
     ).autoShade(-0.16).outline(OUTLINE);
   }
   if (dir === 2) buf = buf.mirrorX();

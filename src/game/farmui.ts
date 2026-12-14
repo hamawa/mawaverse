@@ -3,13 +3,12 @@ import { modal, withCloseX, confirmModal } from './ui';
 import { serverNow } from '../firebase/db';
 import { fmtCoins, PET_GOODS } from '../shared/shop';
 import {
-  CROPS, MASTERY_HARVESTS, HOUR_MS, WORK_MS, PLOT_MAX, PLOT_EXPAND_STEP, plotView, plantBlock, harvestReward, pointsOf, harvestsOf, plotCount, expansionsOf, nextExpansion, fmtPoints, fmtLeft, gainText, plantCostText,
+  CROPS, MASTERY_HARVESTS, HOUR_MS, WORK_MS, PLOT_MAX, PLOT_EXPAND_STEP, plotView, plantBlock, harvestReward, pointsOf, harvestsOf, plotCount, expansionsOf, nextExpansion, expandWhy, fmtPoints, fmtLeft, gainText, plantCostText,
   PET_PLOT_CAP, PET_PLOT_FEE, petReward, petGainText, masteryOf,
   type WorkKind, type CropDef,
 } from '../shared/farm';
 import type { TendResult } from './farm';
 import { KICK_SPEND_POINTS } from '../shared/flyingkick';
-import { HOME_MAX_TIER } from '../shared/home';
 import type { World } from './world';
 
 // 앞마당 밭 앞에서 F (2026-12-01 저장소 주인 요청. 무엇을 할지는 shared/farm.ts plotAction 이 정한다).
@@ -54,7 +53,7 @@ function openPlotShop(w: World): void {
     body.innerHTML = '';
     const tier = w.home.tier, fd = f.data, next = nextExpansion(tier, fd), have = plotCount(tier, expansionsOf(fd));
     body.append(line(`지금 밭 ${have}/${PLOT_MAX}칸`));
-    if (!next) { body.append(line(tier < HOME_MAX_TIER ? '벽돌집이 되면 밭을 늘릴 수 있어요.' : '밭을 모두 열었어요.', true)); return; }
+    if (!next) { body.append(line(`${expandWhy(tier, fd)}.`, true)); return; }
     const can = w.wallet.balance >= next.cost;
     const b = el('button', { class: 'btn primary', text: `밭 +${PLOT_EXPAND_STEP}칸 늘리기 · ${fmtCoins(next.cost)}` });
     b.disabled = !can || buying || f.working;
@@ -292,7 +291,7 @@ function openFarm(w: World, i: number): void {
       body.append(line(`가진 농사 포인트 ${fmtPoints(pointsOf(fd))} · 지금까지 수확 ${harvestsOf(fd)}번`));
       body.append(line(`농사 포인트는 수확하면 쌓이고, ${CROPS.filter((c) => c.needPoints).map((c) => `${c.name}를 심을 때(-${c.needPoints}P)`).join('·')}와 날라차기를 쓸 때(-${KICK_SPEND_POINTS}P) 줄어요.`, true));
       const tier = w.home.tier;
-      body.append(line(`🌱 밭 ${plotCount(tier, expansionsOf(fd))}/${PLOT_MAX}칸${tier < HOME_MAX_TIER ? ' · 벽돌집이 되면 밭을 늘릴 수 있어요' : nextExpansion(tier, fd) ? ' · 잠긴 밭 앞에서 F 를 누르면 늘릴 수 있어요' : ''}`));
+      body.append(line(`🌱 밭 ${plotCount(tier, expansionsOf(fd))}/${PLOT_MAX}칸${nextExpansion(tier, fd) ? ' · 잠긴 밭 앞에서 F 를 누르면 늘릴 수 있어요' : ` · ${expandWhy(tier, fd)}`}`));
     }
   };
   const offs = [f.listen(render)];

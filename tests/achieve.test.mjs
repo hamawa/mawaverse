@@ -29,7 +29,12 @@ test('업적 목록: id 가 겹치지 않고, 단계는 작은 값부터 오르�
   const marks = ACHS.flatMap((a) => a.steps.map((_, i) => achId(a, i)));
   assert.equal(new Set(marks).size, marks.length, '표시 id 가 겹치지 않는다');
   assert.equal(ACH_TOTAL, marks.length);
-  assert.equal(ACH_TOTAL, 95, '단계를 더하거나 빼면 칭호의 개수(ACH_TITLES)와 프로필 카드 테두리의 조건(shared/card.ts)도 같이 볼 것');
+  assert.equal(ACH_TOTAL, 100, '단계를 더하거나 빼면 칭호의 개수(ACH_TITLES)와 프로필 카드 테두리의 조건(shared/card.ts)도 같이 볼 것');
+  // 2026-12-14 (v92) 에 95 → 100: 저택(house4) · 밭 다섯 번 넓히기(expand3) · 킹 낚싯대 각성(awaken1~3). 전부 끝에 붙였다
+  for (const m of ['house4', 'expand3', 'awaken1', 'awaken2', 'awaken3']) assert.ok(marks.includes(m), m);
+  assert.deepEqual(ACHS.find((a) => a.id === 'house').steps, [1, 2, 3, 4]);
+  assert.deepEqual(ACHS.find((a) => a.id === 'expand').steps, [1, 3, 5]);
+  assert.deepEqual(ACHS.find((a) => a.id === 'awaken').steps, [1, 3, 5]);
   // 2026-12-14 (v90) 에 68 → 95 로 늘렸다. 이미 적힌 표시와 어긋나지 않게 단계는 끝에만 붙였다: 그 전의 68개 표시가 전부 그대로 있어야 한다
   const V83 = 'fish1 fish2 fish3 fish4 fishkinds1 fishkinds2 fishkinds3 king1 king2 king3 mythic1 bug1 bug2 bug3 bug4 bugkinds1 bugkinds2 bugkinds3 rod1 rod2 rod3 kingrod1 kingstars1 kingstars2 kingstars3 pick1 pick2 pick3 gold1 gold2 earned1 earned2 earned3 house1 house2 house3 furniture1 furniture2 furniture3 trophy1 photo1 harvest1 harvest2 harvest3 expand1 petplot1 pets1 pets2 maxpets1 maxpets2 mole1 mole2 mole3 digall1 chest1 weektop1 medal1 champ1 stock1 stock2 mafia1 draw1 derby1 items1 items2 items3 titles1 titles2'.split(' ');
   assert.equal(V83.length, 68);
@@ -136,15 +141,15 @@ test('단체 사진: 날짜는 한국 시각으로 적고, 긴 변이 한도를 
 const card = await import('../src/shared/card.ts');
 const shop = await import('../src/shared/shop.ts');
 
-test('프로필 카드: 목록의 첫 칸이 기본이고, 상점 품목인 배경·테두리는 팔 수 없는 보관함 품목이다', () => {
+test('프로필 카드: 목록의 첫 칸이 기본이고, 상점 품목인 배경·테두리·포즈는 팔 수 없는 보관함 품목이다', () => {
   const { CARD_BGS, CARD_FRAMES, CARD_POSES, CARD_DEFAULT } = card;
   assert.deepEqual([CARD_DEFAULT.bg, CARD_DEFAULT.fr, CARD_DEFAULT.ps], [CARD_BGS[0].id, CARD_FRAMES[0].id, CARD_POSES[0].id]);
-  assert.ok(!CARD_BGS[0].item && !CARD_FRAMES[0].item && !CARD_FRAMES[0].ach, '기본은 누구나 쓴다');
+  assert.ok(!CARD_BGS[0].item && !CARD_FRAMES[0].item && !CARD_FRAMES[0].ach && !CARD_POSES[0].item, '기본은 누구나 쓴다');
   for (const list of [CARD_BGS, CARD_FRAMES, CARD_POSES]) {
     assert.equal(new Set(list.map((x) => x.id)).size, list.length);
     for (const x of list) assert.ok(/^[a-z0-9]+$/.test(x.id), `${x.id}: 접속 표시에 실리는 id 는 영문 소문자·숫자만 (점·쉼표는 구분 글자)`);
   }
-  const items = [...CARD_BGS, ...CARD_FRAMES].map((x) => x.item).filter(Boolean);
+  const items = [...CARD_BGS, ...CARD_FRAMES, ...CARD_POSES].map((x) => x.item).filter(Boolean);
   assert.deepEqual(items.slice().sort(), shop.CARD_GOODS.map((g) => g.id).sort(), '카드가 가리키는 품목과 상점의 품목이 같다');
   for (const id of items) {
     const it = shop.itemById(id);
@@ -155,9 +160,30 @@ test('프로필 카드: 목록의 첫 칸이 기본이고, 상점 품목인 배�
   // 업적으로 얻는 테두리는 전체 단계 안이고, 뒤의 것이 더 어렵다
   const need = CARD_FRAMES.filter((f) => f.ach).map((f) => f.ach);
   assert.ok(need.length >= 2 && need.every((n, i) => n < ACH_TOTAL && (i === 0 || n > need[i - 1])));
-  // 표정은 캐릭터 그림의 포즈 이름이다 (없는 이름이면 서 있는 모습으로 그려진다)
-  const poses = /export type Pose = ([^;]+);/.exec(read('../src/game/sprites/types.ts'))[1].split('|').map((s) => s.trim().replace(/'/g, ''));
-  for (const p of CARD_POSES) assert.ok(poses.includes(p.id), p.id);
+  // 포즈 (2026-12-14, v92): 서 있기만 무료이고 나머지 열다섯은 전부 같은 값이다 (저장소 주인 결정). 품목 id 는 cps-{포즈 id}
+  assert.equal(CARD_POSES.length, 16);
+  for (const p of CARD_POSES.slice(1)) {
+    assert.equal(p.item, `cps-${p.id}`);
+    assert.equal(shop.itemById(p.item).price, shop.CARD_POSE_PRICE, p.name);
+  }
+  assert.equal(shop.CARD_POSE_PRICE, 20000);
+  assert.equal(new Set(CARD_POSES.map((p) => p.name)).size, CARD_POSES.length);
+  // 포즈마다 그리는 법이 있다 (game/cardpose.ts 의 POSES). 없으면 서 있는 모습으로 그려진다
+  const src = read('../src/game/cardpose.ts');
+  const table = src.slice(src.indexOf('const POSES'), src.indexOf('export const POSE_IDS'));
+  const drawn = [...table.matchAll(/^  ([a-z0-9]+): \{/gm)].map((m) => m[1]);
+  assert.deepEqual(drawn.slice().sort(), CARD_POSES.map((p) => p.id).sort(), '포즈 목록과 그리는 법의 목록이 같다');
+  // 그리는 법이 가리키는 캐릭터 포즈는 전부 있는 이름이다 (사람의 팔·다리: sprites/human.ts)
+  const types = read('../src/game/sprites/types.ts');
+  const poseNames = [...types.slice(types.indexOf('export type Pose'), types.indexOf('const POSE_FACE')).matchAll(/'([a-z]+)'/g)].map((m) => m[1]);
+  const used = [...table.matchAll(/(?:human|other): '([a-z]+)'/g)].map((m) => m[1]);
+  assert.ok(used.length >= 32);
+  for (const u of used) assert.ok(poseNames.includes(u), `${u}: 캐릭터 그림에 없는 포즈`);
+  const human = read('../src/game/sprites/human.ts');
+  for (const u of new Set([...table.matchAll(/human: '(p[a-z]+)'/g)].map((m) => m[1]))) {
+    assert.ok(/POSE_FACE[^\n]*\b/.test(types) && new RegExp(`\\b${u}: '`).test(types), `${u}: 표정이 정해져 있다`);
+    if (u !== 'psleep') assert.ok(human.includes(`'${u}'`), `${u}: 사람 캐릭터의 팔·다리를 그린다`);
+  }
 });
 
 test('프로필 카드: 안 산 배경·모자란 테두리는 기본으로, 달성하지 못한 업적은 뱃지에서 빠진다', () => {
@@ -170,7 +196,10 @@ test('프로필 카드: 안 산 배경·모자란 테두리는 기본으로, 달
   assert.deepEqual(pickedBadges(null), []);
   // 안 산 배경 · 업적이 모자란 테두리 → 기본. 고른 업적 가운데 달성한 것만 가장 높은 단계의 표시로
   const v = cardOf({ bg: 'beach', fr: 'silver', ps: 'laugh', b: 'fish,king,mythic' }, saved, {});
-  assert.deepEqual(v, { bg: 'grass', fr: 'none', ps: 'laugh', badges: ['fish3', 'mythic1'], n: 5 });
+  assert.deepEqual(v, { bg: 'grass', fr: 'none', ps: 'none', badges: ['fish3', 'mythic1'], n: 5 }, '안 산 포즈도 기본으로 (2026-12-14)');
+  assert.equal(cardOf({ ps: 'laugh' }, saved, { 'cps-laugh': true }).ps, 'laugh');
+  assert.equal(cardOf({ ps: 'laugh' }, saved, { 'cps-laugh': false }).ps, 'none', '판 것(false)은 가진 것이 아니다');
+  assert.equal(cardOf({ ps: 'nope' }, saved, {}).ps, 'none');
   assert.equal(cardOf({ bg: 'beach', fr: 'gold' }, saved, { 'cbg-beach': true, 'cfr-gold': true }).bg, 'beach');
   assert.equal(cardOf({ bg: 'beach', fr: 'gold' }, saved, { 'cbg-beach': true, 'cfr-gold': true }).fr, 'gold');
   assert.equal(cardOf({ fr: 'gold' }, saved, { 'cfr-gold': false }).fr, 'none', '판 것(false)은 가진 것이 아니다');
@@ -202,8 +231,9 @@ test('프로필 카드: 접속 표시의 한 줄로 오가고, 이상한 값은 
   assert.equal(decodeCard('grass.none.none..-4').n, 0);
   assert.equal(decodeCard('grass.none.none..1.5').n, 1, '점 뒤의 군더더기는 버린다');
   // 보는 쪽이 그 사람의 보관함으로 한 번 더 거른다 (상점 품목인 배경·테두리, 업적 수가 모자란 테두리)
-  assert.deepEqual(cardAllowed(v, {}), { ...v, bg: 'grass', fr: 'none' });
-  assert.deepEqual(cardAllowed(v, { 'cbg-snow': true, 'cfr-gold': true }), v);
+  assert.deepEqual(cardAllowed(v, {}), { ...v, bg: 'grass', fr: 'none', ps: 'none' });
+  assert.deepEqual(cardAllowed(v, { 'cbg-snow': true, 'cfr-gold': true }), { ...v, ps: 'none' }, '안 산 포즈는 서 있기로 보인다');
+  assert.deepEqual(cardAllowed(v, { 'cbg-snow': true, 'cfr-gold': true, 'cps-heart': true }), v);
   const SKY = card.CARD_FRAMES.find((f) => f.id === 'sky').ach;
   assert.equal(cardAllowed({ ...v, fr: 'sky', n: SKY - 1 }, {}).fr, 'none');
   assert.equal(cardAllowed({ ...v, fr: 'sky', n: SKY }, {}).fr, 'sky');

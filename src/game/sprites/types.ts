@@ -1,4 +1,9 @@
-export type Pose = 'none' | 'wave' | 'sleep' | 'cry' | 'angry' | 'laugh' | 'yawn' | 'jump' | 'heart' | 'dance' | 'push';
+export type Pose = 'none' | 'wave' | 'sleep' | 'cry' | 'angry' | 'laugh' | 'yawn' | 'jump' | 'heart' | 'dance' | 'push'
+  // 프로필 카드의 포즈 (2026-12-14, v92. game/cardpose.ts): 사람 캐릭터는 팔·다리를 포즈마다 새로 그린다 (human.ts). 그 밖의 캐릭터는 표정만 쓴다 (faceOf)
+  | 'pwave' | 'pcheer' | 'pv' | 'pheart' | 'pdance' | 'psit' | 'pjump' | 'phips' | 'pcry' | 'pyawn' | 'plaugh' | 'pback' | 'pfish' | 'prun' | 'psleep';
+// 카드 포즈의 표정 (눈·입). 이모트의 포즈는 그대로 돌려준다
+const POSE_FACE: Partial<Record<Pose, Pose>> = { pwave: 'none', pcheer: 'laugh', pv: 'laugh', pheart: 'heart', pdance: 'laugh', psit: 'none', pjump: 'laugh', phips: 'angry', pcry: 'cry', pyawn: 'yawn', plaugh: 'laugh', pback: 'none', pfish: 'none', prun: 'none', psleep: 'sleep' };
+export const faceOf = (pose: Pose): Pose => POSE_FACE[pose] ?? pose;
 
 export interface HumanParams {
   kind: 'human';

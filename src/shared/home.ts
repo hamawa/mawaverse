@@ -39,8 +39,12 @@ export const HOME_TIERS: readonly HomeTier[] = [
   { tier: 1, name: '초가집', icon: '🌾', wood: 30, item: null, coins: 0, extraSlots: 0, iw: 5, ih: 4, perk: '누구나 들어올 수 있고 밀치기도 통한다', deco: 4, trophyX: [4] },
   { tier: 2, name: '통나무집', icon: '🌲', wood: 300, item: 'house2', coins: 10000, extraSlots: 3, iw: 7, ih: 5, perk: '문을 잠글 수 있다', deco: 10, trophyX: [3, 6] },
   { tier: 3, name: '벽돌집', icon: '🧱', wood: 1000, item: 'house3', coins: 50000, extraSlots: 6, iw: 10, ih: 6, perk: '문을 잠글 수 있고, 집 안에서는 밀치기·끌기·말랑이가 안 통한다', deco: 24, trophyX: [3, 6, 7, 9] },
+  // 저택 (2026-12-14, v92, 저장소 주인 요청: 코인을 쓸 곳). 금덩이도 함께 든다 (shop.ts GOLD_COST 의 gghouse4). 벽돌집의 기능은 그대로이고 방·가구·벽 자리가 늘며 밭 확장을 두 번 더 살 수 있다 (shared/farm.ts).
+  // 박제·사진 자리의 번호는 벽돌집과 같은 x 를 쓰고(0~3) 뒤에 둘을 더했다: 올려 지어도 걸어 둔 것이 제자리에 남는다. 창문은 x 2·5·8·11
+  { tier: 4, name: '저택', icon: '🏰', wood: 2000, item: 'gghouse4', coins: 500000, extraSlots: 6, iw: 13, ih: 7, perk: '벽돌집의 기능 그대로에 방이 넓어지고, 앞마당 밭을 16칸까지 늘릴 수 있다', deco: 40, trophyX: [3, 6, 7, 9, 4, 10] },
 ];
-export const HOME_MAX_TIER = 3;
+export const HOME_MAX_TIER = 4;
+export const HOME_SAFE_TIER = 3; // 이 단계(벽돌집)부터 집 안에서 밀치기·끌기·말랑이가 안 통하고 밭을 코인으로 늘릴 수 있다
 export function homeTier(t: unknown): HomeTier | null { return typeof t === 'number' && t >= 1 && t <= HOME_MAX_TIER ? HOME_TIERS[Math.floor(t) - 1] : null; }
 export function tierOf(h: HomeData | null | undefined): number { return homeTier(h?.t)?.tier ?? 0; }
 

@@ -12,10 +12,11 @@
 // 배경은 게임 안의 바닥 그림을 그대로 쓴다 (새 그림 없음). 표정은 이모트용으로 이미 그려져 있는 것이고 값이 없다
 // (시안에서 보니 몸은 거의 그대로라 돈을 받고 팔 만하지 않았다: 저장소 주인에게 그렇게 알렸다. 새 포즈를 그려 팔려면 캐릭터 종류마다 따로 그려야 한다).
 import { ACHS, ACH_TOTAL, achId, achOf } from './achieve';
+import { CARD_POSE_NAMES, cardPoseItem } from './shop';
 
 export interface CardBg { id: string; name: string; item?: string }           // item: 상점 품목 id (없으면 누구나 쓴다)
 export interface CardFrame { id: string; name: string; item?: string; ach?: number } // ach: 업적을 이만큼 달성해야 쓴다
-export interface CardPose { id: string; name: string }
+export interface CardPose { id: string; name: string; item?: string }        // item: 상점 품목 id (없으면 누구나 쓴다)
 
 // 목록의 첫 칸이 기본이다. id 는 접속 표시에 실리므로 영문 소문자·숫자만 쓴다 (점·쉼표는 구분 글자)
 export const CARD_BGS: readonly CardBg[] = [
@@ -35,9 +36,10 @@ export const CARD_FRAMES: readonly CardFrame[] = [
   { id: 'sky', name: '하늘빛', ach: 85 },
 ];
 // 표정: 캐릭터 그림의 포즈 이름(sprites/types.ts Pose)과 같은 글자다. 그림으로 받은 캐릭터 5종은 표정 그림이 없어 서 있는 모습 그대로다
+// 포즈 (2026-12-14, v92 에 전부 새로 그렸다: game/cardpose.ts). 서 있기만 무료이고 나머지는 꾸미기 창에서 산다 (품목 id 는 cps-{포즈 id}. 값은 전부 같다: 저장소 주인 결정)
 export const CARD_POSES: readonly CardPose[] = [
-  { id: 'none', name: '서 있기' }, { id: 'wave', name: '손 흔들기' }, { id: 'laugh', name: '웃음' }, { id: 'heart', name: '하트' },
-  { id: 'yawn', name: '하품' }, { id: 'sleep', name: '잠' }, { id: 'cry', name: '울기' }, { id: 'angry', name: '화남' }, { id: 'dance', name: '춤' }, { id: 'jump', name: '점프' },
+  { id: 'none', name: '서 있기' },
+  ...CARD_POSE_NAMES.map(([id, name]): CardPose => ({ id, name, item: cardPoseItem(id) })),
 ];
 export const CARD_BADGE_MAX = 3;
 
@@ -77,13 +79,14 @@ export function pickedBadges(b: unknown): string[] {
 // 그 배경·테두리를 쓸 수 있는가 (own: 그 사람의 보관함, n: 그 사람의 업적 달성 수)
 export const bgUsable = (bg: CardBg, own: Own): boolean => !bg.item || owned(own, bg.item);
 export const frameUsable = (fr: CardFrame, own: Own, n: number): boolean => (!fr.item || owned(own, fr.item)) && (!fr.ach || n >= fr.ach);
+export const poseUsable = (ps: CardPose, own: Own): boolean => !ps.item || owned(own, ps.item);
 
 // 내가 고른 것 → 남에게 보일 카드. 쓸 수 없는 배경·테두리는 기본으로, 달성하지 못한 업적은 뱃지에서 뺀다
 export function cardOf(pick: CardPick | null | undefined, saved: Saved, own: Own): CardView {
   const n = countOf(saved);
-  const bg = cardBg(pick?.bg), fr = cardFrame(pick?.fr);
+  const bg = cardBg(pick?.bg), fr = cardFrame(pick?.fr), ps = cardPose(pick?.ps);
   const badges = pickedBadges(pick?.b).map((id) => topMark(id, saved)).filter((m): m is string => !!m);
-  return { bg: bgUsable(bg, own) ? bg.id : CARD_BGS[0].id, fr: frameUsable(fr, own, n) ? fr.id : CARD_FRAMES[0].id, ps: cardPose(pick?.ps).id, badges, n };
+  return { bg: bgUsable(bg, own) ? bg.id : CARD_BGS[0].id, fr: frameUsable(fr, own, n) ? fr.id : CARD_FRAMES[0].id, ps: poseUsable(ps, own) ? ps.id : CARD_POSES[0].id, badges, n };
 }
 // 접속 표시에 싣는 글자. 전부 기본이고 달성한 업적도 없으면 빈 글자 (싣지 않는다)
 export function encodeCard(v: CardView): string {
@@ -104,8 +107,8 @@ export function decodeCard(s: unknown): CardView {
 }
 // 보는 쪽이 한 번 더 거른다: 그 사람의 보관함에 없는 배경·테두리, 달성 수가 모자란 테두리는 기본으로 보인다
 export function cardAllowed(v: CardView, own: Own): CardView {
-  const bg = cardBg(v.bg), fr = cardFrame(v.fr);
-  return { ...v, bg: bgUsable(bg, own) ? bg.id : CARD_BGS[0].id, fr: frameUsable(fr, own, v.n) ? fr.id : CARD_FRAMES[0].id };
+  const bg = cardBg(v.bg), fr = cardFrame(v.fr), ps = cardPose(v.ps);
+  return { ...v, bg: bgUsable(bg, own) ? bg.id : CARD_BGS[0].id, fr: frameUsable(fr, own, v.n) ? fr.id : CARD_FRAMES[0].id, ps: poseUsable(ps, own) ? ps.id : CARD_POSES[0].id };
 }
 
 // 뱃지의 테두리 빛깔: 1 동 · 2 은 · 3 금 · 4 다이아. 단계가 오를수록 오르고, 그 업적의 마지막 단계는 적어도 금이다 (한 단계짜리도 금)

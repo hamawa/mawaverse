@@ -2,7 +2,7 @@ import { ref, get } from 'firebase/database';
 import { db } from '../firebase/app';
 import { el } from '../shared/util';
 import { modal, withCloseX, confirmModal, promptModal } from './ui';
-import { BUNDLES, SLOT_FISH, SHIELD_FISH, SHIELD_MAX, SLEEP_MS, CHOP_SWINGS, HOME_MAX_TIER, homeTier, nextTier, extraSlotsOf, slotItem, fmtWood, FURNITURE, FLOORS, FLOOR_WOOD, WALLS, GUEST_MAX, TROPHY_MIN_RARITY, PHOTO_FRAMES, PHOTO_EDGE, PHOTO_MAX_CHARS, furnitureOf, TURN_NAMES, TURN_ORDER, woodBonus } from '../shared/home';
+import { BUNDLES, SLOT_FISH, SHIELD_FISH, SHIELD_MAX, SLEEP_MS, CHOP_SWINGS, MAX_EXTRA_SLOTS, homeTier, nextTier, extraSlotsOf, slotItem, fmtWood, FURNITURE, FLOORS, FLOOR_WOOD, WALLS, GUEST_MAX, TROPHY_MIN_RARITY, PHOTO_FRAMES, PHOTO_EDGE, PHOTO_MAX_CHARS, furnitureOf, TURN_NAMES, TURN_ORDER, woodBonus } from '../shared/home';
 import { fishById, fmtSize, RARITY_NAME, type FishBookEntry } from '../shared/fish';
 import { winterFishById } from '../shared/winter';
 import { itemById, priceOf, fmtCoins, GOLD_COST, isXmasItem } from '../shared/shop';
@@ -40,7 +40,8 @@ export function openHome(w: World): void {
 
     if (next) {
       const paid = !next.item || w.wallet.owns(next.item);
-      const cost = `나무 ${n(next.wood)}개` + (next.item ? (paid ? ' (코인은 이미 냈어요)' : ` + ${fmtCoins(price(next.item))}`) : '');
+      const gold = next.item && !paid ? GOLD_COST[next.item] || 0 : 0; // 저택은 금덩이도 함께 든다
+      const cost = `나무 ${n(next.wood)}개` + (next.item ? (paid ? ' (코인은 이미 냈어요)' : ` + ${fmtCoins(price(next.item))}${gold ? ` + 금덩이 ${n(gold)}개` : ''}`) : '');
       body.append(title(t ? `다음 집: ${next.icon} ${next.name}` : `${next.icon} ${next.name} 짓기`));
       body.append(line(`${cost} · ${next.perk}`));
       body.append(row(
@@ -48,11 +49,11 @@ export function openHome(w: World): void {
           if (!(await confirmModal(`${next.name}${t ? '(으)로 올릴까요' : '을(를) 지을까요'}? ${cost} 듭니다.${h.inMine() ? ' 집 밖으로 나가서 짓습니다.' : ''}`))) return;
           const r = await h.build();
           if (r === 'ok') w.toast(`🎉 ${next.icon} ${next.name} 완성! 내 메뉴의 🏠 내 집에서 들어갈 수 있어요.`);
-          else w.toast(r === 'wood' ? '나무가 모자랍니다.' : r === 'coins' ? '코인이 모자랍니다.' : '짓지 못했습니다. 잠시 후 다시 시도하세요.', true);
+          else w.toast(r === 'wood' ? '나무가 모자랍니다.' : r === 'coins' ? '코인이 모자랍니다.' : r === 'gold' ? '금덩이가 모자랍니다. 금광에서 캘 수 있어요.' : '짓지 못했습니다. 잠시 후 다시 시도하세요.', true);
         }, h.wood >= next.wood, true),
-        line(`나무 ${n(Math.min(h.wood, next.wood))}/${n(next.wood)}`, true),
+        line(`나무 ${n(Math.min(h.wood, next.wood))}/${n(next.wood)}${gold ? ` · 금덩이 ${n(Math.min(w.wallet.gold, gold))}/${n(gold)}` : ''}`, true),
       ));
-    } else body.append(line('🧱 벽돌집까지 다 지었어요.', true));
+    } else body.append(line('🏰 저택까지 다 지었어요.', true));
 
     if (!t) return;
     body.append(title('🚪 드나들기'));
@@ -80,7 +81,7 @@ export function openHome(w: World): void {
         if (r === 'ok') w.toast(`📦 창고가 ${h.slots + 1}칸이 됐어요.`);
         else w.toast(r === 'coins' ? '코인이 모자랍니다.' : '늘리지 못했습니다. 잠시 후 다시 시도하세요.', true);
       })));
-    } else body.append(line(t.tier < HOME_MAX_TIER ? '칸은 여기까지예요. 다음 집으로 올리면 더 늘릴 수 있어요.' : '칸을 전부 늘렸어요.', true));
+    } else body.append(line(extraSlotsOf(h.data) < MAX_EXTRA_SLOTS ? '칸은 여기까지예요. 다음 집으로 올리면 더 늘릴 수 있어요.' : '칸을 전부 늘렸어요.', true));
     for (const b of BUNDLES) {
       body.append(row(
         btn(`${n(b.n)}마리 팔기 → ${fmtCoins(b.price)}`, async () => {

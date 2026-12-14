@@ -6,10 +6,10 @@ import { serverNow } from '../firebase/db';
 import { dirVec } from './area';
 import { objectAt, O_FARM_PLOT } from './map';
 import { homeOwnerOf, isHomeMapId } from '../shared/maps';
-import { tierOf, HOME_MAX_TIER } from '../shared/home';
+import { tierOf } from '../shared/home';
 import {
   type FarmData, type CropDef, type PlantBlock, type PlotAction, type WorkKind, WORK_MS, WORK_SLACK_MS,
-  pointsOf, expansionsOf, plotSpots, plotAtTile, plotView, plantBlock, plotAction, harvestReward, nextExpansion, plotUsable,
+  pointsOf, expansionsOf, PLOT_EXPAND_COSTS, plotSpots, plotAtTile, plotView, plantBlock, plotAction, harvestReward, nextExpansion, plotUsable,
   PET_PLOT_XP, PET_PLOT_FEE, petTendOf, petCollect, tendingPets, masteryOf, fmtLeft,
 } from '../shared/farm';
 import { PET_IDS } from '../shared/shop';
@@ -276,12 +276,12 @@ export class FarmMgr {
     });
     return ok ? { ...r, name: v.crop.name, icon: v.crop.icon } : null;
   }
-  // 밭 늘리기 (벽돌집만): 지갑 c 가 값만큼 줄고 xn 이 +1 인 쓰기 한 번. 지갑이 줄기만 하는 쓰기는 지갑 규칙이 받고(금고 넣기와 같다), 값이 정확한지는 farms/xn 규칙이 본다.
+  // 밭 늘리기 (벽돌집부터. 4·5번째는 저택): 지갑 c 가 값만큼 줄고 xn 이 +1 인 쓰기 한 번. 지갑이 줄기만 하는 쓰기는 지갑 규칙이 받고(금고 넣기와 같다), 값이 정확한지는 farms/xn 규칙이 본다.
   // 코인이 모자라면 지갑 c 가 음수가 되어 쓰기 전체가 거부된다
   async expand(): Promise<ExpandResult> {
     if (!this.home.inMine()) return 'fail';
     const next = nextExpansion(this.home.tier, this.data);
-    if (!next) return this.home.tier >= HOME_MAX_TIER ? 'max' : 'tier';
+    if (!next) return expansionsOf(this.data) >= PLOT_EXPAND_COSTS.length ? 'max' : 'tier';
     if (this.w.wallet.balance < next.cost) return 'coins';
     return (await this.write({ [`wallet/${this.w.uid}/c`]: increment(-next.cost), [this.path('xn')]: expansionsOf(this.data) + 1 })) ? 'ok' : 'fail';
   }
