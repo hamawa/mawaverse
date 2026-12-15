@@ -933,7 +933,10 @@ await expect('게시판: 일반 사용자가 패치 노트 알림 칸 읽기', '
   await expect('집: 시각 없이 나무 늘리기', 'deny', () => ok.ref(H).update({ w: 11 }));
   await expect('집: 남의 나무 늘리기', 'deny', () => other.ref(H).update({ w: 12, wa: SV }));
   await expect('집: 대기 중인 계정이 나무 캐기', 'deny', () => pend.ref('homes/PEND').update({ w: 1, wa: SV }));
-  await expect('집: 나무 2001개', 'deny', () => root.ref(H).set({ w: 2000, wa: 1 }).then(() => ok.ref(H).update({ w: 2001, wa: SV })));
+  // 들 수 있는 나무 (2026-12-15: 2,000 → 99,999)
+  await expect('집: 나무 2,000개를 넘겨 캐기', 'allow', () => root.ref(H).set({ w: 2000, wa: 1 }).then(() => ok.ref(H).update({ w: 2002, wa: SV })));
+  await expect('집: 나무 99,999개까지 캐기', 'allow', () => root.ref(H).set({ w: 99998, wa: 1 }).then(() => ok.ref(H).update({ w: 99999, wa: SV })));
+  await expect('집: 나무 100,000개', 'deny', () => root.ref(H).set({ w: 99999, wa: 1 }).then(() => ok.ref(H).update({ w: 100000, wa: SV })));
   // 짓기
   await root.ref(H).set({ w: 10, wa: 1 });
   await expect('집: 나무 10개로 초가집', 'deny', () => ok.ref(H).update({ t: 1, w: 0 }));

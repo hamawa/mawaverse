@@ -43,8 +43,9 @@ test('집 단계: 값이 오르고, 코인이 드는 단계는 보관함 품목�
   assert.equal(H.nextTier(null).tier, 1);
   assert.equal(H.nextTier({ t: 3 }).tier, 4);
   assert.equal(H.nextTier({ t: 4 }), null);
-  // 저택 (2026-12-14): 나무는 들 수 있는 최대치, 금덩이도 함께 든다 (gg 품목), 벽돌집의 기능은 벽돌집부터
-  assert.equal(H.HOME_TIERS[3].wood, H.WOOD_MAX);
+  // 저택 (2026-12-14): 나무 2,000개, 금덩이도 함께 든다 (gg 품목), 벽돌집의 기능은 벽돌집부터
+  assert.equal(H.HOME_TIERS[3].wood, 2000);
+  assert.ok(H.HOME_TIERS.every((t) => t.wood <= H.WOOD_MAX)); // 들 수 있는 것보다 많이 드는 집은 지을 수 없다
   assert.equal(H.HOME_TIERS[3].item, 'gghouse4');
   assert.equal(GOLD_COST.gghouse4, 1000);
   assert.deepEqual([H.HOME_MAX_TIER, H.HOME_SAFE_TIER], [4, 3]);
