@@ -260,6 +260,32 @@ test('규칙의 숫자가 화면의 숫자와 같다 (차례 80초 · 채팅 1.5
   assert.ok(blk.includes('+ 8000') && D.DRAW_END_MS > 8000);
 });
 
+test('폰에서 정답을 치는 동안: 키보드 위에 보이는 자리에 맞춘다 (2026-12-16 건의)', () => {
+  assert.deepEqual(D.typingBox(334, 380), { top: 334, height: 380 }, '아이폰: 화면이 위로 밀려 올라간 만큼 내려온다');
+  assert.deepEqual(D.typingBox(0, 412), { top: 0, height: 412 }, '밀리지 않는 기기');
+  assert.deepEqual(D.typingBox(100, 500, 257), { top: 257, height: 343 }, '위에 붙인 유튜브 창을 덮지 않는다');
+  assert.equal(D.typingBox(0, 412, 257), null, '남는 높이가 너무 낮으면 건드리지 않는다');
+  assert.equal(D.typingBox(0, D.TYPING_MIN_H - 1), null); assert.ok(D.typingBox(0, D.TYPING_MIN_H));
+  assert.equal(D.typingBox(NaN, 400), null);
+  const css = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8');
+  for (const s of ['body.mobile.draw-typing #app { top: var(--ty-top); bottom: auto; height: var(--ty-h); }', 'body.mobile.draw-typing #chat-log .msg:not(.dr):not(.w) { display: none; }']) assert.ok(css.includes(s), s);
+  const ui = readFileSync(new URL('../src/game/drawui.ts', import.meta.url), 'utf8');
+  assert.ok(/hide\(\): void \{[\s\S]*?this\.setTyping\(null\);[\s\S]*?remove\('in-casino', 'in-draw'\);/.test(ui), '판을 닫으면 맞춘 것을 되돌린다');
+  assert.ok(ui.includes("if (this.h.draw.drawing()) { inp.blur(); this.setTyping(null); return; }"), '내가 그릴 차례가 되면 키보드를 닫는다');
+});
+test('그림방의 채팅은 밖의 채팅과 다른 종류로 채팅창에 들어간다 (2026-12-16 건의)', () => {
+  const { mgr, logs } = setup('me');
+  mgr.onGame(game({ d: 'a' }));
+  mgr.onChat('c1', { u: 'b', n: '나라', t: '사과', i: -1, ts: FB.now });
+  const said = logs.find((e) => e.from === '나라');
+  assert.deepEqual([said.channel, said.text], ['dr', '사과']);
+  assert.ok(logs.some((e) => e.channel === 'dr' && e.from === '' && e.text.includes('차례')), '진행 안내도 같은 종류다');
+  assert.ok(logs.every((e) => e.channel === 'dr'));
+  const hud = readFileSync(new URL('../src/game/ui.ts', import.meta.url), 'utf8'), css = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8');
+  assert.ok(hud.includes("else if (e.channel === 'dr') prefix = '🎨 ';"));
+  assert.ok(css.includes('#chat-log .msg.dr { color:') && css.includes('body.in-draw #chat-log .msg.near'), '방 채팅은 다른 빛깔, 밖의 채팅은 흐리게');
+});
+
 // ---------- 진행기 (Firebase 를 가짜로 바꿔 돌린다) ----------
 const { DrawMgr } = await import('../src/game/draw.ts');
 const FB = globalThis.__fb;

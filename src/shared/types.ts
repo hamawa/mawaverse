@@ -23,6 +23,7 @@ export interface UserProfile {
   ach?: Record<string, boolean>;   // 업적 수첩의 달성 표시 (2026-12-07. 표시 id → true. shared/achieve.ts)
   card?: CardPick | null;          // 프로필 카드에 고른 것 (2026-12-14. 배경·테두리·표정·대표 업적. shared/card.ts)
   sold?: SoldMark | null;          // 캔 것 팔기의 오늘 판 수 (2026-12-14. d 한국 날짜의 0시 · g 금덩이 · w 나무. shared/sell.ts)
+  wc?: number;                     // 지금까지 캔 나무 (2026-12-16. 나무꾼·환경파괴범 칭호의 조건. home.ts 가 나무를 받는 쓰기에 같이 올린다. 처음 값은 shared/home.ts woodPast)
   snowBrokenAt?: number;           // 눈사람을 마지막으로 부순 서버 시각 (벌칙 SNOW_PENALTY_MS. 쓰기는 규칙이 now 와 같을 때만 받는다)
 }
 
@@ -83,7 +84,7 @@ export interface PlayerState {
   gb?: number | null;   // 빠따에 맞아 방어(갑옷·펫)가 깨진 상태: 풀리는 서버 시각. 이 시각까지는 누구의 밀치기·말랑이·끌기도 통한다
 }
 
-export type Channel = 'near' | 'all' | 'w' | 'sys' | 'notice' | 'g'; // g: 마피아 유령 채팅. (파티 채팅 'p' 는 2026-11-10 파티 기능과 함께 삭제)
+export type Channel = 'near' | 'all' | 'w' | 'sys' | 'notice' | 'g' | 'dr'; // g: 마피아 유령 채팅. dr: 그림방 안의 채팅과 진행 안내 (2026-12-16 건의: 밖의 채팅과 구별되게. 화면에서만 쓰는 값이다). (파티 채팅 'p' 는 2026-11-10 파티 기능과 함께 삭제)
 
 export interface ChatMsg { u: string; n: string; t: string; c: 'near' | 'all'; x: number; y: number; ts: number; m?: string } // m: 보낸 맵 (없으면 기본 맵)
 export interface WhisperMsg { f: string; fn: string; t: string; ts: number; x: number; y: number }

@@ -1246,8 +1246,10 @@ test('칭호: 재미 칭호 22개는 3만, 달성 칭호 2개는 조건이 있�
   for (const name of ['핑크공주', '동네 개', '마을 거지', '마을 도둑놈', '마을 카사노바', '마을 졸부', '알콜중독', '골목대장', '귀염둥이', '마을 인싸', '마을 아싸', '마을 관종', '동네 바보', '소비요정', '돈미새', '노예', '될놈될', '인생역전', '인생여전', '소녀가장', '소년가장']) assert.ok(fun.some((t) => t.name === name), name);
   // 달성 칭호: 조건이 있는 것은 칭호 목록에 있고, 낚시·채집 하나씩
   // 업적 수첩의 달성 수로 여는 칭호 셋이 더 있다 (2026-12-07. 개수 대조는 tests/achieve.test.mjs)
-  assert.deepEqual(Object.keys(TITLE_NEEDS).sort(), ['tt-ach1', 'tt-ach2', 'tt-ach3', 'tt-fisher', 'tt-netter']);
-  for (const [id, need] of Object.entries(TITLE_NEEDS)) { assert.ok(ids.includes(id), id); assert.ok(need.unit, id); assert.ok(need.what === 'ach' ? need.n >= 1 : need.n >= 100000 && ['fish', 'bug'].includes(need.what), id); }
+  // 나무를 많이 캔 사람의 칭호 둘 (2026-12-16)
+  assert.deepEqual(Object.keys(TITLE_NEEDS).sort(), ['tt-ach1', 'tt-ach2', 'tt-ach3', 'tt-ecocide', 'tt-fisher', 'tt-logger', 'tt-netter']);
+  for (const [id, name, n] of [['tt-logger', '나무꾼', 5000], ['tt-ecocide', '환경파괴범', 30000]]) { const t = itemById(id); assert.deepEqual([t.name, t.price, TITLE_NEEDS[id].what, TITLE_NEEDS[id].n], [name, 1000, 'wood', n]); assert.ok(t.desc.includes(`${n.toLocaleString('ko-KR')}개`), '설명의 숫자가 조건과 같다'); }
+  for (const [id, need] of Object.entries(TITLE_NEEDS)) { assert.ok(ids.includes(id), id); assert.ok(need.unit, id); assert.ok(need.what === 'ach' ? need.n >= 1 : need.what === 'wood' ? need.n >= 5000 : need.n >= 100000 && ['fish', 'bug'].includes(need.what), id); }
   assert.deepEqual([TITLE_NEEDS['tt-fisher'].what, TITLE_NEEDS['tt-netter'].what], ['fish', 'bug']);
   const cos = readFileSync(new URL('../src/game/cosmetics.ts', import.meta.url), 'utf8');
   for (const s of ["it.id === 'tt-pink'", 'TITLE_NEEDS[it.id]']) assert.ok(cos.includes(s), s);

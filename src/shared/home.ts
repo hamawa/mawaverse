@@ -57,6 +57,15 @@ export const WOOD_MAX = 99999;      // 들고 있을 수 있는 나무 (규칙 h
 // pick: 곡괭이 단계. 단계의 절반만큼 더 나온다 (2026-11-19, 건의 반영: 금광의 금덩이와 같은 식. 10단계면 한 번에 6~7개)
 export function woodBonus(pick: number): number { return Math.max(0, Math.floor((pick || 0) / 2)); }
 export function rollWood(rand: () => number = Math.random, pick = 0): number { return (rand() < 0.5 ? 1 : 2) + woodBonus(pick); }
+// 지금까지 캔 나무 (2026-12-16, 건의 반영: 나무를 많이 캔 사람의 칭호). 세는 칸은 내 프로필의 wc 이고, 나무를 받는 쓰기마다 같이 는다.
+// 세기 시작하기 전의 기록은 없다. 그래서 처음 한 번은 남아 있는 것으로 어림한 값(적어도 이만큼은 캤다)을 적는다:
+// 지금 가진 나무 + 집을 짓는 데 든 나무 + 나무로 만든 가구. 바닥·모닥불·트리에 쓴 것과 판 것은 남은 기록이 없어 못 센다
+export function woodPast(h: HomeData | null | undefined): number {
+  const tier = tierOf(h);
+  const built = HOME_TIERS.reduce((s, t) => s + (t.tier <= tier ? t.wood : 0), 0);
+  const made = FURNITURE.reduce((s, f) => s + (h?.fu?.[String(f.o)] === true ? f.wood : 0), 0);
+  return woodOf(h) + built + made;
+}
 
 // ---- 창고 ----
 export const SLOT_FISH = 100;       // 한 칸에 들어가는 물고기

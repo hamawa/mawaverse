@@ -30,7 +30,7 @@ export interface ShopHost {
   sell?: SellMgr;                                                      // 캔 것 팔기: 금덩이·나무를 코인으로 (2026-12-14. shared/sell.ts)
   kick?: { on: () => boolean; set: (on: boolean) => void; points?: () => number };             // 날라차기 장착 (배우는 값 없음. 쓸 때마다 드는 값만 보여 준다)
   previewFx?: (id: string) => void;                                  // 이펙트를 잠깐 입혀 본다 (2026-11-19 건의. 내 화면에만)
-  catchTotals?: () => Promise<{ fish: number; bug: number; ach: number }>;          // 내 누적 낚시·채집 마릿수 (달성 칭호의 조건. 2026-11-25)
+  catchTotals?: () => Promise<{ fish: number; bug: number; ach: number; wood: number }>; // 내 누적 낚시·채집 마릿수와 캔 나무 (달성 칭호의 조건. 2026-11-25)
 }
 
 // 선물 받을 사람 고르기 (2026-11-09): 접속 중인 사람 목록 + 아이디 입력, 메시지(선택)
@@ -161,7 +161,7 @@ export function openShop(h: ShopHost): void {
   }
   const prices = h.config.prices;
   // 달성 칭호 (2026-11-25): 조건은 내 누적 마릿수다. 칭호 탭을 처음 열 때 한 번 읽는다 (못 읽으면 잠긴 채로 둔다)
-  let totals: { fish: number; bug: number; ach: number } | null = null, totalsAsked = false;
+  let totals: { fish: number; bug: number; ach: number; wood: number } | null = null, totalsAsked = false;
 
   // 🎁 선물 버튼: 보관함 품목(모자·이름표·이펙트·장비·낚싯대·잠자리채)은 남에게 사 줄 수 있다 (2026-11-09)
   const giftBtn = (item: ShopItem, price: number) => {

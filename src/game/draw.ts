@@ -57,7 +57,7 @@ export class DrawMgr {
   private emit(): void { this.listeners.forEach((f) => f()); }
   private emitOp(op: DrawOp | null): void { this.opListeners.forEach((f) => f(op)); }
   private key(g: DrawGame | null = this.game): string { return g ? `${g.id}:${g.n}` : ''; }
-  private log(text: string): void { this.w.events.emit('log', { channel: 'sys', from: '', text, ts: serverNow() }); }
+  private log(text: string): void { this.w.events.emit('log', { channel: 'dr', from: '', text, ts: serverNow() }); } // 방 채팅과 같은 종류: 채팅창에서 밖의 글과 구별된다
   private nick(uid: string): string { return this.players[uid]?.n || this.w.nickOf(uid) || '?'; }
 
   // ---- 화면이 묻는 것 ----
@@ -283,7 +283,7 @@ export class DrawMgr {
   private onChat(key: string, c: DrawChat | null): void {
     if (!c || typeof c.t !== 'string') return;
     const w = this.w, me = w.uid;
-    w.events.emit('log', { channel: 'near', uid: c.u, from: c.n, text: c.t, ts: c.ts, self: c.u === me });
+    w.events.emit('log', { channel: 'dr', uid: c.u, from: c.n, text: c.t, ts: c.ts, self: c.u === me });
     w.setBubble(c.u, { text: c.t, kind: 'near', at: performance.now() });
     // 내가 그리는 중이면 판정한다: 제시어와 같은 글을 처음 쓴 참가자가 맞힌 사람이다
     const g = this.game;

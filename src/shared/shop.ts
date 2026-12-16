@@ -398,6 +398,9 @@ export const TITLES: ShopItem[] = [
   // 달성 칭호 (같은 날, 건의 반영): 조건(TITLE_NEEDS)을 채운 사람만 산다. 조건은 상점 화면이 지킨다 (크리스마스 한정과 같다: 규칙은 보통 구매로 본다). 선물할 수 없다
   { id: 'tt-fisher', kind: 'title', name: '강태공', price: 1000, icon: '🎣', desc: '낚시 30만 마리를 채운 사람만 달 수 있다.' },
   { id: 'tt-netter', kind: 'title', name: '잠자리채', price: 1000, icon: '🥅', desc: '채집 10만 마리를 채운 사람만 달 수 있다.' },
+  // 나무를 많이 캔 사람의 칭호 둘 (2026-12-16, 건의 반영). 세는 것은 프로필의 wc (shared/home.ts woodPast · home.ts writeWood)
+  { id: 'tt-logger', kind: 'title', name: '나무꾼', price: 1000, icon: '🌲', desc: '나무 5,000개를 캔 사람만 달 수 있다.' },
+  { id: 'tt-ecocide', kind: 'title', name: '환경파괴범', price: 1000, icon: '🪓', desc: '나무 30,000개를 캔 사람만 달 수 있다.' },
   // 업적 수첩의 달성 수로 여는 칭호 (2026-12-07, v83. 개수는 shared/achieve.ts ACH_TITLES 와 같다). 달성 칭호와 같은 길이다: 조건은 상점 화면이 지키고 선물할 수 없다
   { id: 'tt-ach1', kind: 'title', name: '모험가', price: 1000, icon: '🏅', desc: '업적 20개를 달성한 사람만 달 수 있다.' },
   { id: 'tt-ach2', kind: 'title', name: '만능 재주꾼', price: 1000, icon: '🏅', desc: '업적 40개를 달성한 사람만 달 수 있다.' },
@@ -526,9 +529,13 @@ export const isNewYearItem = (id: string): boolean => NEWYEAR_IDS.has(id);
 export const onSale = (id: string, xmas: boolean): boolean => xmas || !XMAS_IDS.has(id);
 // 달성 칭호의 조건 (2026-11-25): 내 도감의 누적 마릿수(fish/book·bug/book 의 c 를 더한 값)가 n 이상이어야 살 수 있다.
 // 건의는 낚시·채집 100만 마리였는데 그날 1등이 낚시 9.7만·채집 2.7만이었다(운영 3주 반): 가장 많이 하는 사람이 두 달쯤 뒤에 닿는 값으로 낮췄다
-export const TITLE_NEEDS: Record<string, { what: 'fish' | 'bug' | 'ach'; n: number; label: string; unit: string }> = {
+// 나무 칭호의 문턱 (2026-12-16): 그날 라이브에서 "적어도 이만큼은 캤다"의 최고가 4,223개였다 (25명. 1,000개를 넘은 사람 10명).
+// 나무꾼 5,000 = 곡괭이 10단계로 40분, 강화가 없으면 세 시간 남짓. 환경파괴범 30,000 = 하루 판매 한도(1,500개)를 스무 날 채우는 양
+export const TITLE_NEEDS: Record<string, { what: 'fish' | 'bug' | 'ach' | 'wood'; n: number; label: string; unit: string }> = {
   'tt-fisher': { what: 'fish', n: 300000, label: '낚시', unit: '마리' },
   'tt-netter': { what: 'bug', n: 100000, label: '채집', unit: '마리' },
+  'tt-logger': { what: 'wood', n: 5000, label: '캔 나무', unit: '개' },
+  'tt-ecocide': { what: 'wood', n: 30000, label: '캔 나무', unit: '개' },
   'tt-ach1': { what: 'ach', n: 20, label: '업적', unit: '개' }, // 업적 수첩의 달성 수 (2026-12-07. shared/achieve.ts ACH_TITLES)
   'tt-ach2': { what: 'ach', n: 40, label: '업적', unit: '개' },
   'tt-ach3': { what: 'ach', n: 60, label: '업적', unit: '개' },

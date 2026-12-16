@@ -76,3 +76,16 @@ test('음식 캐릭터 둘째 묶음: 종마다 그림이 따로 있다 (모르�
   }
   assert.ok(plain.length > 0);
 });
+
+test('귤·오렌지 (2026-12-16): 모든 방향·걸음·포즈를 그리고, 눈은 앞·옆에만, 둘이 서로 다르고 기본 그림이 아니다', () => {
+  const two = ['x100', 'x101'].map((id) => presetById(id));
+  assert.deepEqual(two.map((p) => p.name), ['귤', '오렌지']);
+  for (const p of two) {
+    assert.ok(p.id.length <= 8, '규칙의 외모 칸은 8자까지다');
+    for (const dir of [0, 1, 3]) for (let frame = 0; frame < 4; frame++) for (const pose of POSES) assert.ok(filled(drawCreature(p.params, dir, frame, pose)) > 120, `${p.name} ${dir}/${frame}/${pose}`);
+    assert.ok(drawCreature(p.params, 0, 0, 'none').data.includes('#222') && drawCreature(p.params, 1, 0, 'none').data.includes('#222'), `${p.name}: 앞·옆에 눈`);
+    assert.ok(!drawCreature(p.params, 3, 0, 'none').data.includes('#222'), `${p.name}: 뒤에는 눈이 없다`);
+    assert.notEqual(sig(drawCreature(p.params, 0, 0, 'none')), sig(drawCreature({ ...p.params, species: '-' }, 0, 0, 'none')));
+  }
+  assert.notEqual(sig(drawCreature(two[0].params, 0, 0, 'none')), sig(drawCreature({ ...two[1].params, c1: two[0].params.c1, c2: two[0].params.c2, c3: two[0].params.c3 }, 0, 0, 'none')), '빛깔만 다른 같은 그림이 아니다');
+});

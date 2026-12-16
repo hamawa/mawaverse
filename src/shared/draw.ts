@@ -185,6 +185,17 @@ export const DRAW_WIDTH_NAMES = ['가는 선', '보통 선', '굵은 선'] as co
 // 점의 크기는 화면에 그어질 굵기와 같다 (scale = 그림판의 화면 너비 / PAD_W). 어느 바탕에서나 보이게 점 둘레에 흰 테와 어두운 테를 두르고,
 // 가는 붓은 점이 작아서 네 방향에 짧은 눈금을 더한다. 그림은 한 변이 홀수인 정사각형이고 가운데 칸(hot)이 누르는 자리다.
 // 브라우저는 128px 보다 큰 커서 그림을 받지 않는다: 넘으면 null 을 돌려주고, 그때 화면은 CSS 의 십자 커서를 그대로 쓴다
+// ---- 폰에서 정답을 치는 동안 (2026-12-16 건의: 키보드를 열면 그림이 안 보인다) ----
+// 폰의 키보드는 페이지를 줄이지 않고 덮거나 위로 밀어 올린다. 그래서 화면 맨 위에 있는 그림판이 밖으로 나갔다.
+// 채팅칸에 글을 치는 동안에는 게임 화면을 "키보드 위에 실제로 보이는 자리"(visualViewport)에 맞춘다. 돌려주는 것: 그 자리의 위쪽 끝과 높이 (CSS px).
+// top: 보이는 자리의 위쪽 끝 · height: 그 높이 · dock: 위에 붙여 둔 유튜브 창의 높이 (그 위로는 올라가지 않는다). 남는 높이가 너무 낮으면 null (전처럼 둔다)
+export const TYPING_MIN_H = 210;
+export function typingBox(top: number, height: number, dock = 0): { top: number; height: number } | null {
+  if (![top, height, dock].every((v) => Number.isFinite(v))) return null;
+  const t = Math.max(0, Math.round(Math.max(top, dock))), h = Math.round(top + height) - t;
+  return h >= TYPING_MIN_H ? { top: t, height: h } : null;
+}
+
 export const CURSOR_RING = 3;        // 점 바깥의 테 (흰 테 2 + 어두운 테 1)
 export const CURSOR_TICK_GAP = 2;    // 테와 눈금 사이
 export const CURSOR_TICK_LEN = 5;    // 눈금의 길이

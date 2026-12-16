@@ -92,7 +92,7 @@ import { PHOTO_COUNT_FROM, PHOTO_COUNT_MS } from '../shared/photo';
 import { fireworkLevel, fireworkBursts, newYearCount, newYearGreeting, FW_RISE_MS } from '../shared/newyear';
 import { ACH_TOTAL } from '../shared/achieve';
 import { rainLevel } from '../shared/weather';
-import { snowSeason, treeLook, xmasSeason, type TreeLook } from '../shared/season';
+import { snowSeason, treeLook, xmasSeason, arborDay, type TreeLook } from '../shared/season';
 import { dayTint, isNight, kstMinuteOfDay, type DayTint } from '../shared/daylight';
 import { HomePets, ownedPets, type RoamPet } from './homepets';
 import { wakeLockSupported, wakeLockOn, setWakeLock, startWakeLock } from './wakelock';
@@ -1569,7 +1569,7 @@ export class World implements WorldCtx {
     const pa = this.photoAhead();
     if (pa) return { x: pa.x, y: 0, text: 'F 사진 보기', kind: 'photo' };
     const tree = this.home.chopTarget();
-    if (tree) return { x: tree.x, y: tree.y, text: `F 나무 캐기 (${CHOP_SWINGS}번)`, kind: 'chop' };
+    if (tree) return { x: tree.x, y: tree.y, text: arborDay(serverNow()) ? '🌱 오늘은 식목일' : `F 나무 캐기 (${CHOP_SWINGS}번)`, kind: 'chop' };
     const seat = this.seatAhead();
     if (seat) return { x: seat.x, y: seat.y, text: 'F 앉기', kind: 'sit' };
     return null;
@@ -2149,7 +2149,7 @@ export class World implements WorldCtx {
       catchTotals: async () => {
         const sum = async (path: string): Promise<number> => Object.values(((await get(ref(db, path))).val() as Record<string, { c?: number }> | null) || {}).reduce((s, e) => s + (e?.c || 0), 0);
         const [fish, bug] = await Promise.all([sum(`fish/book/${this.uid}`), sum(`bug/book/${this.uid}`)]);
-        return { fish, bug, ach: this.ach.count() };
+        return { fish, bug, ach: this.ach.count(), wood: this.home.woodTotal };
       },
       // 선물 받을 사람을 아이디로 찾기: ids/{키} → uid → 닉네임
       lookupId: async (id) => {

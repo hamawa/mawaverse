@@ -6,7 +6,7 @@ import { el } from '../shared/util';
 import { confirmModal } from './ui';
 import {
   PAD_W, PAD_H, DRAW_COLORS, DRAW_ERASER, DRAW_PAPER, DRAW_WIDTHS, DRAW_MIN, DRAW_TURN_MS, DRAW_NOBODY, DRAW_PTS_GUESS, DRAW_PTS_DRAW,
-  drawRank, liveOps, strokeColor, strokeWidth, brushCursor, CURSOR_RING, CURSOR_TICK_GAP, CURSOR_TICK_LEN, DRAW_WIDTH_NAMES, type DrawOp,
+  drawRank, liveOps, typingBox, strokeColor, strokeWidth, brushCursor, CURSOR_RING, CURSOR_TICK_GAP, CURSOR_TICK_LEN, DRAW_WIDTH_NAMES, type DrawOp,
 } from '../shared/draw';
 import type { DrawMgr } from './draw';
 
@@ -28,6 +28,7 @@ export class DrawPanel {
   private width = 1;
   private curSig = '';                              // 지금 입혀 둔 마우스 커서 (색·굵기·그림판 너비)
   private curCv: HTMLCanvasElement | null = null;   // 커서 그림을 만드는 작은 캔버스
+  private typingSig = '';                           // 폰에서 정답을 치는 동안 맞춰 둔 자리 (빈 글 = 안 맞춤)
   private cur: { id: number; pts: number[]; sent: number; at: number; c: number; w: number } | null = null; // 긋는 중인 획 (sent: 보낸 점까지의 자리. c·w: 시작할 때의 색·굵기)
   constructor(private h: DrawHost) {}
 
@@ -61,6 +62,10 @@ export class DrawPanel {
     this.offs.push(this.h.draw.listen(() => this.sync()));
     this.offs.push(this.h.draw.onOps((op) => { if (op && op.k === 'p') this.drawSeg(op); else this.redraw(); }));
     this.timer = window.setInterval(() => this.tick(), 250);
+    // 폰: 채팅칸을 열고 닫을 때, 키보드가 올라오고 내려갈 때 다시 맞춘다 (tick 도 0.25초마다 본다: 알림이 안 오는 기기)
+    document.body.classList.add('in-draw');
+    const inp = document.getElementById('chat-input'), vv = window.visualViewport, fit = (): void => this.syncTyping();
+    for (const [t, ev] of [[inp, 'focus'], [inp, 'blur'], [vv, 'resize'], [vv, 'scroll']] as const) { t?.addEventListener(ev, fit); this.offs.push(() => t?.removeEventListener(ev, fit)); }
     this.redraw();
     this.sync();
   }
@@ -71,7 +76,30 @@ export class DrawPanel {
     this.offs = [];
     this.h.draw.close();
     this.root.remove(); this.root = null; this.cur = null;
-    document.body.classList.remove('in-casino');
+    this.setTyping(null);
+    document.body.classList.remove('in-casino', 'in-draw');
+  }
+
+  // ---- 폰에서 정답을 치는 동안 (2026-12-16 건의) ----
+  // 키보드 위에 보이는 자리에 게임 화면(#app)을 맞추고, 판은 제시어 줄 · 그림판 · 채팅 두 줄 · 입력칸만 남긴다 (styles.css 의 body.draw-typing).
+  // 내가 그릴 차례가 되면 키보드를 닫는다: 그리는 동안에는 채팅을 칠 수 없고 도구가 보여야 한다
+  private syncTyping(): void {
+    if (!this.root || !document.body.classList.contains('mobile')) return;
+    const inp = document.getElementById('chat-input'), vv = window.visualViewport;
+    if (!inp || !vv || document.activeElement !== inp) { this.setTyping(null); return; }
+    if (this.h.draw.drawing()) { inp.blur(); this.setTyping(null); return; }
+    const dock = document.body.classList.contains('dj-dock') ? parseFloat(document.body.style.getPropertyValue('--dj-dock')) || 0 : 0;
+    this.setTyping(typingBox(vv.offsetTop, vv.height, dock));
+  }
+  private setTyping(box: { top: number; height: number } | null): void {
+    const sig = box ? `${box.top}|${box.height}` : '';
+    if (sig === this.typingSig) return;
+    this.typingSig = sig;
+    const b = document.body, log = document.getElementById('chat-log');
+    b.classList.toggle('draw-typing', !!box);
+    if (box) { b.style.setProperty('--ty-top', `${box.top}px`); b.style.setProperty('--ty-h', `${box.height}px`); }
+    else { b.style.removeProperty('--ty-top'); b.style.removeProperty('--ty-h'); }
+    if (log) log.scrollTop = log.scrollHeight; // 채팅창의 높이가 달라졌다: 맨 아래(가장 새 글)를 보여 준다
   }
 
   // 내용이 달라졌을 때만 그 칸을 다시 그린다 (누르던 단추가 사라지지 않게)
@@ -180,6 +208,7 @@ export class DrawPanel {
     this.parts.time.classList.toggle('hurry', playing && left <= 10000);
     this.parts.bar.style.width = playing ? `${Math.max(0, Math.min(100, (left / DRAW_TURN_MS) * 100))}%` : '0%';
     this.syncCursor();
+    this.syncTyping();
     if (this.cur && performance.now() - this.cur.at >= FLUSH_MS) this.flush(false);
   }
 

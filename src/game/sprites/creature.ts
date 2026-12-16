@@ -626,6 +626,27 @@ export function drawCreature(p: CreatureParams, dir: Dir, frame: number, pose: P
       feet(shade(c1, -0.4));
       break;
     }
+    case 'tangerine': {
+      // 귤: 위아래가 눌린 동글납작한 몸, 별 모양 초록 꼭지, 껍질의 잔점
+      b.ellipse(12, hy + 19, 11, 8.5, c1);
+      dots([[4, hy + 16], [3, hy + 20], [6, hy + 24], [10, hy + 26], [15, hy + 25], [19, hy + 23], [20, hy + 18], [18, hy + 14], [8, hy + 13]], shade(c1, -0.12));
+      tint(6, hy + 14, 1.8, 1.2, c1l);
+      row(hy + 10, 4, c2); row(hy + 11, 2, c2); dots([[7, hy + 11], [16, hy + 11], [9, hy + 12], [14, hy + 12]], c2); b.rect(11, hy + 8, 2, 2, c3);
+      face(hy + 16, shade(c1, -0.55));
+      feet(shade(c1, -0.3));
+      break;
+    }
+    case 'orange': {
+      // 오렌지: 공처럼 동그란 몸, 짧은 꼭지와 큰 잎 하나, 껍질의 잔점
+      b.circle(12, hy + 18, 10.5, c1);
+      dots([[5, hy + 14], [3, hy + 19], [5, hy + 24], [9, hy + 27], [14, hy + 27], [18, hy + 24], [20, hy + 19], [19, hy + 14], [15, hy + 10]], shade(c1, -0.14));
+      tint(7, hy + 12, 1.6, 1.6, c1l);
+      b.rect(11, hy + 5, 2, 3, c3); row(hy + 8, 3, shade(c1, -0.12));
+      b.hline(14, hy + 3, 4, c2); b.hline(13, hy + 4, 7, c2); b.hline(13, hy + 5, 7, c2); b.hline(14, hy + 6, 5, c2); dots([[14, hy + 5], [15, hy + 5], [16, hy + 4], [17, hy + 4]], shade(c2, 0.3));
+      face(hy + 16, shade(c1, -0.55));
+      feet(shade(c1, -0.35));
+      break;
+    }
     case 'hamster': {
       // 2026-11-16 건의 반영. c1 털 · c2 볼주머니·배 · c3 귀 안쪽·발. 볼이 머리보다 살짝 넓어 통통해 보인다
       headBody(); feet(c3);

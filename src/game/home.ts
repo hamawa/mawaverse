@@ -7,9 +7,10 @@ import { homeMapId, homeOwnerOf, isHomeMapId } from '../shared/maps';
 import {
   type HomeData, type Bundle, HOME_SAFE_TIER, homeTier, tierOf, nextTier, woodOf, fishOf, slotsOf, capacityOf, extraSlotsOf, shieldOf,
   CHOP_MS, CHOP_SWINGS, WOOD_MAX, rollWood, slotItem, STORE_FLUSH_MS, STORE_MAX, SLEEP_MS, SHIELD_FISH, SHIELD_MAX, fmtWood,
-  furnitureOf, floorsFor, FLOOR_WOOD, decoList, posKey,
+  woodPast, furnitureOf, floorsFor, FLOOR_WOOD, decoList, posKey,
 } from '../shared/home';
 import { itemById, priceOf } from '../shared/shop';
+import { arborDay } from '../shared/season';
 import type { Net } from './net';
 import type { TreeMgr } from './trees';
 import type { WorldCtx } from './state';
@@ -40,6 +41,7 @@ export class HomeMgr {
   private flushing = false;
   private fullNoted = false;
   private shieldLocal: number | null = null;    // 방금 쓴 든든함 (서버 값이 돌아오기 전에 또 맞아도 두 번 쓰지 않게)
+  private counted = false;                      // 캔 나무의 처음 값을 적었다 (프로필의 wc)
   private marks = '0|0';                        // 마지막으로 presence 에 실은 표시 (든든함|겨울잠)
   private mustLeave: string | null = null;      // 남의 집에서 나가야 하는 이유 (잠김·철거·다시 지음). 나갈 때까지 되풀이해 시도한다
   private busy = false;                         // 짓기·칸 늘리기·팔기 쓰기가 진행 중 (또 누른 것을 무시)
@@ -51,6 +53,8 @@ export class HomeMgr {
   start(): void {
     this.unsub = onValue(ref(db, `homes/${this.w.uid}`), (s) => {
       this.data = (s.val() as HomeData | null) || null;
+      // 캔 나무를 세기 시작한다 (처음 한 번. 그 전에 캔 것은 남아 있는 것으로 어림한다: shared/home.ts woodPast)
+      if (typeof this.w.profile.wc !== 'number' && !this.counted) { this.counted = true; void set(ref(db, `users/${this.w.uid}/wc`), woodPast(this.data)).catch(() => {}); }
       this.shieldLocal = null;
       if (capacityOf(this.data) - fishOf(this.data) > 0) this.fullNoted = false;
       this.syncMarks();
@@ -70,6 +74,7 @@ export class HomeMgr {
 
   get tier(): number { return tierOf(this.data); }
   get wood(): number { return woodOf(this.data); }
+  get woodTotal(): number { const n = this.w.profile.wc; return typeof n === 'number' ? n : woodPast(this.data); } // 지금까지 캔 나무 (칭호의 조건)
   get fish(): number { return fishOf(this.data); }
   get slots(): number { return slotsOf(this.data); }
   get capacity(): number { return capacityOf(this.data); }
@@ -146,6 +151,7 @@ export class HomeMgr {
   beginChop(): boolean {
     const t = this.chop ? null : this.chopTarget();
     if (!t) return false;
+    if (arborDay(serverNow())) { this.w.toast('🌱 오늘은 식목일이라 나무를 캘 수 없어요. 내일 다시 오세요!', true); return false; } // 2026-12-16 건의
     const me = this.w.me, now = performance.now();
     this.chop = { x: me.x, y: me.y, tx: t.x, ty: t.y, mapId: this.w.mapId, left: CHOP_SWINGS, done: 0, gained: 0, start: now, until: now + CHOP_MS, saving: false };
     sfx('chop');
@@ -168,9 +174,10 @@ export class HomeMgr {
   // mark: 이 나무의 첫 도끼질. 나무를 받으면서 그 나무를 벤 것으로 적는다 (한 번의 쓰기. 누가 먼저 벴으면 통째로 거부된다)
   private async writeWood(n: number, mark?: { x: number; y: number }): Promise<boolean> {
     const p = `homes/${this.w.uid}`;
-    if (!mark) { try { await update(ref(db, p), { w: increment(n), wa: serverTimestamp() }); return true; } catch { return false; } }
+    const got = { [`${p}/w`]: increment(n), [`${p}/wa`]: serverTimestamp(), [`users/${this.w.uid}/wc`]: increment(n) }; // wc: 지금까지 캔 나무 (칭호의 조건). 같은 쓰기라 나무를 못 받으면 세지도 않는다
+    if (!mark) { try { await update(ref(db), got); return true; } catch { return false; } }
     const before = this.h.trees.cutAt(mark.x, mark.y);
-    try { await update(ref(db), { [`${p}/w`]: increment(n), [`${p}/wa`]: serverTimestamp(), ...this.h.trees.markUpdate(mark.x, mark.y) }); return true; }
+    try { await update(ref(db), { ...got, ...this.h.trees.markUpdate(mark.x, mark.y) }); return true; }
     catch { this.h.trees.unmark(mark.x, mark.y, before); return false; }
   }
   private async finishChop(c: Chop): Promise<void> {

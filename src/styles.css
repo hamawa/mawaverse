@@ -155,6 +155,26 @@ body.mobile #casino.draw .dtools .row { margin-top: 6px; }
 body.mobile #casino.draw .dtools .btn { padding: 5px 8px; font-size: 13px; }
 /* 폰에서 그리는 동안에는 점수 줄과 안내 줄을 접는다: 도구 두 줄이 채팅 자리(아래 216px) 위에 들어가야 한다 (402×714 에서 도구 끝이 약 490px, 한도 498px) */
 body.mobile #casino.draw.mine .dscores, body.mobile #casino.draw.mine .dhint { display: none !important; }
+/* 폰에서 정답을 치는 동안 (2026-12-16 건의: 키보드를 열면 그림이 안 보인다. drawui.ts syncTyping). 게임 화면을 키보드 위에 보이는 자리(--ty-top · --ty-h)에 맞추고
+   제시어 줄 · 그림판 · 채팅 두 줄 · 입력칸만 남긴다. 그림판은 남는 높이에 맞춰 4:3 그대로 줄어든다. 채팅 두 줄에는 방 채팅과 귓속말만 보인다 (키보드를 닫으면 전부 돌아온다) */
+body.mobile.draw-typing #app { top: var(--ty-top); bottom: auto; height: var(--ty-h); }
+body.mobile.draw-typing #topbar, body.mobile.draw-typing #announce, body.mobile.draw-typing #duel-bar, body.mobile.draw-typing #stock-mini, body.mobile.draw-typing #contest-board { display: none !important; }
+body.mobile.draw-typing #casino.draw { top: var(--ty-top); bottom: auto; height: var(--ty-h); box-sizing: border-box; padding: 6px 12px 104px; display: flex; flex-direction: column; overflow: hidden; }
+body.mobile.draw-typing #casino.draw .ch { position: absolute; top: 7px; right: 12px; }
+body.mobile.draw-typing #casino.draw .ch > :not(.time) { display: none; }
+body.mobile.draw-typing #casino.draw .dbar { flex: none; order: 1; margin: 0 0 5px; }
+body.mobile.draw-typing #casino.draw .dword { flex: none; margin: 0 54px 4px 0; white-space: nowrap; }
+body.mobile.draw-typing #casino.draw .dword > * { flex: none; }
+body.mobile.draw-typing #casino.draw .dword > span:first-child { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; } /* 닉네임이 길면 글자 수 칸 대신 이 글이 줄어든다 */
+body.mobile.draw-typing #casino.draw .dword .sp { flex: 1 0 0; }
+body.mobile.draw-typing #casino.draw .dword .slots { gap: 3px; }
+body.mobile.draw-typing #casino.draw .dword .slots i { width: 13px; height: 18px; }
+body.mobile.draw-typing #casino.draw .dpadbox { order: 2; flex: 1; min-height: 0; text-align: center; }
+body.mobile.draw-typing #casino.draw .dpad { display: inline-block; width: auto; height: 100%; max-height: calc((100vw - 24px) * 0.75); }
+body.mobile.draw-typing #casino.draw .dtools, body.mobile.draw-typing #casino.draw .dscores, body.mobile.draw-typing #casino.draw .dhint { display: none !important; }
+body.mobile.draw-typing #chat { bottom: 5px; }
+body.mobile.draw-typing #chat-log { height: 46px; padding: 3px 10px; }
+body.mobile.draw-typing #chat-log .msg:not(.dr):not(.w) { display: none; }
 /* 포커 방 판 (#casino.poker): 테이블 두 개 */
 /* 테이블 상자는 높이를 붙박는다 (2026-11-23 제보: 1번 테이블에서 판이 돌면 2번 테이블의 단추가 오르내렸다). 224px = 가장 큰 보통 상태(지난 판 결과: 카드 줄 + 두 줄까지의 결과 글 + 판 열기 줄).
    내 차례의 단추 줄처럼 이보다 커지는 경우는 pokerui.ts 가 한 번 커진 높이를 --pt-min 으로 넘겨 그대로 지킨다 (둘 중 큰 쪽). 숫자는 임시 시험 페이지에서 상태마다 재서 정했다 (CLAUDE.md) */
@@ -225,6 +245,10 @@ body.mobile #casino.slots .go { padding: 12px; font-size: 16px; }
 #chat-log .msg.g { color: #b8c4ff; font-style: italic; }
 #chat-log .msg.sys { color: #cfdad2; font-style: italic; }
 #chat-log .msg.notice { color: #ffd27f; }
+/* 그림방 안의 채팅과 진행 안내 (2026-12-16 건의): 분홍 글자 + 🎨. 그림방에 있는 동안 밖의 채팅은 흐리게 */
+#chat-log .msg.dr { color: #ffc4ea; }
+#chat-log .msg.dr .n { color: #ffffff; }
+body.in-draw #chat-log .msg.near, body.in-draw #chat-log .msg.sys, body.in-draw #chat-log .msg.notice { opacity: 0.5; }
 #chat-log .msg .n { font-weight: bold; cursor: pointer; }
 #chat-input-row { display: flex; gap: 4px; }
 #chat-input { flex: 1; background: rgba(6, 12, 8, 0.5); color: #ffffff; border: 1px solid rgba(255, 255, 255, 0.18); border-radius: 10px; padding: 9px 12px; font-size: 14px; outline: none; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.8); }

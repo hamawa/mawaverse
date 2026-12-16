@@ -441,8 +441,10 @@ test('펫 목록이 규칙 생성기와 같고, 햄스터 캐릭터는 기존 �
   // 시트로 받은 캐릭터 5종 (2026-12-03): 그 뒤에 x68~x72
   // 음식·술 캐릭터 둘째 묶음 25종 (2026-12-04): 그 뒤에 x73~x97 (자세한 시험은 tests/sprites-food.test.mjs)
   // 두더지 2종 (2026-12-10 건의 반영): 그 뒤에 x98·x99
-  assert.equal(PRESETS.length, 199);
-  assert.deepEqual(PRESETS.slice(197).map((p) => [p.id, p.params.species, p.name]), [['x98', 'mole', '두더지 갈색'], ['x99', 'mole', '두더지 회색']]);
+  // 귤·오렌지 (2026-12-16 건의 반영): 그 뒤에 x100·x101 (그림 시험은 tests/sprites-food.test.mjs)
+  assert.equal(PRESETS.length, 201);
+  assert.deepEqual(PRESETS.slice(199).map((p) => [p.id, p.params.species, p.name]), [['x100', 'tangerine', '귤'], ['x101', 'orange', '오렌지']]);
+  assert.deepEqual(PRESETS.slice(197, 199).map((p) => [p.id, p.params.species, p.name]), [['x98', 'mole', '두더지 갈색'], ['x99', 'mole', '두더지 회색']]);
   {
     // 두더지: 모든 방향·걸음을 그리고, 눈은 앞·옆에만, 기본 그림(모르는 종)과 다르다
     const { drawCreature } = await import('../src/game/sprites/creature.ts');

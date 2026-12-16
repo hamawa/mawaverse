@@ -613,11 +613,12 @@ export class Hud {
     const t = el('span', { class: 't', text: fmtTime(e.ts) });
     d.append(t);
     let preview = e.text;
-    if (e.channel === 'sys' || e.channel === 'notice') d.append(document.createTextNode(e.text));
+    if (e.channel === 'sys' || e.channel === 'notice' || (e.channel === 'dr' && !e.from)) d.append(document.createTextNode(e.text));
     else {
       let prefix = '';
       if (e.channel === 'all') prefix = '[전체] ';
       else if (e.channel === 'g') prefix = '[👻 유령] ';
+      else if (e.channel === 'dr') prefix = '🎨 '; // 그림방 안의 채팅 (2026-12-16 건의)
       else if (e.channel === 'w') prefix = e.self ? `[→ ${e.to}] ` : '[귓속말] ';
       d.append(document.createTextNode(prefix));
       const n = el('span', { class: 'n', text: e.from });
