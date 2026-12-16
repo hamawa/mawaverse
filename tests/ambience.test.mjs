@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 registerHooks({
   resolve(spec, ctx, next) {
     try { return next(spec, ctx); } catch (e) {
-      if (spec.startsWith('.') && !/\.[cm]?[jt]s$/.test(spec)) return next(`${spec}.ts`, ctx);
+      if (spec.startsWith('.') && !/\.[cm]?[jt]s$/.test(spec)) { try { return next(`${spec}.ts`, ctx); } catch { return next(`${spec}/index.ts`, ctx); } } // 폴더로 된 모듈(sprites)은 그 안의 index.ts
       throw e;
     }
   },
@@ -961,6 +961,50 @@ test('F 로 여는 창: 다른 창이 떠 있으면 그 위에 또 열지 않는
   assert.ok(/private openDj\(\): void \{\r?\n    if \(modalOpen\(\)\) return;/.test(world), '노래 예약 창은 Y 로도 열린다: 여는 쪽에서 본다');
   const ui = readFileSync(new URL('../src/game/ui.ts', import.meta.url), 'utf8');
   assert.ok(ui.includes('export function modalOpen(): boolean { return modalStack.length > 0; }'));
+});
+
+// 2026-12-16 제보: PC 에서 강화할 때마다 마우스가 "강화"와 "확인" 사이를 오가야 한다 → 확인 창에서 Enter 가 "확인"이다
+test('확인 창: Enter 로 확인된다. 채팅을 치는 중이거나 누르고 있던 Enter 로는 확인되지 않는다', async () => {
+  const { confirmModal, modal, modalOpen, enterTaken } = await import('../src/game/ui.ts');
+  const had = 'document' in globalThis, prev = globalThis.document;
+  const hs = new Set();
+  const mk = (tag) => ({
+    tagName: tag.toUpperCase(), kids: [], dataset: {}, parent: null, onclick: null,
+    append(...c) { for (const k of c) { if (typeof k === 'object') k.parent = this; this.kids.push(k); } },
+    remove() { if (this.parent) this.parent.kids = this.parent.kids.filter((k) => k !== this); this.parent = null; },
+    contains(o) { for (let n = o; n; n = n.parent) if (n === this) return true; return false; },
+    setAttribute() {}, addEventListener() {}, click() { return this.onclick?.(); },
+  });
+  const body = mk('body');
+  globalThis.document = { createElement: mk, body, addEventListener: (t, fn) => hs.add(fn), removeEventListener: (t, fn) => hs.delete(fn) };
+  const settle = () => new Promise((r) => setTimeout(r, 0));
+  const press = (key, over = {}) => { const e = { key, isTrusted: true, repeat: false, target: body, stopped: false, prevented: false, stopPropagation() { this.stopped = true; }, preventDefault() { this.prevented = true; }, ...over }; for (const fn of [...hs]) fn(e); return e; };
+  const ask = (...a) => { const o = { got: undefined }; confirmModal(...a).then((v) => { o.got = v; }); return o; };
+  const btns = () => { const out = []; const walk = (n) => { if (typeof n !== 'object') return; if (n.tagName === 'BUTTON') out.push(n); n.kids.forEach(walk); }; walk(body); return out; };
+  try {
+    assert.equal(enterTaken(), false, '창이 없으면 Enter 는 채팅이다');
+    let a = ask('강화할까요?'); assert.equal(enterTaken(), true);
+    const e = press('Enter', { target: mk('button') }); await settle(); // 포커스는 뒤에 있는 "강화" 단추에 남아 있다
+    assert.equal(a.got, true, 'Enter = 확인'); assert.ok(e.prevented && e.stopped, '뒤의 단추가 또 눌리지 않는다'); assert.equal(modalOpen(), false, '창이 닫힌다');
+
+    a = ask('강화할까요?');
+    press('Enter', { repeat: true }); await settle(); assert.equal(a.got, undefined, '누르고 있던 Enter 로는 확인되지 않는다');
+    press('Enter', { target: mk('input') }); await settle(); assert.equal(a.got, undefined, '채팅 입력창의 Enter 는 채팅이다');
+    press('Enter', { isTrusted: false }); await settle(); assert.equal(a.got, undefined, '스크립트가 만든 키는 무시한다');
+    press('Escape'); await settle(); assert.equal(a.got, false, 'Esc = 취소 (전과 같다)'); assert.equal(modalOpen(), false);
+
+    a = ask('강화할까요?'); press('Enter', { target: btns()[0] }); await settle(); assert.equal(a.got, false, '취소 단추에 포커스가 있으면 취소');
+
+    a = ask('지울까요?', '삭제', false); assert.equal(enterTaken(), false); press('Enter'); await settle();
+    assert.equal(a.got, undefined, '관리자 페이지의 확인 창은 Enter 로 확인되지 않는다'); press('Escape'); await settle();
+
+    const shop = modal('상점', mk('div')); a = ask('살까요?'); press('Enter'); await settle();
+    assert.equal(a.got, true); assert.equal(modalOpen(), true, '뒤에 있던 상점은 그대로 떠 있다'); assert.equal(enterTaken(), false); shop.close();
+    assert.equal(hs.size, 0, '닫으면 키 리스너가 남지 않는다');
+  } finally { if (had) globalThis.document = prev; else delete globalThis.document; }
+  const read = (p) => readFileSync(new URL(p, import.meta.url), 'utf8');
+  assert.ok(read('../src/game/world.ts').includes("if (a === 'chat') { if (!enterTaken()) this.hud.focusChat(); return; }"), '확인 창이 떠 있으면 Enter 로 채팅을 열지 않는다');
+  assert.ok(read('../src/admin/main.ts').includes('askModal(msg, okLabel, false)'), '관리자 페이지');
 });
 
 // ---- 2026-11-20: 말풍선 꾸미기 ----

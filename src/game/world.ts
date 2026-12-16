@@ -23,7 +23,7 @@ import type { DerbyWhere } from './derbyui';
 import { Net } from './net';
 import { Chat } from './chat';
 import { Rooms } from './rooms';
-import { Hud, toast, catchNote, banner, contextMenu, modal, modalOpen, promptModal, confirmModal, avatarPicker, closeMenu, toggleKeyGuide, type MenuItem } from './ui';
+import { Hud, toast, catchNote, banner, contextMenu, modal, modalOpen, enterTaken, promptModal, confirmModal, avatarPicker, closeMenu, toggleKeyGuide, type MenuItem } from './ui';
 import { CatchLog } from './catchlog';
 import { Pets } from './pets';
 import { PetRide } from './petride';
@@ -439,7 +439,7 @@ export class World implements WorldCtx {
     });
     this.mafia.onInvite = (nick) => this.showMafiaInvite(nick);
     this.input.onAction = (a) => {
-      if (a === 'chat') { this.hud.focusChat(); return; }
+      if (a === 'chat') { if (!enterTaken()) this.hud.focusChat(); return; } // 확인 창이 떠 있으면 Enter 는 그 창의 "확인"이다
       if (a === 'escape') { closeMenu(); this.hud.blurChat(); return; }
       if (a === 'interact') { this.interact(); return; }
       if (a === 'toss') { this.throwToss(); return; }

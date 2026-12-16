@@ -3,7 +3,7 @@ import { ref, get, set, update, remove, onValue, push, query, orderByKey, orderB
 import { isConfigured, db, app } from '../firebase/app';
 import { waitForAuth, login, logout, guestNotesOf } from '../firebase/auth';
 import { isAdmin, mergeConfig } from '../firebase/db';
-import { showLoginScreen, showMessageScreen, toast, modal, promptModal, confirmModal } from '../game/ui';
+import { showLoginScreen, showMessageScreen, toast, modal, promptModal, confirmModal as askModal } from '../game/ui';
 import { el, escapeHtml, fmtDateTime, fmtBytes, dayKey, nickKey, safeKey, idKey, validateNick } from '../shared/util';
 import { APP_NAME, CLIENT_VERSION } from '../shared/config';
 import type { PlayerState, UserProfile, ServerConfig, RoomState, ConnLog, ChatLog, Post } from '../shared/types';
@@ -23,6 +23,8 @@ import { bugColl, fmtBugSize } from '../shared/bugs';
 import { RARITY_NAME, RARITY_POINTS, TIME_LABEL, type Collection, type CollDef, type CollDefRecord, type DefTime, type Rarity, type WeekEntry, type BestEntry } from '../shared/collection';
 
 const root = document.getElementById('app')!;
+// 여기의 확인 창은 되돌릴 수 없는 일(차단·기록 삭제)이 많아 Enter 로 확인하지 않는다 (게임의 확인 창은 2026-12-16 부터 Enter 로 확인된다)
+const confirmModal = (msg: string, okLabel?: string): Promise<boolean> => askModal(msg, okLabel, false);
 let myUid = '';
 let unsubs: (() => void)[] = [];
 const projectId = (app.options as { projectId?: string }).projectId || '';

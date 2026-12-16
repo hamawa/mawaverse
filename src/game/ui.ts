@@ -67,7 +67,8 @@ export function catchNote(text: string): void {
 }
 
 // ---------- 모달 ----------
-export interface ModalAction { label: string; onClick: () => void | Promise<void>; primary?: boolean; danger?: boolean; keep?: boolean }
+// enter: 이 창이 맨 위에 떠 있는 동안 Enter 가 이 단추를 누른다 (2026-12-16, 확인 창. 게임에서 Enter 는 채팅 열기라서 world 가 enterTaken 을 보고 비켜 준다)
+export interface ModalAction { label: string; onClick: () => void | Promise<void>; primary?: boolean; danger?: boolean; keep?: boolean; enter?: boolean }
 const modalStack: HTMLElement[] = []; // Esc 는 가장 위의 모달만 닫는다
 export function modal(title: string, body: HTMLElement, actions: ModalAction[] = [], wide = false, onClose?: () => void): { close: () => void; root: HTMLElement } {
   const bg = el('div', { class: 'modal-bg' });
@@ -82,10 +83,22 @@ export function modal(title: string, body: HTMLElement, actions: ModalAction[] =
     document.removeEventListener('keydown', onKey, true);
     onClose?.();
   };
-  onKey = (e) => { if (e.key === 'Escape' && modalStack[modalStack.length - 1] === bg) { e.stopPropagation(); close(); } };
+  let enterBtn: HTMLButtonElement | null = null;
+  onKey = (e) => {
+    if (modalStack[modalStack.length - 1] !== bg) return;
+    if (e.key === 'Escape') { e.stopPropagation(); close(); return; }
+    // 글자를 치는 칸(채팅 입력창)의 Enter 는 그 칸의 것이다. 누르고 있어 반복된 Enter 로는 확인하지 않는다 (앞 창의 Enter 를 떼기 전에 다음 창이 저절로 확인되지 않게)
+    if (e.key !== 'Enter' || !enterBtn || !e.isTrusted) return;
+    const t = e.target as HTMLElement | null;
+    if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
+    e.preventDefault(); e.stopPropagation(); // 뒤에 있는 단추(방금 누른 "강화")에 포커스가 남아 있어 그 단추가 또 눌리는 것을 막는다
+    if (e.repeat) return;
+    (t && t.tagName === 'BUTTON' && box.contains(t) ? t : enterBtn).click(); // 이 창의 다른 단추(취소)에 포커스가 있으면 그 단추
+  };
   for (const a of actions) {
     const b = el('button', { class: 'btn' + (a.primary ? ' primary' : '') + (a.danger ? ' danger' : ''), text: a.label });
     b.onclick = async () => { try { await a.onClick(); if (!a.keep) close(); } catch (e) { toast((e as Error).message || '오류', true); } };
+    if (a.enter) { enterBtn = b; bg.dataset.enter = '1'; }
     row.append(b);
   }
   if (actions.length) box.append(row);
@@ -100,6 +113,8 @@ export function modal(title: string, body: HTMLElement, actions: ModalAction[] =
 // 떠 있는 창이 있는가. 창이 떠 있어도 게임의 키 입력은 살아 있다(걷기·낚시 당기기는 그대로 된다):
 // 키로 창을 여는 곳은 이것을 보고 그 위에 또 열지 않는다 (world.interact. 키 가이드의 Space 도 같은 규칙이다)
 export function modalOpen(): boolean { return modalStack.length > 0; }
+// 맨 위의 창이 Enter 를 쓰는가 (확인 창): 그동안 Enter 로 채팅을 열지 않는다
+export function enterTaken(): boolean { return modalStack[modalStack.length - 1]?.dataset.enter === '1'; }
 
 // 모달 우측 상단에 작은 X 닫기 버튼을 단다
 export function withCloseX(m: { close: () => void; root: HTMLElement }): void {
@@ -161,11 +176,12 @@ export function promptModal(title: string, label: string, initial = '', maxLengt
 }
 
 // Esc·창 바깥 누르기로 닫아도 "취소"로 끝난다 (2026-11-26). 전에는 그렇게 닫으면 끝나지 않아서, 묻기 전에 꺼 둔 단추나 "묻는 중" 표시가 그대로 남았다
-export function confirmModal(msg: string, okLabel = '확인'): Promise<boolean> {
+// Enter 는 "확인"이다 (2026-12-16, 제보: 강화할 때마다 마우스가 "강화"와 "확인" 사이를 오가야 한다). 관리자 페이지는 지우는 일이 많아 쓰지 않는다 (enter = false)
+export function confirmModal(msg: string, okLabel = '확인', enter = true): Promise<boolean> {
   return new Promise((res) => {
     modal('확인', el('p', { text: msg }), [
       { label: '취소', onClick: () => res(false) },
-      { label: okLabel, primary: true, onClick: () => res(true) },
+      { label: okLabel, primary: true, enter, onClick: () => res(true) },
     ], false, () => res(false));
   });
 }
