@@ -162,9 +162,11 @@ export function openKeyGuide(): void {
   withCloseX(keyGuide as { close: () => void; root: HTMLElement });
 }
 
-export function promptModal(title: string, label: string, initial = '', maxLength = 20, password = false): Promise<string | null> {
+// numeric: 폰에서 숫자 키보드를 띄운다 (코인 주기)
+export function promptModal(title: string, label: string, initial = '', maxLength = 20, password = false, numeric = false): Promise<string | null> {
   return new Promise((res) => {
     const input = el('input', { type: password ? 'password' : 'text', value: initial, maxlength: String(maxLength) });
+    if (numeric) input.setAttribute('inputmode', 'numeric');
     const body = el('div', { class: 'field' }, [el('label', { text: label }), input]);
     const m = modal(title, body, [
       { label: '취소', onClick: () => res(null) },

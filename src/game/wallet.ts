@@ -486,6 +486,18 @@ export class WalletMgr {
     return this.spend('darkbat', price * n, (c) => ({ ...c, bd: (c.bd || 0) + n }));
   }
 
+  // ---- 코인 주기 (2026-12-17, v99. game/give.ts 가 부른다. 저장 방식은 shared/give.ts 머리말) ----
+  // 주기: 잔액만 준다 (산 것이 아니라서 사용액 sp·구매 표시 b 는 그대로). 받는 사람에게 갈 줄·오늘 준 합계·관리자 기록(extra)과 쓰기 한 번에: 하나라도 어긋나면 규칙이 통째로 거부한다
+  giveCoins(n: number, extra: Record<string, unknown>): Promise<boolean> {
+    if (!Number.isInteger(n) || n <= 0 || n > this.balance) return Promise.resolve(false);
+    return update(ref(db), { [`wallet/${this.w.uid}/c`]: increment(-n), ...extra }).then(() => true).catch((e) => { console.warn('코인 주기가 거부됨', e); return false; });
+  }
+  // 받기: 보통 획득이고, 같은 쓰기에서 나에게 온 그 줄을 지운다 (extra). 이미 받아서 없는 줄이면 규칙이 거부한다 (두 번 들어오지 않는다)
+  takeCoins(n: number, extra: Record<string, unknown>): Promise<boolean> {
+    const p = `wallet/${this.w.uid}`;
+    return update(ref(db), { [`${p}/c`]: increment(n), [`${p}/e`]: increment(n), ...extra }).then(() => true).catch((e) => { console.warn('코인 받기가 거부됨', e); return false; });
+  }
+
   // ---- 금광 채광 (2026-11-11) ----
   get gold(): number { return this.wallet.gn || 0; }
   // 캔 것 팔기 (2026-12-14, v91. game/sell.ts 가 부른다): 코인과 누적 획득이 같이 오르고(보통 획득), 금덩이를 판 것이면 금덩이가 준다.

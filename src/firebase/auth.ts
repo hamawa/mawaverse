@@ -93,7 +93,7 @@ export async function withdraw(uid: string, profile: Pick<UserProfile, 'id' | 'n
     [`signups/${uid}`]: null, [`approved/${uid}`]: null,
     [`users/${uid}`]: null, [`ids/${idPathKey(profile.id)}`]: null, [`nicknames/${nickKey(profile.nick)}`]: null,
     [`players/${uid}`]: null, [`sessions/${uid}`]: null, [`duelInv/${uid}`]: null, [`wallet/${uid}`]: null, [`stock/h/${uid}`]: null, [`homepic/${uid}`]: null, [`fish/book/${uid}`]: null, [`bug/book/${uid}`]: null,
-    [`winter/events/${uid}`]: null, [`homes/${uid}`]: null, [`farms/${uid}`]: null,
+    [`winter/events/${uid}`]: null, [`give/${uid}`]: null, [`homes/${uid}`]: null, [`farms/${uid}`]: null,
     ...Object.fromEntries(christmasUserPaths(uid).map((p) => [p, null])),
   });
   await deleteUser(user);

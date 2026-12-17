@@ -1,5 +1,5 @@
 import '../styles.css';
-import { ref, get, set, update, remove, onValue, push, query, orderByKey, orderByChild, limitToLast, serverTimestamp, runTransaction } from 'firebase/database';
+import { ref, get, set, update, remove, onValue, push, query, orderByKey, orderByChild, equalTo, limitToLast, serverTimestamp, runTransaction } from 'firebase/database';
 import { isConfigured, db, app } from '../firebase/app';
 import { waitForAuth, login, logout, guestNotesOf } from '../firebase/auth';
 import { isAdmin, mergeConfig } from '../firebase/db';
@@ -122,7 +122,7 @@ async function deleteUserData(uid: string, u: UserProfile, action = 'delete-user
   const upd: Record<string, null> = {
     [`signups/${uid}`]: null, [`approved/${uid}`]: null,
     [`users/${uid}`]: null, [`ids/${safeKey(idKey(u.id))}`]: null, [`nicknames/${nickKey(u.nick)}`]: null,
-    [`players/${uid}`]: null, [`sessions/${uid}`]: null, [`chat/whisper/${uid}`]: null, [`stock/h/${uid}`]: null, [`homepic/${uid}`]: null, [`duelInv/${uid}`]: null, [`fish/book/${uid}`]: null, [`bug/book/${uid}`]: null, [`wallet/${uid}`]: null, [`homes/${uid}`]: null, [`farms/${uid}`]: null, ...(await guestNotesOf(uid)), [`winter/events/${uid}`]: null,
+    [`players/${uid}`]: null, [`sessions/${uid}`]: null, [`chat/whisper/${uid}`]: null, [`stock/h/${uid}`]: null, [`homepic/${uid}`]: null, [`give/${uid}`]: null, [`duelInv/${uid}`]: null, [`fish/book/${uid}`]: null, [`bug/book/${uid}`]: null, [`wallet/${uid}`]: null, [`homes/${uid}`]: null, [`farms/${uid}`]: null, ...(await guestNotesOf(uid)), [`winter/events/${uid}`]: null,
     ...Object.fromEntries(christmasUserPaths(uid).map((p) => [p, null])),
   };
   await update(ref(db), upd);
@@ -359,17 +359,18 @@ function tabChat(main: HTMLElement): void {
   main.append(el('h3', { text: '채팅 로그 (최근 500건, 귓속말 포함)' }));
   const filter = el('input', { placeholder: '닉네임/내용 필터' });
   const ch = el('select');
-  ch.innerHTML = '<option value="">모든 채널</option><option value="near">주변</option><option value="all">전체</option><option value="w">귓속말</option><option value="d">어둠의 빠따</option><option value="dj">클럽 DJ</option><option value="dr">그림방</option><option value="p">파티 (옛 기록)</option>';
+  ch.innerHTML = '<option value="">모든 채널</option><option value="near">주변</option><option value="all">전체</option><option value="w">귓속말</option><option value="d">어둠의 빠따</option><option value="dj">클럽 DJ</option><option value="dr">그림방</option><option value="gv">코인 주기</option><option value="p">파티 (옛 기록)</option>';
   const trim = el('button', { class: 'btn small', text: '보존 개수만 남기고 정리' });
   const clearPub = el('button', { class: 'btn small', text: '공개 채팅창 비우기' });
   const clear = el('button', { class: 'btn small danger', text: '로그 전체 삭제' });
   const box = el('div', { class: 'log' });
   main.append(el('div', { class: 'toolbar' }, [filter, ch, trim, clearPub, clear]), box);
   let rows: (ChatLog & { key: string })[] = [];
-  const chName: Record<string, string> = { near: '주변', all: '전체', w: '귓속말', p: '파티(옛)', g: '유령', d: '어둠의 빠따', dj: '클럽 DJ', dr: '그림방' }; // d: 어둠의 빠따를 누가 누구에게 썼는지 (게임 안에서는 익명. 2026-11-17)
+  let gives: (ChatLog & { key: string })[] = []; // 코인 주기 (2026-12-17): 최근 500건은 반나절쯤이라 금방 밀려난다. 그래서 이 종류만 최근 300건을 따로 읽는다
+  const chName: Record<string, string> = { near: '주변', all: '전체', w: '귓속말', p: '파티(옛)', g: '유령', d: '어둠의 빠따', dj: '클럽 DJ', dr: '그림방', gv: '코인 주기' }; // d: 어둠의 빠따를 누가 누구에게 썼는지 (게임 안에서는 익명. 2026-11-17)
   const render = () => {
     const f = filter.value.trim(), c = ch.value;
-    box.innerHTML = rows.filter((r) => (!c || r.c === c) && (!f || r.n.includes(f) || r.t.includes(f) || (r.toNick || '').includes(f))).slice().reverse()
+    box.innerHTML = (c === 'gv' ? gives : rows).filter((r) => (!c || r.c === c) && (!f || r.n.includes(f) || r.t.includes(f) || (r.toNick || '').includes(f))).slice().reverse()
       .map((r) => `<div><span class="ts">${fmtDateTime(r.ts)}</span> [${chName[r.c] || r.c}] <b>${escapeHtml(r.n)}</b>${r.toNick ? ` → <b>${escapeHtml(r.toNick)}</b>` : ''}: ${escapeHtml(r.t)}</div>`).join('') || '<span class="muted">로그 없음</span>';
   };
   filter.oninput = render; ch.onchange = render;
@@ -379,6 +380,11 @@ function tabChat(main: HTMLElement): void {
   unsubs.push(onValue(query(ref(db, 'logs/chat'), orderByChild('ts'), limitToLast(500)), (s) => {
     rows = [];
     s.forEach((c) => { rows.push({ key: c.key!, ...(c.val() as ChatLog) }); });
+    render();
+  }));
+  unsubs.push(onValue(query(ref(db, 'logs/chat'), orderByChild('c'), equalTo('gv'), limitToLast(300)), (s) => {
+    gives = [];
+    s.forEach((c) => { gives.push({ key: c.key!, ...(c.val() as ChatLog) }); });
     render();
   }));
 }

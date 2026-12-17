@@ -91,6 +91,7 @@
           "pns": { "$pet": { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 8" } },
           "$other": { ".validate": false }
         },
+        "gv": { ".validate": "newData.hasChildren(['d', 's', 'k']) && newData.child('d').val() == now + 32400000 - (now + 32400000) % 86400000 && newData.child('s').isNumber() && newData.child('s').val() <= 500000 && newData.child('s').val() >= (data.child('d').val() == newData.child('d').val() ? data.child('s').val() : 0)" },
         "losses": {
           ".read": "auth != null",
           ".validate": "newData.isNumber()"
@@ -232,7 +233,8 @@
         ".read": "auth != null && root.child('admins/' + auth.uid).val() === true",
         ".write": "auth != null && root.child('admins/' + auth.uid).val() === true",
         ".indexOn": [
-          "ts"
+          "ts",
+          "c"
         ],
         "$id": {
           ".write": "auth != null && !data.exists() && newData.child('u').val() == auth.uid",
@@ -924,6 +926,18 @@
         "vc": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() % 1 == 0 && newData.val() <= 100000000 && newData.parent().child('t').isNumber() && newData.val() - (data.exists() ? data.val() : 0) == root.child('wallet/' + $uid + '/c').val() - newData.parent().parent().parent().child('wallet/' + $uid + '/c').val()" },
         "ph": { "$slot": { ".validate": "newData.hasChildren(['k', 'at']) && (newData.child('k').val() == 1 || newData.child('k').val() == 2) && root.child('users/' + $uid + '/own/frame' + newData.child('k').val()).val() === true && newData.child('at').isNumber() && newData.child('at').val() <= now && ($slot == '0' || ($slot == '1' && newData.parent().parent().child('t').val() >= 2) || (($slot == '2' || $slot == '3') && newData.parent().parent().child('t').val() >= 3) || (($slot == '4' || $slot == '5') && newData.parent().parent().child('t').val() >= 4))", "k": { ".validate": "newData.isNumber()" }, "at": { ".validate": "newData.isNumber()" }, "$other": { ".validate": false } } },
         "$other": { ".validate": false }
+      }
+    },
+    "give": {
+      "$to": {
+        ".read": "auth != null && auth.uid == $to",
+        ".write": "auth != null && !newData.exists() && (auth.uid == $to || root.child('admins/' + auth.uid).val() === true) && !newData.parent().parent().child('wallet/' + $to).exists()",
+        "$key": {
+          ".write": "auth != null && (data.exists() ? (!newData.exists() && auth.uid == $to && newData.parent().parent().parent().child('wallet/' + $to + '/c').val() == (root.child('wallet/' + $to + '/c').exists() ? root.child('wallet/' + $to + '/c').val() : 0) + data.child('a').val()) : (newData.child('f').val() == auth.uid && auth.uid != $to))",
+          ".validate": "newData.hasChildren(['f', 'n', 'a', 'at']) && newData.child('n').isString() && newData.child('n').val().length <= 20 && newData.child('a').isNumber() && newData.child('a').val() >= 100 && newData.child('a').val() % 1 == 0 && newData.child('at').val() == now && root.child('users/' + $to + '/nick').exists() && newData.parent().parent().parent().child('wallet/' + auth.uid + '/c').val() == root.child('wallet/' + auth.uid + '/c').val() - newData.child('a').val() && newData.parent().parent().parent().child('users/' + auth.uid + '/gv/k').val() == $key && newData.parent().parent().parent().child('users/' + auth.uid + '/gv/s').val() == (root.child('users/' + auth.uid + '/gv/d').val() == newData.parent().parent().parent().child('users/' + auth.uid + '/gv/d').val() ? root.child('users/' + auth.uid + '/gv/s').val() : 0) + newData.child('a').val() && newData.parent().parent().parent().child('logs/chat/' + $key + '/c').val() == 'gv' && newData.parent().parent().parent().child('logs/chat/' + $key + '/to').val() == $to && newData.parent().parent().parent().child('logs/chat/' + $key + '/a').val() == newData.child('a').val()",
+          "f": { ".validate": true }, "n": { ".validate": true }, "a": { ".validate": true }, "at": { ".validate": true },
+          "$other": { ".validate": false }
+        }
       }
     },
     "homepic": {

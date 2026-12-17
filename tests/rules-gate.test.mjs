@@ -2183,6 +2183,65 @@ await expect('게시판: 일반 사용자가 패치 노트 알림 칸 읽기', '
   await root.ref().update({ christmas: null, 'users/OK': null, 'approved/OTHER': null });
 }
 
+// ---- 코인 주기 (2026-12-17, shared/give.ts 머리말) ----
+{
+  const { GIVE_DAY_CAP, giveDay } = await import('../src/shared/give.ts');
+  const { ServerValue: SVL } = await import('firebase-admin/database');
+  const SV = { '.sv': 'timestamp' }, inc = (n) => SVL.increment(n), day = giveDay(Date.now());
+  const person = (nick) => ({ id: nick, nick, avatar: 'm-1', losses: 0, createdAt: 1 });
+  const reset = (gv = null) => root.ref().update({ 'users/OK': { ...person('승인됨'), gv }, 'users/OTHER': person('다른이'), 'approved/OTHER': true, 'wallet/OK': { c: 900000, e: 900000 }, 'wallet/OTHER': { c: 50, e: 70 }, give: null });
+  // k 로 OTHER 에게 n 을 준다. was: 오늘 이미 준 합계. over 로 한두 칸을 바꿔 본다 (undefined 면 그 칸을 뺀다)
+  const give = (k, n, was = 0, over = {}) => Object.fromEntries(Object.entries({
+    'wallet/OK/c': inc(-n), [`give/OTHER/${k}`]: { f: 'OK', n: '승인됨', a: n, at: SV }, 'users/OK/gv': { d: day, s: was + n, k },
+    [`logs/chat/${k}`]: { u: 'OK', n: '승인됨', c: 'gv', to: 'OTHER', toNick: '다른이', a: n, t: 'x', ts: SV }, ...over,
+  }).filter(([, v]) => v !== undefined));
+  const val = async (p) => (await root.ref(p).get()).val();
+  const same = (name, got, want) => { if (got === want) pass++; else { fail++; console.log(`  ✖ ${name}: ${got} (기대 ${want})`); } };
+  await root.ref('logs/chat').remove();
+  await reset();
+  await expect('코인 주기: 지갑·줄·합계·기록이 맞음', 'allow', () => ok.ref().update(give('g1', 10000)));
+  same('코인 주기: 준 사람의 코인', await val('wallet/OK/c'), 890000); same('코인 주기: 준 사람의 누적 획득은 그대로', await val('wallet/OK/e'), 900000);
+  await expect('코인 주기: 이어서 또', 'allow', () => ok.ref().update(give('g2', 100, 10000)));
+  await expect('코인 주기: 100코인보다 적게', 'deny', () => ok.ref().update(give('g3', 99, 10100)));
+  await expect('코인 주기: 소수', 'deny', () => ok.ref().update(give('g3', 100.5, 10100)));
+  await expect('코인 주기: 음수 (뺏기)', 'deny', () => ok.ref().update(give('g3', -5000, 10100)));
+  await expect('코인 주기: 내 지갑은 그대로 두고', 'deny', () => ok.ref().update(give('g3', 500, 10100, { 'wallet/OK/c': undefined })));
+  await expect('코인 주기: 내 지갑에서 덜 빼고', 'deny', () => ok.ref().update(give('g3', 500, 10100, { 'wallet/OK/c': inc(-100) })));
+  await expect('코인 주기: 오늘 합계를 안 올리고', 'deny', () => ok.ref().update(give('g3', 500, 10100, { 'users/OK/gv': undefined })));
+  await expect('코인 주기: 오늘 합계를 덜 올리고', 'deny', () => ok.ref().update(give('g3', 500, 10000)));
+  await expect('코인 주기: 관리자 기록 없이', 'deny', () => ok.ref().update(give('g3', 500, 10100, { 'logs/chat/g3': undefined })));
+  await expect('코인 주기: 관리자 기록의 금액을 다르게', 'deny', () => ok.ref().update(give('g3', 500, 10100, { 'logs/chat/g3': { u: 'OK', n: '승인됨', c: 'gv', to: 'OTHER', toNick: '다른이', a: 1, t: 'x', ts: SV } })));
+  await expect('코인 주기: 준 사람을 남으로 적기', 'deny', () => ok.ref().update(give('g3', 500, 10100, { 'give/OTHER/g3': { f: 'ADMIN', n: '관리자', a: 500, at: SV } })));
+  await expect('코인 주기: 없는 사람에게', 'deny', () => ok.ref().update(give('g3', 500, 10100, { 'give/OTHER/g3': undefined, 'give/NOBODY/g3': { f: 'OK', n: '승인됨', a: 500, at: SV }, 'logs/chat/g3': { u: 'OK', n: '승인됨', c: 'gv', to: 'NOBODY', toNick: 'x', a: 500, t: 'x', ts: SV } })));
+  await expect('코인 주기: 나에게', 'deny', () => ok.ref().update(give('g3', 500, 10100, { 'give/OTHER/g3': undefined, 'give/OK/g3': { f: 'OK', n: '승인됨', a: 500, at: SV }, 'logs/chat/g3': { u: 'OK', n: '승인됨', c: 'gv', to: 'OK', toNick: 'x', a: 500, t: 'x', ts: SV } })));
+  await expect('코인 주기: 준 뒤에 금액 고치기', 'deny', () => ok.ref('give/OTHER/g1/a').set(1));
+  await expect('코인 주기: 준 뒤에 되돌리기', 'deny', () => ok.ref().update({ 'wallet/OK/c': inc(10000), 'wallet/OK/e': inc(10000), 'give/OTHER/g1': null }));
+  await expect('코인 주기: 승인 안 된 사람이', 'deny', () => pend.ref().update({ 'give/OTHER/g3': { f: 'PEND', n: 'x', a: 500, at: SV } }));
+  await expect('코인 주기: 남에게 온 줄 읽기', 'deny', () => ok.ref('give/OTHER').get());
+  await expect('코인 받기: 금액을 부풀려서', 'deny', () => other.ref().update({ 'wallet/OTHER/c': inc(20000), 'wallet/OTHER/e': inc(20000), 'give/OTHER/g1': null }));
+  await expect('코인 받기: 지갑은 그대로 두고 줄만 지우기', 'deny', () => other.ref('give/OTHER/g1').remove());
+  await expect('코인 받기: 정확한 금액', 'allow', () => other.ref().update({ 'wallet/OTHER/c': inc(10000), 'wallet/OTHER/e': inc(10000), 'give/OTHER/g1': null }));
+  await expect('코인 받기: 이미 받은 줄로 또', 'deny', () => other.ref().update({ 'wallet/OTHER/c': inc(10000), 'wallet/OTHER/e': inc(10000), 'give/OTHER/g1': null }));
+  await expect('코인 받기: 마지막 한 줄', 'allow', () => other.ref().update({ 'wallet/OTHER/c': inc(100), 'wallet/OTHER/e': inc(100), 'give/OTHER/g2': null }));
+  same('코인 받기: 받은 사람의 코인', await val('wallet/OTHER/c'), 10150);
+  await reset({ d: day, s: GIVE_DAY_CAP - 1000, k: 'x' });
+  await expect('코인 주기: 하루 한도를 넘게', 'deny', () => ok.ref().update(give('h1', 1001, GIVE_DAY_CAP - 1000)));
+  await expect('코인 주기: 합계를 0 부터 다시 세며', 'deny', () => ok.ref().update(give('h1', 1001)));
+  await expect('코인 주기: 하루 한도까지 딱', 'allow', () => ok.ref().update(give('h1', 1000, GIVE_DAY_CAP - 1000)));
+  await expect('코인 주기: 한도가 찬 뒤', 'deny', () => ok.ref().update(give('h2', 100, GIVE_DAY_CAP)));
+  await reset({ d: day - 86400000, s: GIVE_DAY_CAP, k: 'x' });
+  await expect('코인 주기: 날짜를 내일로 적기', 'deny', () => ok.ref().update(give('i1', 500, 0, { 'users/OK/gv': { d: day + 86400000, s: 500, k: 'i1' } })));
+  await expect('코인 주기: 어제 한도를 다 쓴 사람이 오늘', 'allow', () => ok.ref().update(give('i1', 500)));
+  await root.ref().update({ 'wallet/OTHER': null });
+  await expect('코인 받기: 지갑이 아직 없는 사람', 'allow', () => other.ref().update({ 'wallet/OTHER/c': inc(500), 'wallet/OTHER/e': inc(500), 'give/OTHER/i1': null }));
+  await root.ref('wallet/OK/c').set(300);
+  await expect('코인 주기: 가진 것보다 많이', 'deny', () => ok.ref().update(give('i2', 301, 500)));
+  await expect('코인 주기: 가진 것 전부', 'allow', () => ok.ref().update(give('i2', 300, 500)));
+  await expect('코인 주기: 탈퇴가 아닌데 온 줄을 통째로 지우기', 'deny', () => other.ref('give/OTHER').remove());
+  await expect('코인 주기: 탈퇴 때 온 줄도 같이 지우기', 'allow', () => other.ref().update({ 'users/OTHER': null, 'approved/OTHER': null, 'wallet/OTHER': null, 'give/OTHER': null }));
+  await root.ref().update({ give: null, 'users/OK': null, 'users/OTHER': null, 'approved/OTHER': null, 'wallet/OK': null, 'wallet/OTHER': null, 'logs/chat': null });
+}
+
 const { derbyEmulatorCases } = await import('./derby-rules.test.mjs');
 await derbyEmulatorCases({ root, as, expect });
 

@@ -2,6 +2,7 @@ import type { ContestCfg } from './contest';
 import type { Equip, GiftMark } from './shop';
 import type { CardPick } from './card';
 import type { SoldMark } from './sell';
+import type { GiveMark } from './give';
 
 export type Dir = 0 | 1 | 2 | 3; // 0 아래, 1 왼쪽, 2 오른쪽, 3 위
 
@@ -23,6 +24,7 @@ export interface UserProfile {
   ach?: Record<string, boolean>;   // 업적 수첩의 달성 표시 (2026-12-07. 표시 id → true. shared/achieve.ts)
   card?: CardPick | null;          // 프로필 카드에 고른 것 (2026-12-14. 배경·테두리·표정·대표 업적. shared/card.ts)
   sold?: SoldMark | null;          // 캔 것 팔기의 오늘 판 수 (2026-12-14. d 한국 날짜의 0시 · g 금덩이 · w 나무. shared/sell.ts)
+  gv?: GiveMark | null;            // 코인 주기의 오늘 준 합계 (2026-12-17. d 한국 날짜의 0시 · s 합계 · k 마지막 열쇠. shared/give.ts. 하루 한도는 규칙도 본다)
   wc?: number;                     // 지금까지 캔 나무 (2026-12-16. 나무꾼·환경파괴범 칭호의 조건. home.ts 가 나무를 받는 쓰기에 같이 올린다. 처음 값은 shared/home.ts woodPast)
   snowBrokenAt?: number;           // 눈사람을 마지막으로 부순 서버 시각 (벌칙 SNOW_PENALTY_MS. 쓰기는 규칙이 now 와 같을 때만 받는다)
 }
@@ -120,5 +122,5 @@ export interface ServerConfig {
 }
 
 export interface ConnLog { u: string; n: string; type: 'join' | 'leave'; ts: number }
-export interface ChatLog { u: string; n: string; c: Channel; to?: string; toNick?: string; t: string; ts: number }
+export interface ChatLog { u: string; n: string; c: Channel; to?: string; toNick?: string; t: string; ts: number; a?: number }
 export interface AdminLog { action: string; target?: string; detail?: string; ts: number }

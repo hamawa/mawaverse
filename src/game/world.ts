@@ -87,6 +87,8 @@ import { AchMgr } from './achieve';
 import { openAchievements } from './achieveui';
 import { openProfile } from './cardui';
 import { SellMgr } from './sell';
+import { GiveMgr } from './give';
+import { GIVE_MIN, parseGive, giveProblem, giveFullText, giveAskText, gaveText } from '../shared/give';
 import { cardOf, encodeCard, type CardPick } from '../shared/card';
 import { PHOTO_COUNT_FROM, PHOTO_COUNT_MS } from '../shared/photo';
 import { fireworkLevel, fireworkBursts, newYearCount, newYearGreeting, FW_RISE_MS } from '../shared/newyear';
@@ -171,6 +173,7 @@ export class World implements WorldCtx {
   weekTop = new WeekTopMgr(this); // 지난 주 랭킹 1위 표시 (2026-11-21)
   ach = new AchMgr(this);         // 업적 수첩 (2026-12-07. shared/achieve.ts)
   sell = new SellMgr(this);       // 캔 것 팔기 (2026-12-14. shared/sell.ts)
+  give = new GiveMgr(this);       // 코인 주기 (2026-12-17. shared/give.ts)
   bugs = new BugHunt(this, this.net, { swing: () => this.doEmote(11), petHop: () => this.pets.hop(this.uid, performance.now()), calm: () => this.petRide.calm(), petXp: () => this.petRide.xp() });
   pets = new Pets();
   petRide = new PetRide(this, this.net);
@@ -328,7 +331,7 @@ export class World implements WorldCtx {
     this.wallet.listen(() => this.petRide.sync());
     // 낚싯대 강화 성이 바뀌면 presence 에 싣는다 (남들이 프로필에서 본다. 2026-11-20)
     this.wallet.listen(() => { const s = this.wallet.shownStars; if (s !== this.sentStars) { this.sentStars = s; this.net.setStars(s); } });
-    this.wallet.start();
+    this.wallet.start(); this.give.start();
     this.home.start(); this.home.entered(this.mapId); this.farm.start(); this.farm.entered(this.mapId); this.trees.watch(this.mapId);
     this.christmas = new ChristmasMgr({ uid: this.uid, nick: () => this.profile.nick, toast: (m, e) => this.toast(m, e), openPanel: openChristmasPanel, setInput: (on) => { this.input.enabled = on; } });
     this.christmas.enterMap(this.mapId, this.map); void this.christmas.start();
@@ -1902,6 +1905,7 @@ export class World implements WorldCtx {
     const items: MenuItem[] = [{ label: '💬 귓속말', onClick: () => this.hud.focusChat(`/w ${nick} `) }];
     items.push({ label: '🎲 주사위 대결 신청', onClick: () => this.duel.openChallenge(uid, 'dice') });
     items.push({ label: '🎣 낚시 내기 신청', onClick: () => this.duel.openChallenge(uid, 'fish') });
+    items.push({ label: '💰 코인 주기', onClick: () => { void this.giveFlow(uid); } });
     items.push({ label: '🏡 집 구경 가기', onClick: () => void this.goHome(uid) });
     items.push({ label: 'ℹ 프로필 보기', onClick: () => this.showProfile(uid) });
     // 관리자: 구석에 숨어 자리 비운 사람을 광장(시작 지점)으로 보낸다. 상대 클라이언트가 players/{uid}/tp 를 보고 순간이동한다
@@ -1917,6 +1921,24 @@ export class World implements WorldCtx {
       try { await this.net.clearTitleName(uid); this.toast(`✏ ${nick} 의 작명 칭호를 지웠습니다.`); } catch { this.toast('지우지 못했습니다.', true); }
     } });
     contextMenu(x, y, nick, items);
+  }
+  // 사람을 누른 메뉴 → 코인 주기 (2026-12-17, 저장소 주인 요청): 금액을 적고 → 한 번 묻고 → 준다. 하루 한도와 저장 방식은 shared/give.ts
+  private async giveFlow(uid: string): Promise<void> {
+    const nick = this.nickOf(uid), num = (n: number) => n.toLocaleString('ko-KR');
+    const left = this.give.left();
+    if (left < GIVE_MIN) { this.toast(giveFullText(), true); return; }
+    this.input.releaseAll();
+    const v = await promptModal(`💰 ${nick} 님에게 코인 주기`, `얼마를 줄까요? (${num(GIVE_MIN)}코인부터)\n가진 코인: ${num(this.wallet.balance)}\n오늘 더 줄 수 있는 코인: ${num(left)}`, '', 11, false, true);
+    if (v === null || this.stopped) return;
+    const n = parseGive(v), why = giveProblem(n, this.wallet.balance, this.give.left());
+    if (n === null || why) { this.toast(why || '', true); return; }
+    if (!(await confirmModal(giveAskText(nick, n), '주기')) || this.stopped) return;
+    if (!this.players.has(uid)) { this.toast(`${nick} 님이 접속해 있지 않아서 주지 않았어요.`, true); return; }
+    const r = await this.give.send(uid, nick, n);
+    if (r === 'busy') return;
+    const text = r === 'ok' ? gaveText(nick, n, this.give.left()) : '코인을 주지 못했습니다. 코인은 나가지 않았어요. 잠시 뒤에 다시 해 주세요.';
+    this.toast(text, r !== 'ok');
+    if (r === 'ok') this.chat.systemMessage(text); // 채팅창에도 남긴다: 얼마를 줬는지 나중에 볼 수 있게
   }
   openMyMenu(x: number, y: number): void {
     const items: MenuItem[] = [
@@ -2265,7 +2287,7 @@ export class World implements WorldCtx {
     clearInterval(this.hoursTimer); this.hoursUnsub?.(); this.hoursUnsub = null;
     this.derbyLeave();
     this.engine.stop();
-    this.ach.stop(); this.chat.stop(); this.roomMgr.stop(); this.fishing.stop(); this.home.stop(); this.farm.stop(); this.christmas?.stop(); this.trees.stop(); this.campfire?.stop(); this.snowmen?.stop(); this.wallet.stop(); this.stock.stop(); this.dj.stop(); this.djPanel?.close(); this.board?.dispose(); this.stockMini?.dispose(); this.contest.stop(); this.weekTop.stop(); this.snowPenalty.stop(); this.bugs.stop(); this.dig.stop(); this.duel.stop(); this.slotPanel.hide(); this.pokerPanel.hide(); this.drawPanel.hide(); this.mafia.stop(); this.mafiaHud.clear(); this.rouletteUnsub?.();
+    this.ach.stop(); this.chat.stop(); this.roomMgr.stop(); this.fishing.stop(); this.home.stop(); this.farm.stop(); this.christmas?.stop(); this.trees.stop(); this.campfire?.stop(); this.snowmen?.stop(); this.wallet.stop(); this.give.stop(); this.stock.stop(); this.dj.stop(); this.djPanel?.close(); this.board?.dispose(); this.stockMini?.dispose(); this.contest.stop(); this.weekTop.stop(); this.snowPenalty.stop(); this.bugs.stop(); this.dig.stop(); this.duel.stop(); this.slotPanel.hide(); this.pokerPanel.hide(); this.drawPanel.hide(); this.mafia.stop(); this.mafiaHud.clear(); this.rouletteUnsub?.();
     if (this.me.roomId && !replaced) await this.roomMgr.leave(this.me.roomId).catch(() => {});
     await this.net.leave(replaced);
     document.body.classList.remove('mobile');
