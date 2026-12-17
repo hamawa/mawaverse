@@ -569,7 +569,7 @@ test('펫 꾸미기: 품목·이름 다듬기, 바깥 게임 오락기', async (
   assert.equal([...S.cleanPetName('가나다라마바사아자차카')].length, S.PET_NAME_MAX);
   assert.equal(S.cleanPetName(null), '');
   for (const g of Object.values(L.GAME_LINKS)) assert.ok(/^https:\/\//.test(g.url) && g.name && g.hint);
-  assert.equal(L.gameLinkOf('zoo')?.url, 'https://zooescape.web.app/');
+  assert.equal(L.gameLinkOf('zoo')?.url, 'https://playzooescape.com/?ref=7B2GBS4D');
   assert.equal(L.gameLinkOf('nope'), null);
   const { buildDefaultMap, O, O_ARCADE_ZOO, objectAt, validateZone, isWalkable } = await import('../src/game/map.ts');
   const m = buildDefaultMap();
