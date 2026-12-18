@@ -707,6 +707,17 @@ await expect('게시판: 없는 분류', 'deny', () => ok.ref('board/posts/p-bad
 await expect('게시판: 관리자가 패치 노트와 알림 칸을 한 번에 쓰기', 'allow', () => admin.ref().update({ 'board/posts/p-patch': post('ADMIN', 'patch'), 'config/patchNote': { id: 'p-patch', t: '제목' } }));
 await expect('게시판: 일반 사용자가 패치 노트 알림 칸 쓰기', 'deny', () => ok.ref('config/patchNote').set({ id: 'x', t: '가짜' }));
 await expect('게시판: 일반 사용자가 패치 노트 알림 칸 읽기', 'allow', () => ok.ref('config/patchNote').get());
+// 댓글 수 (2026-12-18: 건의 글의 댓글 수가 -1 로 내려가 있었다). 화면이 지키는 것(board.ts deleteComment)과 바로잡는 길(syncCommentCount)을 규칙이 어떻게 받는지
+const cm = (u) => ({ u, n: '닉', t: '댓글', ts: 1 });
+await expect('댓글 수: 댓글 달기와 수 +1', 'allow', () => ok.ref().update({ 'board/comments/p-junk/c1': cm('OK'), 'board/posts/p-junk/cc': 1 }));
+await expect('댓글 수: 관리자는 없는 댓글을 지우며 수를 줄일 수 있다 (그래서 화면이 있는지 먼저 본다)', 'allow', () => admin.ref().update({ 'board/comments/p-junk/nope': null, 'board/posts/p-junk/cc': 0 }));
+await expect('댓글 수: 글쓴이도 댓글 쓴 사람도 아닌 사람이 실제 수로 바로잡기', 'allow', () => other.ref('board/posts/p-junk/cc').set(1));
+await expect('댓글 수: 없는 글의 수는 쓸 수 없다', 'deny', () => other.ref('board/posts/p-none/cc').set(1));
+await expect('댓글 수: 남의 글에서 남의 댓글 지우기', 'deny', () => other.ref().update({ 'board/comments/p-junk/c1': null, 'board/posts/p-junk/cc': 0 }));
+await expect('댓글 수: 글쓴이가 없는 댓글 지우기 (다른 댓글이 남아 있을 때)', 'deny', () => ok.ref().update({ 'board/comments/p-junk/nope': null, 'board/posts/p-junk/cc': 0 }));
+await expect('댓글 수: 내 댓글 지우기와 수 -1', 'allow', () => ok.ref().update({ 'board/comments/p-junk/c1': null, 'board/posts/p-junk/cc': 0 }));
+await expect('댓글 수: 글쓴이는 댓글이 하나도 없으면 없는 댓글을 지우며 수를 줄일 수 있다 (화면이 먼저 본다)', 'allow', () => ok.ref().update({ 'board/comments/p-junk/nope': null, 'board/posts/p-junk/cc': -1 }));
+await root.ref().update({ 'board/comments': null, 'board/posts/p-junk/cc': 0 });
 
 // ---------- 눈사람 부순 벌칙 (users/{uid}/snowBrokenAt · players/{uid}/sn · winter/events). 벌칙 30분 = 1800000ms ----------
 // 저장된 시각은 관리자 권한(root)으로 직접 심는다. 규칙의 now 는 에뮬레이터의 실제 시각이라 심는 시각도 Date.now() 기준으로 잡는다.

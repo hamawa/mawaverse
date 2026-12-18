@@ -1,6 +1,6 @@
 import { el, escapeHtml, fmtDateTime } from '../shared/util';
 import { modal, withCloseX, toast, confirmModal } from './ui';
-import { loadPosts, createPost, deletePost, loadComments, addComment, deleteComment, BOARD_CATS, writableCats, catLabel, isBoardCat, POST_PAGE, TITLE_MAX, BODY_MAX, COMMENT_MAX, type PostRow } from './board';
+import { loadPosts, createPost, deletePost, loadComments, addComment, deleteComment, syncCommentCount, BOARD_CATS, writableCats, catLabel, isBoardCat, POST_PAGE, TITLE_MAX, BODY_MAX, COMMENT_MAX, type PostRow } from './board';
 import type { BoardCat } from '../shared/types';
 
 export interface BoardUser { uid: string; nick: string; isAdmin: boolean }
@@ -37,7 +37,7 @@ export function openBoard(user: BoardUser, onClose?: () => void): void {
     const title = el('span', { class: 'title' });
     const tag = catTag(r.post.cat);
     if (tag) title.append(tag);
-    title.append(r.post.title + (r.post.cc ? ` [${r.post.cc}]` : ''));
+    title.append(r.post.title + ((r.post.cc ?? 0) > 0 ? ` [${r.post.cc}]` : '')); // 0 이하는 붙이지 않는다 (어긋난 수가 음수로 보인 적이 있다)
     const item = el('div', { class: 'board-item' }, [title, el('span', { class: 'meta', text: `${r.post.n} · ${fmtDateTime(r.post.ts).slice(5, 16)}` })]);
     item.onclick = () => showPost(r);
     return item;
@@ -145,14 +145,17 @@ export function openBoard(user: BoardUser, onClose?: () => void): void {
     body.append(view);
     const renderComments = async () => {
       cbox.innerHTML = '';
-      const cs = await loadComments(r.id).catch(() => []);
+      let loaded = true;
+      const cs = await loadComments(r.id).catch(() => { loaded = false; return []; });
+      // 적힌 댓글 수가 실제와 다르면 바로잡는다 (읽기에 실패했을 때는 0 으로 덮지 않는다)
+      if (loaded && cs.length !== (r.post.cc ?? 0)) { r.post.cc = cs.length; syncCommentCount(r.id, cs.length).catch(() => { /* 글이 지워졌거나 쓰기가 거부됨: 다음에 열 때 다시 */ }); }
       cbox.append(el('div', { class: 'muted', text: `댓글 ${cs.length}` }));
       for (const c of cs) {
         const row = el('div', { class: 'comment' });
         row.append(el('div', { class: 'meta', text: `${c.c.n} · ${fmtDateTime(c.c.ts).slice(5, 16)}` }), el('div', { text: c.c.t }));
         if (c.c.u === user.uid || user.isAdmin || r.post.u === user.uid) {
           const d = el('button', { class: 'btn small', text: '삭제', style: 'float:right' });
-          d.onclick = async () => { await deleteComment(r.id, c.id); renderComments(); };
+          d.onclick = async () => { d.disabled = true; try { await deleteComment(r.id, c.id); } catch { toast('댓글을 지우지 못했습니다.', true); } renderComments(); }; // 누른 뒤에는 꺼 둔다: 연달아 눌러 두 번 지우지 않게
           row.prepend(d);
         }
         cbox.append(row);

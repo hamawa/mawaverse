@@ -1,4 +1,4 @@
-import { ref, push, update, get, query, orderByKey, orderByChild, equalTo, startAt, limitToLast, endBefore, serverTimestamp, increment } from 'firebase/database';
+import { ref, push, update, get, set, query, orderByKey, orderByChild, equalTo, startAt, limitToLast, endBefore, serverTimestamp, increment } from 'firebase/database';
 import { db } from '../firebase/app';
 import type { Post, Comment, BoardCat } from '../shared/types';
 
@@ -68,6 +68,19 @@ export async function addComment(postId: string, uid: string, nick: string, text
   await update(ref(db), { [`board/comments/${postId}/${key}`]: { u: uid, n: nick, t, ts: serverTimestamp() }, [`board/posts/${postId}/cc`]: increment(1) });
 }
 
+// 이미 지워진 댓글이면 수를 또 줄이지 않는다 (2026-12-18 제보: 건의 글의 댓글 수가 -1).
+// 관리자와 글쓴이는 없는 댓글을 지우는 쓰기도 규칙이 받아서, 삭제를 연달아 두 번 누르거나 남이 먼저 지운 댓글을 또 지우면 수만 한 번 더 줄었다
 export async function deleteComment(postId: string, cid: string): Promise<void> {
+  const s = await get(ref(db, `board/comments/${postId}/${cid}`));
+  if (!s.exists()) return;
   await update(ref(db), { [`board/comments/${postId}/${cid}`]: null, [`board/posts/${postId}/cc`]: increment(-1) });
+}
+
+// 적힌 댓글 수(cc)가 실제 댓글 수와 다르면 바로잡는다. 글을 열어 댓글을 다 읽은 화면이 부른다 (boardui.ts).
+// 목록에서 받은 수는 옛 값일 수 있어 지금 값을 한 번 읽고 견준다. 글이 그사이 지워졌으면 아무것도 하지 않는다
+export async function syncCommentCount(postId: string, real: number): Promise<void> {
+  const r = ref(db, `board/posts/${postId}/cc`);
+  const s = await get(r);
+  if (s.val() === real || (!s.exists() && real === 0)) return;
+  await set(r, real);
 }
