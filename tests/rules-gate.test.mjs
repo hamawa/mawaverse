@@ -1724,6 +1724,16 @@ await root.ref().update({ 'board/comments': null, 'board/posts/p-junk/cc': 0 });
   await reset({ xn: 5 });
   await expect('농장: 저택의 열여섯째 밭', 'allow', () => seedJob(15, 't', 60 * SEC).then(() => tillDone(15)));
   await expect('농장: 열일곱째 밭은 없다', 'deny', () => seedJob(16, 't', 60 * SEC).then(() => tillDone(16)));
+  // 저택의 윗줄 밭(13~16번째)에도 심고 수확한다 (2026-12-19 제보: 갈리기만 하고 심어지지 않았다. 심기·수확의 "한 쓰기에 한 밭" 합이 12칸에서 멈춰 있었다)
+  const top = Date.now();
+  await reset({ xn: 5, fp: 0, fh: 0, pl: { 0: { t: top - H }, 12: { t: top - H }, 13: { t: top - H }, 14: { t: top - 22 * H, c: 1, at: top - 21 * H }, 15: { t: top - 22 * H, c: 1, at: top - 21 * H } } });
+  await expect('농장: 윗줄 두 밭을 한 쓰기에 심기', 'deny', () => farm(ok, { 'pl/12/c': 3, 'pl/12/at': SV, 'pl/13/c': 3, 'pl/13/at': SV }));
+  await expect('농장: 첫 밭과 윗줄 밭을 한 쓰기에 심기', 'deny', () => farm(ok, { 'pl/0/c': 3, 'pl/0/at': SV, 'pl/13/c': 3, 'pl/13/at': SV }));
+  await expect('농장: 열셋째 밭에 심기', 'allow', () => farm(ok, { 'pl/12/c': 3, 'pl/12/at': SV }));
+  await expect('농장: 열넷째 밭에 심기', 'allow', () => farm(ok, { 'pl/13/c': 1, 'pl/13/at': SV }));
+  await expect('농장: 윗줄 두 밭을 보상 한 번으로 수확', 'deny', () => harvest(14, 1600, 4, { 'farms/OK/pl/15/d': SV }));
+  await expect('농장: 열다섯째 밭 수확', 'allow', () => harvest(14, 1600, 4));
+  await expect('농장: 열여섯째 밭 수확', 'allow', () => harvest(15, 1600, 4));
   await root.ref('homes/OK/t').set(3);
   await reset({});
   await expect('농장: 확장하지 않은 벽돌집은 일곱째 밭이 없다', 'deny', () => seedJob(6, 't', 60 * SEC).then(() => tillDone(6)));
@@ -1799,6 +1809,9 @@ await root.ref().update({ 'board/comments': null, 'board/posts/p-junk/cc': 0 });
   await expect('펫 밭: 받으면서 펫 바꾸기', 'deny', () => collect(0, 3, at + 3 * H, 1200, 6, { 'farms/OK/pl/0/p/id': 'petcat' }));
   await expect('펫 밭: 남이 받기', 'deny', () => other.ref().update({ 'farms/OK/pl/0/d': SV, 'farms/OK/pl/0/p/at': at + 3 * H, 'farms/OK/pl/0/p/n': 3, 'farms/OK/fp': inc(6), 'wallet/OTHER/c': inc(1200), 'wallet/OTHER/e': inc(1200) }));
   await expect('펫 밭: 상추 3번 받기 (1200코인 + 6P, 덜 자란 몫은 이어서)', 'allow', () => collect(0, 3, at + 3 * H, 1200, 6));
+  await root.ref('farms/OK/pl/15').set(tended('petcat', 3, at));
+  await expect('펫 밭: 열여섯째 밭에서도 받기', 'allow', () => collect(15, 3, at + 3 * H, 1200, 6));
+  await root.ref('farms/OK/pl/15').remove();
   await expect('펫 밭: 받은 것을 또 받기', 'deny', () => collect(0, 3, at + 6 * H, 1200, 6));
   await expect('펫 밭: 옆의 보통 밭은 전처럼 수확', 'allow', () => ok.ref().update({ 'farms/OK/pl/5/d': SV, 'farms/OK/fp': inc(2), 'farms/OK/fh': inc(1), 'wallet/OK/c': inc(400), 'wallet/OK/e': inc(400) }));
   // 가득 찼을 때: 8번, 시작 시각은 서버 시각

@@ -469,6 +469,29 @@ test('규칙: 한 쓰기에는 실제 심기 한 번, 실제 수확 한 번만 (
   assert.equal(allowed(planted, plant(1, 3), NOW + 1000), true, '앞선 쓰기에서 심은 밭이 있어도 다음 쓰기의 한 번은 통한다');
 });
 
+// 2026-12-19 제보: 저택의 윗줄 밭 4칸(13~16번째)은 갈리기만 하고 심어지지 않았다. 심기·수확 규칙의 "이 쓰기에서 바뀐 밭은 하나" 합이 밭 12칸에서 멈춰 있었다
+test('규칙: 밭을 하나씩 적는 식은 전부 PLOT_MAX 칸을 다루고, 마지막 밭에도 심고 수확한다', () => {
+  const R = rules.farms.$uid, all = Array.from({ length: F.PLOT_MAX }, (_x, i) => i);
+  const nums = (s, k) => [...new Set([...s.matchAll(new RegExp(`child\\('(?:pl/)?(\\d+)/${k}'\\)`, 'g'))].map((m) => +m[1]))].sort((a, b) => a - b);
+  assert.deepEqual(nums(R.pl.$i.at['.validate'], 'at'), all, '심기');
+  assert.deepEqual(nums(R.pl.$i.d['.validate'], 'd'), all, '수확');
+  assert.deepEqual(nums(R.fp['.validate'], 'd'), all, '포인트');
+  assert.deepEqual(nums(R.fh['.validate'], 'd'), all, '수확 횟수');
+  assert.deepEqual(nums(R.pl.$i.p['.validate'], 'p/id'), all, '펫이 맡은 밭');
+  const last = F.PLOT_MAX - 1, mansion = { homes: { me: { t: 4 } } };
+  const plant = (i, c) => ({ [pl(i, 'c')]: c, [pl(i, 'at')]: '__ts' });
+  const tilled = () => world({ xn: 5, fp: 10, fh: 10, pl: { 0: { t: NOW - H }, 12: { t: NOW - H }, [last]: { t: NOW - H } } }, mansion);
+  assert.equal(allowed(tilled(), plant(12, 3)), true, '열셋째 밭에 심기');
+  assert.equal(allowed(tilled(), plant(last, 1)), true, '마지막 밭에 심기');
+  assert.equal(allowed(tilled(), { ...plant(last, 2), 'farms/me/fp': { inc: -4 } }), true, '마지막 밭에 딸기');
+  assert.equal(allowed(tilled(), { ...plant(12, 3), ...plant(last, 3) }), false, '윗줄 두 밭을 한 쓰기에');
+  assert.equal(allowed(tilled(), { ...plant(0, 3), ...plant(last, 3) }), false, '첫 밭과 마지막 밭을 한 쓰기에');
+  const ripe = () => world({ xn: 5, fp: 0, fh: 0, pl: { 0: { t: NOW - 22 * H, c: 1, at: NOW - 21 * H }, 14: { t: NOW - 22 * H, c: 1, at: NOW - 21 * H }, [last]: { t: NOW - 22 * H, c: 1, at: NOW - 21 * H } } }, mansion);
+  assert.equal(allowed(ripe(), harvestUpd(last, 1600, 4)), true, '마지막 밭 수확');
+  assert.equal(allowed(ripe(), { ...harvestUpd(last, 1600, 4), [pl(14, 'd')]: '__ts' }), false, '윗줄 두 밭을 보상 한 번으로');
+  assert.equal(allowed(ripe(), { ...harvestUpd(0, 1600, 4), [pl(last, 'd')]: '__ts' }), false, '첫 밭과 마지막 밭을 보상 한 번으로');
+});
+
 test('규칙: 포인트는 줄기만 한다 (킥)', () => {
   assert.equal(allowed(world({ fp: 12 }), { 'farms/me/fp': { inc: -5 } }), true, '포인트가 줄기만 하는 쓰기');
   assert.equal(allowed(world({ fp: 4 }), { 'farms/me/fp': { inc: -5 } }), false, '모자라면 음수');
