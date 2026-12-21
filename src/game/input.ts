@@ -68,7 +68,7 @@ export class Input {
     }
     if (!this.enabled) return;
     if (e.key === 'Enter') { e.preventDefault(); this.onAction?.('chat'); return; }
-    // Space: 키 가이드 열기/닫기. preventDefault 로 포커스가 남은 HUD 버튼이 같이 눌리는 것과 페이지 스크롤을 막는다
+    // Space: 도움말 열기/닫기 (helpui.ts). preventDefault 로 포커스가 남은 HUD 버튼이 같이 눌리는 것과 페이지 스크롤을 막는다
     if (e.code === 'Space' && !e.ctrlKey && !e.altKey && !e.metaKey) { e.preventDefault(); if (!e.repeat) this.onAction?.('help'); return; }
     if (e.key === 'Escape') { this.onAction?.('escape'); return; }
     if (e.key === 'f' || e.key === 'F' || e.key === 'ㄹ') { this.interactRepeat = e.repeat; this.onAction?.('interact'); return; }

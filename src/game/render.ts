@@ -2,7 +2,7 @@ import { TILE, BUBBLE_MS, EMOTE_MS } from '../shared/config';
 import type { Dir, RoomState } from '../shared/types';
 import { wrapText } from '../shared/util';
 import type { Engine } from './engine';
-import { G, O, G_DANCE, G_PODIUM, edgeMask, O_XMAS_TREE, TALL_OBJECTS, waterDepth, type MapData, type Zone } from './map';
+import { G, O, G_DANCE, G_PODIUM, G_SNOW, edgeMask, O_XMAS_TREE, TALL_OBJECTS, waterDepth, type MapData, type Zone } from './map';
 import type { DayTint } from '../shared/daylight';
 import { groundTile, objectSprite, seasonTree, staffFrame } from './tiles';
 import { PARROT_ID, parrotEcho, AWAKEN_MAX, AWAKEN_TINTS } from '../shared/shop';
@@ -111,6 +111,7 @@ export interface RenderState {
   fireworks?: { x: number; y: number; level: number; at: number }; // 새해 불꽃놀이 (광장만. x·y 쏘아 올리는 칸, level 세기, at 서버 시각. shared/newyear.ts)
   treeLook?: 'autumn' | 'blossom' | null; // 계절 나무: 단풍·벚꽃 (shared/season.ts. 소나무는 그대로)
   xmas?: boolean;     // 크리스마스 철 (12/1~12/25): 소나무에 전구와 꼭대기 별 (shared/season.ts xmasSeason)
+  snowCover?: boolean; // 크리스마스 이틀 (12/24~25): 풀밭·꽃밭을 눈밭으로 그린다. 맵 데이터는 그대로다 (벌레는 전처럼 그 칸에 나온다. shared/season.ts xmasEvent)
   rain?: { level: number; snow: boolean } | null; // 비 (0~1. 겨울 맵에서는 눈으로 그린다. shared/weather.ts)
   club?: { x: number; y: number; w: number; h: number; bpm: number; dancers: PetView[] } | null;
   derby?: DerbyFrame | null; // 경마공원 쇼 (derbyshow.ts 가 계산한 말·기수·게이트 그림. 유저 칸을 차지하지 않는다) // 클럽: 춤추는 바닥의 자리, 박자, 춤추는 펫 (어둡게 깔고 색 조명을 돌린다)
@@ -157,7 +158,8 @@ export function render(eng: Engine, st: RenderState): void {
     const id = map.ground[y * map.w + x];
     if (id === G_DANCE) { drawDanceTile(ctx, x, y, st.now, st.club?.bpm ?? 126); continue; }
     const variant = id === G_PODIUM ? edgeMask(map, x, y) : (x * 7 + y * 13) % 3; // 저택의 전시대는 이웃 칸에 따라 금테가 달라진다
-    ctx.drawImage(groundTile(id, variant, id === G.WATER ? waterFrame : 0), x * TILE, y * TILE);
+    const shown = st.snowCover && (id === G.GRASS || id === G.GRASS2 || id === G.FLOWER) ? G_SNOW : id; // 눈 쌓인 풀밭 (크리스마스 이틀)
+    ctx.drawImage(groundTile(shown, variant, id === G.WATER ? waterFrame : 0), x * TILE, y * TILE);
   }
 
   // ---- 포탈 바닥 효과 (오브젝트·캐릭터 아래) ----

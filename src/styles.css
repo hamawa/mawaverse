@@ -230,7 +230,7 @@ body.mobile #casino.slots .go { padding: 12px; font-size: 16px; }
 /* 채팅 */
 #chat { position: absolute; left: 8px; bottom: 8px; width: min(420px, calc(100vw - 16px)); display: flex; flex-direction: column; gap: 4px; }
 /* 채팅 로그는 배경이 비치도록 투명하게. 대신 글자에 그림자를 넣어 밝은 잔디 위에서도 읽히게 */
-#chat-log { background: rgba(6, 12, 8, 0.38); border: 1px solid rgba(255, 255, 255, 0.18); border-radius: 10px; padding: 6px 10px; height: 150px; overflow-y: auto; font-size: 13px; line-height: 1.45; scrollbar-width: thin; color: #ffffff; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.95), 0 0 4px rgba(0, 0, 0, 0.85); }
+#chat-log { background: rgba(var(--chat-rgb, 6, 12, 8), var(--chat-alpha, 0.38)); border: 1px solid rgba(255, 255, 255, 0.18); border-radius: 10px; padding: 6px 10px; height: 150px; overflow-y: auto; font-size: 13px; line-height: 1.45; scrollbar-width: thin; color: #ffffff; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.95), 0 0 4px rgba(0, 0, 0, 0.85); }
 #chat-log-wrap { position: relative; }
 /* 로그를 위로 올려 둔 동안 새 글이 오면 로그 바닥에 띄우는 알림(최근 글 한 줄). 누르면 맨 아래로 */
 #chat-new { display: none; position: absolute; left: 8px; right: 8px; bottom: 6px; padding: 4px 10px; border-radius: 999px; background: rgba(20, 30, 25, 0.88); color: #ffffff; border: 1px solid rgba(255, 255, 255, 0.35); font-size: 12px; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.8); }
@@ -739,3 +739,63 @@ body.dj-dock #big-banner { top: calc(var(--dj-dock, 0px) + 22%); }
 .pc-pick { padding: 6px 2px 4px; border-radius: 10px; border: 1px solid transparent; background: rgba(255,255,255,0.04); color: var(--text); cursor: pointer; text-align: center; }
 .pc-pick small { display: block; font-size: 10px; margin-top: 3px; line-height: 1.15; word-break: keep-all; }
 .pc-pick.on { border-color: var(--accent); background: rgba(255,216,77,0.14); }
+
+/* ── 화면 설정 (2026-12-21, v101. prefs.ts · settingsui.ts) ── */
+/* 화면 밝기: 화면 전체 위에 얹는 검은 막. 창(40)·메뉴(50)보다 앞이고 누르는 것은 통과한다 */
+#dim { position: fixed; inset: 0; background: #000; pointer-events: none; z-index: 60; }
+.settings .set-sec { margin-bottom: 8px; }
+.settings h4 { margin: 0 0 2px; padding-bottom: 4px; font-size: 13px; color: var(--accent2); border-bottom: 1px solid var(--border); }
+.set-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 4px 0; min-height: 34px; }
+.set-label { flex: 1; min-width: 0; font-size: 13px; }
+.set-label .muted { font-size: 11px; margin-top: 1px; line-height: 1.3; }
+.set-slider { display: flex; align-items: center; gap: 6px; flex: 0 0 170px; }
+.set-slider input { flex: 1; min-width: 0; }
+.set-val { width: 36px; text-align: right; }
+.set-toggle { min-width: 56px; }
+.set-swatches { display: flex; gap: 4px; flex-wrap: wrap; justify-content: flex-end; }
+.set-swatch { color: #fff; border: 2px solid rgba(255, 255, 255, 0.25); border-radius: 8px; padding: 4px 7px; font-size: 11px; }
+.set-swatch.on { border-color: var(--accent); }
+.set-btns { display: flex; gap: 6px; }
+
+/* ── 몰컴 모드 (stealth.ts. PC 만): 채팅창과 그 위의 작은 판만 남긴다. 게임은 그대로 돈다 ── */
+body.stealth #app { background: #14161a; }
+body.stealth #game { visibility: hidden; }
+body.stealth #topbar, body.stealth #hint, body.stealth #announce, body.stealth #toasts, body.stealth #big-banner, body.stealth #contest-board, body.stealth #stock-mini, body.stealth #dj-panel, body.stealth #duel-bar, body.stealth #mafia-invite { display: none !important; }
+/* 채팅창 숨기기 (폰처럼): 몰컴 모드에서는 PC 에도 ▾ 단추가 보인다. 숨기면 채팅 기록과 입력칸만 감추고 위의 작은 판은 남긴다 (💬 단추 위로 올린다) */
+body.stealth #chat-hide { display: inline-block; }
+body.stealth #chat.hidden { display: flex; bottom: 60px; }
+body.stealth #chat.hidden #chat-log-wrap, body.stealth #chat.hidden #chat-input-row { display: none; }
+#stealth { display: flex; flex-direction: column; gap: 5px; background: rgba(var(--chat-rgb, 6, 12, 8), var(--chat-alpha, 0.38)); border: 1px solid rgba(255, 255, 255, 0.18); border-radius: 10px; padding: 7px 10px; font-size: 12px; color: #fff; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.8); }
+#stealth .st-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+#stealth .st-auto { text-align: left; background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.25); border-radius: 8px; color: #fff; padding: 5px 8px; font-size: 12px; }
+#stealth .st-auto:hover { background: rgba(255, 255, 255, 0.18); }
+#stealth .st-auto:disabled { opacity: 0.6; }
+#stealth .st-msg:empty { display: none; }
+
+/* ── 내 집 창의 탭 (homeui.ts) ── */
+.home-tabs { margin: 10px 0 12px; }
+.home-tabs button { padding: 7px 2px; font-size: 13px; white-space: nowrap; }
+
+/* ── 도움말 (helpui.ts): PC 는 키보드 그림 ── */
+.helpkb .kb { padding: 8px; background: rgba(0, 0, 0, 0.28); border-radius: 12px; }
+.kb-row { display: flex; }
+.kb-cell { box-sizing: border-box; padding: 2.5px; min-width: 0; }
+.kb-key { box-sizing: border-box; width: 100%; height: 46px; border-radius: 7px; border: 1px solid rgba(255, 255, 255, 0.14); background: rgba(255, 255, 255, 0.05); color: var(--muted); display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: 12px; line-height: 1.1; overflow: hidden; }
+.kb-key b { font-weight: 600; }
+.kb-key small { font-size: 9px; margin-top: 3px; white-space: nowrap; }
+.kb-key.on { color: #fff; border-color: rgba(255, 255, 255, 0.35); }
+.kb-list { display: grid; grid-template-columns: max-content 1fr; gap: 6px 10px; margin-top: 12px; font-size: 13px; align-items: center; }
+.kb-chip { border-radius: 6px; padding: 3px 8px; font-size: 12px; color: #fff; background: rgba(255, 255, 255, 0.1); white-space: nowrap; text-align: center; }
+.kb-key.g-move, .kb-chip.g-move { background: #2f7a4e; }
+.kb-key.g-run, .kb-chip.g-run { background: #5b7a2f; }
+.kb-key.g-act, .kb-chip.g-act { background: #a8771f; }
+.kb-key.g-fight, .kb-chip.g-fight { background: #8f3d3d; }
+.kb-key.g-chat, .kb-chip.g-chat { background: #2f5f94; }
+.kb-key.g-emote, .kb-chip.g-emote { background: #6d438f; }
+.kb-key.g-view, .kb-chip.g-view { background: #2f7f86; }
+.kb-more { margin-top: 12px; text-align: right; }
+/* 폰은 버튼만 남기고 나머지를 어둡게 가린 뒤 버튼마다 하는 일을 적는다. 창(40)보다 앞, 밝기 막(60)보다 뒤 */
+#coach { position: fixed; inset: 0; z-index: 45; }
+#coach canvas { position: absolute; left: 0; top: 0; }
+.coach-label { position: absolute; background: #fff; color: #17251c; font-size: 12px; font-weight: 600; padding: 3px 8px; border-radius: 8px; white-space: nowrap; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.5); pointer-events: none; }
+.coach-mid { position: absolute; left: 14px; top: 150px; display: flex; flex-direction: column; gap: 6px; align-items: flex-start; color: #fff; font-size: 14px; white-space: nowrap; }

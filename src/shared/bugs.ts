@@ -1,6 +1,7 @@
 // 곤충 채집 데이터. 게임과 관리자 페이지가 같이 쓴다 (DOM/Firebase 의존 없음)
 // 종류 목록은 DB `bug/defs` 가 우선이고 비어 있으면 DEFAULT_BUGS. 공용 로직은 collection.ts
 import { Collection, RARITY_POINTS, MYTHIC, type CollDef } from './collection';
+import { xmasEvent } from './season';
 
 // 잠자리채를 휘둘렀을 때 잡힐 확률 (등급별). 꽝은 항상. 신화는 절반 (황금 잠자리채면 무조건)
 export const CATCH_CHANCE = [1, 0.7, 0.5, 0.35, 0.5] as const;
@@ -49,6 +50,18 @@ export const DEFAULT_BUGS: CollDef[] = [
 ];
 
 export const bugColl = new Collection(DEFAULT_BUGS);
+// 크리스마스 이틀(12/24~25)의 산타 (2026-12-21, 저장소 주인 요청: "크리스마스에는 산타 확률 진짜 많이").
+//  평소에는 눈 오는 날 벌레 5만 7천 마리에 한 번 나타난다. 그 이틀에는 눈이 하루 종일 오고, 새로 나타나는 벌레 XMAS_SANTA_ONE_IN 마리에 한 번이 산타다.
+//  잡은 수로는 300번에 한 번쯤이다: 나타난 신화가 잡힐 확률은 보통 절반·황금 잠자리채는 전부이고, 휘둘러 잡히는 평균이 0.92 라서 황금 잠자리채면 약 230번, 아니면 약 460번에 한 번.
+//  그날 라이브(2026-12-21): 채집은 주 19만 번(하루 2만 7천 번), 가장 많이 잡는 사람이 하루 7천 번. 산타 한 마리는 신화 보상 10,000코인이라 이틀 동안 200만 코인 안팎이 풀린다.
+//  수를 바꿀 때는 이 숫자로 다시 계산할 것. 화면이 정하는 값이다 (채집 기록의 규칙은 한 마리 점수 한도만 본다)
+export const XMAS_SANTA_ID = 'snowsanta';
+export const XMAS_SANTA_ONE_IN = 250;
+export function xmasSanta(serverMs: number, snowing: boolean, rand: () => number = Math.random): CollDef | null {
+  if (!snowing || !xmasEvent(serverMs)) return null;
+  if (rand() >= 1 / XMAS_SANTA_ONE_IN) return null;
+  return bugColl.byId(XMAS_SANTA_ID) ?? null;
+}
 export function bugCatchChance(f: CollDef): number { return f.junk ? 1 : CATCH_CHANCE[f.rarity]; }
 export function bugPoints(f: CollDef): number { return f.junk ? 0 : RARITY_POINTS[f.rarity]; }
 export function fmtBugSize(mm: number): string { return `${mm}mm`; }

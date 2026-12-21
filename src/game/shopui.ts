@@ -28,6 +28,7 @@ export interface ShopHost {
   petTending?: (id: string) => boolean;                                // 앞마당 밭을 맡은 펫인가 (2026-12-07): 맡은 동안은 데리고 다닐 수 없다
   nameTitle?: () => void;                                              // 작명 칭호의 글자 짓기 (2026-11-27)
   sell?: SellMgr;                                                      // 캔 것 팔기: 금덩이·나무를 코인으로 (2026-12-14. shared/sell.ts)
+  watch?: (f: () => void) => () => void;                              // 지갑 밖의 값(집의 나무)이 바뀌면 알린다: 상점을 다시 그린다 (2026-12-21)
   kick?: { on: () => boolean; set: (on: boolean) => void; points?: () => number };             // 날라차기 장착 (배우는 값 없음. 쓸 때마다 드는 값만 보여 준다)
   previewFx?: (id: string) => void;                                  // 이펙트를 잠깐 입혀 본다 (2026-11-19 건의. 내 화면에만)
   catchTotals?: () => Promise<{ fish: number; bug: number; ach: number; wood: number }>; // 내 누적 낚시·채집 마릿수와 캔 나무 (달성 칭호의 조건. 2026-11-25)
@@ -131,7 +132,9 @@ function namePreview(nick: string, nc: string | null): HTMLCanvasElement {
 
 export function openShop(h: ShopHost): void {
   const body = el('div', { class: 'shop' });
-  const m = modal('🛍 상점', body, [], true);
+  // 창이 닫히면(✕ · Esc · 바깥 누르기 어느 길이든) 구독을 푼다
+  const offs: Array<() => void> = [];
+  const m = modal('🛍 상점', body, [], true, () => { offs.forEach((f) => f()); });
   m.root.querySelector('.actions')?.remove();
   withCloseX(m);
   const head = el('div', { class: 'shop-head' });
@@ -696,9 +699,8 @@ export function openShop(h: ShopHost): void {
     lastTab = tab;
     if (focusSel) pane.querySelector<HTMLElement>(focusSel)?.focus({ preventScroll: true });
   };
-  // 지갑이 바뀌면(획득·구매) 다시 그린다. 모달이 닫히면 구독 해제
-  const off = h.wallet.listen(render);
-  const origClose = m.close;
-  m.close = () => { off(); origClose(); };
+  // 지갑이 바뀌면(획득·구매) 다시 그린다. 집의 나무가 바뀌어도(캔 것 팔기 칸의 가진 수) 다시 그린다 (2026-12-21: 나무를 캐도 상점의 수가 그대로였다)
+  offs.push(h.wallet.listen(() => render()));
+  if (h.watch) offs.push(h.watch(() => render()));
   render();
 }

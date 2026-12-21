@@ -2,6 +2,7 @@
 // 30분 단위로 비가 올지 정하고(전체의 약 15%), 비가 시작하고 그칠 때는 90초에 걸쳐 굵어지고 가늘어진다.
 // 비가 오는 동안에는 바깥 맵에 빗줄기와 빗소리가 나고, 비 오는 날에만 나오는 물고기가 낚인다 (shared/collection.ts 의 시간대 'rain').
 import { cyrb53 } from './hash';
+import { xmasEvent } from './season';
 
 export const WEATHER_BLOCK_MS = 30 * 60 * 1000;
 export const RAIN_PERMILLE = 150;   // 1000 중 비가 오는 구간 수
@@ -21,3 +22,10 @@ export function rainLevel(serverMs: number): number {
   return Math.max(0, Math.min(1, k));
 }
 export function isRaining(serverMs: number): boolean { return rainLevel(serverMs) > 0; }
+// 화면과 놀이가 쓰는 날씨의 세기: 크리스마스 이틀(12/24~25, season.ts xmasEvent)에는 하루 종일 눈이 온다 (2026-12-21).
+//  눈 오는 철이라 그날의 비는 눈으로 보인다. 그 이틀에는 눈 한정 곤충과 비 한정 물고기도 하루 종일 나온다 (world.raining · snowing)
+export const XMAS_SNOW_LEVEL = 0.7;
+export function weatherLevel(serverMs: number): number {
+  const r = rainLevel(serverMs);
+  return xmasEvent(serverMs) ? Math.max(r, XMAS_SNOW_LEVEL) : r;
+}

@@ -12,10 +12,15 @@ import { fmtGold } from '../shared/mine';
 import type { World } from './world';
 
 // 집 창 (2026-11-17): 내 메뉴의 "🏠 내 집", 집 안 창고 상자 앞 F. 짓기·올리기, 드나들기·문 잠금, 창고(칸 늘리기·묶음 판매), 겨울잠 안내.
+// 탭 넷 (2026-12-21, 저장소 주인 요청: 한 화면에 전부 이어져 있어 보기 불편했다): 집(짓기·드나들기·방명록) · 창고(창고·겨울잠·금고) · 꾸미기(가구·바닥·벽지) · 전시(박제·사진).
+//  맨 위의 집 이름·가진 나무·코인은 늘 보인다. 칸마다 내용을 저마다의 판(panes)에 그려 두고 고른 탭의 판만 붙인다. 창고 상자 앞에서 열면 창고 탭이 먼저 보인다
 // 집·지갑 값이 바뀔 때마다 통째로 다시 그린다
+export type HomeTab = 'home' | 'store' | 'deco' | 'show';
+export const HOME_TABS: { id: HomeTab; label: string }[] = [{ id: 'home', label: '🏠 집' }, { id: 'store', label: '📦 창고' }, { id: 'deco', label: '🛋 꾸미기' }, { id: 'show', label: '🏆 전시' }];
 let opened: { close: () => void } | null = null;
-export function openHome(w: World): void {
+export function openHome(w: World, first: HomeTab = 'home'): void {
   if (opened) return;
+  let tab: HomeTab = first;
   const h = w.home;
   const body = el('div', { style: 'min-width:260px;max-width:420px;line-height:1.5' });
   const price = (id: string): number => { const it = itemById(id); return it ? priceOf(it, w.config.prices) : 0; };
@@ -33,18 +38,25 @@ export function openHome(w: World): void {
   const render = (): void => {
     body.innerHTML = '';
     const t = homeTier(h.data?.t), next = nextTier(h.data);
+    const panes: Record<HomeTab, HTMLElement> = { home: el('div'), store: el('div'), deco: el('div'), show: el('div') };
+    let pane = panes.home; // 지금 그리는 칸이 들어갈 판
     body.append(el('div', { style: 'font-size:16px;font-weight:700', text: t ? `${t.icon} ${t.name}` : '아직 집이 없어요' }));
     body.append(line(`${fmtWood(h.wood)} · ${fmtCoins(w.wallet.balance)}`));
     const wb = woodBonus(w.wallet.pickLevel);
     body.append(line(`나무는 어느 맵이든 나무를 보고 F (한 번에 ${CHOP_SWINGS}번 휘두르고 ${1 + wb}~${2 + wb}개씩 나와요. 곡괭이를 강화하면 더 나와요).`, true));
 
+    if (t) {
+      const bar = el('div', { class: 'tabs home-tabs' });
+      for (const x of HOME_TABS) { const b = el('button', { class: tab === x.id ? 'active' : '', text: x.label }); b.onclick = () => { tab = x.id; render(); }; bar.append(b); }
+      body.append(bar);
+    }
     if (next) {
       const paid = !next.item || w.wallet.owns(next.item);
       const gold = next.item && !paid ? GOLD_COST[next.item] || 0 : 0; // 저택은 금덩이도 함께 든다
       const cost = `나무 ${n(next.wood)}개` + (next.item ? (paid ? ' (코인은 이미 냈어요)' : ` + ${fmtCoins(price(next.item))}${gold ? ` + 금덩이 ${n(gold)}개` : ''}`) : '');
-      body.append(title(t ? `다음 집: ${next.icon} ${next.name}` : `${next.icon} ${next.name} 짓기`));
-      body.append(line(`${cost} · ${next.perk}`));
-      body.append(row(
+      pane.append(title(t ? `다음 집: ${next.icon} ${next.name}` : `${next.icon} ${next.name} 짓기`));
+      pane.append(line(`${cost} · ${next.perk}`));
+      pane.append(row(
         btn(t ? `${next.name}(으)로 올리기` : `${next.name} 짓기`, async () => {
           if (!(await confirmModal(`${next.name}${t ? '(으)로 올릴까요' : '을(를) 지을까요'}? ${cost} 듭니다.${h.inMine() ? ' 집 밖으로 나가서 짓습니다.' : ''}`))) return;
           const r = await h.build();
@@ -53,37 +65,33 @@ export function openHome(w: World): void {
         }, h.wood >= next.wood, true),
         line(`나무 ${n(Math.min(h.wood, next.wood))}/${n(next.wood)}${gold ? ` · 금덩이 ${n(Math.min(w.wallet.gold, gold))}/${n(gold)}` : ''}`, true),
       ));
-    } else body.append(line('🏰 저택까지 다 지었어요.', true));
+    } else pane.append(line('🏰 저택까지 다 지었어요.', true));
 
-    if (!t) return;
-    body.append(title('🚪 드나들기'));
-    body.append(row(
+    if (!t) { body.append(panes.home); return; }
+    pane.append(title('🚪 드나들기'));
+    pane.append(row(
       btn(h.inMine() ? '밖으로 나가기' : '집에 들어가기', () => { closeModal?.(); return h.inMine() ? w.leaveHome() : w.goHome(w.uid); }),
       ...(t.tier >= 2 ? [btn(h.locked ? '🔓 문 열기 (지금: 잠김)' : '🔒 문 잠그기 (지금: 열림)', async () => { if (!(await h.setLock(!h.locked))) w.toast('바꾸지 못했습니다.', true); })] : []),
     ));
-    body.append(line(t.tier >= 2 ? '문을 잠그면 남이 못 들어오고, 안에 있던 사람은 밖으로 나가요.' : '초가집은 문을 못 잠가요. 누구나 들어올 수 있어요.', true));
+    pane.append(line(t.tier >= 2 ? '문을 잠그면 남이 못 들어오고, 안에 있던 사람은 밖으로 나가요.' : '초가집은 문을 못 잠가요. 누구나 들어올 수 있어요.', true));
 
-    // 금고 (2026-11-20 건의): 코인을 넣어 두고 꺼내 쓴다. 이자 없음
-    body.append(title('🔐 금고'));
-    body.append(line(`💰 ${n(h.vault)}코인 보관 중`));
-    body.append(line('넣어 둔 코인은 꺼내기 전까지 상점·도박·내기·거래소에 쓰이지 않아요. 이자는 없어요.', true));
-    body.append(row(btn('넣기', () => vaultFlow(w, 1), w.wallet.balance > 0), btn('꺼내기', () => vaultFlow(w, -1), h.vault > 0)));
-
-    body.append(title('📦 창고'));
-    body.append(line(`🐟 ${n(h.fish)} / ${n(h.capacity)}마리 (${h.slots}칸 · 한 칸 ${SLOT_FISH}마리)`));
-    body.append(line('낚을 때마다 코인은 그대로 받고, 덤으로 한 마리씩 쌓여요 (1분마다 모아서 들어와요. 꽝은 제외).', true));
+    pane = panes.store;
+    pane.append(title('📦 창고'));
+    pane.append(line(`🐟 ${n(h.stored)} / ${n(h.capacity)}마리 (${h.slots}칸 · 한 칸 ${SLOT_FISH}마리)`));
+    pane.append(line('낚을 때마다 코인은 그대로 받고, 덤으로 한 마리씩 쌓여요 (꽝은 제외).', true));
+    if (h.waiting > 0) pane.append(line(`방금 낚은 ${n(h.waiting)}마리는 1분 안에 들어와요. 팔기·겨울잠은 들어온 뒤에 돼요.`, true));
     const ex = extraSlotsOf(h.data);
     if (ex < t.extraSlots) {
       const p = price(slotItem(ex + 1)), paid = w.wallet.owns(slotItem(ex + 1));
-      body.append(row(btn(paid ? '칸 늘리기 (코인은 이미 냈어요)' : `칸 늘리기 ${fmtCoins(p)}`, async () => {
+      pane.append(row(btn(paid ? '칸 늘리기 (코인은 이미 냈어요)' : `칸 늘리기 ${fmtCoins(p)}`, async () => {
         if (!paid && !(await confirmModal(`창고를 ${h.slots + 1}칸으로 늘릴까요? ${fmtCoins(p)} 듭니다.`))) return;
         const r = await h.addSlot();
         if (r === 'ok') w.toast(`📦 창고가 ${h.slots + 1}칸이 됐어요.`);
         else w.toast(r === 'coins' ? '코인이 모자랍니다.' : '늘리지 못했습니다. 잠시 후 다시 시도하세요.', true);
       })));
-    } else body.append(line(extraSlotsOf(h.data) < MAX_EXTRA_SLOTS ? '칸은 여기까지예요. 다음 집으로 올리면 더 늘릴 수 있어요.' : '칸을 전부 늘렸어요.', true));
+    } else pane.append(line(extraSlotsOf(h.data) < MAX_EXTRA_SLOTS ? '칸은 여기까지예요. 다음 집으로 올리면 더 늘릴 수 있어요.' : '칸을 전부 늘렸어요.', true));
     for (const b of BUNDLES) {
-      body.append(row(
+      pane.append(row(
         btn(`${n(b.n)}마리 팔기 → ${fmtCoins(b.price)}`, async () => {
           if (await h.sell(b)) w.toast(`🐟 물고기 ${n(b.n)}마리를 팔았다! +${fmtCoins(b.price)}`);
           else w.toast('팔지 못했습니다. 잠시 후 다시 시도하세요.', true);
@@ -92,42 +100,51 @@ export function openHome(w: World): void {
       ));
     }
 
-    body.append(title('😴 겨울잠'));
-    body.append(line(`든든함 🐟 ${h.shield}/${SHIELD_MAX}`));
-    body.append(line(`집 안 침대를 보고 F. ${SLEEP_MS / 60000}분을 자면 창고 물고기 ${SHIELD_FISH}마리를 먹고 든든함이 1 쌓여요. 든든함 하나가 빠따 한 번을 막아 줘요(갑옷·펫 방어가 안 깨져요).`, true));
+    pane.append(title('😴 겨울잠'));
+    pane.append(line(`든든함 🐟 ${h.shield}/${SHIELD_MAX}`));
+    pane.append(line(`집 안 침대를 보고 F. ${SLEEP_MS / 60000}분을 자면 창고 물고기 ${SHIELD_FISH}마리를 먹고 든든함이 1 쌓여요. 든든함 하나가 빠따 한 번을 막아 줘요(갑옷·펫 방어가 안 깨져요).`, true));
 
+    // 금고 (2026-11-20 건의): 코인을 넣어 두고 꺼내 쓴다. 이자 없음
+    pane.append(title('🔐 금고'));
+    pane.append(line(`💰 ${n(h.vault)}코인 보관 중`));
+    pane.append(line('넣어 둔 코인은 꺼내기 전까지 상점·도박·내기·거래소에 쓰이지 않아요. 이자는 없어요.', true));
+    pane.append(row(btn('넣기', () => vaultFlow(w, 1), w.wallet.balance > 0), btn('꺼내기', () => vaultFlow(w, -1), h.vault > 0)));
+
+
+    pane = panes.home;
     // 방명록 (2026-11-18): 놀러 온 사람이 남긴 글
-    body.append(title('📖 방명록'));
-    body.append(row(btn(`방명록 보기 (${Object.keys(h.data?.gb || {}).length}줄)`, () => { closeModal?.(); openGuestbook(w, w.uid); }, true), line('놀러 온 사람이 한 줄씩 남길 수 있어요', true)));
+    pane.append(title('📖 방명록'));
+    pane.append(row(btn(`방명록 보기 (${Object.keys(h.data?.gb || {}).length}줄)`, () => { closeModal?.(); openGuestbook(w, w.uid); }, true), line('놀러 온 사람이 한 줄씩 남길 수 있어요', true)));
 
+    pane = panes.deco;
     // 꾸미기 (2026-11-17 저녁): 가구는 나무로 종류마다 한 번 만들고, 꾸미기 모드에서 F 로 놓고 치운다
-    body.append(title('🛋 꾸미기'));
-    body.append(line(`놓은 가구 ${h.decoCount}/${h.decoLimit}개`));
-    body.append(row(btn(h.decorating ? '꾸미기 모드 끄기' : '꾸미기 모드 켜기', () => {
+    pane.append(title('🛋 꾸미기'));
+    pane.append(line(`놓은 가구 ${h.decoCount}/${h.decoLimit}개`));
+    pane.append(row(btn(h.decorating ? '꾸미기 모드 끄기' : '꾸미기 모드 켜기', () => {
       h.decorating = !h.decorating;
       if (h.decorating) { closeModal?.(); w.toast('🛋 꾸미기 모드: 빈 칸을 보고 F 로 가구를 놓고, 놓은 가구를 보고 F 로 치워요.'); }
     }, h.inMine()), line(h.inMine() ? '빈 칸을 보고 F 로 놓고, 놓은 가구를 보고 F 로 치워요' : '집 안에서 켤 수 있어요', true)));
-    body.append(line('가구는 종류마다 나무로 한 번 만들면 몇 개든 놓을 수 있어요. 하나라도 놓으면 기본 가구는 치워져요.', true));
+    pane.append(line('가구는 종류마다 나무로 한 번 만들면 몇 개든 놓을 수 있어요. 하나라도 놓으면 기본 가구는 치워져요.', true));
     const fbox = el('div', { style: 'display:flex;gap:6px;flex-wrap:wrap;margin:6px 0' });
     for (const f of FURNITURE) if (!f.item) fbox.append(craftButton(w, f.o, btn));
-    body.append(fbox);
+    pane.append(fbox);
     // 고급 가구 (2026-11-18): 코인으로, 황금 가구는 코인과 금덩이로
-    body.append(line('고급 가구는 코인으로 사요. 황금 가구는 금광에서 캔 금덩이가 함께 들어요.', true));
+    pane.append(line('고급 가구는 코인으로 사요. 황금 가구는 금광에서 캔 금덩이가 함께 들어요.', true));
     const pbox = el('div', { style: 'display:flex;gap:6px;flex-wrap:wrap;margin:6px 0' });
     for (const f of FURNITURE) if (f.item && onOffer(w, f)) pbox.append(craftButton(w, f.o, btn));
-    body.append(pbox);
+    pane.append(pbox);
 
-    body.append(title('바닥'));
-    body.append(row(...floorsFor(h.tier).map((f) => btn(h.data?.fl === f.g ? `✔ ${f.name}` : f.name, async () => {
+    pane.append(title('바닥'));
+    pane.append(row(...floorsFor(h.tier).map((f) => btn(h.data?.fl === f.g ? `✔ ${f.name}` : f.name, async () => {
       const r = await h.setFloor(f.g);
       if (r !== 'ok') w.toast(r === 'wood' ? '나무가 모자랍니다.' : '바꾸지 못했습니다.', true);
     }, h.data?.fl !== f.g && h.wood >= FLOOR_WOOD))));
-    body.append(line(`바꿀 때마다 나무 ${FLOOR_WOOD}개가 들어요.`, true));
+    pane.append(line(`바꿀 때마다 나무 ${FLOOR_WOOD}개가 들어요.`, true));
 
     // 벽지 (2026-11-18): 한 번 사면 값 없이 몇 번이든 바꿀 수 있다
-    body.append(title('벽지'));
+    pane.append(title('벽지'));
     const cur = h.data?.wl || 0;
-    body.append(row(btn(cur === 0 ? '✔ 기본 벽' : '기본 벽', async () => { if ((await h.setWall(0)) !== 'ok') w.toast('바꾸지 못했습니다.', true); }, cur !== 0),
+    pane.append(row(btn(cur === 0 ? '✔ 기본 벽' : '기본 벽', async () => { if ((await h.setWall(0)) !== 'ok') w.toast('바꾸지 못했습니다.', true); }, cur !== 0),
       ...WALLS.map((wl) => {
         const it = itemById(wl.item), own = w.wallet.owns(wl.item), price = it ? priceOf(it, w.config.prices) : 0;
         return btn(cur === wl.n ? `✔ ${wl.name}` : own ? wl.name : `${wl.name} ${fmtCoins(price)}`, async () => {
@@ -137,20 +154,23 @@ export function openHome(w: World): void {
         }, cur !== wl.n && (own || w.wallet.balance >= price));
       })));
 
-    body.append(title('🏆 박제 · 🖼 사진 액자'));
-    body.append(line('벽의 자리마다 내가 잡은 전설·신화 물고기나 사진을 걸 수 있어요. 사진은 액자(나무·금테)를 사서 걸고, 사진 앞에서 F 를 누르면 크게 보여요.', true));
+    pane = panes.show;
+    pane.append(title('🏆 박제 · 🖼 사진 액자'));
+    pane.append(line('벽의 자리마다 내가 잡은 전설·신화 물고기나 사진을 걸 수 있어요. 사진은 액자(나무·금테)를 사서 걸고, 사진 앞에서 F 를 누르면 크게 보여요.', true));
     t.trophyX.forEach((_x, i) => {
       const tr = h.data?.tr?.[String(i)], f = tr ? (fishById(tr.id) ?? winterFishById(tr.id)) : undefined;
       const ph = h.data?.ph?.[String(i)];
-      body.append(row(
+      pane.append(row(
         line(`${i + 1}번 자리: ${ph ? `🖼 사진 (${PHOTO_FRAMES.find((x) => x.k === ph.k)?.name || '액자'})` : tr && f ? `${f.icon} ${f.name}${tr.s ? ` ${fmtSize(tr.s)}` : ''}` : '비어 있음'}`),
         btn('물고기', () => pickTrophy(w, i)),
         btn('📷 사진', () => pickPhoto(w, i)),
         ...(ph ? [btn('내리기', async () => { if (!(await h.removePhoto(w.uid, i))) w.toast('내리지 못했습니다.', true); })] : tr ? [btn('내리기', async () => { if (!(await h.setTrophy(i, null))) w.toast('내리지 못했습니다.', true); })] : []),
       ));
     });
+    body.append(panes[tab]);
   };
   const offs = [h.listen(render), w.wallet.listen(render)];
+  h.flushSoon(); // 방금 낚은 것이 있으면 바로 넣는다 (2026-12-21)
   render();
   const m = modal('🏠 내 집', body, [{ label: '닫기', onClick: () => {} }], false, () => { offs.forEach((f) => f()); opened = null; closeModal = null; });
   withCloseX(m);

@@ -30,6 +30,10 @@ export function xmasDouble(serverMs: number): boolean {
   return m === 12 && (d === 24 || d === 25);
 }
 // 식목일인가 (4월 5일. 한국 날짜): 이날은 나무를 캘 수 없다 (2026-12-16, 건의 반영. 화면이 막는다: home.ts beginChop). 해마다 저절로 켜지고 꺼진다
+// 크리스마스 이틀 (2026-12-21, 저장소 주인 요청): 한국 날짜 12월 24~25일. 낚시 2배(xmasDouble)와 같은 이틀이다.
+//  이 이틀에는 ① 바깥 맵에 하루 종일 눈이 오고(weather.ts weatherLevel) ② 눈 오는 날의 산타가 훨씬 자주 나오고(bugs.ts xmasSanta) ③ 바깥 맵의 풀밭·꽃밭이 눈밭으로 보인다(render 의 snowCover).
+//  전부 서버 시각에서 계산한다: 서버에 쓰는 것도 규칙 변경도 없다. 해마다 같은 날짜에 저절로 켜지고 꺼진다
+export function xmasEvent(serverMs: number): boolean { return xmasDouble(serverMs); }
 export function arborDay(serverMs: number): boolean {
   const { m, d } = kstMonthDay(serverMs);
   return m === 4 && d === 5;

@@ -123,14 +123,9 @@ export function withCloseX(m: { close: () => void; root: HTMLElement }): void {
   m.root.append(x);
 }
 
-// 키 가이드 모달: 상단 바의 도움말 버튼, 모바일은 채팅창의 ? 버튼, 키보드는 Space 로 열고 닫기(toggleKeyGuide).
+// 자세한 도움말 (긴 글 목록). 2026-12-21 부터 도움말의 첫 화면은 helpui.ts 다(PC 는 키보드 그림, 폰은 버튼 설명): 이 창은 거기의 "자세히 보기"로 연다.
 // 하나만 열린다. (예전엔 버튼에 포커스가 남아 Space 가 버튼을 다시 눌러 가이드가 겹겹이 열렸다. 2026-11-03)
 let keyGuide: { close: () => void } | null = null;
-export function toggleKeyGuide(): void {
-  if (keyGuide) { keyGuide.close(); return; }
-  if (modalStack.length) return; // 다른 모달이 떠 있으면 그 위에 열지 않는다
-  openKeyGuide();
-}
 export function openKeyGuide(): void {
   if (keyGuide) return;
   const body = el('div', { class: 'keyguide' });
@@ -138,7 +133,7 @@ export function openKeyGuide(): void {
         <b>방향키 · WASD</b><span>이동</span>
         <b>Shift + 이동</b><span>달리기 (2배 속도)</span>
         <b>Enter · Esc</b><span>채팅 열기 · 닫기 (접속자 모두에게 보임)</span>
-        <b>Space</b><span>이 키 가이드 열기 · 닫기</span>
+        <b>Space</b><span>도움말 열기 · 닫기</span>
         <b>F</b><span>게시판 · 물가에서 낚시 · 벌레 옆에서 채집 · 광장 오락기 · 보물 자리에서 땅 파기</span>
         <b>낚시</b><span>찌가 흔들리면(!) 바로 F. 이동하면 취소</span>
         <b>채집</b><span>풀밭·꽃밭의 벌레가 옆 8칸(대각선 포함)에 있으면 F. 지나가면서도 되고 연타 가능. 달려가면 날아감</span>
@@ -158,7 +153,7 @@ export function openKeyGuide(): void {
       <div class="emotes">${EMOTES.map((e) => `<span><b>${e.key}</b> ${e.icon} ${e.name} <small>${e.desc}</small></span>`).join('')}</div>
       <h4>모바일</h4>
       <p class="mob">왼쪽 아래 조이스틱을 기울이면 그쪽으로 이동(상·하·좌·우). 오른쪽 버튼은 위부터 🧸 말랑이 · 🧲 끌기(갈고리) · 👊 밀치기 · F · 달리기(누르는 동안), 그 왼쪽에 이모트(짧게: 최근 이모트, 길게: 고르기). 채팅창은 ▾ 로 숨기고 좌측 하단 💬 로 다시 연다. 캐릭터를 톡 치면 그 사람 메뉴.</p>`;
-  keyGuide = modal('키 가이드', body, [], true, () => { keyGuide = null; });
+  keyGuide = modal('도움말 · 자세히', body, [], true, () => { keyGuide = null; });
   withCloseX(keyGuide as { close: () => void; root: HTMLElement });
 }
 
@@ -352,6 +347,7 @@ export interface HudHandlers {
   boardHold: (on: boolean) => void;   // 낚시 대회 점수판: 🏁 버튼을 눌렀다/뗐다
   boardPin: () => void;               // 🏁 버튼을 누른 채 아래로 내렸다 뗐다: 점수판 고정
   sound: () => boolean; // 소리 버튼: 켜고 끈 뒤 지금 켜져 있는지 돌려준다 (2026-11-18)
+  help: () => void;     // 도움말 (2026-12-21, helpui.ts): PC 는 키보드 그림, 폰은 버튼 설명
   soundOn: boolean;     // 처음 그릴 때의 상태
   input: Input;
   myUid: string;
@@ -399,10 +395,10 @@ export class Hud {
     this.coinPill.onclick = () => h.openShop();
     const left = el('div', { class: 'top-left' }, [this.onlinePill, this.coinPill]);
     const helpBtn = el('button', { class: 'btn small', text: this.mobile ? '❔' : '❔ 도움말' });
-    helpBtn.onclick = () => openKeyGuide();
+    helpBtn.onclick = () => h.help();
     const menuBtn = el('button', { class: 'btn small', text: this.mobile ? '☰' : '☰ 내 메뉴' });
     menuBtn.onclick = (e) => h.openMyMenu(e.clientX || window.innerWidth - 160, 40);
-    // 소리 버튼 (2026-11-18): 누르면 바로 켜지고 꺼진다. 음량은 내 메뉴의 소리 설정
+    // 소리 버튼 (2026-11-18): 누르면 바로 켜지고 꺼진다. 음량은 내 메뉴의 설정
     this.soundBtn = el('button', { class: 'btn small', title: '소리 켜기·끄기', 'data-quiet': '1' }) as HTMLButtonElement;
     this.setSound(h.soundOn);
     this.soundBtn.onclick = () => this.setSound(h.sound());
@@ -424,7 +420,7 @@ export class Hud {
     this.chatInput = el('input', { id: 'chat-input', type: 'text', placeholder: 'Enter 를 눌러 채팅 입력', maxlength: '120', autocomplete: 'off' });
     const row = el('div', { id: 'chat-input-row' });
     const toggle = el('button', { id: 'chat-toggle', class: 'btn small', text: '?' });
-    toggle.onclick = () => openKeyGuide();
+    toggle.onclick = () => h.help();
     const hide = el('button', { id: 'chat-hide', class: 'btn small', text: '▾', title: '채팅창 숨기기' });
     hide.onclick = () => this.setChatHidden(true);
     row.append(this.chatInput, hide, toggle);
@@ -563,6 +559,7 @@ export class Hud {
   }
 
   focusChat(prefill?: string): void {
+    if (!this.mobile && this.chatHidden()) this.setChatHidden(false); // PC 의 몰컴 모드에서 채팅창을 숨겨 둔 채 Enter 를 누르면 다시 펴서 친다
     if (prefill !== undefined) this.chatInput.value = prefill;
     this.chatInput.focus();
     const len = this.chatInput.value.length;
@@ -585,7 +582,9 @@ export class Hud {
   }
   isChatFocused(): boolean { return document.activeElement === this.chatInput; }
 
-  // 모바일: 채팅창 숨기기/보이기. 숨긴 동안 온 메시지 수는 💬 버튼의 배지로
+  // 채팅창 숨기기/보이기 (폰, 그리고 PC 의 몰컴 모드: 2026-12-21). 숨긴 동안 온 메시지 수는 💬 버튼의 배지로
+  chatHidden(): boolean { return this.chatBox.classList.contains('hidden'); }
+  chatHiddenSaved(): boolean { try { return localStorage.getItem('mv-chat-hidden') === '1'; } catch { return false; } }
   setChatHidden(on: boolean): void {
     this.chatBox.classList.toggle('hidden', on);
     this.chatShow.classList.toggle('on', on);

@@ -5,7 +5,7 @@ import { G, groundAt, isWalkable } from './map';
 import type { Net } from './net';
 import type { WorldCtx } from './state';
 import { RARITY_NAME, MYTHIC, type CollDef, type BookEntry, type BestEntry, type FeedEntry } from '../shared/collection';
-import { bugColl, bugCatchChance, bugPoints, fmtBugSize, BUG_MAX_ALIVE, BUG_SPAWN_MS, BUG_LIFE_MIN_MS, BUG_LIFE_MAX_MS, BUG_SCARE_DIST, BUG_ANNOUNCE_RARITY, BUG_SAVE_GAP_MS, BUG_AUTO_GAP_MS } from '../shared/bugs';
+import { bugColl, xmasSanta, bugCatchChance, bugPoints, fmtBugSize, BUG_MAX_ALIVE, BUG_SPAWN_MS, BUG_LIFE_MIN_MS, BUG_LIFE_MAX_MS, BUG_SCARE_DIST, BUG_ANNOUNCE_RARITY, BUG_SAVE_GAP_MS, BUG_AUTO_GAP_MS } from '../shared/bugs';
 import { netChance, netTierOf, PET_SWING_MS, petBugRange } from '../shared/shop';
 import { weekKey } from '../shared/fish';
 import { sfx } from './audio';
@@ -93,7 +93,8 @@ export class BugHunt {
       if (!isWalkable(m, x, y) || this.w.occupied(x, y) || (x === me.x && y === me.y)) continue;
       if (Math.abs(x - me.x) + Math.abs(y - me.y) < 2) continue;
       if (this.alive.some((a) => a.view.x === x && a.view.y === y)) continue;
-      const def = bugColl.pick(undefined, undefined, { rain: this.w.raining(), snow: this.w.snowing() }); // 눈 오는 날 한정 종 (2026-11-23)
+      // 눈 오는 날 한정 종 (2026-11-23). 크리스마스 이틀에는 산타가 훨씬 자주 나타난다 (2026-12-21, shared/bugs.ts xmasSanta)
+      const def = xmasSanta(serverNow(), this.w.snowing()) ?? bugColl.pick(undefined, undefined, { rain: this.w.raining(), snow: this.w.snowing() });
       this.alive.push({ def, born: now, life: BUG_LIFE_MIN_MS + Math.random() * (BUG_LIFE_MAX_MS - BUG_LIFE_MIN_MS), view: { x, y, icon: def.icon, state: 'idle', since: now, seed: Math.random() * 1000 } });
       return;
     }

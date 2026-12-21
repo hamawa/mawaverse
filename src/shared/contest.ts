@@ -4,8 +4,8 @@ export interface ContestCfg { on: boolean; weekday: number; hour: number; minute
 export const DEFAULT_CONTEST: ContestCfg = { on: true, weekday: 5, hour: 16, minutes: 60 };
 export const CONTEST_MULT = 2;
 // 낚시 배수 (2026-12-08): 대회 중이거나 크리스마스 이틀(12/24~25. season.ts xmasDouble)이면 점수·코인이 2배다. 곤충 채집에는 붙지 않는다.
-// 둘이 겹쳐도 곱하지 않고 큰 쪽 하나만 쓴다: 규칙(fish/week·fish/contest 의 p)이 한 마리에 점수 2,000 까지만 받는다.
-// 신화 1,000점 × 2배가 딱 그 한도라서, 4배가 되면 신화를 낚은 기록이 통째로 거부된다. 3배 이상의 이벤트를 만들려면 그 규칙부터 고칠 것
+// 둘이 겹쳐도 곱하지 않고 큰 쪽 하나만 쓴다: 규칙(fish/week·fish/contest 의 p)이 한 마리에 점수 20,000 까지만 받는다.
+// 신화 10,000점(2026-12-21 에 1,000 에서 올렸다) × 2배가 딱 그 한도라서, 4배가 되면 신화를 낚은 기록이 통째로 거부된다. 3배 이상의 이벤트를 만들려면 그 규칙부터 고칠 것
 export const XMAS_FISH_MULT = 2;
 export function fishMult(inContest: boolean, serverMs: number): number {
   return Math.max(inContest ? CONTEST_MULT : 1, xmasDouble(serverMs) ? XMAS_FISH_MULT : 1);

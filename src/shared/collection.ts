@@ -1,7 +1,9 @@
 // 수집 도감 공용 (물고기·곤충). 종류 목록은 DB(`{base}/defs`)가 우선이고 비어 있으면 코드 기본값. DOM/Firebase 의존 없음
 export type Rarity = 0 | 1 | 2 | 3 | 4; // 일반, 희귀, 영웅, 전설, 신화
 export const RARITY_NAME = ['일반', '희귀', '영웅', '전설', '신화'] as const;
-export const RARITY_POINTS = [1, 5, 20, 100, 1000] as const;
+// 신화는 2026-12-21(v101)에 1,000 → 10,000 으로 올렸다 (저장소 주인 결정: 확률에 비해 보상이 너무 작다. 물고기·곤충 모두).
+//  규칙의 "한 마리에 느는 점수" 한도(fish/week · fish/contest · bug/week 의 p)는 가장 높은 등급 × 낚시 배수(2배) = 20,000 이다: 여기를 올리면 그 한도도 같이 (tests/ambience.test.mjs 가 본다)
+export const RARITY_POINTS = [1, 5, 20, 100, 10000] as const;
 export const RARITY_COLOR = ['#cfd8d2', '#6fb6ff', '#c58bff', '#ffd84d', '#ff6b9d'] as const;
 export const MYTHIC: Rarity = 4;
 // 신화(2026-11-09): 극악 확률. 낚싯대·잠자리채·미끼 같은 장비 배수와 무관하게 "w ÷ 그 시각 풀의 w 합계" 확률로만 뽑힌다 (관리자 화면의 확률 표시와 같다).

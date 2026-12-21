@@ -598,7 +598,7 @@
         "$wk": {
           "$uid": {
             ".write": "auth != null && auth.uid == $uid",
-            ".validate": "newData.hasChildren(['n', 'p', 'c', 'at']) && newData.child('n').isString() && newData.child('at').val() == now && (!data.exists() || data.child('at').val() < now - 3000) && newData.child('c').val() == (data.exists() ? data.child('c').val() + 1 : 1) && newData.child('p').val() >= (data.exists() ? data.child('p').val() : 0) && newData.child('p').val() <= (data.exists() ? data.child('p').val() : 0) + 2000"
+            ".validate": "newData.hasChildren(['n', 'p', 'c', 'at']) && newData.child('n').isString() && newData.child('at').val() == now && (!data.exists() || data.child('at').val() < now - 3000) && newData.child('c').val() == (data.exists() ? data.child('c').val() + 1 : 1) && newData.child('p').val() >= (data.exists() ? data.child('p').val() : 0) && newData.child('p').val() <= (data.exists() ? data.child('p').val() : 0) + 20000"
           }
         }
       },
@@ -610,7 +610,7 @@
           },
           "$uid": {
             ".write": "auth != null && auth.uid == $uid",
-            ".validate": "newData.hasChildren(['n', 'p', 'c', 'at']) && newData.child('n').isString() && newData.child('at').val() == now && (!data.exists() || data.child('at').val() < now - 3000) && newData.child('c').val() == (data.exists() ? data.child('c').val() + 1 : 1) && newData.child('p').val() >= (data.exists() ? data.child('p').val() : 0) && newData.child('p').val() <= (data.exists() ? data.child('p').val() : 0) + 2000"
+            ".validate": "newData.hasChildren(['n', 'p', 'c', 'at']) && newData.child('n').isString() && newData.child('at').val() == now && (!data.exists() || data.child('at').val() < now - 3000) && newData.child('c').val() == (data.exists() ? data.child('c').val() + 1 : 1) && newData.child('p').val() >= (data.exists() ? data.child('p').val() : 0) && newData.child('p').val() <= (data.exists() ? data.child('p').val() : 0) + 20000"
           }
         }
       },
@@ -674,7 +674,7 @@
         "$wk": {
           "$uid": {
             ".write": "auth != null && auth.uid == $uid",
-            ".validate": "newData.hasChildren(['n', 'p', 'c', 'at']) && newData.child('n').isString() && newData.child('at').val() == now && (!data.exists() || data.child('at').val() < now - 300) && newData.child('c').val() == (data.exists() ? data.child('c').val() + 1 : 1) && newData.child('p').val() >= (data.exists() ? data.child('p').val() : 0) && newData.child('p').val() <= (data.exists() ? data.child('p').val() : 0) + 2000"
+            ".validate": "newData.hasChildren(['n', 'p', 'c', 'at']) && newData.child('n').isString() && newData.child('at').val() == now && (!data.exists() || data.child('at').val() < now - 300) && newData.child('c').val() == (data.exists() ? data.child('c').val() + 1 : 1) && newData.child('p').val() >= (data.exists() ? data.child('p').val() : 0) && newData.child('p').val() <= (data.exists() ? data.child('p').val() : 0) + 20000"
           }
         }
       },

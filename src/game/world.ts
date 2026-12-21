@@ -23,7 +23,7 @@ import type { DerbyWhere } from './derbyui';
 import { Net } from './net';
 import { Chat } from './chat';
 import { Rooms } from './rooms';
-import { Hud, toast, catchNote, banner, contextMenu, modal, modalOpen, enterTaken, promptModal, confirmModal, avatarPicker, closeMenu, toggleKeyGuide, type MenuItem } from './ui';
+import { Hud, toast, catchNote, banner, contextMenu, modal, modalOpen, enterTaken, promptModal, confirmModal, avatarPicker, closeMenu, type MenuItem } from './ui';
 import { CatchLog } from './catchlog';
 import { Pets } from './pets';
 import { PetRide } from './petride';
@@ -81,7 +81,7 @@ import { WinterPlay } from './winterplay';
 import { SnowPenaltyMgr } from './snowpenalty';
 import { snowActive, SNOW_BREAK_NOTICE } from '../shared/snowpenalty';
 import { Fishing } from './fishing';
-import { sfx, setScene, setRain, stopSound, soundOn, setSoundOn, soundPrefs, setVolume, type Scene } from './audio';
+import { sfx, setScene, setRain, stopSound, soundOn, setSoundOn, type Scene } from './audio';
 import { shootPhoto, showPhoto, photoFlash } from './photo';
 import { AchMgr } from './achieve';
 import { openAchievements } from './achieveui';
@@ -93,11 +93,15 @@ import { cardOf, encodeCard, type CardPick } from '../shared/card';
 import { PHOTO_COUNT_FROM, PHOTO_COUNT_MS } from '../shared/photo';
 import { fireworkLevel, fireworkBursts, newYearCount, newYearGreeting, FW_RISE_MS } from '../shared/newyear';
 import { ACH_TOTAL } from '../shared/achieve';
-import { rainLevel } from '../shared/weather';
-import { snowSeason, treeLook, xmasSeason, arborDay, type TreeLook } from '../shared/season';
+import { weatherLevel } from '../shared/weather';
+import { snowSeason, treeLook, xmasSeason, xmasEvent, arborDay, type TreeLook } from '../shared/season';
 import { dayTint, isNight, kstMinuteOfDay, type DayTint } from '../shared/daylight';
 import { HomePets, ownedPets, type RoamPet } from './homepets';
-import { wakeLockSupported, wakeLockOn, setWakeLock, startWakeLock } from './wakelock';
+import { startWakeLock } from './wakelock';
+import { openHelp, toggleHelp } from './helpui';
+import { openSettings } from './settingsui';
+import { applyPrefs, setPrefs, stealthOn } from './prefs';
+import { StealthPanel } from './stealth';
 import type { WorldCtx, WorldEvents, RemotePlayer, LocalPlayer } from './state';
 
 export async function loadActiveMap(): Promise<MapData> {
@@ -313,6 +317,7 @@ export class World implements WorldCtx {
       openShop: () => this.openShop(),
       toss: () => this.throwToss(),
       sound: () => this.toggleSound(),
+      help: () => openHelp(this.hud.mobile),
       tv: () => this.toggleTv(),
       boardHold: (on) => this.board?.hold(on),
       boardPin: () => this.board?.pin(),
@@ -321,6 +326,7 @@ export class World implements WorldCtx {
       myUid: this.uid,
     });
     this.wireEvents(canvas);
+    applyPrefs(); this.syncStealth(); // 화면 설정 (밝기·채팅창·몰컴 모드. prefs.ts)
     this.board = new ContestBoard({ contest: this.contest, uid: this.uid, mobile: this.hud.mobile, toast: (t, bad) => this.toast(t, bad) });
     this.wallet.listen(() => this.syncTv()); // 마와폰을 샀다
     this.mafia.listen(() => this.syncTv());  // 마피아 게임이 시작됐다 (참가 중에는 못 본다)
@@ -347,7 +353,7 @@ export class World implements WorldCtx {
     // 소리가 생겼다는 안내는 이 기기에서 한 번만 (처음에는 꺼져 있다)
     try { if (!soundOn() && !localStorage.getItem('mv-sound-seen')) { localStorage.setItem('mv-sound-seen', '1'); window.setTimeout(() => { if (!this.stopped) this.toast('🔊 소리가 생겼어요! 화면 위 🔇 버튼을 누르면 배경음악과 효과음이 켜집니다.'); }, 6000); } } catch { /* ignore */ }
     // 그날 첫 접속이면 2초 뒤 룰렛 창. 지갑이 한 번 읽힌 뒤에 판단한다
-    const offW = this.wallet.listen(() => { if (!this.wallet.loaded) return; offW(); if (!this.wallet.rouletteDoneToday()) window.setTimeout(() => { if (!this.stopped) this.openRoulette(); }, 2000); });
+    const offW = this.wallet.listen(() => { if (!this.wallet.loaded) return; offW(); if (!this.wallet.rouletteDoneToday()) window.setTimeout(() => { if (!this.stopped && !stealthOn()) this.openRoulette(); }, 2000); }); // 몰컴 모드에서는 저절로 띄우지 않는다 (화면 가운데에 룰렛이 뜬다. 내 메뉴에서는 열 수 있다)
     this.rouletteUnsub = watchRouletteFeed(this);
     this.contest.start();
     this.weekTop.start();
@@ -373,7 +379,7 @@ export class World implements WorldCtx {
     // 리스너 등록 전에 들어온 초기 상태 반영
     this.hud.setOnline(this.players.size + 1);
     this.hud.setAnnouncement(this.config.announcement?.text || null, this.config.announcement?.ts || 0);
-    this.chat.systemMessage(`${this.profile.nick} 님, MawaVerse에 오신 것을 환영합니다! Enter 로 채팅, F 로 상호작용, 물가에서 F 로 낚시, 풀밭 벌레 옆에서 F 로 채집, E 로 밀치기, R 로 끌기, T 로 앞사람에게 말랑이 던지기, 우클릭(모바일은 캐릭터 터치)으로 메뉴, 도움말 버튼이나 Space 로 키 가이드.`);
+    this.chat.systemMessage(`${this.profile.nick} 님, MawaVerse에 오신 것을 환영합니다! Enter 로 채팅, F 로 상호작용, 물가에서 F 로 낚시, 풀밭 벌레 옆에서 F 로 채집, E 로 밀치기, R 로 끌기, T 로 앞사람에게 말랑이 던지기, 우클릭(모바일은 캐릭터 터치)으로 메뉴, 도움말 버튼이나 Space 로 도움말.`);
     this.checkPatchNote(false);
     this.engine.start((dt, now) => this.tick(dt, now));
     // 평일 근무시간 차단(관리자 설정으로 켰을 때): 차단이 시작되기 5분 전(08:55, 쉬는 시간이 끝나기 5분 전)에 안내하고 그 시각에 내보낸다 (관리자 제외). 그 5분 사이에 들어온 사람도 바로 안내를 본다
@@ -450,7 +456,7 @@ export class World implements WorldCtx {
       if (a === 'toss') { this.throwToss(); return; }
       if (a === 'tv') { this.toggleTv(); return; }
       if (typeof a === 'object' && 'board' in a) { this.board?.hold(a.board); return; }
-      if (a === 'help') { toggleKeyGuide(); return; }
+      if (a === 'help') { toggleHelp(this.hud.mobile); return; }
       if (typeof a === 'object' && 'chatPrefix' in a) { this.hud.focusChat(a.chatPrefix); return; }
       if (typeof a === 'object' && 'emote' in a) this.userEmote(a.emote);
     };
@@ -549,7 +555,7 @@ export class World implements WorldCtx {
     else this.engine.follow(me.dispX * TILE + TILE / 2, me.dispY * TILE + TILE / 2, this.map.w, this.map.h);
     this.snowfight.sync(this.snowGate()); // 장갑을 빼거나 겨울 맵을 벗어나면 뭉친 눈이 사라진다
     this.updateHint();
-    render(this.engine, { map: this.map, entities: this.entities(now), rooms: this.rooms, now, serverNow: serverNow(), hint: this.shownHint(), bugs: this.bugs.views(), tosses: this.toss.views(now), bodies: this.bodyViews(), marks: this.taskMarks(), snow: this.winter.views(now), objAt: this.trees.shown, plaques: this.homePlaques(), crops: this.farm.views(serverNow()), xmasTree: this.christmas.view(), roamers: this.roamers(), night: this.nightTint(), rain: this.rainView(), treeLook: this.treeTint, xmas: this.xmasOn, club: this.clubView(), derby: this.derbyView(), fog: this.fogView(), fires: this.fireViews(), alerts: this.fireAlerts(), fireworks: this.fireworksView() });
+    render(this.engine, { map: this.map, entities: this.entities(now), rooms: this.rooms, now, serverNow: serverNow(), hint: this.shownHint(), bugs: this.bugs.views(), tosses: this.toss.views(now), bodies: this.bodyViews(), marks: this.taskMarks(), snow: this.winter.views(now), objAt: this.trees.shown, plaques: this.homePlaques(), crops: this.farm.views(serverNow()), xmasTree: this.christmas.view(), roamers: this.roamers(), night: this.nightTint(), rain: this.rainView(), treeLook: this.treeTint, xmas: this.xmasOn, snowCover: this.snowCover, club: this.clubView(), derby: this.derbyView(), fog: this.fogView(), fires: this.fireViews(), alerts: this.fireAlerts(), fireworks: this.fireworksView() });
     this.derbyPoll(serverNow()); // 경마 쇼 자막·소리 (공원에 있을 때만)
     this.newYearTick(now);       // 새해 초읽기·인사·불꽃 소리 (그날에만 일이 있다)
     if (now - this.sceneAt > 1000) { this.sceneAt = now; setScene(this.sceneNow(), isNight(kstMinuteOfDay(serverNow())), xmasSeason(serverNow())); this.weatherTick(); } // 배경음악: 지금 상황에 맞는 곡 (1초에 한 번 본다)
@@ -1226,7 +1232,7 @@ export class World implements WorldCtx {
   }
   // ---- 날씨 (2026-11-18, shared/weather.ts): 바깥 맵에만 비가 온다. 집 안과 금광은 실내. 겨울 맵에서는 눈으로 보이고 비 한정 물고기는 없다 ----
   private outdoors(): boolean { return !isHomeMapId(this.mapId) && this.mapId !== GOLD_MINE_MAP_ID && this.mapId !== CLUB_MAP_ID; }
-  private rainHere(): number { return this.outdoors() ? rainLevel(serverNow()) : 0; }
+  private rainHere(): number { return this.outdoors() ? weatherLevel(serverNow()) : 0; }
   raining(): boolean { return this.mapId !== WINTER_MAP_ID && this.rainHere() > 0; }
   snowing(): boolean { return this.raining() && snowSeason(serverNow()); } // 눈 오는 철의 비는 눈이다 (눈 한정 채집, 2026-11-23)
   // 눈이 오는 철(11/15~1/31)에는 어느 맵에서나 비를 눈으로 그린다 (겨울 낚시터는 언제나 눈)
@@ -1234,6 +1240,7 @@ export class World implements WorldCtx {
   private rainView(): { level: number; snow: boolean } | null { const level = this.dayOff ? 0 : this.rainHere(); return level > 0 ? { level, snow: this.snowy() } : null; }
   private treeTint: TreeLook = null; // 지금 나무의 빛깔 (단풍·벚꽃. 1초에 한 번 본다)
   private xmasOn = false;            // 크리스마스 철의 바깥 맵인가 (소나무 전구와 별. 겨울 낚시터 포함. 1초에 한 번 본다)
+  private snowCover = false;         // 크리스마스 이틀의 바깥 맵인가: 풀밭·꽃밭을 눈밭으로 그린다 (겨울 낚시터는 원래 눈밭이라 뺀다. 1초에 한 번 본다)
   private wasRaining: boolean | null = null;
   // 1초에 한 번: 빗소리를 맞추고, 비가 시작하고 그칠 때 한 줄 알린다 (처음 들어왔을 때는 알리지 않는다)
   private weatherTick(): void {
@@ -1241,7 +1248,8 @@ export class World implements WorldCtx {
     setRain(snow ? 0 : level); // 눈은 소리 없이 내린다
     this.treeTint = this.outdoors() && !winterMap ? treeLook(serverNow()) : null;
     this.xmasOn = this.outdoors() && xmasSeason(serverNow());
-    const now = rainLevel(serverNow()) > 0;
+    this.snowCover = this.outdoors() && !winterMap && xmasEvent(serverNow());
+    const now = weatherLevel(serverNow()) > 0;
     if (this.wasRaining !== null && now !== this.wasRaining && this.outdoors() && !winterMap) {
       if (snow) this.toast(now ? '❄ 눈이 내리기 시작합니다. 눈 오는 동안에만 낚이는 물고기가 있어요.' : '🌤 눈이 그쳤습니다.');
       else this.toast(now ? '🌧 비가 내리기 시작합니다. 비 오는 동안에만 낚이는 물고기가 있어요.' : '🌤 비가 그쳤습니다.');
@@ -1268,26 +1276,41 @@ export class World implements WorldCtx {
   toggleSound(): boolean {
     const on = !soundOn();
     setSoundOn(on);
-    if (on) { this.sceneAt = 0; this.toast('🔊 소리를 켰습니다. 음량은 내 메뉴 → 소리 설정에서 조절해요.'); } else this.toast('🔇 소리를 껐습니다.');
+    if (on) { this.sceneAt = 0; this.toast('🔊 소리를 켰습니다. 음량은 내 메뉴 → 설정에서 조절해요.'); } else this.toast('🔇 소리를 껐습니다.');
     return on;
   }
-  private openSoundSettings(): void {
-    const p = soundPrefs();
-    const body = el('div', { class: 'sound-set' });
-    const row = (label: string, kind: 'music' | 'sfx', test?: () => void) => {
-      const input = el('input', { type: 'range', min: '0', max: '100', value: String(Math.round(p[kind] * 100)) }) as HTMLInputElement;
-      const val = el('span', { class: 'muted', text: `${input.value}` });
-      input.oninput = () => { val.textContent = input.value; setVolume(kind, Number(input.value) / 100); };
-      input.onchange = () => test?.();
-      body.append(el('label', { style: 'display:flex;align-items:center;gap:10px;margin:10px 0' }, [el('span', { style: 'width:72px', text: label }), input, val]));
-    };
-    const onBtn = el('button', { class: 'btn', text: soundOn() ? '🔊 소리 켜짐 (누르면 끔)' : '🔇 소리 꺼짐 (누르면 켬)' });
-    onBtn.onclick = () => { const on = this.toggleSound(); onBtn.textContent = on ? '🔊 소리 켜짐 (누르면 끔)' : '🔇 소리 꺼짐 (누르면 켬)'; this.hud.setSound(on); };
-    body.append(onBtn);
-    row('배경음악', 'music');
-    row('효과음', 'sfx', () => sfx('catch', { k: 2 }));
-    body.append(el('p', { class: 'muted', text: '소리는 파일 없이 브라우저가 그 자리에서 만들어 냅니다. 곡은 상황(광장·집·금광·겨울·경마장·슬롯·포커·마피아)과 낮밤에 따라 달라져요. 설정은 이 기기에만 저장됩니다.' }));
-    modal('🔊 소리 설정', body, [{ label: '닫기', onClick: () => {} }]);
+  // 설정 창 (2026-12-21, settingsui.ts): 내 메뉴에 흩어져 있던 설정을 한곳에. 소리 설정 창(2026-11-18)도 여기로 옮겼다
+  private openSettingsWin(): void {
+    openSettings({
+      mobile: this.hud.mobile,
+      dayOff: () => this.dayOff,
+      setDayOff: (off) => {
+        this.dayOff = off;
+        try { localStorage.setItem('mv-daylight-off', off ? '1' : '0'); } catch { /* ignore */ }
+        this.toast(off ? '🌙 낮밤 효과를 껐습니다. 언제나 낮처럼 보여요.' : '🌙 낮밤 효과를 켰습니다. 실제 시각에 따라 하늘빛이 바뀌어요.');
+      },
+      toggleSound: () => { const on = this.toggleSound(); this.hud.setSound(on); return on; },
+      duelOff: () => this.duel.optedOut(),
+      setDuelOff: (off) => { this.duel.setOptOut(off); this.toast(off ? '🚫 내기 신청을 받지 않습니다.' : '🎲 내기 신청을 다시 받습니다.'); },
+      changePassword: () => { void this.changePasswordFlow(); },
+      withdraw: () => { void this.withdrawFlow(); },
+      ...(this.hud.mobile ? {} : { setStealth: (on: boolean) => this.setStealth(on) }),
+      toast: (m, e) => this.toast(m, e),
+    });
+  }
+  // 몰컴 모드 (2026-12-21, stealth.ts. PC 만): 채팅창과 작은 판만 남기고 화면을 가린다. 켠 것은 이 브라우저에 기억한다
+  private stealthPanel: StealthPanel | null = null;
+  setStealth(on: boolean): void { setPrefs({ stealth: on }); this.syncStealth(); }
+  private syncStealth(): void {
+    const on = !this.stopped && stealthOn();
+    if (on && !this.stealthPanel) {
+      this.stealthPanel = new StealthPanel(this, this.hud.chatBox, () => this.setStealth(false));
+      if (this.hud.chatHiddenSaved()) this.hud.setChatHidden(true); // 몰컴 모드에서 숨겨 둔 채팅창은 다시 들어와도 숨겨져 있다 (폰과 같다)
+    } else if (!on && this.stealthPanel) {
+      this.stealthPanel.dispose(); this.stealthPanel = null;
+      if (this.hud.chatHidden()) this.hud.setChatHidden(false); // PC 에는 몰컴 모드 밖에 숨기기 단추가 없다: 끄면 채팅창을 다시 편다
+    }
+    this.syncTv(); // 가려진 채로 영상을 틀지 않는다 (유튜브 약관: 보이지 않는 플레이어로 재생하지 않는다)
   }
   private async loadMap(id: string): Promise<MapData> {
     const src = mapSource(id);
@@ -1643,7 +1666,7 @@ export class World implements WorldCtx {
     else if (ch.kind === 'dj') { this.input.releaseAll(); this.openDj(); }
     else if (ch.kind === 'sit') this.sit();
     else if (ch.kind === 'sitting') this.leaveSeat();
-    else if (ch.kind === 'chest') { this.input.releaseAll(); openHome(this); }
+    else if (ch.kind === 'chest') { this.input.releaseAll(); openHome(this, 'store'); }
     else if (ch.kind === 'decoPlace') { this.input.releaseAll(); openFurniturePicker(this); }
     else if (ch.kind === 'decoRemove') {
       // 돌릴 수 있는 가구는 방향 고르기·치우기 창을 띄우고, 방향이 없는 가구(화분 등)는 전처럼 바로 치운다
@@ -1957,16 +1980,11 @@ export class World implements WorldCtx {
       { label: '🗺 오늘의 보물 지도', onClick: () => { if (this.mapId !== MAIN_MAP_ID) { this.toast('보물 지도는 광장 맵에서만 볼 수 있어요.', true); return; } openDigMap(this.mainMap, this.dig.spots, this.dig.dug, { x: this.me.x, y: this.me.y }); } },
       { label: '📷 사진 찍기', onClick: () => { void this.photoFlow(); } },
       { label: '🏠 리스폰 (시작 지점으로)', onClick: () => this.respawnFlow() },
-      { label: soundOn() ? '🔊 소리 설정' : '🔇 소리 설정 (꺼짐)', onClick: () => this.openSoundSettings() },
-      { label: this.dayOff ? '🌙 낮밤 효과 켜기' : '🌙 낮밤 효과 끄기', onClick: () => { this.dayOff = !this.dayOff; try { localStorage.setItem('mv-daylight-off', this.dayOff ? '1' : '0'); } catch { /* ignore */ } this.toast(this.dayOff ? '🌙 낮밤 효과를 껐습니다. 언제나 낮처럼 보여요.' : '🌙 낮밤 효과를 켰습니다. 실제 시각에 따라 하늘빛이 바뀌어요.'); } },
-      ...(wakeLockSupported() ? [{ label: wakeLockOn() ? '📱 화면 꺼짐 방지 끄기' : '📱 화면 꺼짐 방지 켜기', onClick: async () => { const on = !wakeLockOn(); const ok = await setWakeLock(on); this.toast(!on ? '📱 화면 꺼짐 방지를 껐습니다.' : ok ? '📱 화면 꺼짐 방지를 켰습니다. 게임을 띄워 둔 동안 화면이 꺼지지 않아요. (배터리를 더 씁니다)' : '화면 꺼짐 방지를 켜지 못했어요. 기기가 배터리 절약 중일 수 있어요.', on && !ok); } }] : []),
+      { label: '⚙ 설정', onClick: () => this.openSettingsWin() },
       { label: this.mafia.game ? (this.mafia.game.st === 'lobby' ? '🕵 마피아 (모집 중!)' : '🕵 마피아 (진행 중)') : '🕵 마피아 모집', onClick: () => openMafiaLobby(this) },
       ...(this.campfire.burningMine() ? [{ label: '🔥 내 모닥불 끄기', onClick: async () => { const ok = await this.campfire.putOut(); this.toast(ok ? '모닥불을 껐어요.' : '끄지 못했습니다.', !ok); } }]
         : this.campfire.owns() ? [{ label: `🔥 모닥불 피우기 (나무 ${CAMPFIRE_WOOD}개)`, onClick: () => { void this.lightCampfire(); } }] : []),
     ];
-    items.push({ label: this.duel.optedOut() ? '🎲 내기 신청 받기 (지금: 안 받음)' : '🚫 내기 신청 받지 않기', onClick: () => { const on = !this.duel.optedOut(); this.duel.setOptOut(on); this.toast(on ? '🚫 내기 신청을 받지 않습니다.' : '🎲 내기 신청을 다시 받습니다.'); } });
-    items.push({ label: '🔑 비밀번호 변경', onClick: () => this.changePasswordFlow() });
-    items.push({ label: '🚪 회원 탈퇴', danger: true, onClick: () => this.withdrawFlow() });
     items.push({ label: '⏻ 로그아웃', danger: true, onClick: () => this.logoutFlow() });
     contextMenu(x, y, `${this.profile.nick} (나)`, items);
   }
@@ -2057,7 +2075,7 @@ export class World implements WorldCtx {
   private tvBlocked(): boolean { return this.mafia.active && this.mafia.isParticipant(this.uid); } // 마피아 게임에 낀 동안에는 못 본다 (같이 보는 화면이 딴짓과 단서가 된다)
   private syncTv(): void {
     if (this.stopped) return; // 나간 게임은 창을 다시 띄우지도, 구독을 다시 걸지도 않는다 (나가는 중에 DJ·마피아 쪽이 "바뀌었다"고 알려 온다)
-    const usable = this.tvUsable(), want = !this.tvOff && usable && !this.tvBlocked();
+    const usable = this.tvUsable(), want = !this.tvOff && usable && !this.tvBlocked() && !stealthOn();
     this.dj.setActive(this.mapId === CLUB_MAP_ID || want); // 클럽 안에서는 창을 꺼 두어도 구독한다 (DJ 기계의 예약 창, 다음 곡 넘기기)
     this.djPanel?.set(want ? this.dj.state : null);
     this.hud?.setTvBtn(usable);
@@ -2166,6 +2184,7 @@ export class World implements WorldCtx {
       previewFx: (id) => this.previewFx(id),
       kick: { on: () => this.kickOn, set: (on) => this.setKick(on), points: () => this.farm.points },
       sell: this.sell,
+      watch: (f) => this.home.listen(f),
       namePet: (id) => { void this.petNameFlow(id); },
       petTending: (id) => this.farm.tending().has(id),
       nameTitle: () => { void this.titleNameFlow(); },
@@ -2292,6 +2311,7 @@ export class World implements WorldCtx {
     this.stopped = true;
     this.input.dispose(); // 나간 게임은 키 입력을 받지 않는다 (2026-11-24 밤: 안 끊으면 새로고침 없이 다시 들어온 뒤에도 옛 게임이 F·Y 에 반응했다. input.ts dispose)
     stopSound();
+    this.stealthPanel?.dispose(); this.stealthPanel = null; document.body.classList.remove('stealth');
     clearInterval(this.bgTimer); document.removeEventListener('click', this.onUiClick, true);
     this.snowfight.reset();
     clearInterval(this.hoursTimer); this.hoursUnsub?.(); this.hoursUnsub = null;

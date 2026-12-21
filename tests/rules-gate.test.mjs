@@ -1929,5 +1929,21 @@ await root.ref().update({ 'board/comments': null, 'board/posts/p-junk/cc': 0 });
   await root.ref().update({ race: null, 'config/hoursBlock': null, 'config/raceHours': null, 'wallet/OK': null, 'players/OK': null, 'approved/OTHER': null });
 }
 
+// ---- 한 마리에 느는 점수의 한도 (2026-12-21, v101: 신화 10,000 × 낚시 2배 = 20,000. 전에는 2,000) ----
+{
+  await setNow('2026-11-15 12:00:00');
+  const SV = { '.sv': 'timestamp' };
+  for (const [kind, path] of [['낚시 주간', 'fish/week/W1/OK'], ['낚시 대회', 'fish/contest/C1/OK'], ['채집 주간', 'bug/week/W1/OK']]) {
+    await root.ref(path).set(null);
+    await expect(`${kind}: 한 마리에 20,001점`, 'deny', () => ok.ref(path).set({ n: '시험', p: 20001, c: 1, at: SV }));
+    await expect(`${kind}: 한 마리에 20,000점 (신화 2배)`, 'allow', () => ok.ref(path).set({ n: '시험', p: 20000, c: 1, at: SV }));
+    await root.ref(path).set({ n: '시험', p: 500, c: 3, at: Date.now() - 60000 });
+    await expect(`${kind}: 쌓인 점수에 10,000점 더하기 (신화)`, 'allow', () => ok.ref(path).set({ n: '시험', p: 10500, c: 4, at: SV }));
+    await root.ref(path).set({ n: '시험', p: 500, c: 3, at: Date.now() - 60000 });
+    await expect(`${kind}: 쌓인 점수에 20,001점 더하기`, 'deny', () => ok.ref(path).set({ n: '시험', p: 20501, c: 4, at: SV }));
+  }
+  await root.ref().update({ 'fish/week/W1': null, 'fish/contest/C1': null, 'bug/week/W1': null });
+}
+
 console.log(`규칙 시험: 통과 ${pass} · 실패 ${fail}`);
 process.exit(fail ? 1 : 0);

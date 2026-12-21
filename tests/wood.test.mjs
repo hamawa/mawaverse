@@ -105,3 +105,30 @@ test('식목일(4월 5일, 한국 날짜)에는 나무를 캘 수 없다', () =>
   assert.equal(mgr.chopping, false); assert.equal(toasts.length, 1); assert.ok(toasts[0].includes('식목일'));
   assert.ok(readFileSync(new URL('../src/game/world.ts', import.meta.url), 'utf8').includes("arborDay(serverNow()) ? '🌱 오늘은 식목일'"), '나무 앞의 안내 글자도 바뀐다');
 });
+
+// 창고 물고기 수 (2026-12-21, 저장소 주인 요청: 낚은 것이 집 창의 숫자에 바로 보이게). 넣는 쓰기는 모아서 한다
+test('창고: 방금 낚은 것이 바로 세어지고, 넣는 쓰기 뒤에도 수가 같다', async () => {
+  const { mgr } = setup({ wc: 0 });
+  mgr.start();
+  try {
+  FB.watch['homes/me']({ val: () => ({ t: 1 }) });
+  const cap = mgr.capacity; // 초가집 창고의 크기
+  FB.watch['homes/me']({ val: () => ({ t: 1, f: cap - 3 }) });
+  let seen = 0; const off = mgr.listen(() => { seen++; });
+  mgr.onCatch(); mgr.onCatch();
+  assert.deepEqual([mgr.fish, mgr.stored, mgr.waiting], [cap - 3, cap - 1, 2], '서버의 수는 그대로이고 보이는 수만 오른다');
+  assert.equal(seen, 2, '낚을 때마다 열려 있는 창에 알린다');
+  mgr.onCatch(); mgr.onCatch(); mgr.onCatch();
+  assert.equal(mgr.stored, cap, '창고의 크기를 넘겨 세지 않는다');
+  FB.updates.length = 0;
+  mgr.flushSoon();
+  await Promise.resolve();
+  assert.deepEqual(FB.updates.map(([p, v]) => [p, v.f]), [['homes/me', { inc: 3 }]], '넣는 쓰기 한 번에 모은 것을 넣는다');
+  FB.watch['homes/me']({ val: () => ({ t: 1, f: cap }) });
+  assert.deepEqual([mgr.fish, mgr.stored, mgr.waiting], [cap, cap, 0]);
+  mgr.flushSoon();
+  await Promise.resolve();
+  assert.equal(FB.updates.length, 1, '넣을 것이 없으면 쓰지 않는다');
+  off();
+  } finally { mgr.stop(); } // 시험이 떨어져도 1초 타이머를 남기지 않는다
+});

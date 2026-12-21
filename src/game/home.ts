@@ -6,7 +6,7 @@ import { dirVec } from './area';
 import { homeMapId, homeOwnerOf, isHomeMapId } from '../shared/maps';
 import {
   type HomeData, type Bundle, HOME_SAFE_TIER, homeTier, tierOf, nextTier, woodOf, fishOf, slotsOf, capacityOf, extraSlotsOf, shieldOf,
-  CHOP_MS, CHOP_SWINGS, WOOD_MAX, rollWood, slotItem, STORE_FLUSH_MS, STORE_MAX, SLEEP_MS, SHIELD_FISH, SHIELD_MAX, fmtWood,
+  CHOP_MS, CHOP_SWINGS, WOOD_MAX, rollWood, slotItem, STORE_FLUSH_MS, STORE_GAP_MS, STORE_MAX, SLEEP_MS, SHIELD_FISH, SHIELD_MAX, fmtWood,
   woodPast, furnitureOf, floorsFor, FLOOR_WOOD, decoList, posKey,
 } from '../shared/home';
 import { itemById, priceOf } from '../shared/shop';
@@ -22,6 +22,8 @@ import { WALLS, GUEST_MAX, canTurn, turnOf, vaultOf, PHOTO_FRAMES, PHOTO_RULE_CH
 // 맵 이동(들어가기·나가기)은 world.ts 가 포탈과 같은 길(usePortal)로 한다.
 interface Chop { x: number; y: number; tx: number; ty: number; mapId: string; left: number; done: number; gained: number; start: number; until: number; saving: boolean }
 export type BuildResult = 'ok' | 'wood' | 'coins' | 'gold' | 'max' | 'fail';
+
+const STORE_GAP_SLACK_MS = 5000; // 규칙의 간격은 서버가 받은 시각으로 잰다: 보낸 시각으로 재는 화면은 이만큼 더 기다린다
 
 export class HomeMgr {
   data: HomeData | null = null;                 // 내 집 (없으면 null)
@@ -76,6 +78,10 @@ export class HomeMgr {
   get wood(): number { return woodOf(this.data); }
   get woodTotal(): number { const n = this.w.profile.wc; return typeof n === 'number' ? n : woodPast(this.data); } // 지금까지 캔 나무 (칭호의 조건)
   get fish(): number { return fishOf(this.data); }
+  // 방금 낚아서 아직 창고에 안 넣은 것까지 센 수 (2026-12-21, 저장소 주인 요청: 낚은 것이 창고 숫자에 바로 보이게).
+  //  넣는 쓰기는 모아서 하므로(flush) 서버의 수는 최대 1분 늦다. 팔기·겨울잠은 전처럼 서버에 들어온 수(fish)로 판정한다
+  get stored(): number { return Math.min(this.capacity, this.fish + this.pending); }
+  get waiting(): number { return this.stored - this.fish; }
   get slots(): number { return slotsOf(this.data); }
   get capacity(): number { return capacityOf(this.data); }
   get shield(): number { return this.shieldLocal ?? shieldOf(this.data); }
@@ -394,7 +400,10 @@ export class HomeMgr {
       return;
     }
     this.pending++;
+    this.listeners.forEach((f) => f()); // 열려 있는 창의 창고 숫자가 바로 바뀐다 (듣는 것은 떠 있는 창뿐이다)
   }
+  // 모아 둔 것을 지금 넣는다 (집 창을 열 때): 규칙이 보는 간격(STORE_GAP_MS)이 지났을 때만. 아니면 다음 차례에 들어간다
+  flushSoon(): void { if (this.pending > 0 && Date.now() - this.lastFlush >= STORE_GAP_MS + STORE_GAP_SLACK_MS) void this.flush(); }
   private async flush(): Promise<void> {
     const n = Math.min(this.pending, STORE_MAX, this.capacity - this.fish);
     if (n <= 0) { this.pending = 0; return; }
@@ -478,7 +487,8 @@ export class HomeMgr {
       if (!this.inMine() || !s || w.me.x !== s.x || w.me.y !== s.y) { this.wake(); w.note('😴 겨울잠에서 깼어요. (먹기 전에 깨면 물고기는 그대로)'); }
       else if (!this.eating && Date.now() - this.sleepAt >= SLEEP_MS) void this.eat();
     }
-    if (this.pending > 0 && Date.now() - this.lastFlush >= STORE_FLUSH_MS) void this.flush();
+    // 창(집·상점)이 떠 있는 동안에는 규칙이 받는 가장 짧은 간격으로 넣는다: 보이는 수와 팔 수 있는 수가 오래 어긋나지 않게
+    if (this.pending > 0 && Date.now() - this.lastFlush >= (this.listeners.size ? STORE_GAP_MS + STORE_GAP_SLACK_MS : STORE_FLUSH_MS)) void this.flush();
     // 하던 도끼질은 화면이 뒤에 있어도(다른 창·탭을 보는 중) 이어진다 (2026-11-18 사용자 요청. 화면 갱신이 도는 동안에는 world 의 tick 이 먼저 처리해 여기서는 할 일이 없다)
     if (this.chop) this.tick(performance.now());
   }
