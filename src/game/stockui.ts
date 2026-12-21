@@ -16,12 +16,12 @@ const TABS: { id: View; label: string }[] = [{ id: 'base', label: '📈 종목' 
 const QTYS: Record<'base' | 'inv', number[]> = { base: [1, 10, 100, STOCK_CAP], inv: [1, 10, 100, STOCK_INV_CAP] };
 const MSG: Record<Exclude<TradeResult, 'ok'>, string> = {
   wait: '가격이 바뀌는 중이에요. 잠깐 뒤에 다시 눌러 주세요.',
-  coins: '코인이 모자랍니다.',
+  coins: '와가 모자랍니다.',
   cap: `한 종목은 ${STOCK_CAP}주까지만 가질 수 있어요.`,
   none: '그만큼 가지고 있지 않아요.',
   changed: '그 사이 가격이 바뀌었어요. 새 가격을 보고 다시 눌러 주세요.',
   fail: '거래하지 못했습니다. 잠시 후 다시 시도하세요.',
-  lost: '응답을 받지 못했어요. 거래가 됐는지 보유 수와 코인을 확인한 뒤 다시 해 주세요.',
+  lost: '응답을 받지 못했어요. 거래가 됐는지 보유 수와 와를 확인한 뒤 다시 해 주세요.',
 };
 const INV_CAP_MSG = `하락 상품은 한 종목에 ${STOCK_INV_CAP}주까지만 가질 수 있어요.`;
 const num = (n: number): string => n.toLocaleString('ko-KR');

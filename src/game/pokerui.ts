@@ -101,7 +101,7 @@ export class PokerPanel {
     const me = v.mySide;
     if (h.st === 'wait') {
       box.append(el('div', { class: 'pt-line', text: me ? '상대를 기다리는 중…' : `${h.an} 님이 상대를 기다립니다.` }));
-      const b = el('button', { class: 'btn small' + (me ? '' : ' primary'), text: me ? '판 취소 (참가비 돌려받기)' : `참가 (${num(h.A)}코인)` });
+      const b = el('button', { class: 'btn small' + (me ? '' : ' primary'), text: me ? '판 취소 (참가비 돌려받기)' : `참가 (${num(h.A)}와)` });
       b.disabled = p.working || (!me && (!!p.myActive() || this.h.wallet.balance < h.A));
       b.onclick = () => { void (me ? p.cancel(v.hid!) : p.join(v.hid!)); };
       box.append(b);

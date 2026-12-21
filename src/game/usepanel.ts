@@ -1,0 +1,73 @@
+// 사용 설정 판 (2026-12-22, v103, 저장소 주인 요청): 낚시 대회 중이 아닐 때 TAB 으로 켜고 끈다 (PC. 대회 중의 TAB 은 전처럼 점수판이다).
+// 상점 용품 탭에 있는 "자동으로 쓰기" 체크 셋을 그대로 옮겨 놓은 것이다: 미끼 · 빠따 · 어둠의 빠따 먼저 쓰기.
+// 값은 상점의 체크 칸과 같은 곳에 적힌다 (미끼 wallet.bu · 빠따 wallet.bo · 어둠의 빠따 먼저는 이 브라우저). 한쪽에서 바꾸면 다른 쪽도 바뀐다.
+// - 점수판이 뜨던 자리에 뜨는 비치는 작은 판이다. 떠 있어도 게임 입력을 막지 않는다 (걷기·낚시 그대로)
+// - 체크 칸은 input 이 아니라 button 이다: Input 은 input 에 포커스가 있으면 "글을 치는 중"으로 보고 이동 키와 TAB 을 받지 않는다
+import { el } from '../shared/util';
+import type { WalletMgr } from './wallet';
+
+export interface UseHost { wallet: WalletMgr }
+interface UseRow { btn: HTMLButtonElement; cnt: HTMLElement; on: () => boolean; n: () => number }
+// 판에 적는 글 (상점의 체크 칸과 같은 뜻을 짧게)
+export const USE_ROWS = [
+  { id: 'bait', text: '미끼 · 던질 때 자동으로 쓰기' },
+  { id: 'bat', text: '빠따 · 방어에 막히면 자동으로 쓰기' },
+  { id: 'dark', text: '어둠의 빠따 · 빠따보다 먼저 쓰기' },
+] as const;
+
+export class UsePanel {
+  private root: HTMLElement | null = null;
+  private off: (() => void) | null = null;
+  private rows: UseRow[] = [];
+  private busy = false; // 지갑 쓰기가 가는 중이면 또 누른 것을 받지 않는다
+  constructor(private h: UseHost) {}
+
+  get shown(): boolean { return !!this.root; }
+  toggle(): void { if (this.root) this.close(); else this.open(); }
+  close(): void {
+    this.off?.(); this.off = null;
+    this.root?.remove(); this.root = null; this.rows = [];
+  }
+
+  private open(): void {
+    const w = this.h.wallet;
+    const x = el('button', { class: 'btn small', text: '✕', title: '닫기 (TAB)' });
+    x.dataset.quiet = '1';
+    x.onclick = () => this.close();
+    const head = el('div', { class: 'up-head' }, [el('div', { class: 'up-title', text: '⚙ 사용 설정' }), x]);
+    const body = el('div', { class: 'up-body' });
+    const spec: Record<string, { on: () => boolean; n: () => number; set: (on: boolean) => Promise<unknown> | void }> = {
+      bait: { on: () => w.baitOn, n: () => w.bait, set: (on) => w.setBaitUse(on) },
+      bat: { on: () => w.batOn, n: () => w.bats, set: (on) => w.setBatUse(on) },
+      dark: { on: () => w.darkOn, n: () => w.darks, set: (on) => { w.setDarkUse(on); } },
+    };
+    for (const r of USE_ROWS) {
+      const s = spec[r.id];
+      const cnt = el('span', { class: 'up-cnt' });
+      const btn = el('button', { class: 'up-row' }, [el('span', { class: 'up-box', text: '✓' }), el('span', { class: 'up-text', text: r.text }), cnt]);
+      btn.setAttribute('role', 'checkbox');
+      btn.onclick = async (e) => {
+        if (!e.isTrusted || this.busy) return;
+        btn.blur(); // 포커스를 남기지 않는다 (Space·Enter 가 이 단추로 가지 않게)
+        this.busy = true;
+        try { await s.set(!s.on()); } finally { this.busy = false; this.paint(); }
+      };
+      this.rows.push({ btn, cnt, on: s.on, n: s.n });
+      body.append(btn);
+    }
+    const foot = el('div', { class: 'up-foot', text: 'TAB 으로 닫기 · 낚시 대회 중에는 TAB 이 점수판이에요' });
+    this.root = el('div', { id: 'use-panel' }, [head, body, foot]);
+    (document.getElementById('hud') || document.getElementById('app') || document.body).append(this.root); // HUD 안에 둔다: 알림(토스트)이 판 위에 보인다
+    this.off = w.listen(() => this.paint()); // 미끼·빠따를 쓰거나 사면 가진 수가 바뀐다. 상점에서 체크를 바꿔도 따라 바뀐다
+    this.paint();
+  }
+
+  private paint(): void {
+    for (const r of this.rows) {
+      const on = r.on();
+      r.btn.classList.toggle('on', on);
+      r.btn.setAttribute('aria-checked', on ? 'true' : 'false');
+      r.cnt.textContent = `${r.n().toLocaleString('ko-KR')}개`;
+    }
+  }
+}

@@ -987,8 +987,8 @@ test('밭 F: 화면은 밭의 상태에 맞는 일을 바로 하고, 누르고 �
 
 // ---- 문구: 드는 것과 얻는 것 (2026-12-02 저장소 주인 요청: "포인트가 소모되는 건지 아닌지 애매하다") ----
 test('문구: 얻는 것은 +, 드는 것은 - 로 적고 무엇의 숫자인지 이름을 붙인다', async () => {
-  assert.equal(F.gainText(400, 2), '코인 +400 · 농사 포인트 +2P');
-  assert.equal(F.gainText(4500, 8), '코인 +4,500 · 농사 포인트 +8P');
+  assert.equal(F.gainText(400, 2), '+400와 · 농사 포인트 +2P');
+  assert.equal(F.gainText(4500, 8), '+4,500와 · 농사 포인트 +8P');
   const byKey = Object.fromEntries(F.CROPS.map((c) => [c.key, c]));
   assert.equal(F.plantCostText(byKey.lettuce), '드는 것 없음');
   assert.equal(F.plantCostText(byKey.potato), '드는 것 없음');
@@ -1038,7 +1038,7 @@ test('펫 밭: 한 번 수확의 보상은 직접 수확과 같은 코인(딸기
   assert.deepEqual(F.petReward(LETTUCE), { coins: 400, points: 2 });
   const { PET_LEVEL_XP } = await import('../src/shared/shop.ts');
   assert.equal(F.PET_PLOT_XP, PET_LEVEL_XP[PET_LEVEL_XP.length - 1], '만렙의 누적 먹이');
-  assert.equal(F.petGainText(LETTUCE), '1시간마다 코인 +400 · 농사 포인트 +2P');
+  assert.equal(F.petGainText(LETTUCE), '1시간마다 +400와 · 농사 포인트 +2P');
 });
 
 test('펫 밭: 수확은 자라는 시간마다 한 번씩 8번까지 쌓이고, 가득 차면 멈춘다', () => {

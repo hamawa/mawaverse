@@ -23,21 +23,21 @@ const num = (n: number): string => Math.floor(n).toLocaleString('ko-KR');
 export const givenToday = (mark: GiveMark | null | undefined, day: number): number => (mark && mark.d === day && typeof mark.s === 'number' && mark.s > 0 ? mark.s : 0);
 export const giveLeft = (mark: GiveMark | null | undefined, day: number): number => Math.max(0, GIVE_DAY_CAP - givenToday(mark, day));
 
-// 적은 글자 → 금액. 쉼표·빈칸·끝의 "코인"은 봐준다. 숫자가 아니면 null
+// 적은 글자 → 금액. 쉼표·빈칸·끝의 "와"(옛 이름 "코인"도)는 봐준다. 숫자가 아니면 null
 export function parseGive(text: string): number | null {
-  const s = text.replace(/[,\s]/g, '').replace(/코인$/, '');
+  const s = text.replace(/[,\s]/g, '').replace(/(와|코인)$/, '');
   return /^\d{1,9}$/.test(s) ? Number(s) : null;
 }
 // 줄 수 없는 까닭. 줄 수 있으면 null
 export function giveProblem(n: number | null, balance: number, left: number): string | null {
   if (n === null) return '숫자로 적어 주세요. (예: 10000)';
-  if (n < GIVE_MIN) return `${num(GIVE_MIN)}코인부터 줄 수 있어요.`;
-  if (n > balance) return `코인이 모자랍니다. (지금 ${num(balance)}코인)`;
-  if (n > left) return left >= GIVE_MIN ? `오늘은 ${num(left)}코인까지 더 줄 수 있어요. (하루에 모두 합쳐 ${num(GIVE_DAY_CAP)}코인)` : giveFullText();
+  if (n < GIVE_MIN) return `${num(GIVE_MIN)}와부터 줄 수 있어요.`;
+  if (n > balance) return `와가 모자랍니다. (지금 ${num(balance)}와)`;
+  if (n > left) return left >= GIVE_MIN ? `오늘은 ${num(left)}와까지 더 줄 수 있어요. (하루에 모두 합쳐 ${num(GIVE_DAY_CAP)}와)` : giveFullText();
   return null;
 }
-export const giveFullText = (): string => `오늘 줄 수 있는 ${num(GIVE_DAY_CAP)}코인을 다 줬어요. 밤 12시가 지나면 다시 줄 수 있어요.`;
-export const giveAskText = (nick: string, n: number): string => `${nick} 님에게 ${num(n)}코인을 줄까요? 한번 주면 되돌릴 수 없어요.`;
-export const gaveText = (nick: string, n: number, left: number): string => `💰 ${nick} 님에게 ${num(n)}코인을 줬어요. (오늘 ${num(left)}코인 더 줄 수 있어요)`;
-export const gotText = (nick: string, n: number): string => `💰 ${nick || '누군가'} 님이 ${num(n)}코인을 줬어요!`;
-export const giveLogText = (n: number): string => `💰 ${num(n)}코인을 줌`;
+export const giveFullText = (): string => `오늘 줄 수 있는 ${num(GIVE_DAY_CAP)}와를 다 줬어요. 밤 12시가 지나면 다시 줄 수 있어요.`;
+export const giveAskText = (nick: string, n: number): string => `${nick} 님에게 ${num(n)}와를 줄까요? 한번 주면 되돌릴 수 없어요.`;
+export const gaveText = (nick: string, n: number, left: number): string => `💰 ${nick} 님에게 ${num(n)}와를 줬어요. (오늘 ${num(left)}와 더 줄 수 있어요)`;
+export const gotText = (nick: string, n: number): string => `💰 ${nick || '누군가'} 님이 ${num(n)}와를 줬어요!`;
+export const giveLogText = (n: number): string => `💰 ${num(n)}와를 줌`;

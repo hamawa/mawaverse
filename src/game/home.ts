@@ -421,7 +421,7 @@ export class HomeMgr {
     try {
       try { await update(ref(db, `homes/${this.w.uid}`), { f: increment(-b.n) }); } catch { return false; }
       for (let i = 0; i < 3; i++) if (await this.w.wallet.earn(b.price)) return true;
-      this.w.toast('코인을 받지 못했습니다. 관리자에게 알려 주세요.', true);
+      this.w.toast('와를 받지 못했습니다. 관리자에게 알려 주세요.', true);
       return false;
     } finally { this.busy = false; }
   }

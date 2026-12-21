@@ -160,7 +160,7 @@ export function openCardEdit(w: World): void {
     const it = itemById(itemId);
     if (!it || buying) return;
     const price = priceOf(it, w.config.prices);
-    if (w.wallet.balance < price) { w.toast(`코인이 모자랍니다. ${it.name}은(는) ${fmtCoins(price)} 입니다.`, true); return; }
+    if (w.wallet.balance < price) { w.toast(`와가 모자랍니다. ${it.name}은(는) ${fmtCoins(price)} 입니다.`, true); return; }
     buying = true;
     try {
       if (!(await confirmModal(`${it.name}을(를) ${fmtCoins(price)}에 살까요?`, '구매'))) return;

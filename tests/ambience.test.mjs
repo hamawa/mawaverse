@@ -1183,7 +1183,9 @@ test('크리스마스 한정 품목: 열일곱 가지 (2026-12-01 에 셋, 같�
   // 2026-12-07: 새해 한정이 생겨 철 판정을 두 철이 같이 쓴다 (철인 한정 품목이 맨 앞, 철이 지난 것은 가진 사람에게만 맨 뒤)
   assert.ok(shopui.includes('const inSeason = (id: string): boolean => (isXmasItem(id) ? xmasNow() : isNewYearItem(id) ? newYearNow() : true);'));
   assert.ok(shopui.includes('return [...now, ...rest, ...items.filter((i) => offSeason(i.id) && h.wallet.owns(i.id))];'));
-  assert.equal((shopui.match(/onShelf\(/g) || []).length, 4, '꾸미기 목록 · 모자 탭의 머리핀·날개·손에 드는 것 · 펫 모자 · 펫 안경');
+  // 2026-12-22(v103): 상점에 하위 탭이 생겨 머리핀·날개·손에 드는 것도 꾸미기 목록과 같은 줄(list)을 거친다
+  assert.equal((shopui.match(/onShelf\(/g) || []).length, 3, '꾸미기 목록(모자 탭의 하위 탭 포함) · 펫 모자 · 펫 안경');
+  assert.ok(shopui.includes("tab === 'hat' ? (sub === 'pin' ? PINS : sub === 'wing' ? WINGS : sub === 'hand' ? HANDS : HATS)") && shopui.includes('for (const item of onShelf(list))'), '모자 탭의 네 하위 탭이 전부 onShelf 를 거친다');
   assert.equal((homeui.match(/onOffer\(w, f\)/g) || []).length, 2, '집 창의 고급 가구와 가구 고르기 창');
   // 소나무 조명: 그 철의 바깥 맵에서만, 서 있는 소나무에만
   const render = read('../src/game/render.ts'), world = read('../src/game/world.ts');

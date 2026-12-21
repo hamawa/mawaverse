@@ -212,7 +212,7 @@ export function pushTierOf(own?: Record<string, boolean> | null): number { retur
 // 만 코인 영구 장비. 장풍·말랑이 보따리는 가지고만 있으면 적용(범위는 game/area.ts: 앞 4칸 × 옆 4칸), 갑옷 둘은 입고 벗는다 (users/{uid}/eq 의 pa·ta, presence 에도 실림)
 export const GEAR_GOODS: ShopItem[] = [
   { id: 'campfire', kind: 'gear', name: '모닥불 키트', price: 3000, icon: '🔥', desc: '바깥에서 내 앞 칸에 모닥불을 피운다 (내 메뉴 → 모닥불 피우기). 피울 때마다 나무 30개, 10분 동안 탄다. 모두에게 보이고 밤에는 둘레가 밝아진다. 영구.' }, // 2026-11-20 (shared/campfire.ts)
-  { id: 'wave', kind: 'gear', name: '장풍', price: 10000, icon: '🌀', desc: '밀치기(0)가 장풍이 된다: 앞 4칸 × 옆 4칸 안의 모두를 두 칸 밀어낸다. 막힌 칸에서 멈춤. 영구.' },
+  { id: 'wave', kind: 'gear', name: '장풍', price: 10000, icon: '🌀', desc: '밀치기(E)가 장풍이 된다: 앞 4칸 × 옆 4칸 안의 모두를 두 칸 밀어낸다. 막힌 칸에서 멈춤. 영구.' },
   { id: 'tossbag', kind: 'gear', name: '말랑이 보따리', price: 10000, icon: '🎁', desc: '말랑이를 앞 4칸 × 옆 4칸 안의 모두에게 한꺼번에 던진다. 영구.' },
   { id: 'pusharmor', kind: 'gear', name: '철벽 갑옷', price: 10000, icon: '🛡', desc: '입고 있으면 밀치기가 안 먹힌다. 입고 벗을 수 있음. 영구.' },
   { id: 'tossarmor', kind: 'gear', name: '푹신 갑옷', price: 10000, icon: '🧥', desc: '입고 있으면 말랑이를 맞아도 멀쩡하다. 입고 벗을 수 있음. 영구.' },
@@ -295,7 +295,7 @@ export function assignBats(guarded: boolean[], bats: number, dark = 0): { bat: b
 export const ROD_GOODS: ShopItem[] = [
   { id: 'rod1', kind: 'rod', name: '좋은 낚싯대', price: 5000, icon: '🎣', desc: '희귀 이상이 1.5배 잘 물고 꽝은 절반. 미끼와 겹치면 곱해진다. 영구.' },
   { id: 'rod2', kind: 'rod', name: '명품 낚싯대', price: 15000, icon: '🌟', desc: '희귀 이상이 2.5배 잘 물고 꽝은 1/4. 좋은 낚싯대가 있어야 함. 강화 주문서로 30성까지 강화할 수 있다 (실패하면 부서져 좋은 낚싯대로 돌아감).' },
-  { id: 'rod3', kind: 'rod', name: '킹 낚싯대', price: 20000, icon: '👑', desc: '명품 낚싯대 30성이 있어야 만들 수 있다(금덩이 100개 + 코인). 확률은 명품 35성과 같고, 잡을 때 가끔 최대 크기를 넘는 킹 사이즈가 나온다. 강화할수록 킹 사이즈가 잘 나온다. 선물할 수 없다.' },
+  { id: 'rod3', kind: 'rod', name: '킹 낚싯대', price: 20000, icon: '👑', desc: '명품 낚싯대 30성이 있어야 만들 수 있다(금덩이 100개 + 와). 확률은 명품 35성과 같고, 잡을 때 가끔 최대 크기를 넘는 킹 사이즈가 나온다. 강화할수록 킹 사이즈가 잘 나온다. 선물할 수 없다.' },
 ];
 // 등급별 배수 (0 기본, 1 좋은, 2 명품, 3 킹). 킹 낚싯대는 명품과 같은 배수에 강화 성만 35성으로 고정해 쓴다 (KING_BASE_STARS)
 export const ROD_BOOST = [1, 1.5, 2.5, 2.5];
@@ -386,8 +386,8 @@ export const TITLES: ShopItem[] = [
   { id: 'tt-outsider', kind: 'title', name: '마을 아싸', price: 30000, icon: '🎧', desc: '혼자가 제일 편한 사람.' },
   { id: 'tt-attention', kind: 'title', name: '마을 관종', price: 30000, icon: '📸', desc: '관심이 밥인 사람.' },
   { id: 'tt-fool', kind: 'title', name: '동네 바보', price: 30000, icon: '🤪', desc: '웃으면 복이 오는 사람.' },
-  { id: 'tt-spender', kind: 'title', name: '소비요정', price: 30000, icon: '🛍', desc: '코인이 남아나지 않는 사람.' },
-  { id: 'tt-money', kind: 'title', name: '돈미새', price: 30000, icon: '🤑', desc: '코인만 보고 달리는 사람.' },
+  { id: 'tt-spender', kind: 'title', name: '소비요정', price: 30000, icon: '🛍', desc: '와가 남아나지 않는 사람.' },
+  { id: 'tt-money', kind: 'title', name: '돈미새', price: 30000, icon: '🤑', desc: '와만 보고 달리는 사람.' },
   { id: 'tt-slave', kind: 'title', name: '노예', price: 30000, icon: '⛓', desc: '오늘도 일하는 사람.' },
   { id: 'tt-destined', kind: 'title', name: '될놈될', price: 30000, icon: '🍀', desc: '뭘 해도 되는 사람.' },
   { id: 'tt-reversal', kind: 'title', name: '인생역전', price: 30000, icon: '📈', desc: '한 방에 뒤집은 사람.' },
@@ -540,6 +540,10 @@ export const TITLE_NEEDS: Record<string, { what: 'fish' | 'bug' | 'ach' | 'wood'
   'tt-ach2': { what: 'ach', n: 40, label: '업적', unit: '개' },
   'tt-ach3': { what: 'ach', n: 60, label: '업적', unit: '개' },
 };
+// 상점 칭호 탭의 하위 탭 (2026-12-22, v103): 조건이 있는 것은 달성 칭호('ach'), 아래 목록은 고급 칭호('top'),
+// 나머지(재미 칭호 · 한정 칭호 · 앞으로 더하는 칭호)는 재미 칭호('fun'). 보여 주는 자리만 가른다 (값·착용과 무관)
+export const TOP_TITLES: ReadonlySet<string> = new Set(['tt-angler', 'tt-bug', 'tt-miner', 'tt-rich', 'tt-boss', 'tt-mayor', 'tt-legend', CUSTOM_TITLE_ID]);
+export const titleSub = (id: string): 'fun' | 'ach' | 'top' => (TITLE_NEEDS[id] ? 'ach' : TOP_TITLES.has(id) ? 'top' : 'fun');
 // 치장템 판매 (2026-11-26, 저장소 주인 요청): 보관함의 치장템을 지금 가격표 값의 SELL_PCT % 에 판다 (wallet.ts sellItem).
 //  - 30% 는 낮게 시작한 값이다(저장소 주인 결정): 샀다 팔면 70% 가 사라져야 치장템이 코인을 쓰게 하는 구실이 남는다. 50% 면 "잠깐 쓰고 반값에 돌려받기"가 된다
 //  - 선물로 받은 것도 판다(저장소 주인 결정). 펫·장비·낚싯대·집 품목은 팔 수 없고, 금덩이가 든 품목도 팔 수 없다(금덩이를 돌려줄 길이 없다)

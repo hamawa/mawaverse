@@ -19,11 +19,11 @@ const num = (n: number): string => Math.floor(n).toLocaleString('ko-KR');
 const KEEP_KEY = (uid: string) => `mv-poker-${uid}`; // 끝나지 않은 내 판의 id (이 기기에만 적는다)
 // 서버 도우미가 알려 준 까닭 → 안내 글 (없는 것은 부르는 쪽이 준 글)
 const FAIL: Record<string, string> = {
-  coins: '코인이 모자랍니다.',
+  coins: '와가 모자랍니다.',
   busy: '진행 중인 판이 있습니다.',
   late: '그 사이 판이 바뀌었습니다.',
   hours: '지금은 이용 시간이 아닙니다.',
-  offline: '응답을 받지 못했어요. 판과 코인을 확인한 뒤 다시 해 주세요.',
+  offline: '응답을 받지 못했어요. 판과 와를 확인한 뒤 다시 해 주세요.',
 };
 
 export class PokerMgr {
@@ -148,7 +148,7 @@ export class PokerMgr {
   async openHand(t: string, ante: number): Promise<boolean> {
     const w = this.w;
     if (!this.free()) { w.toast('진행 중인 판이 있습니다.', true); return false; }
-    if (w.wallet.balance < ante) { w.toast('코인이 모자랍니다.', true); return false; }
+    if (w.wallet.balance < ante) { w.toast('와가 모자랍니다.', true); return false; }
     const r = await this.run('pokerOpen', { t, A: ante }, '판을 열지 못했습니다. 그새 다른 판이 열렸을 수 있어요.');
     if (r && typeof r.h === 'string') this.keep(r.h);
     return !!r;
@@ -157,7 +157,7 @@ export class PokerMgr {
     const w = this.w, h = this.hands[hid];
     if (!h || h.st !== 'wait') return false;
     if (!this.free()) { w.toast('진행 중인 판이 있습니다.', true); return false; }
-    if (w.wallet.balance < h.A) { w.toast('코인이 모자랍니다.', true); return false; }
+    if (w.wallet.balance < h.A) { w.toast('와가 모자랍니다.', true); return false; }
     const r = await this.run('pokerJoin', { h: hid }, '참가하지 못했습니다. 그새 다른 사람이 들어갔을 수 있어요.');
     if (r) this.keep(hid);
     return !!r;
@@ -214,10 +214,10 @@ export class PokerMgr {
     this.drop(hid);
     const w = this.w;
     const pay = pokerPayout(h, side, this.fee()), put = putOf(h, side);
-    const text = h.w === 'void' ? `🃏 판이 취소되어 ${num(pay)}코인을 돌려받았습니다.`
-      : h.w === 'tie' ? `🃏 비겼습니다. 건 돈 ${num(pay)}코인을 돌려받았습니다.`
+    const text = h.w === 'void' ? `🃏 판이 취소되어 ${num(pay)}와를 돌려받았습니다.`
+      : h.w === 'tie' ? `🃏 비겼습니다. 건 돈 ${num(pay)}와를 돌려받았습니다.`
       : h.w === side ? `🃏 인디언 포커 승리! 💰 +${num(pay - put)} (받은 돈 ${num(pay)})`
-      : `🃏 인디언 포커 패배. ${num(put - pay)}코인을 잃었습니다.`;
+      : `🃏 인디언 포커 패배. ${num(put - pay)}와를 잃었습니다.`;
     w.toast(text, h.w !== side && h.w !== 'tie' && h.w !== 'void');
     sfx(h.w === side ? 'win' : h.w === 'tie' || h.w === 'void' ? 'card' : 'lose');
     w.events.emit('log', { channel: 'sys', from: '', text, ts: serverNow() });

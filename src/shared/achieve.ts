@@ -11,7 +11,7 @@
 
 export type AchCat = 'fish' | 'bug' | 'gear' | 'coin' | 'home' | 'farm' | 'play' | 'collect';
 export const ACH_CATS: readonly { id: AchCat; name: string }[] = [
-  { id: 'fish', name: '낚시' }, { id: 'bug', name: '곤충 채집' }, { id: 'gear', name: '장비 · 금광' }, { id: 'coin', name: '코인' },
+  { id: 'fish', name: '낚시' }, { id: 'bug', name: '곤충 채집' }, { id: 'gear', name: '장비 · 금광' }, { id: 'coin', name: '와' },
   { id: 'home', name: '내 집' }, { id: 'farm', name: '텃밭 · 펫' }, { id: 'play', name: '놀이' }, { id: 'collect', name: '수집' },
 ];
 
@@ -61,8 +61,8 @@ export const ACHS: readonly AchDef[] = [
   { id: 'icerod', cat: 'gear', icon: '🧊', name: '얼음 낚시꾼', key: 'iceRod', steps: [1], unit: '', goal: () => '얼음 낚싯대 마련하기' },
   { id: 'awaken', cat: 'gear', icon: '🌠', name: '킹 낚싯대 각성', key: 'awaken', steps: [1, 3, 5], unit: '단계', goal: (n) => `킹 낚싯대를 ${n}단계까지 각성하기` }, // 2026-12-14 (shop.ts 의 "킹 낚싯대 각성")
   // 코인
-  { id: 'earned', cat: 'coin', icon: '💰', name: '코인 벌기', key: 'earned', steps: [100000, 1000000, 10000000, 100000000], unit: '코인', goal: (n) => `지금까지 번 코인을 합쳐 ${achBig(n)} 채우기` },
-  { id: 'vault', cat: 'coin', icon: '🏦', name: '저축왕', key: 'vault', steps: [100000, 1000000], unit: '코인', goal: (n) => `집 금고에 ${achBig(n)} 넣어 두기` },
+  { id: 'earned', cat: 'coin', icon: '💰', name: '와 벌기', key: 'earned', steps: [100000, 1000000, 10000000, 100000000], unit: '와', goal: (n) => `지금까지 번 와를 합쳐 ${achBig(n)} 채우기` },
+  { id: 'vault', cat: 'coin', icon: '🏦', name: '저축왕', key: 'vault', steps: [100000, 1000000], unit: '와', goal: (n) => `집 금고에 ${achBig(n)} 넣어 두기` },
   // 내 집
   { id: 'house', cat: 'home', icon: '🏠', name: '내 집 마련', key: 'homeTier', steps: [1, 2, 3, 4], unit: '단계', goal: (n) => `${HOUSES[n - 1] ?? '집'} 짓기` },
   { id: 'furniture', cat: 'home', icon: '🛋', name: '가구 만들기', key: 'furniture', steps: [1, 5, 15], unit: '종', goal: (n) => `가구 ${n}종 만들기` },
@@ -85,7 +85,7 @@ export const ACHS: readonly AchDef[] = [
   { id: 'weektop', cat: 'play', icon: '🥇', name: '주간 1위', key: 'weekTop', steps: [1], unit: '', goal: () => '낚시·채집·말랑이 주간 랭킹에서 1위 하기' },
   { id: 'medal', cat: 'play', icon: '🥉', name: '대회 입상', key: 'medal', steps: [1], unit: '', goal: () => '낚시 대회에서 3등 안에 들기' },
   { id: 'champ', cat: 'play', icon: '🏆', name: '대회 우승', key: 'champ', steps: [1], unit: '', goal: () => '낚시 대회에서 우승하기' },
-  { id: 'stock', cat: 'play', icon: '📈', name: '거래소 수익', key: 'stockGain', steps: [100000, 1000000, 3000000], unit: '코인', goal: (n) => `거래소에서 팔아 남긴 이익을 합쳐 ${achBig(n)} 채우기` },
+  { id: 'stock', cat: 'play', icon: '📈', name: '거래소 수익', key: 'stockGain', steps: [100000, 1000000, 3000000], unit: '와', goal: (n) => `거래소에서 팔아 남긴 이익을 합쳐 ${achBig(n)} 채우기` },
   { id: 'mafia', cat: 'play', icon: '🕵', name: '마피아 승리', key: 'mafiaWin', steps: [1], unit: '', goal: () => '마피아 게임에서 이기기' },
   { id: 'draw', cat: 'play', icon: '🎨', name: '그림 퀴즈 1등', key: 'drawTop', steps: [1], unit: '', goal: () => '그림 퀴즈 한 판에서 1등 하기' },
   { id: 'derby', cat: 'play', icon: '🏇', name: '경마 적중', key: 'derbyHit', steps: [1], unit: '', goal: () => '경마공원에서 마권 맞히기' },

@@ -224,7 +224,7 @@ export const petGainText = (c: CropDef): string => { const r = petReward(c); ret
 export const fmtPoints = (n: number): string => `🌾 ${Math.floor(n).toLocaleString('ko-KR')}P`;
 // 드는 것·얻는 것을 적는 글 (2026-12-02 저장소 주인 요청: "포인트가 소모되는 건지 아닌지 애매하게 적혀 있다").
 //  얻는 것은 + 로, 드는 것은 - 로 적고 무엇의 숫자인지(코인·농사 포인트)를 글자로 붙인다. "💰 400 + 2P"·"필요 4P" 처럼 부호·이름 없이 적지 말 것
-export const gainText = (coins: number, points: number): string => `코인 +${Math.floor(coins).toLocaleString('ko-KR')} · 농사 포인트 +${points}P`;
+export const gainText = (coins: number, points: number): string => `+${Math.floor(coins).toLocaleString('ko-KR')}와 · 농사 포인트 +${points}P`;
 export const plantCostText = (c: CropDef): string => (c.needPoints ? `농사 포인트 -${c.needPoints}P (소모)` : '드는 것 없음');
 export function fmtLeft(ms: number): string {
   const m = Math.ceil(ms / 60000);

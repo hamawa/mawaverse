@@ -651,6 +651,19 @@ body.dj-dock #mbtns .score { position: absolute; right: 54px; top: 54px; }
 #contest-board .cb-cnt { flex: none; width: 62px; text-align: right; color: #cfe9dc; font-size: 12px; font-variant-numeric: tabular-nums; }
 #contest-board .cb-gap, #contest-board .cb-empty { text-align: center; color: #cfd8d2; font-size: 12px; line-height: 1.5; }
 #contest-board .cb-foot { margin-top: 4px; padding-top: 4px; border-top: 1px solid rgba(255, 255, 255, 0.15); color: #cfd8d2; font-size: 11px; text-align: center; }
+/* 사용 설정 판 (2026-12-22, v103. usepanel.ts): 대회 중이 아닐 때 TAB 으로 켜고 끈다. 점수판과 같은 자리·같은 비치는 판 */
+#use-panel { position: absolute; top: 84px; left: 12px; z-index: 24; width: min(330px, calc(100vw - 24px)); background: rgba(6, 12, 8, 0.5); border: 1px solid rgba(255, 255, 255, 0.2); border-radius: 10px; padding: 6px 8px; color: #fff; font-size: 13px; text-shadow: 0 1px 2px #000; }
+#use-panel .up-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; user-select: none; -webkit-user-select: none; }
+#use-panel .up-title { color: #ffe9a8; font-weight: bold; white-space: nowrap; }
+#use-panel .up-head .btn { flex: none; min-width: 26px; padding: 2px 6px; line-height: 1.3; opacity: 0.7; }
+#use-panel .up-body { margin-top: 2px; }
+#use-panel .up-row { display: flex; align-items: center; gap: 8px; width: 100%; margin-top: 2px; padding: 4px; background: transparent; border: 0; border-radius: 6px; color: #fff; font: inherit; text-align: left; text-shadow: inherit; cursor: pointer; }
+#use-panel .up-row:hover { background: rgba(255, 255, 255, 0.12); }
+#use-panel .up-box { flex: none; box-sizing: border-box; width: 16px; height: 16px; border: 1.5px solid rgba(255, 255, 255, 0.75); border-radius: 4px; display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: bold; line-height: 1; color: transparent; text-shadow: none; }
+#use-panel .up-row.on .up-box { background: #ffd84d; border-color: #ffd84d; color: #1b1b1b; }
+#use-panel .up-text { flex: 1; min-width: 0; }
+#use-panel .up-cnt { flex: none; color: #cfe9dc; font-size: 12px; font-variant-numeric: tabular-nums; }
+#use-panel .up-foot { margin-top: 4px; padding-top: 4px; border-top: 1px solid rgba(255, 255, 255, 0.15); color: #cfd8d2; font-size: 11px; text-align: center; }
 /* 거래소 시세 창 (마와폰. 2026-11-30 건의): 점수판과 같은 비치는 판. 누르면 거래소가 열린다. PC 는 제목 줄을 끌어 옮긴다 */
 #stock-mini { position: absolute; top: 84px; left: 12px; z-index: 24; width: 218px; background: rgba(6, 12, 8, 0.5); border: 1px solid rgba(255, 255, 255, 0.2); border-radius: 10px; padding: 5px 8px 6px; color: #fff; font-size: 13px; text-shadow: 0 1px 2px #000; pointer-events: auto; cursor: pointer; user-select: none; -webkit-user-select: none; }
 #stock-mini .sm-head { display: flex; align-items: center; gap: 6px; cursor: move; touch-action: none; }
@@ -778,6 +791,19 @@ body.stealth #chat.hidden #chat-log-wrap, body.stealth #chat.hidden #chat-input-
 .home-tabs button { padding: 8px 2px 7px; margin-bottom: -2px; font-size: 13px; white-space: nowrap; background: transparent; color: var(--muted); border: 2px solid transparent; border-radius: 9px 9px 0 0; }
 .home-tabs button:hover { color: var(--text); background: rgba(255, 255, 255, 0.05); }
 .home-tabs button.active { color: var(--text); font-weight: bold; background: var(--panel-solid); border-color: var(--accent2); border-bottom-color: var(--panel-solid); }
+/* 상점의 큰 탭 (2026-12-22, v103, 저장소 주인 요청): 집 창처럼 탭 모양. 그 아래 하위 탭은 작은 알약 단추라 둘이 구분된다.
+   폰에서는 탭의 그림을 빼서 여덟 탭이 한 줄에 든다 (두 줄로 꺾이면 고른 탭이 아래 내용과 이어지지 않는다) */
+.shop .shop-tabs { flex-wrap: nowrap; gap: 2px; margin: 4px 0 10px; padding: 0 4px; border-bottom: 2px solid var(--accent2); }
+.shop .shop-tabs button { flex: 1 1 auto; padding: 8px 2px 7px; margin-bottom: -2px; font-size: 13px; white-space: nowrap; background: transparent; color: var(--muted); border: 2px solid transparent; border-radius: 9px 9px 0 0; }
+.shop .shop-tabs button:hover { color: var(--text); background: rgba(255, 255, 255, 0.05); }
+.shop .shop-tabs button.active { color: var(--text); font-weight: bold; background: var(--panel-solid); border-color: var(--accent2); border-bottom-color: var(--panel-solid); }
+body.mobile .shop .shop-tabs { padding: 0; }
+body.mobile .shop .shop-tabs .tab-ic { display: none; }
+body.mobile .shop .shop-tabs button { font-size: 12px; padding: 8px 0 7px; }
+.subtabs { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 10px; }
+.subtabs button { background: transparent; color: var(--muted); border: 1px solid var(--border); border-radius: 999px; padding: 4px 12px; font-size: 12px; white-space: nowrap; }
+.subtabs button:hover { color: var(--text); }
+.subtabs button.active { background: #2a3b31; color: var(--text); border-color: var(--accent2); }
 
 /* ── 도움말 (helpui.ts): PC 는 키보드 그림 ── */
 .helpkb .kb { padding: 8px; background: rgba(0, 0, 0, 0.28); border-radius: 12px; }
@@ -786,6 +812,7 @@ body.stealth #chat.hidden #chat-log-wrap, body.stealth #chat.hidden #chat-input-
 .kb-key { box-sizing: border-box; width: 100%; height: 46px; border-radius: 7px; border: 1px solid rgba(255, 255, 255, 0.14); background: rgba(255, 255, 255, 0.05); color: var(--muted); display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: 12px; line-height: 1.1; overflow: hidden; }
 .kb-key b { font-weight: 600; }
 .kb-key small { font-size: 9px; margin-top: 3px; white-space: nowrap; }
+.kb-key small.pic { font-size: 14px; line-height: 1; margin-top: 2px; } /* 숫자 키의 이모트 그림 */
 .kb-key.on { color: #fff; border-color: rgba(255, 255, 255, 0.35); }
 .kb-list { display: grid; grid-template-columns: max-content 1fr; gap: 6px 10px; margin-top: 12px; font-size: 13px; align-items: center; }
 .kb-chip { border-radius: 6px; padding: 3px 8px; font-size: 12px; color: #fff; background: rgba(255, 255, 255, 0.1); white-space: nowrap; text-align: center; }

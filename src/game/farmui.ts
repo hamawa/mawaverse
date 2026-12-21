@@ -63,11 +63,11 @@ function openPlotShop(w: World): void {
       const r = await f.expand();
       buying = false;
       if (r === 'ok') { w.toast(`🌱 밭이 ${next.plots}칸으로 늘었어요!`); opened?.close(); return; }
-      w.toast(r === 'coins' ? '코인이 모자랍니다.' : '밭을 늘리지 못했습니다. 잠시 후 다시 시도하세요.', true);
+      w.toast(r === 'coins' ? '와가 모자랍니다.' : '밭을 늘리지 못했습니다. 잠시 후 다시 시도하세요.', true);
       render();
     };
     body.append(line(`${PLOT_EXPAND_STEP}칸을 더 열면 ${next.plots}칸이 돼요. 밭은 정해진 차례대로 열려요.`), row(b));
-    body.append(line(can ? `가진 코인 ${fmtCoins(w.wallet.balance)}` : `코인이 모자랍니다. (가진 코인 ${fmtCoins(w.wallet.balance)})`, true));
+    body.append(line(can ? `가진 와 ${fmtCoins(w.wallet.balance)}` : `와가 모자랍니다. (가진 와 ${fmtCoins(w.wallet.balance)})`, true));
   };
   const offs = [f.listen(render), w.wallet.listen(render)];
   render();
@@ -115,7 +115,7 @@ function openPlantPicker(w: World, i: number): void {
     const any = f.tendPets().length > 0;
     tb.disabled = !any || planting || f.working;
     tb.onclick = () => { opened?.close(); openTendPick(w, i, 'start'); };
-    body.append(row(tb, line(any ? `맡길 때: 코인 -${PET_PLOT_FEE.toLocaleString('ko-KR')}` : '🔒 만렙(Lv10) 펫이 아직 없어요', true)));
+    body.append(row(tb, line(any ? `맡길 때: -${PET_PLOT_FEE.toLocaleString('ko-KR')}와` : '🔒 만렙(Lv10) 펫이 아직 없어요', true)));
   };
   const offs = [f.listen(render)];
   const m = modal('🌱 무엇을 심을까요?', body, [{ label: '닫기', onClick: () => {} }], false, () => { offs.forEach((o) => o()); opened = null; });
@@ -129,10 +129,10 @@ function petLabel(w: World, id: string, mine = true): string {
   const it = PET_GOODS.find((p) => p.id === id), nm = mine ? w.wallet.petName(id) : '';
   return `${it?.icon ?? '🐾'} ${nm || it?.name || '펫'}`;
 }
-const FEE_TEXT = `코인 -${PET_PLOT_FEE.toLocaleString('ko-KR')}`;
+const FEE_TEXT = `-${PET_PLOT_FEE.toLocaleString('ko-KR')}와`;
 const TEND_NOTE = '맡은 펫은 데리고 다닐 수 없어요. 데리고 다니려면 다른 만렙 펫과 교대하거나 맡기기를 풀어 주세요.';
 const tendWhy = (r: TendResult): string => r === 'level' ? '만렙(Lv10) 펫만 밭을 맡을 수 있어요.' : r === 'taken' ? '이미 다른 밭을 맡은 펫이에요.' : r === 'state' ? '지금은 맡길 수 없는 밭이에요.'
-  : r === 'mastery' ? `딸기는 수확을 ${MASTERY_HARVESTS}번 해 본 뒤에 맡길 수 있어요.` : r === 'coins' ? '코인이 모자랍니다.' : '처리하지 못했습니다. 잠시 후 다시 시도하세요.';
+  : r === 'mastery' ? `딸기는 수확을 ${MASTERY_HARVESTS}번 해 본 뒤에 맡길 수 있어요.` : r === 'coins' ? '와가 모자랍니다.' : '처리하지 못했습니다. 잠시 후 다시 시도하세요.';
 
 async function collect(w: World, i: number): Promise<void> {
   if (w.farm.working) return; // 앞의 쓰기가 나가는 중에 또 누른 F
@@ -152,7 +152,7 @@ function openTendPick(w: World, i: number, mode: TendMode): void {
     const fd = f.data, v = plotView(fd, i, serverNow());
     if (mode === 'start' ? v.kind !== 'empty' : v.kind !== 'pet') { opened?.close(); return; }
     body.innerHTML = '';
-    body.append(line(`${i + 1}번 밭 · ${mode === 'start' ? '맡길 때' : mode === 'swap' ? '교대할 때' : '바꿀 때'}: ${FEE_TEXT} (가진 코인 ${fmtCoins(w.wallet.balance)})`, true));
+    body.append(line(`${i + 1}번 밭 · ${mode === 'start' ? '맡길 때' : mode === 'swap' ? '교대할 때' : '바꿀 때'}: ${FEE_TEXT} (가진 와 ${fmtCoins(w.wallet.balance)})`, true));
     if (mode !== 'crop') {
       const pets = f.tendPets(v.tend?.id ?? '');
       body.append(head(mode === 'swap' ? '🐾 어느 펫과 교대할까요?' : '🐾 어느 펫에게 맡길까요?'));
@@ -195,7 +195,7 @@ function openTendPick(w: World, i: number, mode: TendMode): void {
       render();
     };
     body.append(row(go));
-    if (w.wallet.balance < PET_PLOT_FEE) body.append(line('코인이 모자랍니다.', true));
+    if (w.wallet.balance < PET_PLOT_FEE) body.append(line('와가 모자랍니다.', true));
   };
   const offs = [f.listen(render), w.wallet.listen(render)];
   const m = modal(mode === 'start' ? '🐾 펫에게 밭 맡기기' : mode === 'swap' ? '🐾 펫 교대' : '🌱 작물 바꾸기', body, [{ label: '닫기', onClick: () => {} }], false, () => { offs.forEach((o) => o()); opened = null; });

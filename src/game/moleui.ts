@@ -114,7 +114,7 @@ export function openMole(h: MoleHost): void {
     const coins = coinGame ? Math.floor(score / 3) : 0;
     foot.innerHTML = '';
     foot.append(el('div', { class: 'mole-result', text: `끝! ${score}점${score > best ? ' · 이번 주 최고 기록 갱신!' : ''}` }));
-    foot.append(el('div', { class: 'muted', text: coinGame ? `💰 +${coins} (오늘 ${todayGames + 1}/${MOLE_DAILY_COIN_GAMES}판 코인 지급)` : `오늘 코인 지급 ${MOLE_DAILY_COIN_GAMES}판을 다 썼어요. 랭킹 도전은 계속!` }));
+    foot.append(el('div', { class: 'muted', text: coinGame ? `💰 +${coins} (오늘 ${todayGames + 1}/${MOLE_DAILY_COIN_GAMES}판 와 지급)` : `오늘 와 지급 ${MOLE_DAILY_COIN_GAMES}판을 다 썼어요. 랭킹 도전은 계속!` }));
     const again = el('button', { class: 'btn primary', text: '다시 하기' });
     again.onclick = start;
     foot.append(again);
@@ -141,7 +141,7 @@ export function openMole(h: MoleHost): void {
       best = me?.s || 0; games = me?.g || 0; todayGames = (day.val() as { g: number } | null)?.g || 0;
       const rows = Object.entries((all.val() || {}) as Record<string, MoleWeekEntry>).sort((a, b) => (b[1].s - a[1].s) || (a[1].at - b[1].at)).slice(0, 5);
       rankBox.innerHTML = '';
-      rankBox.append(el('div', { class: 'muted', text: `이번 주 TOP 5 · 코인은 점수 ÷ 3, 하루 ${MOLE_DAILY_COIN_GAMES}판까지 (오늘 ${Math.min(todayGames, MOLE_DAILY_COIN_GAMES)}/${MOLE_DAILY_COIN_GAMES})` }));
+      rankBox.append(el('div', { class: 'muted', text: `이번 주 TOP 5 · 와는 점수 ÷ 3, 하루 ${MOLE_DAILY_COIN_GAMES}판까지 (오늘 ${Math.min(todayGames, MOLE_DAILY_COIN_GAMES)}/${MOLE_DAILY_COIN_GAMES})` }));
       const medals = ['🥇', '🥈', '🥉', '4', '5'];
       rows.forEach(([uid, r], i) => rankBox.append(el('div', { class: 'row' + (uid === h.uid ? ' me' : ''), text: `${medals[i]} ${r.n}${uid === h.uid ? ' (나)' : ''} — ${r.s}점 (${r.g}판)` })));
       if (!rows.length) rankBox.append(el('div', { class: 'muted', text: '아직 아무도 안 했어요. 첫 기록을 세워보세요!' }));

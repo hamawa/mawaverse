@@ -54,7 +54,7 @@ export class WalletMgr {
     this.giftSeen = g.at;
     try { localStorage.setItem(key, String(g.at)); } catch { /* ignore */ }
     const amount = Math.abs(g.n).toLocaleString('ko-KR');
-    const text = g.n >= 0 ? `🎁 관리자가 ${amount}코인을 지급했습니다.` : `관리자가 ${amount}코인을 회수했습니다.`;
+    const text = g.n >= 0 ? `🎁 관리자가 ${amount}와를 지급했습니다.` : `관리자가 ${amount}와를 회수했습니다.`;
     this.w.toast(text);
     this.w.events.emit('log', { channel: 'notice', from: '', text, ts: g.at });
   }
@@ -298,12 +298,12 @@ export class WalletMgr {
   // 주기: 잔액만 준다 (산 것이 아니라서 사용액 sp·구매 표시 b 는 그대로). 받는 사람에게 갈 줄·오늘 준 합계·관리자 기록(extra)과 쓰기 한 번에: 하나라도 어긋나면 규칙이 통째로 거부한다
   giveCoins(n: number, extra: Record<string, unknown>): Promise<boolean> {
     if (!Number.isInteger(n) || n <= 0 || n > this.balance) return Promise.resolve(false);
-    return update(ref(db), { [`wallet/${this.w.uid}/c`]: increment(-n), ...extra }).then(() => true).catch((e) => { console.warn('코인 주기가 거부됨', e); return false; });
+    return update(ref(db), { [`wallet/${this.w.uid}/c`]: increment(-n), ...extra }).then(() => true).catch((e) => { console.warn('와 주기가 거부됨', e); return false; });
   }
   // 받기: 보통 획득이고, 같은 쓰기에서 나에게 온 그 줄을 지운다 (extra). 이미 받아서 없는 줄이면 규칙이 거부한다 (두 번 들어오지 않는다)
   takeCoins(n: number, extra: Record<string, unknown>): Promise<boolean> {
     const p = `wallet/${this.w.uid}`;
-    return update(ref(db), { [`${p}/c`]: increment(n), [`${p}/e`]: increment(n), ...extra }).then(() => true).catch((e) => { console.warn('코인 받기가 거부됨', e); return false; });
+    return update(ref(db), { [`${p}/c`]: increment(n), [`${p}/e`]: increment(n), ...extra }).then(() => true).catch((e) => { console.warn('와 받기가 거부됨', e); return false; });
   }
 
   // ---- 금광 채광 (2026-11-11) ----

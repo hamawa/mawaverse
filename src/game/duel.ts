@@ -24,7 +24,7 @@ const KEEP_KEY = (uid: string) => `mv-duel-${uid}`; // 끝나지 않은 내 내�
 const LOST = '응답을 받지 못했어요.';
 // 신청이 안 됐을 때의 안내 (서버 도우미가 알려 준 까닭)
 const OPEN_FAIL: Record<string, string> = {
-  coins: '코인이 모자랍니다.',
+  coins: '와가 모자랍니다.',
   max: '판돈이 한도를 넘습니다.',
   gone: '상대가 접속해 있지 않습니다.',
   room: '방 안에 있는 사람과는 내기를 할 수 없습니다.',
@@ -101,7 +101,7 @@ export class DuelMgr {
     const w = this.w, K = KIND[kind];
     const rp = w.players.get(uid);
     if (!rp || this.busy) return;
-    if (stake < DUEL_MIN || w.wallet.balance < stake) { w.toast('코인이 모자랍니다.', true); return; }
+    if (stake < DUEL_MIN || w.wallet.balance < stake) { w.toast('와가 모자랍니다.', true); return; }
     this.busy = true;
     const r = await callServer<{ id: string }>('duelOpen', { to: uid, k: kind, s: stake });
     if (!r.ok) {
@@ -185,7 +185,7 @@ export class DuelMgr {
     const d = r.ok || r.code === 'offline' ? ((await get(ref(db, `duel/${inv.id}`)).catch(() => null))?.val() as Duel | null) : null;
     if (!d?.acc) {
       w.holdCoins(false);
-      w.toast(r.ok ? '수락하지 못했습니다.' : r.code === 'coins' ? '코인이 모자라 수락하지 못했습니다.' : r.code === 'late' ? '수락하지 못했습니다. (시간이 지났습니다)' : '수락하지 못했습니다. 잠시 후 다시 해 주세요.', true);
+      w.toast(r.ok ? '수락하지 못했습니다.' : r.code === 'coins' ? '와가 모자라 수락하지 못했습니다.' : r.code === 'late' ? '수락하지 못했습니다. (시간이 지났습니다)' : '수락하지 못했습니다. 잠시 후 다시 해 주세요.', true);
       if (!r.ok && r.code !== 'late') await this.decline(inv.id); // 신청한 사람이 기다리지 않게
       this.busy = false;
       return;
@@ -232,7 +232,7 @@ export class DuelMgr {
     w.holdCoins(false);
     (winner === 'a' ? left : right).classList.add('win');
     const winNick = winner === 'a' ? d.an : d.bn;
-    res.textContent = won ? `${da} : ${db2} · 이겼다! 💰 +${num(pay)}` : `${da} : ${db2} · ${winNick} 님 승리. 판돈 ${num(d.s)}코인을 잃었습니다.`;
+    res.textContent = won ? `${da} : ${db2} · 이겼다! 💰 +${num(pay)}` : `${da} : ${db2} · ${winNick} 님 승리. 판돈 ${num(d.s)}와를 잃었습니다.`;
     if (won) {
       w.events.emit('ach', 'duelWin'); // 업적 수첩: 내기 승리 (2026-12-14)
       w.toast(`🎲 주사위 대결 승리! 💰 +${num(pay)}`);
@@ -312,11 +312,11 @@ export class DuelMgr {
     const mine = (me === 'a' ? d.fa : d.fb) || 0, theirs = (me === 'a' ? d.fb : d.fa) || 0;
     const score = `나 ${mine ? fmtSize(mine) : '못 잡음'} : 상대 ${theirs ? fmtSize(theirs) : '못 잡음'}`;
     let text: string;
-    if (res === 'tie') text = `🎣 낚시 내기 비김 (${score}). ${d.paid ? `판돈 ${num(d.s)}코인을 돌려받았습니다.` : '판돈은 몇 분 안에 돌아옵니다.'}`;
+    if (res === 'tie') text = `🎣 낚시 내기 비김 (${score}). ${d.paid ? `판돈 ${num(d.s)}와를 돌려받았습니다.` : '판돈은 몇 분 안에 돌아옵니다.'}`;
     else if (res === me) {
       w.events.emit('ach', 'duelWin');
       text = `🎣 낚시 내기 승리! (${score}) ${d.paid ? `💰 +${num(pay)}` : '상금은 몇 분 안에 들어옵니다.'}`;
-    } else text = `🎣 낚시 내기 패배 (${score}). 판돈 ${num(d.s)}코인을 잃었습니다.`;
+    } else text = `🎣 낚시 내기 패배 (${score}). 판돈 ${num(d.s)}와를 잃었습니다.`;
     if (!announce) { if (res === me || res === 'tie') w.toast(text); return; }
     w.toast(text, res !== me && res !== 'tie');
     w.events.emit('log', { channel: 'sys', from: '', text, ts: serverNow() });

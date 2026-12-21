@@ -54,4 +54,4 @@ export function sellPlan(kind: SellKind, n: number, have: number, mark: SoldMark
 }
 // 드는 것과 얻는 것의 글 (텃밭의 글과 같은 식: 얻는 것은 +, 드는 것은 -, 무엇의 숫자인지 붙인다)
 const num = (n: number): string => Math.floor(n).toLocaleString('ko-KR');
-export const sellGainText = (kind: SellKind, n: number, coins: number): string => `코인 +${num(coins)} · ${SELLS[kind].name} -${num(n)}개`;
+export const sellGainText = (kind: SellKind, n: number, coins: number): string => `+${num(coins)}와 · ${SELLS[kind].name} -${num(n)}개`;

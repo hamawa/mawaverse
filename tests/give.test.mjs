@@ -47,19 +47,19 @@ function setup({ balance = 1_000_000, gv = null } = {}) {
   return { mgr, w, toasts, logs, gave, took, arrive: (v) => FB.watch['give/me']({ val: () => v }) };
 }
 
-test('금액 읽기: 쉼표·빈칸·"코인"은 봐주고 나머지는 거른다', () => {
-  for (const [s, n] of [['10000', 10000], ['10,000', 10000], [' 1 000 ', 1000], ['500코인', 500], ['0', 0]]) assert.equal(G.parseGive(s), n, s);
+test('금액 읽기: 쉼표·빈칸·"와"(옛 이름 "코인"도)는 봐주고 나머지는 거른다', () => {
+  for (const [s, n] of [['10000', 10000], ['10,000', 10000], [' 1 000 ', 1000], ['500와', 500], ['500코인', 500], ['0', 0]]) assert.equal(G.parseGive(s), n, s);
   for (const s of ['', '만', '-100', '1.5', '1e5', '1234567890', '100원']) assert.equal(G.parseGive(s), null, s);
 });
 
-test('줄 수 있는 금액: 100코인부터, 가진 만큼, 하루 50만까지', () => {
+test('줄 수 있는 금액: 100와부터, 가진 만큼, 하루 50만까지', () => {
   assert.equal(G.GIVE_DAY_CAP, 500_000);
   assert.equal(G.giveProblem(100, 100, G.GIVE_DAY_CAP), null);
   assert.equal(G.giveProblem(500_000, 900_000, 500_000), null);
   assert.match(G.giveProblem(null, 1000, 1000), /숫자/);
-  assert.match(G.giveProblem(99, 1000, 1000), /100코인부터/);
+  assert.match(G.giveProblem(99, 1000, 1000), /100와부터/);
   assert.match(G.giveProblem(1001, 1000, 500_000), /모자랍니다/);
-  assert.match(G.giveProblem(500_001, 900_000, 500_000), /500,000코인까지/);
+  assert.match(G.giveProblem(500_001, 900_000, 500_000), /500,000와까지/);
   assert.match(G.giveProblem(100, 900_000, 50), /밤 12시/);
 });
 
@@ -102,7 +102,7 @@ test('받기: 온 것을 하나씩 받고 알린다 (접속해 있지 않을 때
   arrive({ a: { f: 'x', n: '철수', a: 10_000, at: 1 }, b: { f: 'y', n: '영희', a: 500, at: 2 } });
   await settle();
   assert.deepEqual(took, [[10_000, { 'give/me/a': null }], [500, { 'give/me/b': null }]]);
-  assert.deepEqual(toasts, ['💰 철수 님이 10,000코인을 줬어요!', '💰 영희 님이 500코인을 줬어요!']);
+  assert.deepEqual(toasts, ['💰 철수 님이 10,000와를 줬어요!', '💰 영희 님이 500와를 줬어요!']);
   assert.deepEqual(logs.map((l) => l.channel), ['notice', 'notice']);
   assert.deepEqual(FB.sounds, ['coin', 'coin']);
   arrive(null); await settle();

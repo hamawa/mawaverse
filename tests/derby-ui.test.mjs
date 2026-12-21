@@ -137,7 +137,7 @@ test('쌍승 2착까지 고르면 배율이 뜨고 즉시 구매 한 번으로 �
   panel.prefill(3);
   assert.equal(quote().go.disabled, true);
   panel.toggleGate(2);
-  assert.deepEqual(quote().summary, ['쌍승 3번 → 2번', '7.5배', '예상 적중금 750코인']);
+  assert.deepEqual(quote().summary, ['쌍승 3번 → 2번', '7.5배', '예상 적중금 750와']);
   assert.equal(requests.length, 0);
   const go = quote().go;
   go.onclick();
@@ -161,7 +161,7 @@ test('구매 직전 배율·경주·발매 상태·잔액·한도·남은 장수
     [() => { host.snap.head.n++; }, /경주/],
     [() => { host.snap.head.authEpoch++; }, /발매 상태/],
     [() => { host.snap.head.closesInMs = 0; }, /발매 중/],
-    [() => { host.snap.balance = 0; }, /코인/],
+    [() => { host.snap.balance = 0; }, /와가 모자라/],
     [() => { host.snap.raceRemain = 0; }, /한도/],
     [() => { host.snap.ticketUsed = 100; }, /더 살 수 없/],
   ]) {
@@ -295,13 +295,13 @@ test('구매 단추가 지금 할 일을 말한다: 고르는 법 → 금액 →
   assert.equal(go().textContent, '한 마리 더 고르세요.');
   f.panel.legs = [3, 5];
   f.panel.stakeText = '1000';
-  assert.equal(go().textContent, '즉시 구매 · 1,000코인');
+  assert.equal(go().textContent, '즉시 구매 · 1,000와');
   assert.equal(go().disabled, false);
   f.panel.stakeText = '150';
-  assert.match(go().textContent, /100코인 단위/);
+  assert.match(go().textContent, /100와 단위/);
   f.host.snap.balance = 0;
   f.panel.stakeText = '1000';
-  assert.equal(go().textContent, '코인이 모자라요.');
+  assert.equal(go().textContent, '와가 모자라요.');
   assert.equal(go().disabled, true);
   f.host.snap.head.status = 'closed';
   f.panel.legs = [];

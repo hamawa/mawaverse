@@ -58,7 +58,7 @@ export class DigMgr {
     void this.refresh();
     this.feedUnsub = onNewChild('dig/feed', serverNow(), 5, (s) => {
       const e = s.val() as DigFeed;
-      this.w.events.emit('log', { channel: 'notice', from: '', text: `💎 ${e.n} 님이 오늘의 보물 상자를 찾았습니다! (+${DIG_BOX_COINS.toLocaleString('ko-KR')}코인)`, ts: e.ts || serverNow() });
+      this.w.events.emit('log', { channel: 'notice', from: '', text: `💎 ${e.n} 님이 오늘의 보물 상자를 찾았습니다! (+${DIG_BOX_COINS.toLocaleString('ko-KR')}와)`, ts: e.ts || serverNow() });
     });
   }
   stop(): void { this.feedUnsub?.(); this.feedUnsub = null; this.digging = null; }
@@ -105,9 +105,9 @@ export class DigMgr {
     const w = this.w;
     this.dug.add(s.i);
     let coins = 0, text = '';
-    if (s.box) { coins = DIG_BOX_COINS; text = `💎 보물 상자! +${coins.toLocaleString('ko-KR')}코인`; }
+    if (s.box) { coins = DIG_BOX_COINS; text = `💎 보물 상자! +${coins.toLocaleString('ko-KR')}와`; }
     else if (Math.random() < DIG_JUNK_CHANCE) { coins = 0; text = ['🪱 지렁이만 나왔다… 꽝!', '🥾 누가 묻어둔 장화. 꽝!', '📎 녹슨 클립 한 개. 꽝!'][Math.floor(Math.random() * 3)]; }
-    else { coins = DIG_COIN_MIN + Math.floor(Math.random() * (DIG_COIN_MAX - DIG_COIN_MIN + 1)); text = `💰 동전 주머니! +${coins.toLocaleString('ko-KR')}코인`; }
+    else { coins = DIG_COIN_MIN + Math.floor(Math.random() * (DIG_COIN_MAX - DIG_COIN_MIN + 1)); text = `💰 동전 주머니! +${coins.toLocaleString('ko-KR')}와`; }
     w.setBubble(w.uid, { text: s.box ? '💎!' : coins ? '💰' : '🪱', kind: 'near', at: performance.now() });
     sfx(s.box ? 'win' : coins ? 'coin' : 'junk', { k: 2 });
     w.events.emit('log', { channel: 'sys', from: '', text: `⛏ ${text} (오늘 ${this.dug.size}/${this.spots.length}곳)`, ts: serverNow() });

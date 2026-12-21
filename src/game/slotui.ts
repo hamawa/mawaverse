@@ -23,11 +23,11 @@ const SPIN_MS = 1300;                       // 그림이 도는 가장 짧은 �
 type Played = { r: number; win: number; jp: boolean };
 type Round = { kind: InstantKind; at: number; bet: number; win: number; jackpot: boolean };
 const FAIL_TEXT: Record<string, string> = {
-  coins: '코인이 모자라요.',
+  coins: '와가 모자라요.',
   fast: '너무 빨리 눌렀어요. 잠깐 뒤에 다시 눌러 주세요.',
   max: '한 번에 걸 수 있는 금액을 넘었어요.',
   hours: '지금은 이용 시간이 아니에요.',
-  offline: '응답을 받지 못했어요. 코인이 바뀌었는지 확인한 뒤 다시 해 주세요.',
+  offline: '응답을 받지 못했어요. 와가 바뀌었는지 확인한 뒤 다시 해 주세요.',
 };
 const failText = (code: string): string => FAIL_TEXT[code] || '지금은 돌릴 수 없어요. 잠시 뒤에 다시 해 주세요.';
 const SPIN_ICONS = ['🍒', '🍋', '🔔', '🍇', '⭐', '🍉', '7️⃣', '🍀'];
@@ -118,11 +118,11 @@ export class SlotPanel {
 
   private renderSlot(root: HTMLElement): void {
     const jp = el('div', { class: 'jp' });
-    jp.append('💎 잭팟 ', el('b', { text: num(this.pool) }), ` 코인 · ${num(JACKPOT_MIN_BET)}코인 이상 걸면 도전`);
+    jp.append('💎 잭팟 ', el('b', { text: num(this.pool) }), `와 · ${num(JACKPOT_MIN_BET)}와 이상 걸면 도전`);
     const reels = el('div', { class: 'reels' });
     for (const s of this.reels) reels.append(el('span', { text: s }));
     const res = el('div', { class: 'res', text: this.msg || '세 칸이 맞으면 당첨!' });
-    const go = el('button', { class: 'btn primary go', text: `돌리기 (${num(this.amount)}코인)` });
+    const go = el('button', { class: 'btn primary go', text: `돌리기 (${num(this.amount)}와)` });
     go.disabled = this.busy || this.h.wallet.balance < this.amount;
     go.onclick = () => { void this.spin(); };
     let prev = 0;
@@ -144,7 +144,7 @@ export class SlotPanel {
     // 방금 딴 돈을 그대로 다시 걸기 (100 단위로 내리고 한도까지)
     const again = Math.min(this.max(), Math.floor(this.lastWin / BET_STEP) * BET_STEP);
     if (again >= INSTANT_MIN && again !== this.amount) {
-      const b = el('button', { class: 'btn small', text: `🔥 딴 돈 그대로 다시 걸기 (${num(again)}코인)` });
+      const b = el('button', { class: 'btn small', text: `🔥 딴 돈 그대로 다시 걸기 (${num(again)}와)` });
       b.disabled = this.busy;
       b.onclick = () => { this.amount = again; this.render(); };
       root.append(b);
@@ -216,14 +216,14 @@ export class SlotPanel {
     if (r.kind === 's') {
       const res = slotResult(r.at, r.bet);
       this.reels = slotReels(r.at, r.bet);
-      if (r.jackpot) { this.msg = `💎 잭팟!! +${num(r.win)}코인`; this.feed('jp', r.win); h.toast(`💎 잭팟!! 💰 +${num(r.win)}`); }
-      else if (r.win > 0) { this.msg = `${SLOT_TIERS[res.tier].icon} ${SLOT_TIERS[res.tier].name}! +${num(r.win)}코인`; if (res.mult >= 50) this.feed('777', r.win); }
+      if (r.jackpot) { this.msg = `💎 잭팟!! +${num(r.win)}와`; this.feed('jp', r.win); h.toast(`💎 잭팟!! 💰 +${num(r.win)}`); }
+      else if (r.win > 0) { this.msg = `${SLOT_TIERS[res.tier].icon} ${SLOT_TIERS[res.tier].name}! +${num(r.win)}와`; if (res.mult >= 50) this.feed('777', r.win); }
       else this.msg = '꽝… 다시 한 번!';
-      if (r.jackpot || res.mult >= 10) h.chat.systemMessage(`🎰 슬롯 ${num(r.bet)}코인 → ${r.jackpot ? '잭팟' : SLOT_TIERS[res.tier].name} 💰+${num(r.win)}`); // 큰 당첨만 채팅창에 남긴다 (판마다 남기면 도배)
+      if (r.jackpot || res.mult >= 10) h.chat.systemMessage(`🎰 슬롯 ${num(r.bet)}와 → ${r.jackpot ? '잭팟' : SLOT_TIERS[res.tier].name} 💰+${num(r.win)}`); // 큰 당첨만 채팅창에 남긴다 (판마다 남기면 도배)
     } else {
       const parity = oddEvenParity(r.at);
       this.face = oddEvenFace(r.at);
-      if (r.win > 0) { this.streak++; this.lastWin = r.win; this.msg = `${this.face} ${parity ? '홀' : '짝'}! 맞혔다 +${num(r.win)}코인`; }
+      if (r.win > 0) { this.streak++; this.lastWin = r.win; this.msg = `${this.face} ${parity ? '홀' : '짝'}! 맞혔다 +${num(r.win)}와`; }
       else { this.streak = 0; this.lastWin = 0; this.msg = `${this.face} ${parity ? '홀' : '짝'}… 틀렸다`; }
     }
     // 도는 중에 방을 나갔으면 판이 없다: 딴 것만 알림으로 알린다

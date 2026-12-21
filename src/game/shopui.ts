@@ -6,7 +6,7 @@ import { drawHat, hatBehind, hatPadX, nameStyle, titleStyle, petCanvas, petLookC
 import {
   HATS, PINS, WINGS, HANDS, NAME_COLORS, FX, TITLES, BUBBLES, GOLD_COST, PET_GOODS, PET_HATS, PET_GLASSES, FISH_GOODS, PUSH_GOODS, GEAR_GOODS, ROD_GOODS, NET_GOODS, TOGGLE_KEY, SKI_GLOVES, SKI_GLOVES_EQ, GIFT_MSG_MAX, priceOf, fmtCoins, autoItemMs, autoKindOf, type ShopItem, type CosmeticKind,
   PET_FOOD, PET_RANGE_LEVEL, PET_GUARD_LEVEL, PET_SPEED_PER_LEVEL, PET_LEVEL_XP, petLevel, petNextXp, petScale, petGuard, foodPrice, foodCost, SCROLL, ROD_MAX_STARS, enhanceChance, starFactor,
-  itemById, BAT, DARK_BAT, KICK_GEAR, kickCostText, AVATAR_TICKET, NICK_TICKET, ICE_ROD, KING_ROD_ID, KING_CRAFT_GOLD, KING_ENHANCE_GOLD, KING_NEED_STARS, KING_BASE_STARS, KING_MAX_STARS, kingChance, AWAKEN_MAX, AWAKEN_ICON, awakenItem, awakenEffectText, isXmasItem, isNewYearItem, TITLE_NEEDS, SELL_PCT, sellPrice, CUSTOM_TITLE_ID, TITLE_NAME_FEE,
+  itemById, BAT, DARK_BAT, KICK_GEAR, kickCostText, AVATAR_TICKET, NICK_TICKET, ICE_ROD, KING_ROD_ID, KING_CRAFT_GOLD, KING_ENHANCE_GOLD, KING_NEED_STARS, KING_BASE_STARS, KING_MAX_STARS, kingChance, AWAKEN_MAX, AWAKEN_ICON, awakenItem, awakenEffectText, isXmasItem, isNewYearItem, TITLE_NEEDS, SELL_PCT, sellPrice, CUSTOM_TITLE_ID, TITLE_NAME_FEE, titleSub,
 } from '../shared/shop';
 import { xmasSeason } from '../shared/season';
 import { newYearSeason } from '../shared/newyear';
@@ -72,7 +72,18 @@ function giftPicker(h: ShopHost, item: ShopItem, price: number): Promise<{ to: {
 }
 
 type Tab = 'hat' | 'name' | 'fx' | 'title' | 'bubble' | 'pet' | 'fish' | 'gear';
-const TABS: { id: Tab; label: string }[] = [{ id: 'hat', label: '🎩 모자' }, { id: 'name', label: '🏷 이름표' }, { id: 'fx', label: '✨ 이펙트' }, { id: 'title', label: '🎖 칭호' }, { id: 'bubble', label: '💬 말풍선' }, { id: 'pet', label: '🐾 펫' }, { id: 'fish', label: '🎒 용품' }, { id: 'gear', label: '⚔ 장비' }];
+const TABS: { id: Tab; icon: string; label: string }[] = [{ id: 'hat', icon: '🎩', label: '모자' }, { id: 'name', icon: '🏷', label: '이름표' }, { id: 'fx', icon: '✨', label: '이펙트' }, { id: 'title', icon: '🎖', label: '칭호' }, { id: 'bubble', icon: '💬', label: '말풍선' }, { id: 'pet', icon: '🐾', label: '펫' }, { id: 'fish', icon: '🎒', label: '용품' }, { id: 'gear', icon: '⚔', label: '장비' }];
+// 하위 탭 (2026-12-22, v103, 저장소 주인 요청): 품목이 많은 탭은 안에서 한 번 더 나눈다. 하위 탭이 없는 탭(이름표·이펙트·말풍선)은 전처럼 한 목록이다.
+// 모자 탭의 하위 탭 id 는 품목 종류(CosmeticKind)와 같다. note 는 그 하위 탭의 맨 위에 적는 한 줄이다
+export interface ShopSub { id: string; label: string; note?: string }
+export const SHOP_SUBS: Partial<Record<Tab, ShopSub[]>> = {
+  hat: [{ id: 'hat', label: '모자' }, { id: 'pin', label: '머리핀', note: '모자와 같이 쓸 수 있어요.' }, { id: 'wing', label: '날개', note: '모자와 같이 쓸 수 있어요.' }, { id: 'hand', label: '손에 드는 것', note: '모자와 같이 쓸 수 있어요.' }],
+  title: [{ id: 'fun', label: '재미 칭호' }, { id: 'ach', label: '달성 칭호' }, { id: 'top', label: '고급 칭호' }],
+  pet: [{ id: 'pet', label: '펫' }, { id: 'look', label: '펫 꾸미기', note: '데리고 다니는 펫이 써요.' }],
+  fish: [{ id: 'fish', label: '낚시·채집' }, { id: 'bat', label: '빠따' }, { id: 'ticket', label: '교환권' }],
+  gear: [{ id: 'fish', label: '낚시·채집' }, { id: 'mine', label: '금광' }, { id: 'fight', label: '밀치기·고급 장비' }],
+};
+// 칭호가 어느 하위 탭에 드는지는 shared/shop.ts titleSub 가 정한다
 
 // 펫 미리보기 (4배 × 레벨 크기)
 function petPreview(id: string, scale = 1): HTMLElement {
@@ -138,12 +149,13 @@ export function openShop(h: ShopHost): void {
   m.root.querySelector('.actions')?.remove();
   withCloseX(m);
   const head = el('div', { class: 'shop-head' });
-  const tabs = el('div', { class: 'tabs' });
+  const tabs = el('div', { class: 'tabs shop-tabs' });
+  const subs = el('div', { class: 'subtabs' }); // 하위 탭 줄 (하위 탭이 없는 탭에서는 감춘다)
   const pane = el('div', { class: 'shop-pane' });
   const XMAS_NOTE = '🎄 크리스마스 한정 품목은 12월 25일까지 팔아요: 모자(손에 드는 것) · 이름표 · 이펙트 · 칭호 · 말풍선 · 펫 · 펫 꾸미기 (꼬마 트리는 집 창의 꾸미기에서)';
   const NEWYEAR_NOTE = '🎉 새해 한정 품목은 1월 3일까지 팔아요: 이름표 · 이펙트 · 칭호 · 말풍선';
   const xnote = el('div', { class: 'muted', style: 'font-size:12px;margin:0 0 6px' });
-  body.append(head, xnote, tabs, pane);
+  body.append(head, xnote, tabs, subs, pane);
   // 크리스마스 한정 (2026-11-21): 그 철(12/1~12/25)에만 판다. 철에는 맨 앞에 놓고, 철이 지나면 가진 사람에게만 보인다 (착용·해제는 계속 할 수 있어야 한다)
   const xmasNow = (): boolean => xmasSeason(serverNow());
   // 새해 한정 (2026-12-07): 12/26~1/3. 같은 방식이다 (두 철은 겹치지 않는다)
@@ -158,10 +170,13 @@ export function openShop(h: ShopHost): void {
   let tab: Tab = 'hat';
   const tabBtns = new Map<Tab, HTMLButtonElement>();
   for (const t of TABS) {
-    const b = el('button', { text: t.label });
+    const b = el('button', {}, [el('span', { class: 'tab-ic', text: t.icon + ' ' }), t.label]);
     b.onclick = () => { tab = t.id; render(); };
     tabBtns.set(t.id, b); tabs.append(b);
   }
+  // 탭마다 마지막으로 본 하위 탭 (창을 닫으면 처음으로)
+  const subAt = new Map<Tab, string>();
+  const subNow = (): string => { const list = SHOP_SUBS[tab]; if (!list) return ''; const s = subAt.get(tab); return s && list.some((x) => x.id === s) ? s : list[0].id; };
   const prices = h.config.prices;
   // 달성 칭호 (2026-11-25): 조건은 내 누적 마릿수다. 칭호 탭을 처음 열 때 한 번 읽는다 (못 읽으면 잠긴 채로 둔다)
   let totals: { fish: number; bug: number; ach: number; wood: number } | null = null, totalsAsked = false;
@@ -169,7 +184,7 @@ export function openShop(h: ShopHost): void {
   // 🎁 선물 버튼: 보관함 품목(모자·이름표·이펙트·장비·낚싯대·잠자리채)은 남에게 사 줄 수 있다 (2026-11-09)
   const giftBtn = (item: ShopItem, price: number) => {
     const b = el('button', { class: 'btn small', text: '🎁', title: `${item.name} 선물하기 (${fmtCoins(price)})` });
-    if (h.wallet.balance < price) { b.disabled = true; b.title = '코인이 모자랍니다'; }
+    if (h.wallet.balance < price) { b.disabled = true; b.title = '와가 모자랍니다'; }
     b.onclick = async () => {
       b.disabled = true;
       try {
@@ -178,7 +193,7 @@ export function openShop(h: ShopHost): void {
         const r = await h.wallet.giftItem(item.id, price, pick.to, pick.msg);
         if (r === 'ok') { sfx('coin'); h.toast(`🎁 ${pick.to.nick} 님에게 ${item.name}을(를) 선물했어요!`); }
         else if (r === 'owned') h.toast(`${pick.to.nick} 님은 이미 ${item.name}을(를) 가지고 있어요.`, true);
-        else if (r === 'coins') h.toast('코인이 모자랍니다.', true);
+        else if (r === 'coins') h.toast('와가 모자랍니다.', true);
         else h.toast('선물을 전달하지 못했어요. 다음 접속 때 다시 전달됩니다.', true);
       } catch { h.toast('처리하지 못했습니다.', true); }
       render();
@@ -227,12 +242,12 @@ export function openShop(h: ShopHost): void {
         for (const n of [1, 10]) {
           const cost = foodCost(fp, xp, n);
           const b = el('button', { class: 'btn small' + (n === 1 ? ' primary' : ''), text: `${n}개 ${fmtCoins(cost)}`, title: `먹이 ${n}개 주기` });
-          if (h.wallet.balance < cost) { b.disabled = true; b.title = '코인이 모자랍니다'; }
+          if (h.wallet.balance < cost) { b.disabled = true; b.title = '와가 모자랍니다'; }
           b.onclick = async () => {
             b.disabled = true;
             const before = petLevel(h.wallet.petXp(item.id));
             const ok = await h.wallet.feedPet(item.id, fp, n);
-            if (!ok) h.toast('코인이 모자랍니다.', true);
+            if (!ok) h.toast('와가 모자랍니다.', true);
             else { const after = petLevel(h.wallet.petXp(item.id)); if (after > before) h.toast(`${item.icon} ${item.name} Lv.${after}! 몸집이 커졌다.`); }
             render(`[data-pet="${item.id}"][data-feed="${n}"]`); // 연타할 수 있게 같은 자리의 새 버튼에 포커스를 돌려준다
           };
@@ -253,7 +268,7 @@ export function openShop(h: ShopHost): void {
     card.append(el('div', { class: 'pr', text: owned ? (eq ? (pet ? '데리고 있음' : '착용 중') : tending ? '🌱 밭을 맡는 중' : '보유') : gold ? `${fmtCoins(price)} + ${fmtGold(gold)}` : fmtCoins(price) }));
     const btn = el('button', { class: 'btn small' + (owned ? '' : ' primary'), text: owned ? (eq ? (pet ? '집에 두기' : '해제') : (pet ? '데리고 다니기' : '착용')) : '구매' });
     if (locked) { btn.disabled = true; btn.title = '조건을 채우면 살 수 있어요'; }
-    else if (!owned && h.wallet.balance < price) { btn.disabled = true; btn.title = '코인이 모자랍니다'; }
+    else if (!owned && h.wallet.balance < price) { btn.disabled = true; btn.title = '와가 모자랍니다'; }
     else if (!owned && gold && h.wallet.gold < gold) { btn.disabled = true; btn.title = '금덩이가 모자랍니다 (금광에서 캘 수 있어요)'; }
     btn.onclick = async () => {
       if (tending) { h.toast('밭을 맡고 있는 펫이에요. 데리고 다니려면 그 밭에서 다른 만렙 펫과 교대하거나 맡기기를 풀어 주세요.', true); return; }
@@ -261,7 +276,7 @@ export function openShop(h: ShopHost): void {
       try {
         if (!owned) {
           if (!(await confirmModal(gold ? `${item.name}을(를) ${fmtCoins(price)} + ${fmtGold(gold)}에 만들까요?` : `${item.name}을(를) ${fmtCoins(price)}에 살까요?`))) { btn.disabled = false; return; }
-          if (!(gold ? await h.wallet.buyGold(item.id, price, gold) : await h.wallet.buyCosmetic(item.id, price))) { h.toast(gold ? '코인이나 금덩이가 모자랍니다.' : '코인이 모자랍니다.', true); btn.disabled = false; return; }
+          if (!(gold ? await h.wallet.buyGold(item.id, price, gold) : await h.wallet.buyCosmetic(item.id, price))) { h.toast(gold ? '와나 금덩이가 모자랍니다.' : '와가 모자랍니다.', true); btn.disabled = false; return; }
           sfx('coin');
           await h.wallet.equip(kind, item.id);
           h.toast(pet ? `${item.icon} ${item.name} 입양! 바로 따라옵니다.` : `${item.icon} ${item.name} 구매! 바로 착용했습니다.`);
@@ -280,7 +295,7 @@ export function openShop(h: ShopHost): void {
         sb.disabled = true;
         const limited = offSeason(item.id) ? ' 지금은 다시 살 수 없는 한정 품목입니다.' : '';
         if (!(await confirmModal(`${item.name}을(를) ${fmtCoins(refund)}에 팔까요? (지금 값의 ${SELL_PCT}%) 판 뒤에는 다시 사야 합니다.${limited}`))) { sb.disabled = false; return; }
-        if (await h.wallet.sellItem(item, refund)) { sfx('coin'); h.toast(`${item.icon} ${item.name}을(를) 팔았습니다. +${refund.toLocaleString('ko-KR')}코인`); }
+        if (await h.wallet.sellItem(item, refund)) { sfx('coin'); h.toast(`${item.icon} ${item.name}을(를) 팔았습니다. +${refund.toLocaleString('ko-KR')}와`); }
         else h.toast('팔지 못했습니다. 잠시 후 다시 시도하세요.', true);
         render();
       };
@@ -303,7 +318,7 @@ export function openShop(h: ShopHost): void {
   };
 
   // 🎒 용품: 자동 낚시 · 자동 채집 · 미끼 (자동 아이템 하루 개수 제한은 2026-11-05 에 없앴다)
-  const fishPane = () => {
+  const fishPane = (sub: string) => {
     const box = el('div', { class: 'shop-goods' });
     const bait = FISH_GOODS.find((i) => i.id === 'bait')!;
     // 자동 버프 한 줄: 남은 시간 + 10분·30분·1시간 구매 버튼. 켜져 있으면 이어 붙고, 남은 시간 포함 1시간을 넘기는 건 못 산다 (2026-11-09)
@@ -319,7 +334,7 @@ export function openShop(h: ShopHost): void {
         const price = priceOf(it, prices), ms = autoItemMs(it.id) || 0;
         const label = it.name.replace(/^자동 (낚시|채집) /, '');
         const b = el('button', { class: 'btn small' + (it === first ? ' primary' : ''), text: `${label} ${fmtCoins(price)}` });
-        if (h.wallet.balance < price) { b.disabled = true; b.title = '코인이 모자랍니다'; }
+        if (h.wallet.balance < price) { b.disabled = true; b.title = '와가 모자랍니다'; }
         else if (ms > room + 1000) { b.disabled = true; b.title = '남은 시간을 더하면 1시간을 넘어요'; }
         b.onclick = async () => {
           b.disabled = true;
@@ -327,7 +342,7 @@ export function openShop(h: ShopHost): void {
           const r = await h.wallet.buyAuto(it.id, price);
           if (r === 'ok') h.toast(`${first.icon} ${what} ${label} ${active ? '연장!' : '시작!'} ${hint}`);
           else if (r === 'full') h.toast('남은 시간을 더하면 1시간을 넘어 살 수 없어요.', true);
-          else h.toast('코인이 모자랍니다.', true);
+          else h.toast('와가 모자랍니다.', true);
           render();
         };
         btns.append(b);
@@ -352,7 +367,7 @@ export function openShop(h: ShopHost): void {
         b.disabled = true;
         if (!(await confirmModal(`${bait.name} ${n}개를 ${fmtCoins(bPrice * n)}에 살까요?`))) { b.disabled = false; return; }
         if (await h.wallet.buyBait(bPrice, n)) h.toast(`🐛 미끼 ${n}개 구매`);
-        else h.toast(h.wallet.balance < bPrice * n ? '코인이 모자랍니다.' : '구매하지 못했습니다. 잠시 뒤에 다시 해 보세요.', true);
+        else h.toast(h.wallet.balance < bPrice * n ? '와가 모자랍니다.' : '구매하지 못했습니다. 잠시 뒤에 다시 해 보세요.', true);
         render();
       };
       bBtns.append(b);
@@ -370,9 +385,9 @@ export function openShop(h: ShopHost): void {
     for (const n of [1, 5, 10]) {
       const b = el('button', { class: 'btn small' + (n === 1 ? ' primary' : ''), text: `${n}개 ${fmtCoins(tPrice * n)}` });
       b.dataset.bat = String(n);
-      if (h.wallet.balance < tPrice * n) { b.disabled = true; b.title = '코인이 모자랍니다'; }
+      if (h.wallet.balance < tPrice * n) { b.disabled = true; b.title = '와가 모자랍니다'; }
       else if (h.wallet.bats + n > 999) { b.disabled = true; b.title = '999개까지 가질 수 있습니다'; }
-      b.onclick = async () => { b.disabled = true; if (!(await confirmModal(`${BAT.name} ${n}개를 ${fmtCoins(tPrice * n)}에 살까요?`))) { b.disabled = false; return; } if (await h.wallet.buyBats(tPrice, n)) h.toast(`${BAT.icon} 빠따 ${n}개 구매`); else h.toast('코인이 모자랍니다.', true); render(`[data-bat="${n}"]`); };
+      b.onclick = async () => { b.disabled = true; if (!(await confirmModal(`${BAT.name} ${n}개를 ${fmtCoins(tPrice * n)}에 살까요?`))) { b.disabled = false; return; } if (await h.wallet.buyBats(tPrice, n)) h.toast(`${BAT.icon} 빠따 ${n}개 구매`); else h.toast('와가 모자랍니다.', true); render(`[data-bat="${n}"]`); };
       tBtns.append(b);
     }
     tRow.append(tBtns);
@@ -388,9 +403,9 @@ export function openShop(h: ShopHost): void {
     for (const n of [1, 5, 10]) {
       const b = el('button', { class: 'btn small' + (n === 1 ? ' primary' : ''), text: `${n}개 ${fmtCoins(dPrice * n)}` });
       b.dataset.dark = String(n);
-      if (h.wallet.balance < dPrice * n) { b.disabled = true; b.title = '코인이 모자랍니다'; }
+      if (h.wallet.balance < dPrice * n) { b.disabled = true; b.title = '와가 모자랍니다'; }
       else if (h.wallet.darks + n > 999) { b.disabled = true; b.title = '999개까지 가질 수 있습니다'; }
-      b.onclick = async () => { b.disabled = true; if (!(await confirmModal(`${DARK_BAT.name} ${n}개를 ${fmtCoins(dPrice * n)}에 살까요?`))) { b.disabled = false; return; } if (await h.wallet.buyDarks(dPrice, n)) h.toast(`${DARK_BAT.icon} 어둠의 빠따 ${n}개 구매`); else h.toast('코인이 모자랍니다.', true); render(`[data-dark="${n}"]`); };
+      b.onclick = async () => { b.disabled = true; if (!(await confirmModal(`${DARK_BAT.name} ${n}개를 ${fmtCoins(dPrice * n)}에 살까요?`))) { b.disabled = false; return; } if (await h.wallet.buyDarks(dPrice, n)) h.toast(`${DARK_BAT.icon} 어둠의 빠따 ${n}개 구매`); else h.toast('와가 모자랍니다.', true); render(`[data-dark="${n}"]`); };
       dBtns.append(b);
     }
     dRow.append(dBtns);
@@ -404,13 +419,16 @@ export function openShop(h: ShopHost): void {
       row.append(el('div', { class: 'ic', text: it.icon }), el('div', { class: 'txt' }, [el('div', { class: 'nm', text: `${it.name}${h.wallet.owns(it.id) ? ' · 한 장 있음' : ''}` }), el('div', { class: 'ds', text: it.desc })]), giftBtn(it, priceOf(it, prices)));
       return row;
     });
-    box.append(aRow, gRow, bRow, use, tRow, tUse, dRow, dUse, ...ticketRows);
+    if (sub === 'bat') box.append(tRow, tUse, dRow, dUse);
+    else if (sub === 'ticket') box.append(...ticketRows);
+    else box.append(aRow, gRow, bRow, use);
     return box;
   };
 
   // ⚔ 장비: 밀치기 업그레이드 2단 + 만 코인 장비 4종 (모두 영구). 갑옷은 입고 벗을 수 있다
-  const gearPane = () => {
-    const box = el('div', { class: 'shop-goods' });
+  const gearPane = (sub: string) => {
+    const mk = () => el('div', { class: 'shop-goods' });
+    const fishBox = mk(), mineBox = mk(), fightBox = mk(); // 하위 탭: 낚시·채집 · 금광 · 밀치기·고급 장비
     const gearRow = (it: ShopItem, afterBuy: string, needs?: string) => {
       const price = priceOf(it, prices);
       const owned = h.wallet.owns(it.id);
@@ -431,7 +449,7 @@ export function openShop(h: ShopHost): void {
           if (owned && armor) await h.wallet.setArmor(armor, !on);
           else if (!owned) {
             if (!(await confirmModal(`${it.name}을(를) ${fmtCoins(price)}에 살까요? 영구 적용됩니다.`))) { b.disabled = false; return; }
-            if (!(await h.wallet.buyCosmetic(it.id, price))) { h.toast('코인이 모자랍니다.', true); b.disabled = false; return; }
+            if (!(await h.wallet.buyCosmetic(it.id, price))) { h.toast('와가 모자랍니다.', true); b.disabled = false; return; }
             if (armor && !gloves) await h.wallet.setArmor(armor, true);
             h.toast(`${it.icon} ${it.name}! ${afterBuy}`);
           }
@@ -465,26 +483,26 @@ export function openShop(h: ShopHost): void {
       const after = next === null ? '최고 단계입니다.' : `다음 Lv.${lv + 1}: ${pickAttempts(lv + 1)}번 연속 · 금덩이 ${goldRange(lv + 1)} · 나무 ${woodRange(lv + 1)} (${fmtCoins(next)}, 100% 성공)`;
       row.append(el('div', { class: 'ic', text: '⛏' }), el('div', { class: 'txt' }, [
         el('div', { class: 'nm', text: `곡괭이 Lv.${lv}${next === null ? ' (최고)' : ` / ${PICK_MAX}`}` }),
-        el('div', { class: 'ds', text: `${now}. ${after} 코인만 들고 실패·하락 없이 한 단계씩 오릅니다(0→${PICK_MAX} 합계 ${fmtCoins(PICK_TOTAL_COST)}). 금광에서 F 한 번에 정해진 횟수만 치고 멈춥니다. 채광 중 업그레이드하면 남은 곡괭이질은 취소됩니다.` }),
+        el('div', { class: 'ds', text: `${now}. ${after} 와만 들고 실패·하락 없이 한 단계씩 오릅니다(0→${PICK_MAX} 합계 ${fmtCoins(PICK_TOTAL_COST)}). 금광에서 F 한 번에 정해진 횟수만 치고 멈춥니다. 채광 중 업그레이드하면 남은 곡괭이질은 취소됩니다.` }),
       ]));
       const go = el('button', { class: 'btn small primary', text: next === null ? '최고 단계' : `업그레이드 ${fmtCoins(next)}` });
       go.dataset.pick = 'go';
       if (next === null) go.disabled = true;
-      else if (h.wallet.balance < next) { go.disabled = true; go.title = '코인이 모자랍니다'; }
+      else if (h.wallet.balance < next) { go.disabled = true; go.title = '와가 모자랍니다'; }
       go.onclick = async () => {
         if (next === null) return;
         go.disabled = true;
-        if (!(await confirmModal(`곡괭이를 Lv.${lv} → Lv.${lv + 1} 로 올릴까요? ${fmtCoins(next)}이 듭니다(코인만, 100% 성공). 채광 중이면 남은 곡괭이질이 취소됩니다.`))) { go.disabled = false; return; }
+        if (!(await confirmModal(`곡괭이를 Lv.${lv} → Lv.${lv + 1} 로 올릴까요? ${fmtCoins(next)}이 듭니다(와만, 100% 성공). 채광 중이면 남은 곡괭이질이 취소됩니다.`))) { go.disabled = false; return; }
         const r = await h.wallet.upgradePickaxe();
         if (r === 'ok') h.toast(`⛏ 곡괭이 Lv.${lv + 1}! F 한 번에 ${pickAttempts(lv + 1)}번, 금덩이 ${goldRange(lv + 1)}`);
-        else h.toast(r === 'coins' ? '코인이 모자랍니다.' : r === 'max' ? '이미 최고 단계입니다.' : '업그레이드하지 못했습니다. 잠시 후 다시 시도하세요.', true);
+        else h.toast(r === 'coins' ? '와가 모자랍니다.' : r === 'max' ? '이미 최고 단계입니다.' : '업그레이드하지 못했습니다. 잠시 후 다시 시도하세요.', true);
         render('[data-pick="go"]');
       };
       row.append(el('div', { class: 'row', style: 'gap:6px;justify-content:flex-end' }, [go]));
       return row;
     };
-    box.append(el('h4', { style: 'margin:0', text: '⛏ 곡괭이' }));
-    box.append(pickRow());
+    mineBox.append(el('h4', { style: 'margin:0', text: '⛏ 곡괭이' }));
+    mineBox.append(pickRow());
     // 💰 캔 것 팔기 (2026-12-14, v91, 저장소 주인 요청. 값·하루 한도는 shared/sell.ts): 금덩이·나무를 코인으로 바꾼다. 누르면 한 번 묻고 판다
     const sellRow = (kind: SellKind) => {
       const s = h.sell!, def = SELLS[kind], n0 = (v: number): string => v.toLocaleString('ko-KR');
@@ -492,7 +510,7 @@ export function openShop(h: ShopHost): void {
       const why = room > 0 ? '' : have <= 0 ? ` 지금은 팔 ${def.name}가 없어요 (${def.where}).` : ' 오늘 한도를 다 채웠어요.';
       const row = el('div', { class: 'shop-good enh' });
       row.append(el('div', { class: 'ic', text: def.icon }), el('div', { class: 'txt' }, [
-        el('div', { class: 'nm', text: `${def.name} 팔기 · 1개에 코인 +${n0(price)}` }),
+        el('div', { class: 'nm', text: `${def.name} 팔기 · 1개에 +${n0(price)}와` }),
         el('div', { class: 'ds', text: `가진 ${def.name} ${n0(have)}개 · 오늘 판 수 ${n0(sold)} / ${n0(def.cap)}개 (하루 한도는 한국 시각 밤 12시에 다시 찹니다).${why}` }),
       ]));
       const btns = sellChoices(room).map((n) => {
@@ -502,7 +520,7 @@ export function openShop(h: ShopHost): void {
         b.dataset.sell = `${kind}-${all ? 'all' : n}`;
         b.onclick = async () => {
           b.disabled = true;
-          if (!(await confirmModal(`${def.name} ${n0(n)}개를 팔까요? ${sellGainText(kind, n, n * price)} (1개에 ${n0(price)}코인)`, '팔기'))) { b.disabled = false; return; }
+          if (!(await confirmModal(`${def.name} ${n0(n)}개를 팔까요? ${sellGainText(kind, n, n * price)} (1개에 ${n0(price)}와)`, '팔기'))) { b.disabled = false; return; }
           const { r, coins } = await s.sell(kind, n);
           if (r === 'ok') h.toast(`${def.icon} ${def.name} ${n0(n)}개를 팔았어요. ${sellGainText(kind, n, coins)}`);
           else h.toast(r === 'none' ? `${def.name}가 모자랍니다.` : r === 'cap' ? '오늘 팔 수 있는 한도를 넘습니다.' : r === 'busy' ? '앞의 판매를 처리하는 중입니다.' : '팔지 못했습니다. 잠시 후 다시 시도하세요.', true);
@@ -515,12 +533,11 @@ export function openShop(h: ShopHost): void {
       return row;
     };
     if (h.sell) {
-      box.append(el('h4', { style: 'margin:10px 0 0', text: '💰 캔 것 팔기' }));
-      for (const kind of SELL_KINDS) box.append(sellRow(kind));
+      mineBox.append(el('h4', { style: 'margin:10px 0 0', text: '💰 캔 것 팔기' }));
+      for (const kind of SELL_KINDS) mineBox.append(sellRow(kind));
     }
-    box.append(el('h4', { style: 'margin:10px 0 0', text: '🎣 낚싯대 · 🥅 잠자리채' }));
-    box.append(gearRow(ROD_GOODS[0], '희귀 이상이 더 잘 뭅니다.'));
-    box.append(gearRow(ROD_GOODS[1], '최고의 낚싯대! 희귀 이상 2.5배.', !h.wallet.owns('rod1') ? '좋은 낚싯대를 먼저 사야 합니다' : undefined));
+    fishBox.append(gearRow(ROD_GOODS[0], '희귀 이상이 더 잘 뭅니다.'));
+    fishBox.append(gearRow(ROD_GOODS[1], '최고의 낚싯대! 희귀 이상 2.5배.', !h.wallet.owns('rod1') ? '좋은 낚싯대를 먼저 사야 합니다' : undefined));
     // 낚싯대 강화 (2026-11-10): 명품 낚싯대가 있을 때만. 주문서 구매 + 강화 버튼
     if (h.wallet.owns('rod2')) {
       const stars = h.wallet.stars, scrolls = h.wallet.scrolls, sp = priceOf(SCROLL, prices);
@@ -535,8 +552,8 @@ export function openShop(h: ShopHost): void {
       const btns = el('div', { class: 'row', style: 'gap:6px;flex-wrap:wrap;justify-content:flex-end' });
       for (const n of [1, 10]) {
         const b = el('button', { class: 'btn small', text: `주문서 ${n}장 ${fmtCoins(sp * n)}` });
-        if (h.wallet.balance < sp * n) { b.disabled = true; b.title = '코인이 모자랍니다'; }
-        b.onclick = async () => { if (h.wallet.scrolls + n > 999) { h.toast(`강화 주문서는 999장까지 가질 수 있어요. (지금 ${h.wallet.scrolls}장)`, true); return; } b.disabled = true; if (!(await confirmModal(`${SCROLL.name} ${n}장을 ${fmtCoins(sp * n)}에 살까요?`))) { b.disabled = false; return; } if (await h.wallet.buyScrolls(sp, n)) h.toast(`📜 강화 주문서 ${n}장 구매`); else h.toast(h.wallet.balance < sp * n ? '코인이 모자랍니다.' : '구매하지 못했습니다. 잠시 뒤에 다시 해 보세요.', true); render(); };
+        if (h.wallet.balance < sp * n) { b.disabled = true; b.title = '와가 모자랍니다'; }
+        b.onclick = async () => { if (h.wallet.scrolls + n > 999) { h.toast(`강화 주문서는 999장까지 가질 수 있어요. (지금 ${h.wallet.scrolls}장)`, true); return; } b.disabled = true; if (!(await confirmModal(`${SCROLL.name} ${n}장을 ${fmtCoins(sp * n)}에 살까요?`))) { b.disabled = false; return; } if (await h.wallet.buyScrolls(sp, n)) h.toast(`📜 강화 주문서 ${n}장 구매`); else h.toast(h.wallet.balance < sp * n ? '와가 모자랍니다.' : '구매하지 못했습니다. 잠시 뒤에 다시 해 보세요.', true); render(); };
         btns.append(b);
       }
       const go = el('button', { class: 'btn small primary', text: stars >= ROD_MAX_STARS ? '최고 강화' : `강화 (${Math.round(chance * 100)}%)` });
@@ -552,7 +569,7 @@ export function openShop(h: ShopHost): void {
       };
       btns.append(go);
       row.append(btns);
-      box.append(row);
+      fishBox.append(row);
     }
     // 킹 낚싯대 (2026-11-11): 명품 30성이 있어야 금덩이 + 코인으로 만든다. 만든 뒤에는 주문서 1장 + 금덩이 1개로 강화하고, 실패하면 부서져 다시 만들어야 한다. 선물 버튼은 없다
     if (h.wallet.owns('rod2')) {
@@ -562,7 +579,7 @@ export function openShop(h: ShopHost): void {
       const btns = el('div', { class: 'row', style: 'gap:6px;flex-wrap:wrap;justify-content:flex-end' });
       if (!h.wallet.owns(KING_ROD_ID)) {
         const rs = h.wallet.stars;
-        const missing = rs < KING_NEED_STARS ? `명품 낚싯대 ★${KING_NEED_STARS} 이 필요합니다 (지금 ★${rs})` : gold < KING_CRAFT_GOLD ? `금덩이가 모자랍니다 (${gold}/${KING_CRAFT_GOLD}). 포탈로 금광에 가서 캐세요` : h.wallet.balance < kp ? '코인이 모자랍니다' : '';
+        const missing = rs < KING_NEED_STARS ? `명품 낚싯대 ★${KING_NEED_STARS} 이 필요합니다 (지금 ★${rs})` : gold < KING_CRAFT_GOLD ? `금덩이가 모자랍니다 (${gold}/${KING_CRAFT_GOLD}). 포탈로 금광에 가서 캐세요` : h.wallet.balance < kp ? '와가 모자랍니다' : '';
         row.append(el('div', { class: 'ic', text: king.icon }), el('div', { class: 'txt' }, [
           el('div', { class: 'nm', text: `${king.name} · ${fmtGold(gold)}` }),
           el('div', { class: 'ds', text: `${king.desc} 제작: 명품 ★${KING_NEED_STARS}${rs >= KING_NEED_STARS ? ' ✅' : ` (지금 ★${rs})`} · 금덩이 ${KING_CRAFT_GOLD}개${gold >= KING_CRAFT_GOLD ? ' ✅' : ` (보유 ${gold})`} · ${fmtCoins(kp)}. 명품 낚싯대와 30성은 그대로 남는다.` }),
@@ -574,7 +591,7 @@ export function openShop(h: ShopHost): void {
           if (!(await confirmModal(`${king.name}를 만들까요? ${fmtCoins(kp)}과 금덩이 ${KING_CRAFT_GOLD}개가 듭니다. 강화에 실패해 부서지면 다시 만들어야 합니다.`))) { make.disabled = false; return; }
           const r = await h.wallet.craftKing(kp);
           if (r === 'ok') h.toast(`👑 ${king.name} 완성! 이제 가끔 킹 사이즈가 낚입니다.`);
-          else h.toast(r === 'need' ? `명품 낚싯대 ★${KING_NEED_STARS} 이 필요합니다.` : r === 'gold' ? '금덩이가 모자랍니다.' : r === 'coins' ? '코인이 모자랍니다.' : '만들지 못했습니다. 잠시 후 다시 시도하세요.', true);
+          else h.toast(r === 'need' ? `명품 낚싯대 ★${KING_NEED_STARS} 이 필요합니다.` : r === 'gold' ? '금덩이가 모자랍니다.' : r === 'coins' ? '와가 모자랍니다.' : '만들지 못했습니다. 잠시 후 다시 시도하세요.', true);
           render();
         };
         btns.append(make);
@@ -588,8 +605,8 @@ export function openShop(h: ShopHost): void {
         ]));
         for (const n of [1, 10]) {
           const b = el('button', { class: 'btn small', text: `주문서 ${n}장 ${fmtCoins(sp * n)}` });
-          if (h.wallet.balance < sp * n) { b.disabled = true; b.title = '코인이 모자랍니다'; }
-          b.onclick = async () => { if (h.wallet.scrolls + n > 999) { h.toast(`강화 주문서는 999장까지 가질 수 있어요. (지금 ${h.wallet.scrolls}장)`, true); return; } b.disabled = true; if (!(await confirmModal(`${SCROLL.name} ${n}장을 ${fmtCoins(sp * n)}에 살까요?`))) { b.disabled = false; return; } if (await h.wallet.buyScrolls(sp, n)) h.toast(`📜 강화 주문서 ${n}장 구매`); else h.toast(h.wallet.balance < sp * n ? '코인이 모자랍니다.' : '구매하지 못했습니다. 잠시 뒤에 다시 해 보세요.', true); render(); };
+          if (h.wallet.balance < sp * n) { b.disabled = true; b.title = '와가 모자랍니다'; }
+          b.onclick = async () => { if (h.wallet.scrolls + n > 999) { h.toast(`강화 주문서는 999장까지 가질 수 있어요. (지금 ${h.wallet.scrolls}장)`, true); return; } b.disabled = true; if (!(await confirmModal(`${SCROLL.name} ${n}장을 ${fmtCoins(sp * n)}에 살까요?`))) { b.disabled = false; return; } if (await h.wallet.buyScrolls(sp, n)) h.toast(`📜 강화 주문서 ${n}장 구매`); else h.toast(h.wallet.balance < sp * n ? '와가 모자랍니다.' : '구매하지 못했습니다. 잠시 뒤에 다시 해 보세요.', true); render(); };
           btns.append(b);
         }
         const go = el('button', { class: 'btn small primary', text: ks >= KING_MAX_STARS ? '최고 강화' : `강화 (${Math.round(chance * 100)}%)` });
@@ -607,16 +624,16 @@ export function openShop(h: ShopHost): void {
         btns.append(go);
       }
       row.append(btns);
-      box.append(row);
+      fishBox.append(row);
       // 🌠 킹 낚싯대 각성 (2026-12-14. shared/shop.ts 의 "킹 낚싯대 각성"): 킹 낚싯대가 있거나 각성한 적이 있으면 보인다
       const lv = h.wallet.awaken;
       if (h.wallet.owns(KING_ROD_ID) || lv > 0) {
         const ks = h.wallet.kingStars, nextIt = lv < AWAKEN_MAX ? itemById(awakenItem(lv + 1)) : undefined, ap = nextIt ? priceOf(nextIt, prices) : 0;
-        const why = !nextIt ? '' : !h.wallet.owns(KING_ROD_ID) ? '킹 낚싯대를 다시 만들어야 합니다' : ks < KING_MAX_STARS ? `킹 낚싯대 ★${KING_MAX_STARS} 이 필요합니다 (지금 ★${ks})` : h.wallet.balance < ap ? '코인이 모자랍니다' : scrolls <= 0 ? '주문서가 없습니다' : gold < KING_ENHANCE_GOLD ? '금덩이가 없습니다' : '';
+        const why = !nextIt ? '' : !h.wallet.owns(KING_ROD_ID) ? '킹 낚싯대를 다시 만들어야 합니다' : ks < KING_MAX_STARS ? `킹 낚싯대 ★${KING_MAX_STARS} 이 필요합니다 (지금 ★${ks})` : h.wallet.balance < ap ? '와가 모자랍니다' : scrolls <= 0 ? '주문서가 없습니다' : gold < KING_ENHANCE_GOLD ? '금덩이가 없습니다' : '';
         const arow = el('div', { class: 'shop-good enh' });
         arow.append(el('div', { class: 'ic', text: AWAKEN_ICON }), el('div', { class: 'txt' }, [
           el('div', { class: 'nm', text: `킹 낚싯대 각성 · ${lv > 0 ? `${lv}단계` : '아직 안 함'}${lv >= AWAKEN_MAX ? ' (최고)' : ''}` }),
-          el('div', { class: 'ds', text: `${lv > 0 ? `지금 효과: ${awakenEffectText(lv)}. ` : ''}${nextIt ? `★${KING_MAX_STARS} 에서 각성하면 ★0 으로 돌아가고 ${lv + 1}단계가 됩니다 (${awakenEffectText(lv + 1)}). 드는 것: 코인 -${ap.toLocaleString('ko-KR')} · 주문서 -1장 · 금덩이 -${KING_ENHANCE_GOLD}개. 각성 단계는 낚싯대가 부서져도 남습니다.${why ? ` 지금은 할 수 없어요: ${why}.` : ''}` : '각성을 끝까지 했습니다.'}` }),
+          el('div', { class: 'ds', text: `${lv > 0 ? `지금 효과: ${awakenEffectText(lv)}. ` : ''}${nextIt ? `★${KING_MAX_STARS} 에서 각성하면 ★0 으로 돌아가고 ${lv + 1}단계가 됩니다 (${awakenEffectText(lv + 1)}). 드는 것: -${ap.toLocaleString('ko-KR')}와 · 주문서 -1장 · 금덩이 -${KING_ENHANCE_GOLD}개. 각성 단계는 낚싯대가 부서져도 남습니다.${why ? ` 지금은 할 수 없어요: ${why}.` : ''}` : '각성을 끝까지 했습니다.'}` }),
         ]));
         if (nextIt) {
           const ab = el('button', { class: 'btn small primary', text: `각성 ${fmtCoins(ap)}` });
@@ -624,79 +641,82 @@ export function openShop(h: ShopHost): void {
           if (why) { ab.disabled = true; ab.title = why; }
           ab.onclick = async () => {
             ab.disabled = true;
-            if (!(await confirmModal(`킹 낚싯대를 각성할까요? ${lv + 1}단계가 되고 킹 낚싯대는 ★${KING_MAX_STARS} → ★0 으로 돌아갑니다. 코인 -${ap.toLocaleString('ko-KR')} · 주문서 -1장 · 금덩이 -${KING_ENHANCE_GOLD}개`, '각성'))) { ab.disabled = false; return; }
+            if (!(await confirmModal(`킹 낚싯대를 각성할까요? ${lv + 1}단계가 되고 킹 낚싯대는 ★${KING_MAX_STARS} → ★0 으로 돌아갑니다. -${ap.toLocaleString('ko-KR')}와 · 주문서 -1장 · 금덩이 -${KING_ENHANCE_GOLD}개`, '각성'))) { ab.disabled = false; return; }
             const r = await h.wallet.awakenKing(ap);
             if (r === 'ok') h.toast(`${AWAKEN_ICON} 각성 ${lv + 1}단계! ${awakenEffectText(lv + 1)}. 킹 낚싯대는 ★0 으로 돌아갔습니다.`);
             else if (r === 'half') h.toast(`각성 단계는 올랐지만 킹 낚싯대를 ★0 으로 되돌리지 못했습니다. 다시 접속하거나 각성을 한 번 더 누르면 마저 처리됩니다.`, true);
             else if (r === 'resumed') h.toast('앞에서 끝내지 못한 각성을 마저 처리해서 킹 낚싯대가 ★0 으로 돌아갔습니다.');
-            else h.toast(r === 'need' ? `킹 낚싯대 ★${KING_MAX_STARS} 이 필요합니다.` : r === 'coins' ? '코인이 모자랍니다.' : r === 'scroll' ? '강화 주문서가 1장 필요합니다.' : r === 'gold' ? '금덩이가 모자랍니다.' : '각성하지 못했습니다. 잠시 후 다시 시도하세요.', true);
+            else h.toast(r === 'need' ? `킹 낚싯대 ★${KING_MAX_STARS} 이 필요합니다.` : r === 'coins' ? '와가 모자랍니다.' : r === 'scroll' ? '강화 주문서가 1장 필요합니다.' : r === 'gold' ? '금덩이가 모자랍니다.' : '각성하지 못했습니다. 잠시 후 다시 시도하세요.', true);
             render('[data-king="awaken"]');
           };
           const abox = el('div', { class: 'row', style: 'gap:6px;flex-wrap:wrap;justify-content:flex-end' });
           abox.append(ab);
           arow.append(abox);
         }
-        box.append(arow);
+        fishBox.append(arow);
       }
     }
     // 🧊 얼음 낚싯대: 겨울 맵 전용 단일 영구 품목 (명품 20성급 고정, 강화 불가)
-    box.append(gearRow(ICE_ROD, '겨울 맵에서 명품 낚싯대 20성급으로 낚습니다. (강화 불가)'));
-    box.append(gearRow(SKI_GLOVES, '끼기 버튼으로 직접 끼세요. 겨울 맵 눈 위에서 F 로 눈을 뭉치고 다시 F 로 던집니다.'));
-    box.append(gearRow(NET_GOODS[0], '채집 실패가 절반으로 줄었습니다.'));
-    box.append(gearRow(NET_GOODS[1], '이제 휘두르면 무조건 잡습니다.', !h.wallet.owns('net1') ? '튼튼한 잠자리채를 먼저 사야 합니다' : undefined));
-    box.append(el('h4', { style: 'margin:10px 0 0', text: '👊 밀치기' }));
-    for (const it of PUSH_GOODS) box.append(gearRow(it, '밀치기 쿨타임이 줄었습니다.', it.id === 'push2' && !h.wallet.owns('push1') ? '날쌘 손을 먼저 사야 합니다' : undefined));
-    box.append(el('h4', { style: 'margin:10px 0 0', text: '🏅 고급 장비' }));
-    const after: Record<string, string> = { wave: '이제 밀치기(0)가 앞 4×4칸의 모두를 두 칸 밀어냅니다.', tossbag: '앞 4×4칸 모두에게 던집니다.', pusharmor: '바로 입었습니다. 밀치기가 안 먹힙니다.', tossarmor: '바로 입었습니다. 말랑이가 안 먹힙니다.', hook: '이제 끌기(R)로 앞 4×4칸 안의 한 명을 끌어옵니다.', mawaphone: 'Y 키(폰은 📺 버튼)로 어디서나 클럽 방송을 켜고 끕니다.' };
+    fishBox.append(gearRow(ICE_ROD, '겨울 맵에서 명품 낚싯대 20성급으로 낚습니다. (강화 불가)'));
+    fishBox.append(gearRow(SKI_GLOVES, '끼기 버튼으로 직접 끼세요. 겨울 맵 눈 위에서 F 로 눈을 뭉치고 다시 F 로 던집니다.'));
+    fishBox.append(gearRow(NET_GOODS[0], '채집 실패가 절반으로 줄었습니다.'));
+    fishBox.append(gearRow(NET_GOODS[1], '이제 휘두르면 무조건 잡습니다.', !h.wallet.owns('net1') ? '튼튼한 잠자리채를 먼저 사야 합니다' : undefined));
+    fightBox.append(el('h4', { style: 'margin:0', text: '👊 밀치기' }));
+    for (const it of PUSH_GOODS) fightBox.append(gearRow(it, '밀치기 쿨타임이 줄었습니다.', it.id === 'push2' && !h.wallet.owns('push1') ? '날쌘 손을 먼저 사야 합니다' : undefined));
+    fightBox.append(el('h4', { style: 'margin:10px 0 0', text: '🏅 고급 장비' }));
+    const after: Record<string, string> = { wave: '이제 밀치기(E)가 앞 4×4칸의 모두를 두 칸 밀어냅니다.', tossbag: '앞 4×4칸 모두에게 던집니다.', pusharmor: '바로 입었습니다. 밀치기가 안 먹힙니다.', tossarmor: '바로 입었습니다. 말랑이가 안 먹힙니다.', hook: '이제 끌기(R)로 앞 4×4칸 안의 한 명을 끌어옵니다.', mawaphone: 'Y 키(폰은 📺 버튼)로 어디서나 클럽 방송을 켜고 끕니다.' };
     for (const it of GEAR_GOODS) {
-      box.append(gearRow(it, after[it.id] || ''));
-      if (it.id === 'wave' && h.kick) box.append(kickRow(h.kick));
+      fightBox.append(gearRow(it, after[it.id] || ''));
+      if (it.id === 'wave' && h.kick) fightBox.append(kickRow(h.kick));
     }
-    return box;
+    return sub === 'mine' ? mineBox : sub === 'fight' ? fightBox : fishBox;
   };
 
   // 다시 그릴 때 스크롤(격자·모달 본문)을 그대로 두고, focusSel 이 있으면 그 버튼에 포커스를 준다 (먹이 연타: 2026-11-10 전에는 살 때마다 맨 위로 튀었다)
-  let lastTab: Tab | null = null;
+  let lastTab: string | null = null; // 마지막으로 그린 탭/하위 탭
   const render = (focusSel?: string) => {
     const oldGrid = pane.querySelector<HTMLElement>('.shop-grid');
     const scrollers = [oldGrid, pane, body, m.root].filter((x): x is HTMLElement => !!x && x.scrollTop > 0).map((x) => [x === oldGrid ? 'grid' : x, x.scrollTop] as const);
     head.innerHTML = '';
     const seasonNote = xmasNow() ? XMAS_NOTE : newYearNow() ? NEWYEAR_NOTE : '';
     xnote.textContent = seasonNote; xnote.style.display = seasonNote ? '' : 'none';
-    head.append(el('span', { text: `잔액 ${fmtCoins(h.wallet.balance)}${h.wallet.gold > 0 ? ` · ${fmtGold(h.wallet.gold)}` : ''}` }), el('span', { class: 'muted', text: `누적 ${fmtCoins(h.wallet.wallet.e || 0)} · 낚시·게임 점수 1점 = 1코인` }));
+    head.append(el('span', { text: `잔액 ${fmtCoins(h.wallet.balance)}${h.wallet.gold > 0 ? ` · ${fmtGold(h.wallet.gold)}` : ''}` }), el('span', { class: 'muted', text: `누적 ${fmtCoins(h.wallet.wallet.e || 0)} · 낚시·게임 점수 1점 = 1와` }));
     tabBtns.forEach((b, id) => b.classList.toggle('active', id === tab));
     if (tab === 'title' && !totalsAsked && h.catchTotals) {
       totalsAsked = true;
       void h.catchTotals().then((t) => { totals = t; if (tab === 'title') render(); }).catch(() => {});
     }
-    pane.innerHTML = '';
-    if (tab === 'fish') pane.append(fishPane());
-    else if (tab === 'gear') pane.append(gearPane());
-    else {
-      const grid = el('div', { class: 'shop-grid' + (tab === 'pet' ? ' pets' : '') });
-      const list = tab === 'hat' ? HATS : tab === 'name' ? NAME_COLORS : tab === 'pet' ? PET_GOODS : tab === 'title' ? TITLES : tab === 'bubble' ? BUBBLES : FX;
-      for (const item of onShelf(list)) grid.append(cosmeticCard(item, tab));
-      pane.append(grid);
-      if (tab === 'hat') {
-        // 모자와 따로 쓰는 꾸미기 (2026-11-26): 칸이 달라서 모자와 같이, 서로도 같이 쓴다
-        for (const [title, items, kind] of [['💗 머리핀 · 모자와 같이 쓸 수 있어요', PINS, 'pin'], ['👼 날개 · 모자와 같이 쓸 수 있어요', WINGS, 'wing'], ['🎈 손에 드는 것 · 모자와 같이 쓸 수 있어요', HANDS, 'hand']] as const) {
-          pane.append(el('div', { style: 'font-weight:700;margin:14px 0 6px', text: title }));
-          const g2 = el('div', { class: 'shop-grid' });
-          for (const it of onShelf(items)) g2.append(cosmeticCard(it, kind));
-          pane.append(g2);
-        }
-      }
-      if (tab === 'pet') {
-        // 펫 꾸미기 (2026-11-20 건의): 모자·안경. 데리고 다니는 펫이 쓴다
-        pane.append(el('div', { style: 'font-weight:700;margin:14px 0 6px', text: '🎀 펫 꾸미기 · 데리고 다니는 펫이 써요' }));
-        const g2 = el('div', { class: 'shop-grid' });
-        for (const it of onShelf(PET_HATS)) g2.append(cosmeticCard(it, 'pethat'));
-        for (const it of onShelf(PET_GLASSES)) g2.append(cosmeticCard(it, 'petglass'));
-        pane.append(g2);
-      }
+    // 하위 탭 줄
+    const subList = SHOP_SUBS[tab], sub = subNow();
+    subs.innerHTML = ''; subs.style.display = subList ? '' : 'none';
+    for (const s of subList || []) {
+      const sb = el('button', { class: s.id === sub ? 'active' : '', text: s.label });
+      sb.onclick = () => { subAt.set(tab, s.id); render(); };
+      subs.append(sb);
     }
-    if (lastTab === tab) for (const [k, top] of scrollers) { const t = k === 'grid' ? pane.querySelector<HTMLElement>('.shop-grid') : k; if (t) t.scrollTop = top; }
-    lastTab = tab;
+    pane.innerHTML = '';
+    const note = subList?.find((s) => s.id === sub)?.note;
+    if (note) pane.append(el('div', { class: 'muted', style: 'font-size:12px;margin:0 0 6px', text: note }));
+    if (tab === 'fish') pane.append(fishPane(sub));
+    else if (tab === 'gear') pane.append(gearPane(sub));
+    else if (tab === 'pet' && sub === 'look') {
+      // 펫 꾸미기 (2026-11-20 건의): 모자·안경. 데리고 다니는 펫이 쓴다
+      const grid = el('div', { class: 'shop-grid' });
+      for (const it of onShelf(PET_HATS)) grid.append(cosmeticCard(it, 'pethat'));
+      for (const it of onShelf(PET_GLASSES)) grid.append(cosmeticCard(it, 'petglass'));
+      pane.append(grid);
+    } else {
+      const grid = el('div', { class: 'shop-grid' + (tab === 'pet' ? ' pets' : '') });
+      // 모자 탭의 머리핀·날개·손에 드는 것 (2026-11-26): 칸이 달라서 모자와 같이, 서로도 같이 쓴다
+      const list = tab === 'hat' ? (sub === 'pin' ? PINS : sub === 'wing' ? WINGS : sub === 'hand' ? HANDS : HATS) : tab === 'name' ? NAME_COLORS : tab === 'pet' ? PET_GOODS
+        : tab === 'title' ? TITLES.filter((i) => titleSub(i.id) === sub) : tab === 'bubble' ? BUBBLES : FX;
+      const kind: CosmeticKind = tab === 'hat' ? (sub as CosmeticKind) : tab;
+      for (const item of onShelf(list)) grid.append(cosmeticCard(item, kind));
+      pane.append(grid);
+    }
+    const at = tab + '/' + sub; // 같은 탭·같은 하위 탭을 다시 그릴 때만 스크롤을 되살린다
+    if (lastTab === at) for (const [k, top] of scrollers) { const t = k === 'grid' ? pane.querySelector<HTMLElement>('.shop-grid') : k; if (t) t.scrollTop = top; }
+    lastTab = at;
     if (focusSel) pane.querySelector<HTMLElement>(focusSel)?.focus({ preventScroll: true });
   };
   // 지갑이 바뀌면(획득·구매) 다시 그린다. 집의 나무가 바뀌어도(캔 것 팔기 칸의 가진 수) 다시 그린다 (2026-12-21: 나무를 캐도 상점의 수가 그대로였다)

@@ -10,7 +10,7 @@ import type { WorldCtx } from './state';
 const won = (n: number): string => n.toLocaleString('ko-KR');
 const PRIZE_TEXT = `상금 ${CONTEST_PRIZES.map(won).join(' · ')} · ${CONTEST_JOIN_MIN}마리 이상 낚으면 참가상 ${won(CONTEST_JOIN_PRIZE)}`;
 // 크리스마스 낚시 2배 (2026-12-08, 건의 반영. 12/24~25): 서버에 쓰는 것이 없다. 배수는 낚는 순간의 서버 시각으로 정하고(multiplier), 여기서는 안내만 한다
-const XMAS_TEXT = `12월 25일 밤 12시까지 낚시 점수·코인이 ${XMAS_FISH_MULT}배입니다.`;
+const XMAS_TEXT = `12월 25일 밤 12시까지 낚시 점수·와가 ${XMAS_FISH_MULT}배입니다.`;
 export class ContestMgr {
   champion: Champion | null = null;
   private champUnsub: (() => void) | null = null;
@@ -79,7 +79,7 @@ export class ContestMgr {
     this.champUnsub = onValue(ref(db, 'fish/champion'), (s) => { this.champion = s.val() as Champion | null; void this.loadMedals(); });
     const a = this.active();
     this.wasActive = !!a;
-    if (a) this.notice(`🏁 낚시 대회 진행 중! 남은 ${fmtLeft(a.end - serverNow())} · 점수·코인 ${CONTEST_MULT}배 · 대회 한정 어종 등장 · ${PRIZE_TEXT}`);
+    if (a) this.notice(`🏁 낚시 대회 진행 중! 남은 ${fmtLeft(a.end - serverNow())} · 점수·와 ${CONTEST_MULT}배 · 대회 한정 어종 등장 · ${PRIZE_TEXT}`);
     this.wasDouble = xmasDouble(serverNow());
     if (this.wasDouble) this.notice(`🎄 크리스마스 낚시 2배 진행 중! ${XMAS_TEXT}`);
     // 아무도 없을 때 끝난 지난 대회가 있으면 결과를 마무리한다
@@ -94,7 +94,7 @@ export class ContestMgr {
     this.lastTick = now;
     const a = this.active();
     if (a && !this.wasActive) {
-      this.notice(`🏁 낚시 대회 시작! ${fmtLeft(a.end - serverNow())} 동안 점수·코인 ${CONTEST_MULT}배, 대회 한정 어종이 나옵니다. 물가로! (${PRIZE_TEXT})`);
+      this.notice(`🏁 낚시 대회 시작! ${fmtLeft(a.end - serverNow())} 동안 점수·와 ${CONTEST_MULT}배, 대회 한정 어종이 나옵니다. 물가로! (${PRIZE_TEXT})`);
       this.w.toast('🏁 낚시 대회 시작!');
     }
     if (!a && this.wasActive) {
@@ -170,7 +170,7 @@ export class ContestMgr {
     const cfg = this.cfg();
     if (!cfg.on) return '낚시 대회가 꺼져 있습니다.';
     const a = this.active();
-    if (a) return `🏁 대회 진행 중! 남은 ${fmtLeft(a.end - serverNow())} · 점수·코인 ${CONTEST_MULT}배`;
+    if (a) return `🏁 대회 진행 중! 남은 ${fmtLeft(a.end - serverNow())} · 점수·와 ${CONTEST_MULT}배`;
     const n = this.next();
     const d = n ? new Date(n.start) : null;
     return `다음 대회: ${fmtContestWhen(cfg)}${d ? ` (${d.getMonth() + 1}/${d.getDate()})` : ''}`;

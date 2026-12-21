@@ -169,8 +169,8 @@ function validStake(stake: number): boolean {
 function purchaseBlock(snap: DerbySnapshot, stake: number, left: number = snap.head.closesInMs): string {
   const head = snap.head;
   if (head.status !== 'selling' || !head.sellable || !Number.isFinite(left) || left <= 0) return '지금은 발매 중이 아니에요.';
-  if (!validStake(stake)) return '100코인 이상, 100코인 단위로 입력해 주세요.';
-  if (!Number.isFinite(snap.balance) || snap.balance < stake) return '코인이 모자라요.';
+  if (!validStake(stake)) return '100와 이상, 100와 단위로 입력해 주세요.';
+  if (!Number.isFinite(snap.balance) || snap.balance < stake) return '와가 모자라요.';
   if (!Number.isFinite(snap.raceRemain) || snap.raceRemain < stake) return '남은 경주 한도를 넘어요.';
   if (!Number.isFinite(snap.ticketMax - snap.ticketUsed) || snap.ticketUsed >= snap.ticketMax) return '이 경주의 마권을 더 살 수 없어요.';
   return '';
@@ -672,7 +672,7 @@ export class DerbyPanel {
     row.append(input);
     // 자주 쓰는 금액: 누르면 그 금액이 된다 (다른 금액은 칸에 적는다)
     for (const [amount, label] of STAKE_CHIPS) {
-      const b = el('button', { class: 'btn small' + (Number(this.stakeText) === amount ? ' on' : ''), text: label, title: `${ko(amount)}코인` });
+      const b = el('button', { class: 'btn small' + (Number(this.stakeText) === amount ? ' on' : ''), text: label, title: `${ko(amount)}와` });
       b.setAttribute('data-dk', `stake-${amount}`);
       b.disabled = this.submitting;
       b.onclick = () => {
@@ -697,7 +697,7 @@ export class DerbyPanel {
     const label = `${DERBY_KIND_LABEL[kind]} ${legs.map((g) => `${g}번`).join(kind === 'E' ? ' → ' : ' · ')}`;
     summary.append(el('strong', { class: 'd-cb', text: legs.length ? label : '선택한 말 없음' }));
     summary.append(el('span', { class: 'd-odd', text: quote ? `${quote.odds}배` : ready ? '배율 확인 불가' : '—' }));
-    if (quote && validStake(stake)) summary.append(el('span', { class: 'd-est', text: `예상 적중금 ${ko(quote.est)}코인` }));
+    if (quote && validStake(stake)) summary.append(el('span', { class: 'd-est', text: `예상 적중금 ${ko(quote.est)}와` }));
     box.append(summary);
     box.append(el('div', { class: 'd-total', text: `잔액 ${ko(snap.balance)} · 남은 한도 ${ko(snap.raceRemain)} · ${snap.ticketUsed}/${snap.ticketMax}장` }));
     // 단추가 지금 할 일을 말한다: 발매 중이 아니면 그 말, 아직 덜 골랐으면 고르는 법, 살 수 없으면 까닭, 살 수 있으면 금액
@@ -711,7 +711,7 @@ export class DerbyPanel {
       : blocked === NOT_SELLING ? NOT_SELLING
         : !ready ? hint
           : !quote ? '배율을 확인하지 못했어요.'
-            : blocked || `즉시 구매 · ${ko(stake)}코인`;
+            : blocked || `즉시 구매 · ${ko(stake)}와`;
     const go = el('button', { class: 'btn primary d-go', text });
     go.setAttribute('data-dk', 'submit');
     go.disabled = !quote || !!blocked || this.submitting;

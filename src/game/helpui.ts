@@ -3,17 +3,19 @@
 //  폰: 버튼만 남기고 나머지 화면을 어둡게 가린 다음, 버튼마다 하는 일을 옆에 적는다. 화면을 누르면 닫힌다.
 // 전부터 있던 긴 글 목록(낚시·채집 방법, 이모트 목록)은 "자세히 보기"로 남겼다 (ui.ts openKeyGuide).
 import { el } from '../shared/util';
+import { EMOTES } from '../shared/config';
 import { modal, modalOpen, withCloseX, openKeyGuide } from './ui';
 
 // ── PC: 키보드 그림 ──
 export type KeyGroup = 'move' | 'run' | 'act' | 'fight' | 'chat' | 'emote' | 'view';
-export interface KeyCap { k: string; w?: number; g?: KeyGroup; cap?: string } // w: 너비(키 한 칸 = 1). g 가 있으면 게임이 쓰는 키다
+export interface KeyCap { k: string; w?: number; g?: KeyGroup; cap?: string; pic?: string } // w: 너비(키 한 칸 = 1). g 가 있으면 게임이 쓰는 키다. pic: 글 대신 넣는 그림(이모트)
 const plain = (s: string): KeyCap[] => s.split('').map((k) => ({ k }));
-const emote = (s: string): KeyCap[] => s.split('').map((k) => ({ k, g: 'emote' as KeyGroup }));
+// 숫자 키 1~9: 그 키의 이모트 그림을 숫자 아래에 넣는다 (2026-12-22, v103, 저장소 주인 요청. 그림은 이모트 버튼과 같은 것: shared/config.ts EMOTES)
+const emote = (s: string): KeyCap[] => s.split('').map((k) => ({ k, g: 'emote' as KeyGroup, pic: EMOTES.find((e) => e.key === k)?.icon }));
 export const KEY_UNITS = 13; // 한 줄의 너비 (키 한 칸 = 1). 모든 줄의 합이 같아야 줄 끝이 맞는다
 export const KEY_ROWS: KeyCap[][] = [
   [{ k: 'Esc', w: 1.4, g: 'chat', cap: '닫기' }, ...emote('123456789'), { k: '0' }, { k: '', w: 1.6 }],
-  [{ k: 'Tab', w: 1.6, g: 'view', cap: '점수판' }, { k: 'Q' }, { k: 'W', g: 'move', cap: '위' }, { k: 'E', g: 'fight', cap: '밀치기' }, { k: 'R', g: 'fight', cap: '끌기' }, { k: 'T', g: 'fight', cap: '말랑이' }, { k: 'Y', g: 'view', cap: '유튜브' }, ...plain('UIOP'), { k: '', w: 1.4 }],
+  [{ k: 'Tab', w: 1.6, g: 'view', cap: '점수판·설정' }, { k: 'Q' }, { k: 'W', g: 'move', cap: '위' }, { k: 'E', g: 'fight', cap: '밀치기' }, { k: 'R', g: 'fight', cap: '끌기' }, { k: 'T', g: 'fight', cap: '말랑이' }, { k: 'Y', g: 'view', cap: '유튜브' }, ...plain('UIOP'), { k: '', w: 1.4 }],
   [{ k: 'Caps', w: 1.9 }, { k: 'A', g: 'move', cap: '왼쪽' }, { k: 'S', g: 'move', cap: '아래' }, { k: 'D', g: 'move', cap: '오른쪽' }, { k: 'F', g: 'act', cap: '상호작용' }, { k: 'G', g: 'fight', cap: '말랑이' }, ...plain('HJKL'), { k: 'Enter', w: 2.1, g: 'chat', cap: '채팅' }],
   [{ k: 'Shift', w: 2.4, g: 'run', cap: '달리기' }, ...plain('ZXCVBNM'), { k: '', w: 1.6 }, { k: '↑', g: 'move' }, { k: '', w: 1 }],
   [{ k: 'Ctrl', w: 1.4 }, { k: 'Alt', w: 1.4, g: 'chat', cap: '+2 귓속말' }, { k: 'Space', w: 5.4, g: 'view', cap: '이 도움말' }, { k: '', w: 1.8 }, { k: '←', g: 'move' }, { k: '↓', g: 'move' }, { k: '→', g: 'move' }],
@@ -26,7 +28,7 @@ export const KEY_HELP: { g: KeyGroup; keys: string; text: string }[] = [
   { g: 'fight', keys: 'E · R · T (G)', text: '밀치기 · 끌기 · 말랑이 던지기 (T 와 G 둘 다 돼요)' },
   { g: 'chat', keys: 'Enter · Esc · Alt+2', text: '채팅 열기 · 닫기 · 귓속말' },
   { g: 'emote', keys: '1 ~ 9', text: '이모트' },
-  { g: 'view', keys: 'Y · Tab · Space', text: '유튜브 화면 · 낚시 대회 점수판 · 이 도움말' },
+  { g: 'view', keys: 'Y · Tab · Space', text: '유튜브 화면 · 낚시 대회 점수판 (대회가 아닐 때는 미끼·빠따 사용 설정) · 이 도움말' },
 ];
 
 let help: { close: () => void } | null = null;
@@ -38,7 +40,7 @@ function openPcHelp(): void {
     const row = el('div', { class: 'kb-row' });
     for (const c of r) {
       const cell = el('span', { class: 'kb-cell', style: `width: ${((c.w ?? 1) / KEY_UNITS) * 100}%` });
-      if (c.k) cell.append(el('span', { class: 'kb-key' + (c.g ? ` on g-${c.g}` : '') }, c.cap ? [el('b', { text: c.k }), el('small', { text: c.cap })] : [el('b', { text: c.k })]));
+      if (c.k) cell.append(el('span', { class: 'kb-key' + (c.g ? ` on g-${c.g}` : '') }, c.pic ? [el('b', { text: c.k }), el('small', { class: 'pic', text: c.pic })] : c.cap ? [el('b', { text: c.k }), el('small', { text: c.cap })] : [el('b', { text: c.k })]));
       row.append(cell);
     }
     board.append(row);
@@ -69,7 +71,7 @@ export const COACH_TARGETS: CoachTarget[] = [
   { sel: '#topbar .top-right button:nth-child(2)', text: '도움말', sides: ['below'] },
   { sel: '#topbar .top-right button:nth-child(1)', text: '소리 켜기 · 끄기', sides: ['below'] },
   { sel: '#topbar .top-left .pill:not(.coin)', text: '접속자 목록', sides: ['right', 'below'] },
-  { sel: '#topbar .pill.coin', text: '코인 · 누르면 상점', sides: ['below', 'right'] },
+  { sel: '#topbar .pill.coin', text: '가진 와 · 누르면 상점', sides: ['below', 'right'] },
   { sel: '#mbtns button.score', text: '낚시 대회 점수판', sides: ['left'] },
   { sel: '#mbtns button.tv', text: '유튜브 화면', sides: ['left'] },
   { sel: '#mbtns button[title^="말랑이"]', text: '말랑이 던지기', sides: ['left'] },

@@ -186,7 +186,7 @@ export function derbyShowResult(n: number, x: DerbyDraw, spliceMs: number): Show
 }
 const BUY_ERR: Record<Extract<DerbyBuyResult, { ok: false }>['why'], string> = {
   line: '마권 형식이 맞지 않아요.',
-  coins: '코인이 모자라요.',
+  coins: '와가 모자라요.',
   cap: '이 경주 구매 한도를 넘어요.',
   full: `이 경주에는 더 살 수 없어요 (최대 ${DERBY_TICKETS_PER_RACE}장).`,
   closed: '발매가 마감됐어요.',

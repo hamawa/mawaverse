@@ -37,5 +37,5 @@ export function openDigMap(map: MapData, spots: DigSpot[], dug: Set<number>, me:
   c.strokeStyle = '#fff'; c.lineWidth = 1; c.stroke();
   cv.style.width = '100%'; cv.style.imageRendering = 'pixelated';
   body.append(cv);
-  body.append(el('p', { class: 'muted', style: 'margin:8px 0 0', text: `오늘 ${dug.size}/${spots.length}곳 · 노란 원 안 어딘가에 묻혀 있어요. 그 칸에 서면 "F 땅 파기"가 뜹니다. 동전 ${DIG_COIN_MIN.toLocaleString('ko-KR')}~${DIG_COIN_MAX.toLocaleString('ko-KR')}, 가끔 꽝, 한 곳은 💎 보물 상자(${DIG_BOX_COINS.toLocaleString('ko-KR')}코인). 매일 새 자리, 각자 한 번씩. 빨간 점은 나.` }));
+  body.append(el('p', { class: 'muted', style: 'margin:8px 0 0', text: `오늘 ${dug.size}/${spots.length}곳 · 노란 원 안 어딘가에 묻혀 있어요. 그 칸에 서면 "F 땅 파기"가 뜹니다. 동전 ${DIG_COIN_MIN.toLocaleString('ko-KR')}~${DIG_COIN_MAX.toLocaleString('ko-KR')}, 가끔 꽝, 한 곳은 💎 보물 상자(${DIG_BOX_COINS.toLocaleString('ko-KR')}와). 매일 새 자리, 각자 한 번씩. 빨간 점은 나.` }));
 }

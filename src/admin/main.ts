@@ -81,12 +81,12 @@ async function kickUser(uid: string, reason = ''): Promise<void> {
 }
 // 코인 지급·회수: 지갑 규칙이 관리자 쓰기는 획득 상한·구매 검사에서 빼 준다. gf(금액, 시각)를 같이 적어 받는 사람 화면에 알림이 뜨게 한다
 async function grantCoins(uid: string, nick: string): Promise<void> {
-  const v = await promptModal(`코인 지급: ${nick}`, '지급할 코인 (음수를 넣으면 회수)', '100', 8);
+  const v = await promptModal(`와 지급: ${nick}`, '지급할 와 (음수를 넣으면 회수)', '100', 8);
   if (v === null) return;
   const s = v.trim(), n = Math.trunc(Number(s));
   if (!/^-?\d+$/.test(s) || !n || Math.abs(n) > 1000000) { toast('1 ~ 1,000,000 사이의 숫자를 넣으세요. 회수는 음수로.', true); return; }
   const amount = Math.abs(n).toLocaleString('ko-KR');
-  if (!(await confirmModal(n > 0 ? `${nick} 에게 ${amount}코인을 지급할까요?` : `${nick} 에게서 ${amount}코인을 회수할까요? 잔액이 모자라면 있는 만큼만 가져옵니다.`, n > 0 ? '지급' : '회수'))) return;
+  if (!(await confirmModal(n > 0 ? `${nick} 에게 ${amount}와를 지급할까요?` : `${nick} 에게서 ${amount}와를 회수할까요? 잔액이 모자라면 있는 만큼만 가져옵니다.`, n > 0 ? '지급' : '회수'))) return;
   try {
     let moved = 0;
     const res = await runTransaction(ref(db, `wallet/${uid}`), (cur: Wallet | null) => {
@@ -97,7 +97,7 @@ async function grantCoins(uid: string, nick: string): Promise<void> {
     }, { applyLocally: false });
     if (!res.committed) throw new Error('지갑을 바꾸지 못했습니다.');
     adminLog('grant-coins', uid, String(moved));
-    toast(n > 0 ? `${nick} 에게 ${amount}코인을 지급했습니다.` : `${nick} 에게서 ${Math.abs(moved).toLocaleString('ko-KR')}코인을 회수했습니다.`);
+    toast(n > 0 ? `${nick} 에게 ${amount}와를 지급했습니다.` : `${nick} 에게서 ${Math.abs(moved).toLocaleString('ko-KR')}와를 회수했습니다.`);
   } catch (e) { toast('실패: ' + ((e as Error).message || String(e)), true); }
 }
 // 비밀번호 초기화 (2026-12-21, 저장소 주인 요청): 관리자가 새 비밀번호를 정해 넣는다. 다른 사람의 로그인 비밀번호는 화면이 직접 바꿀 수 없어서 서버 도우미에 맡긴다
@@ -382,7 +382,7 @@ function tabChat(main: HTMLElement): void {
   main.append(el('h3', { text: '채팅 로그 (최근 500건, 귓속말 포함)' }));
   const filter = el('input', { placeholder: '닉네임/내용 필터' });
   const ch = el('select');
-  ch.innerHTML = '<option value="">모든 채널</option><option value="near">주변</option><option value="all">전체</option><option value="w">귓속말</option><option value="d">어둠의 빠따</option><option value="dj">클럽 DJ</option><option value="dr">그림방</option><option value="gv">코인 주기</option><option value="p">파티 (옛 기록)</option>';
+  ch.innerHTML = '<option value="">모든 채널</option><option value="near">주변</option><option value="all">전체</option><option value="w">귓속말</option><option value="d">어둠의 빠따</option><option value="dj">클럽 DJ</option><option value="dr">그림방</option><option value="gv">와 주기</option><option value="p">파티 (옛 기록)</option>';
   const trim = el('button', { class: 'btn small', text: '보존 개수만 남기고 정리' });
   const clearPub = el('button', { class: 'btn small', text: '공개 채팅창 비우기' });
   const clear = el('button', { class: 'btn small danger', text: '로그 전체 삭제' });
@@ -390,7 +390,7 @@ function tabChat(main: HTMLElement): void {
   main.append(el('div', { class: 'toolbar' }, [filter, ch, trim, clearPub, clear]), box);
   let rows: (ChatLog & { key: string })[] = [];
   let gives: (ChatLog & { key: string })[] = []; // 코인 주기 (2026-12-17): 최근 500건은 반나절쯤이라 금방 밀려난다. 그래서 이 종류만 최근 300건을 따로 읽는다
-  const chName: Record<string, string> = { near: '주변', all: '전체', w: '귓속말', p: '파티(옛)', g: '유령', d: '어둠의 빠따', dj: '클럽 DJ', dr: '그림방', gv: '코인 주기' }; // d: 어둠의 빠따를 누가 누구에게 썼는지 (게임 안에서는 익명. 2026-11-17)
+  const chName: Record<string, string> = { near: '주변', all: '전체', w: '귓속말', p: '파티(옛)', g: '유령', d: '어둠의 빠따', dj: '클럽 DJ', dr: '그림방', gv: '와 주기' }; // d: 어둠의 빠따를 누가 누구에게 썼는지 (게임 안에서는 익명. 2026-11-17)
   const render = () => {
     const f = filter.value.trim(), c = ch.value;
     box.innerHTML = (c === 'gv' ? gives : rows).filter((r) => (!c || r.c === c) && (!f || r.n.includes(f) || r.t.includes(f) || (r.toNick || '').includes(f))).slice().reverse()
@@ -425,7 +425,7 @@ function tabUsers(main: HTMLElement): void {
     const f = filter.value.trim().toLowerCase();
     box.innerHTML = '';
     const t = el('table');
-    t.innerHTML = '<thead><tr><th>아이디</th><th>닉네임</th><th>코인</th><th>가입</th><th>최근 로그인</th><th>상태</th><th>조치</th></tr></thead>';
+    t.innerHTML = '<thead><tr><th>아이디</th><th>닉네임</th><th>와</th><th>가입</th><th>최근 로그인</th><th>상태</th><th>조치</th></tr></thead>';
     const tb = el('tbody');
     for (const [uid, u] of Object.entries(users).sort((a, b) => (b[1].lastLoginAt || 0) - (a[1].lastLoginAt || 0))) {
       if (f && !u.id.toLowerCase().includes(f) && !u.nick.toLowerCase().includes(f)) continue;
@@ -434,7 +434,7 @@ function tabUsers(main: HTMLElement): void {
       tr.append(el('td', { text: u.id }), el('td', { text: u.nick }), el('td', { text: (wallets[uid]?.c || 0).toLocaleString('ko-KR') }), el('td', { text: u.createdAt ? fmtDateTime(u.createdAt).slice(0, 10) : '-' }), el('td', { text: u.lastLoginAt ? fmtDateTime(u.lastLoginAt) : '-' }), el('td', { text: banned ? '🚫 차단' : online.has(uid) ? '🟢 접속' : '-' }));
       const td = el('td');
       const nk = el('button', { class: 'btn small', text: '닉변경' }); nk.onclick = async () => { const n = await promptModal('닉네임 강제 변경', '새 닉네임', u.nick, 12); if (n) { try { await forceNick(uid, u.nick, n); toast('변경했습니다.'); } catch (e) { toast((e as Error).message, true); } } };
-      const gv = el('button', { class: 'btn small primary', text: '코인 지급' }); gv.onclick = () => { void grantCoins(uid, u.nick); };
+      const gv = el('button', { class: 'btn small primary', text: '와 지급' }); gv.onclick = () => { void grantCoins(uid, u.nick); };
       const kb = el('button', { class: 'btn small', text: '강퇴' }); kb.onclick = async () => { await kickUser(uid); toast('강퇴 신호를 보냈습니다.'); };
       const bb = el('button', { class: 'btn small ' + (banned ? '' : 'danger'), text: banned ? '차단 해제' : '차단' }); bb.onclick = async () => { if (banned) { await unbanUser(uid); toast('해제했습니다.'); } else if (await confirmModal(`${u.nick} 을(를) 차단할까요?`)) { await banUser(uid); toast('차단했습니다.'); } };
       const del = el('button', { class: 'btn small danger', text: '데이터 삭제' }); del.onclick = async () => { if (await confirmModal(`${u.id} 의 프로필/닉네임/아이디 데이터를 삭제할까요? (로그인 계정은 CLI로 삭제)`)) { await deleteUserData(uid, u); toast('삭제했습니다.'); } };
@@ -506,7 +506,7 @@ function tabSignup(main: HTMLElement): void {
 
 function tabAudit(main: HTMLElement): void {
   main.append(el('h3', { text: '의심 지표' }));
-  main.append(el('p', { class: 'muted', text: '규칙이 막는 것: 결제 없는 아이템, 가지지 않은 갑옷·꾸미기 표시, 주문서 없는 강화·먹이 없는 펫 레벨. 규칙이 알 수 없는 것: 무엇을 잡았는지(등급·크기), 강화 성공 여부, 입력 매크로, 밀려도 안 움직이기. (코인 획득 속도 상한은 2026-11-10 에 없앴다: 정상 플레이에서 지급이 막히는 일이 있어서) 아래에서 🚩 가 붙은 칸을 확인하세요.' }));
+  main.append(el('p', { class: 'muted', text: '규칙이 막는 것: 결제 없는 아이템, 가지지 않은 갑옷·꾸미기 표시, 주문서 없는 강화·먹이 없는 펫 레벨. 규칙이 알 수 없는 것: 무엇을 잡았는지(등급·크기), 강화 성공 여부, 입력 매크로, 밀려도 안 움직이기. (와 획득 속도 상한은 2026-11-10 에 없앴다: 정상 플레이에서 지급이 막히는 일이 있어서) 아래에서 🚩 가 붙은 칸을 확인하세요.' }));
   const reload = el('button', { class: 'btn small', text: '새로 읽기' });
   const box = el('div');
   main.append(el('div', { class: 'toolbar' }, [reload]), box);
@@ -518,7 +518,7 @@ function tabAudit(main: HTMLElement): void {
     const fish = (fw.val() as Record<string, WeekEntry>) || {}, bugs = (bw.val() as Record<string, WeekEntry>) || {};
     const cfg = mergeConfig(cf.val()), online = (ps.val() as Record<string, PlayerState>) || {};
     const t = el('table');
-    t.innerHTML = `<thead><tr><th>닉네임</th><th>보유</th><th>누적 획득</th><th>누적 사용</th><th>낚싯대 · 펫</th><th>이번 주 낚시</th><th>이번 주 곤충</th><th>가진 아이템 값 − 쓴 코인</th><th>상태</th></tr></thead>`;
+    t.innerHTML = `<thead><tr><th>닉네임</th><th>보유</th><th>누적 획득</th><th>누적 사용</th><th>낚싯대 · 펫</th><th>이번 주 낚시</th><th>이번 주 곤충</th><th>가진 아이템 값 − 쓴 와</th><th>상태</th></tr></thead>`;
     const tb = el('tbody');
     const avgCell = (e?: WeekEntry) => {
       if (!e || !e.c) return el('td', { text: '-' });
@@ -540,7 +540,7 @@ function tabAudit(main: HTMLElement): void {
     }
     t.append(tb);
     box.textContent = '';
-    box.append(t, el('p', { class: 'muted', text: '평균 점수는 보통 3~8점입니다(미끼·대회 중에는 더 높음). 30마리 이상인데 평균이 20점을 넘으면 🚩 (명품 낚싯대 20성 이상이면 정상). 아이템 값이 쓴 코인보다 크면 🚩 이지만, 가격을 바꾼 적이 있으면 정상일 수 있습니다.' }));
+    box.append(t, el('p', { class: 'muted', text: '평균 점수는 보통 3~8점입니다(미끼·대회 중에는 더 높음). 30마리 이상인데 평균이 20점을 넘으면 🚩 (명품 낚싯대 20성 이상이면 정상). 아이템 값이 쓴 와보다 크면 🚩 이지만, 가격을 바꾼 적이 있으면 정상일 수 있습니다.' }));
   };
   const run = () => { load().catch((e) => { box.textContent = '읽지 못했습니다: ' + ((e as Error).message || String(e)); }); };
   reload.onclick = run;
@@ -866,17 +866,17 @@ function tabConfig(main: HTMLElement): void {
   const raceBranch = el('input', { type: 'number', min: '100', step: '100' }) as HTMLInputElement;
   const raceMaxBox = el('div');
   raceMaxBox.append(
-    el('p', { class: 'muted', text: '한 사람·한 경주 합산 구매 한도입니다 (공원+분점 합산). 예: 분점에서 5,000코인을 샀으면 공원에서는 5,000코인까지만 더 살 수 있습니다 (공원 한도 10,000코인 기준).' }),
-    el('p', { class: 'muted', text: '한 경주 최대 100장, 한 장 최소 100코인·100코인 단위는 그대로 적용됩니다.' }),
+    el('p', { class: 'muted', text: '한 사람·한 경주 합산 구매 한도입니다 (공원+분점 합산). 예: 분점에서 5,000와를 샀으면 공원에서는 5,000와까지만 더 살 수 있습니다 (공원 한도 10,000와 기준).' }),
+    el('p', { class: 'muted', text: '한 경주 최대 100장, 한 장 최소 100와·100와 단위는 그대로 적용됩니다.' }),
     el('p', { class: 'muted', text: '이 한도는 구매 금액에만 걸립니다. 적중금(배당금)에는 상한이 없습니다.' }),
     el('p', { class: 'muted', text: '분점 한도는 공원 한도를 넘을 수 없습니다.' }),
-    f('공원 한도 (코인, 100 단위)', racePark),
-    f('분점 한도 (코인, 100 단위)', raceBranch),
+    f('공원 한도 (와, 100 단위)', racePark),
+    f('분점 한도 (와, 100 단위)', raceBranch),
   );
   const raceHoursField = el('div', { class: 'field', style: 'grid-column:1/-1' }, [el('label', { text: '🏇 경마공원 운영 시간 (config/raceHours)' }), raceHoursBox]);
   const raceMaxField = el('div', { class: 'field', style: 'grid-column:1/-1' }, [el('label', { text: '🎟 경마공원 마권 한도 (config/raceMax)' }), raceMaxBox]);
   form.append(f('최대 동시 접속자 (무료 플랜 연결 한도 100)', maxPlayers), f('운영 상태', maint), f('점검 안내 문구', maintMsg), f('평일 근무시간 이용 차단 (관리자 제외. 주말·공휴일은 종일 허용)', hoursSel), f('공지 (상단 배너)', ann),
-    f('채팅 로그 보존 개수', retChat), f('입퇴장 로그 보존 개수', retConn), f('게시글 보존 개수', boardRet), f(`최소 클라이언트 버전 (지금 배포본은 ${CLIENT_VERSION}. 이보다 낮은 접속자는 자동으로 새로고침)`, minVer), f(`슬롯·포커·주사위 대결 한 번 최대 배팅 (100 단위, 기본 ${BET_MAX_DEFAULT}. 규칙이 서버에서 강제. 경마공원 마권 한도와는 별개)`, casinoMax), f('1:1 내기 수수료 % (0~50 정수. 판돈 합계에서 떼고 없앤다: 주사위 대결·포커·낚시 내기)', duelFeeIn), f('활성 맵', activeMap), f('낚시 대회 (점수·코인 2배, 대회 한정 어종)', conOn), el('div', { class: 'row' }, [f('대회 요일', conDay), f('시작 시각 (시)', conHour), f('길이 (분)', conMin)]), raceHoursField, raceMaxField, f('상점 가격 (코인)', priceBox));
+    f('채팅 로그 보존 개수', retChat), f('입퇴장 로그 보존 개수', retConn), f('게시글 보존 개수', boardRet), f(`최소 클라이언트 버전 (지금 배포본은 ${CLIENT_VERSION}. 이보다 낮은 접속자는 자동으로 새로고침)`, minVer), f(`슬롯·포커·주사위 대결 한 번 최대 배팅 (100 단위, 기본 ${BET_MAX_DEFAULT}. 규칙이 서버에서 강제. 경마공원 마권 한도와는 별개)`, casinoMax), f('1:1 내기 수수료 % (0~50 정수. 판돈 합계에서 떼고 없앤다: 주사위 대결·포커·낚시 내기)', duelFeeIn), f('활성 맵', activeMap), f('낚시 대회 (점수·와 2배, 대회 한정 어종)', conOn), el('div', { class: 'row' }, [f('대회 요일', conDay), f('시작 시각 (시)', conHour), f('길이 (분)', conMin)]), raceHoursField, raceMaxField, f('상점 가격 (와)', priceBox));
   const save = el('button', { class: 'btn primary', text: '저장' });
   const reduce = el('button', { class: 'btn', text: '🔻 사용량 절감 모드 적용' });
   const info = el('p', { class: 'muted', text: '사용량 절감 모드: 최대 접속 30명, 로그 보존 500개로 낮추고 로그/오래된 채팅을 즉시 정리합니다.' });
@@ -920,10 +920,10 @@ function tabConfig(main: HTMLElement): void {
     }
     // 경마공원 마권 한도 검증: 100 이상·100 단위, 분점 ≤ 공원 (지급 상한이 아님)
     const parkN = Number(racePark.value), branchN = Number(raceBranch.value);
-    if (!Number.isInteger(parkN) || parkN < 100) { toast('공원 한도는 100코인 이상이어야 합니다.', true); return; }
-    if (parkN % 100 !== 0) { toast('공원 한도는 100코인 단위로 입력해 주세요.', true); return; }
-    if (!Number.isInteger(branchN) || branchN < 100) { toast('분점 한도는 100코인 이상이어야 합니다.', true); return; }
-    if (branchN % 100 !== 0) { toast('분점 한도는 100코인 단위로 입력해 주세요.', true); return; }
+    if (!Number.isInteger(parkN) || parkN < 100) { toast('공원 한도는 100와 이상이어야 합니다.', true); return; }
+    if (parkN % 100 !== 0) { toast('공원 한도는 100와 단위로 입력해 주세요.', true); return; }
+    if (!Number.isInteger(branchN) || branchN < 100) { toast('분점 한도는 100와 이상이어야 합니다.', true); return; }
+    if (branchN % 100 !== 0) { toast('분점 한도는 100와 단위로 입력해 주세요.', true); return; }
     if (branchN > parkN) { toast('분점 한도는 공원 한도를 넘을 수 없습니다.', true); return; }
     const raceHours: RaceHoursCfg = { on: raceOn.value === '1', d: raceD };
     const raceMax = { park: parkN, branch: branchN };

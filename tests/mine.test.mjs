@@ -502,8 +502,8 @@ test('캔 것 팔기: 값·하루 한도·오늘 판 수 계산', async () => {
   for (const n of [0, -1, 1.5, NaN, 1914]) assert.equal(S.sellPlan('gold', n, 1913, null, DAY), null, String(n));
   assert.equal(S.sellPlan('gold', 200, 1913, { d: DAY, g: 2900 }, DAY), null, '남은 한도보다 많이');
   assert.equal(S.sellPlan('gold', 100, 1913, null, DAY, { sellgold: 0 }), null, '값이 0 이면 팔지 않는다');
-  assert.equal(S.sellGainText('gold', 1000, 5000), '코인 +5,000 · 금덩이 -1,000개');
-  assert.equal(S.sellGainText('wood', 200, 2000), '코인 +2,000 · 나무 -200개');
+  assert.equal(S.sellGainText('gold', 1000, 5000), '+5,000와 · 금덩이 -1,000개');
+  assert.equal(S.sellGainText('wood', 200, 2000), '+2,000와 · 나무 -200개');
 });
 
 test('캔 것 팔기: 지갑 규칙은 보통 획득에서 금덩이가 주는 것만 더 받고, 상점은 묻고 나서 쓰기 한 번으로 판다', () => {

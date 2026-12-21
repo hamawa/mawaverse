@@ -55,7 +55,7 @@ export class StealthPanel {
     this.busy = true; this.auto.disabled = true;
     try {
       const r = await this.w.wallet.buyAuto(AUTO_ITEM, this.price());
-      this.say(r === 'ok' ? `자동 낚시 +10분 (코인 -${this.price().toLocaleString('ko-KR')})` : r === 'full' ? '자동 낚시는 1시간까지만 쌓을 수 있어요.' : '코인이 모자라서 늘리지 못했어요.');
+      this.say(r === 'ok' ? `자동 낚시 +10분 (-${this.price().toLocaleString('ko-KR')}와)` : r === 'full' ? '자동 낚시는 1시간까지만 쌓을 수 있어요.' : '와가 모자라서 늘리지 못했어요.');
     } catch { this.say('늘리지 못했어요. 잠시 뒤에 다시 눌러 주세요.'); }
     finally { this.busy = false; this.auto.disabled = false; this.paint(); }
   }

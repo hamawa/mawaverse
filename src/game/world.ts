@@ -60,6 +60,7 @@ import { StockMgr } from './stock';
 import { DjMgr } from './dj';
 import { DjPanel } from './djui';
 import { ContestBoard } from './contestui';
+import { UsePanel } from './usepanel';
 import { StockMini } from './stockmini';
 import { DJ_MY_MAX, DJ_Q_MAX, DJ_DEAD_CODES } from '../shared/youtube';
 import { openStock } from './stockui';
@@ -208,6 +209,7 @@ export class World implements WorldCtx {
   private lastMafiaHud = 0;
   private lastUiSync = 0;
   private board: ContestBoard | null = null; // 낚시 대회 점수판 (TAB · 🏁 버튼)
+  private usePanel: UsePanel | null = null; // 사용 설정 판: 미끼·빠따 자동 사용 (대회 중이 아닐 때의 TAB. usepanel.ts)
   private stockMini: StockMini | null = null; // 거래소 시세 창 (마와폰. 거래소 판의 단추로 켠다)
   // 유튜브 화면을 꺼 두었나 (Y 키 · 📺 버튼 · 창의 닫기. 이 브라우저에 기억한다). 켜 두면 클럽에서, 마와폰이 있으면 어디서나 노래가 나올 때 창이 뜬다
   private tvOff = ((): boolean => { try { return localStorage.getItem('mv-tv-off') === '1'; } catch { return false; } })();
@@ -328,6 +330,7 @@ export class World implements WorldCtx {
     this.wireEvents(canvas);
     applyPrefs(); this.syncStealth(); // 화면 설정 (밝기·채팅창·몰컴 모드. prefs.ts)
     this.board = new ContestBoard({ contest: this.contest, uid: this.uid, mobile: this.hud.mobile, toast: (t, bad) => this.toast(t, bad) });
+    this.usePanel = new UsePanel({ wallet: this.wallet });
     this.wallet.listen(() => this.syncTv()); // 마와폰을 샀다
     this.mafia.listen(() => this.syncTv());  // 마피아 게임이 시작됐다 (참가 중에는 못 본다)
     // 거래소 시세 창 (2026-11-30): 마와폰이 있고 켜 두었으면 뜬다. 마피아 게임에 낀 동안에는 유튜브 화면처럼 숨긴다
@@ -455,7 +458,7 @@ export class World implements WorldCtx {
       if (a === 'interact') { this.interact(); return; }
       if (a === 'toss') { this.throwToss(); return; }
       if (a === 'tv') { this.toggleTv(); return; }
-      if (typeof a === 'object' && 'board' in a) { this.board?.hold(a.board); return; }
+      if (typeof a === 'object' && 'board' in a) { this.tabKey(a.board); return; }
       if (a === 'help') { toggleHelp(this.hud.mobile); return; }
       if (typeof a === 'object' && 'chatPrefix' in a) { this.hud.focusChat(a.chatPrefix); return; }
       if (typeof a === 'object' && 'emote' in a) this.userEmote(a.emote);
@@ -539,7 +542,7 @@ export class World implements WorldCtx {
     this.engine.setViewCap(this.mafia.inPlay() ? MAFIA_VIEW : null); // 마피아 게임 중의 살아 있는 참가자: 보이는 범위에 한도 (브라우저 배율을 줄여 맵 전체를 보지 못하게. 2026-11-28 건의)
     if (this.winter.active && now - this.lastSnowSync > 5000) { this.lastSnowSync = now; this.syncSnowmen(); }
     if (now - this.lastMafiaHud > 250) { this.lastMafiaHud = now; this.mafiaHud.update(); }
-    if (now - this.lastUiSync > 1000) { this.lastUiSync = now; this.board?.tick(); this.hud.setScoreBtn(!!this.contest.active()); } // 🏁 버튼은 대회 중에만 보인다
+    if (now - this.lastUiSync > 1000) { this.lastUiSync = now; this.board?.tick(); if (this.usePanel?.shown && this.contest.active()) this.usePanel.close(); this.hud.setScoreBtn(!!this.contest.active()); } // 🏁 버튼은 대회 중에만 보인다
     if (now - this.lastCoinTick > 1000) { this.lastCoinTick = now; const t = this.coinText(); if (t !== this.lastCoinText) { this.lastCoinText = t; this.hud.setCoins(t); } }
     for (const rp of this.players.values()) {
       if (rp.moveStart) {
@@ -1926,7 +1929,7 @@ export class World implements WorldCtx {
     const items: MenuItem[] = [{ label: '💬 귓속말', onClick: () => this.hud.focusChat(`/w ${nick} `) }];
     items.push({ label: '🎲 주사위 대결 신청', onClick: () => this.duel.openChallenge(uid, 'dice') });
     items.push({ label: '🎣 낚시 내기 신청', onClick: () => this.duel.openChallenge(uid, 'fish') });
-    items.push({ label: '💰 코인 주기', onClick: () => { void this.giveFlow(uid); } });
+    items.push({ label: '💰 와 주기', onClick: () => { void this.giveFlow(uid); } });
     items.push({ label: '🏡 집 구경 가기', onClick: () => void this.goHome(uid) });
     items.push({ label: 'ℹ 프로필 보기', onClick: () => this.showProfile(uid) });
     // 관리자: 구석에 숨어 자리 비운 사람을 광장(시작 지점)으로 보낸다. 상대 클라이언트가 players/{uid}/tp 를 보고 순간이동한다
@@ -1949,7 +1952,7 @@ export class World implements WorldCtx {
     const left = this.give.left();
     if (left < GIVE_MIN) { this.toast(giveFullText(), true); return; }
     this.input.releaseAll();
-    const v = await promptModal(`💰 ${nick} 님에게 코인 주기`, `얼마를 줄까요? (${num(GIVE_MIN)}코인부터)\n가진 코인: ${num(this.wallet.balance)}\n오늘 더 줄 수 있는 코인: ${num(left)}`, '', 11, false, true);
+    const v = await promptModal(`💰 ${nick} 님에게 와 주기`, `얼마를 줄까요? (${num(GIVE_MIN)}와부터)\n가진 와: ${num(this.wallet.balance)}\n오늘 더 줄 수 있는 와: ${num(left)}`, '', 11, false, true);
     if (v === null || this.stopped) return;
     const n = parseGive(v), why = giveProblem(n, this.wallet.balance, this.give.left());
     if (n === null || why) { this.toast(why || '', true); return; }
@@ -1957,10 +1960,19 @@ export class World implements WorldCtx {
     if (!this.players.has(uid)) { this.toast(`${nick} 님이 접속해 있지 않아서 주지 않았어요.`, true); return; }
     const r = await this.give.send(uid, nick, n);
     if (r === 'busy') return;
-    const text = r === 'ok' ? gaveText(nick, n, this.give.left()) : '코인을 주지 못했습니다. 코인은 나가지 않았어요. 잠시 뒤에 다시 해 주세요.';
+    const text = r === 'ok' ? gaveText(nick, n, this.give.left()) : '와를 주지 못했습니다. 와는 나가지 않았어요. 잠시 뒤에 다시 해 주세요.';
     this.toast(text, r !== 'ok');
     if (r === 'ok') this.chat.systemMessage(text); // 채팅창에도 남긴다: 얼마를 줬는지 나중에 볼 수 있게
   }
+  // TAB 을 눌렀다(on)/뗐다 (2026-12-22, v103): 낚시 대회 중이면 점수판, 아니면 사용 설정 판을 켜고 끈다.
+  // 폰의 🏁 버튼은 대회 중에만 보이고 점수판만 연다 (boardHold). 다른 창이 떠 있을 때는 새로 열지 않는다 (닫는 것은 된다)
+  private tabKey(on: boolean): void {
+    if (this.contest.active()) { this.usePanel?.close(); this.board?.hold(on); return; }
+    if (!on) { this.board?.hold(false); return; }
+    if (!this.usePanel || (!this.usePanel.shown && modalOpen())) return;
+    this.usePanel.toggle();
+  }
+
   openMyMenu(x: number, y: number): void {
     // 순서는 저장소 주인이 정했다 (2026-12-21 밤). 상황에 따라서만 뜨는 줄은 제 짝 바로 아래에 둔다: 방명록은 내 집 아래, 모닥불 끄기는 피우기 자리. 로그아웃은 설정 창으로 옮겼다
     const items: MenuItem[] = [
@@ -2033,7 +2045,7 @@ export class World implements WorldCtx {
     const fee = ticket ? 0 : priceOf(NICK_FEE, this.config.prices);
     const n = await promptModal(ticket ? '닉네임 변경 (🎟 교환권 사용)' : fee > 0 ? `닉네임 변경 (${fmtCoins(fee)})` : '닉네임 변경', '새 닉네임 (2~12자, 공백 없이)', this.profile.nick, 12);
     if (n === null || n.trim() === this.profile.nick) return;
-    if (this.wallet.balance < fee) { this.toast(`코인이 모자랍니다. 닉네임 변경은 ${fmtCoins(fee)} 입니다.`, true); return; }
+    if (this.wallet.balance < fee) { this.toast(`와가 모자랍니다. 닉네임 변경은 ${fmtCoins(fee)} 입니다.`, true); return; }
     try {
       const nn = await changeNick(this.uid, this.profile.nick, n, true);
       this.profile.nick = nn;
@@ -2221,7 +2233,7 @@ export class World implements WorldCtx {
       { label: '취소', onClick: () => {} },
       { label: ticket ? '적용 (🎟 교환권 사용)' : fee > 0 ? `적용 (${fmtCoins(fee)})` : '적용', primary: true, onClick: () => { // 누르는 단추에 값을 적는다 (2026-11-18: 값이 드는 줄 모르고 누른다는 말이 있었다)
         if (sel === this.profile.avatar) return;
-        if (this.wallet.balance < fee) { this.toast(`코인이 모자랍니다. 외모 변경은 ${fmtCoins(fee)} 입니다.`, true); return; }
+        if (this.wallet.balance < fee) { this.toast(`와가 모자랍니다. 외모 변경은 ${fmtCoins(fee)} 입니다.`, true); return; }
         this.profile.avatar = sel; this.net.setAvatar(sel);
         if (ticket) void this.wallet.useTicket(AVATAR_TICKET.id); else if (fee > 0) void this.wallet.payFee(AVATAR_FEE.id, fee);
         this.toast(`외모를 바꿨습니다.${ticket ? ' (🎟 교환권 사용)' : fee > 0 ? ` (-${fmtCoins(fee)})` : ''}`);
@@ -2237,7 +2249,7 @@ export class World implements WorldCtx {
   }
   // 내 메뉴 → 회원 탈퇴: 비밀번호를 다시 확인한 뒤 내 정보와 로그인 계정을 바로 지운다 (되돌릴 수 없다)
   private async withdrawFlow(): Promise<void> {
-    if (!(await confirmModal('정말 탈퇴할까요? 계정과 개인정보, 코인·도감이 바로 삭제되고 되돌릴 수 없습니다.', '탈퇴'))) return;
+    if (!(await confirmModal('정말 탈퇴할까요? 계정과 개인정보, 와·도감이 바로 삭제되고 되돌릴 수 없습니다.', '탈퇴'))) return;
     const pw = await promptModal('회원 탈퇴', '비밀번호', '', 100, true);
     if (pw === null) return;
     let msg = '탈퇴가 완료되었습니다. 이용해 주셔서 감사합니다.';
@@ -2260,7 +2272,7 @@ export class World implements WorldCtx {
     if (v === null) return;
     const name = cleanPetName(v);
     if (name === cur) return;
-    if (name && this.wallet.balance < fee) { this.toast(`코인이 모자랍니다. 펫 이름 짓기는 ${fmtCoins(fee)} 입니다.`, true); return; }
+    if (name && this.wallet.balance < fee) { this.toast(`와가 모자랍니다. 펫 이름 짓기는 ${fmtCoins(fee)} 입니다.`, true); return; }
     if (!(await this.wallet.setPetName(petId, name || null))) { this.toast('이름을 바꾸지 못했습니다.', true); return; }
     if (name && fee > 0) await this.wallet.payFee(PET_NAME_FEE.id, fee);
     this.toast(name ? `${it.icon} 이제 이름은 “${name}”!${fee > 0 ? ` (-${fmtCoins(fee)})` : ''}` : `${it.icon} 이름을 없앴어요.`);
@@ -2281,7 +2293,7 @@ export class World implements WorldCtx {
       draft = v;
     }
     if (name === cur) return;
-    if (fee > 0 && this.wallet.balance < fee) { this.toast(`코인이 모자랍니다. 작명 칭호의 글자를 바꾸는 데는 ${fmtCoins(fee)} 이 듭니다.`, true); return; }
+    if (fee > 0 && this.wallet.balance < fee) { this.toast(`와가 모자랍니다. 작명 칭호의 글자를 바꾸는 데는 ${fmtCoins(fee)} 이 듭니다.`, true); return; }
     const next = fmtCoins(priceOf(TITLE_NAME_FEE, this.config.prices));
     if (!(await confirmModal(cur ? `칭호를 “${name}”(으)로 바꿀까요? ${fmtCoins(fee)} 이 듭니다.` : `칭호를 “${name}”(으)로 지을까요? 다음에 바꿀 때는 ${next} 이 듭니다.`))) return;
     if (!(await this.wallet.setTitleName(name))) { this.toast('칭호를 짓지 못했습니다. 잠시 후 다시 시도하세요.', true); return; }
@@ -2313,7 +2325,7 @@ export class World implements WorldCtx {
     clearInterval(this.hoursTimer); this.hoursUnsub?.(); this.hoursUnsub = null;
     this.derbyLeave();
     this.engine.stop();
-    this.ach.stop(); this.chat.stop(); this.roomMgr.stop(); this.fishing.stop(); this.home.stop(); this.farm.stop(); this.christmas?.stop(); this.trees.stop(); this.campfire?.stop(); this.snowmen?.stop(); this.wallet.stop(); this.give.stop(); this.stock.stop(); this.dj.stop(); this.djPanel?.close(); this.board?.dispose(); this.stockMini?.dispose(); this.contest.stop(); this.weekTop.stop(); this.snowPenalty.stop(); this.bugs.stop(); this.dig.stop(); this.duel.stop(); this.slotPanel.hide(); this.pokerPanel.hide(); this.drawPanel.hide(); this.mafia.stop(); this.mafiaHud.clear(); this.rouletteUnsub?.();
+    this.ach.stop(); this.chat.stop(); this.roomMgr.stop(); this.fishing.stop(); this.home.stop(); this.farm.stop(); this.christmas?.stop(); this.trees.stop(); this.campfire?.stop(); this.snowmen?.stop(); this.wallet.stop(); this.give.stop(); this.stock.stop(); this.dj.stop(); this.djPanel?.close(); this.board?.dispose(); this.usePanel?.close(); this.stockMini?.dispose(); this.contest.stop(); this.weekTop.stop(); this.snowPenalty.stop(); this.bugs.stop(); this.dig.stop(); this.duel.stop(); this.slotPanel.hide(); this.pokerPanel.hide(); this.drawPanel.hide(); this.mafia.stop(); this.mafiaHud.clear(); this.rouletteUnsub?.();
     if (this.me.roomId && !replaced) await this.roomMgr.leave(this.me.roomId).catch(() => {});
     await this.net.leave(replaced);
     document.body.classList.remove('mobile');
