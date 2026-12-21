@@ -47,15 +47,20 @@ test('수락 제한: 20초 + 여유 5초가 지나야 신청한 사람이 돌려
   assert.equal(duelExpired({ o: T0, acc: T0 + 1000 }, T0 + 999999), false, '수락된 내기는 끝나지 않는다');
 });
 
-test('규칙 생성기와 규칙 원본의 숫자가 클라이언트와 같다', () => {
+test('규칙: 1:1 내기의 검사는 서버 도우미가 한다 (규칙에는 읽기만 남았다)', () => {
   const gen = readFileSync(new URL('../tools/gen-rules.cjs', import.meta.url), 'utf8');
-  const m = /const DUEL_ACCEPT_LIMIT_MS = (\d+), DUEL_FEE_DEFAULT = (\d+);/.exec(gen);
-  assert.ok(m, 'gen-rules.cjs 에서 상수를 찾지 못함');
-  assert.deepEqual([Number(m[1]), Number(m[2])], [DUEL_ACCEPT_MS + DUEL_ACCEPT_GRACE_MS, DUEL_FEE_DEFAULT]);
+  for (const gone of ['betDuel', 'duelWin', 'fishWon', 'DUEL_ACCEPT_LIMIT_MS', 'DUEL_FISH_CLOSE_MS']) assert.ok(!gen.includes(gone), `${gone} 가 생성기에 남아 있다`);
   const rules = JSON.parse(readFileSync(new URL('../database.rules.json', import.meta.url), 'utf8')).rules;
-  assert.ok(rules.duel.$id.acc['.validate'].includes(`+ ${DUEL_ACCEPT_MS + DUEL_ACCEPT_GRACE_MS}`));
+  // 내기는 화면이 읽기만 한다. 초대는 받는 사람만 읽고, 지우는 것만 된다 (탈퇴·삭제 때)
+  assert.deepEqual(rules.duel, { '.read': 'auth != null' });
+  assert.deepEqual(rules.duelInv, { $uid: { '.read': 'auth != null && auth.uid == $uid', '.write': "auth != null && !newData.exists() && (auth.uid == $uid || root.child('admins/' + auth.uid).val() === true)" } });
+  // 지갑 식에 내기의 갈래가 없고, 옛 칸은 그대로 두거나 지우기만 된다
   const wv = rules.wallet.$uid['.validate'];
-  for (const s of ["== 'duel'", "child('dl')", "child('dc')", 'config/duelFee', "child('paid')"]) assert.ok(wv.includes(s), s);
+  for (const s of ["== 'duel'", "child('dl')", "child('dc')", 'config/duelFee', "child('paid')", 'duel/']) assert.ok(!wv.includes(s), s);
+  for (const k of ['dl', 'dc']) assert.deepEqual(rules.wallet.$uid[k], { '.validate': 'newData.val() === data.val()' }, k);
+  // 서버 도우미는 화면과 같은 파일의 숫자를 쓴다
+  const srv = readFileSync(new URL('../worker/src/duel.ts', import.meta.url), 'utf8');
+  for (const s of ['DUEL_ACCEPT_MS', 'DUEL_ACCEPT_GRACE_MS', 'DUEL_FISH_MS', 'DUEL_FISH_GRACE_MS', 'duelMaxStake', "from '../../src/shared/duel'"]) assert.ok(srv.includes(s), s);
 });
 
 // ---- 낚시 내기 (2026-11-12) ----
@@ -72,14 +77,6 @@ test('낚시 내기: 큰 쪽이 이기고, 같거나 둘 다 못 잡으면 비�
   assert.equal(duelMaxStake('fish', 10000), DUEL_FISH_MAX);
   assert.equal(duelMaxStake('fish', 3000), 3000);
   assert.equal(duelMaxStake('dice', 10000), 10000);
-  // 규칙의 숫자와 같다
-  const gen = readFileSync(new URL('../tools/gen-rules.cjs', import.meta.url), 'utf8');
-  const m = /const DUEL_FISH_CLOSE_MS = (\d+);/.exec(gen);
-  assert.equal(Number(m[1]), DUEL_FISH_MS + DUEL_FISH_GRACE_MS);
-  const duel = JSON.parse(readFileSync(new URL('../database.rules.json', import.meta.url), 'utf8')).rules.duel.$id;
-  assert.ok(duel.fa['.write'].includes(`+ ${DUEL_FISH_MS + DUEL_FISH_GRACE_MS}`) && duel.fb['.write'].includes(`+ ${DUEL_FISH_MS + DUEL_FISH_GRACE_MS}`));
-  assert.ok(duel.s['.validate'].includes(`<= ${DUEL_FISH_MAX}`));
-  assert.ok(duel.k['.validate'].includes("'fish'"));
 });
 
 // 낚시 내기 중의 보호 (2026-12-07, v83): 내기가 도는 5분 동안 두 사람은 밀치기·끌기·말랑이·빠따·날라차기·눈덩이를 맞지도 쓰지도 않는다

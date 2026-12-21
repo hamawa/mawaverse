@@ -1,7 +1,7 @@
 // 경마공원 마권 (순수 함수). 마권은 인기 순위로 기록한다: { t, s1, s2?, a } (race/t/{n}/{uid}/{00~99}).
 // 화면은 마번으로 고르고, 출마표의 gateOfRank 로 순위로 바꿔 넘긴다.
 import type { DerbyBetType } from './odds';
-import { derbyOdds, derbyPoolsFor } from './odds';
+import { DERBY_BET_TYPES, derbyOdds, derbyPoolsFor } from './odds';
 import type { DerbyPool } from './odds';
 import type { DerbyRes } from './scenario';
 import { derbyScenarioFor } from './scenario';
@@ -45,6 +45,18 @@ export function expandSelection(sel: DerbySelection): DerbyTicket[] {
     seen.set(`${x}${y}`, { t: sel.t, s1: x, s2: y });
   }
   return [...seen.entries()].sort((p, q) => (p[0] < q[0] ? -1 : 1)).map((e) => e[1]);
+}
+
+// 사려는 마권 한 장: 인기 순위 0~7 (W·P 는 s2 = −1), 금액 100 단위
+export interface DerbyLine { t: DerbyBetType; s1: number; s2: number; a: number }
+// 기록하는 모양으로: 순위는 0~7 정수, W·P 는 s2 없음(−1), 복승·복연승은 작은 순위가 앞, 같은 말 두 번은 안 됨, 금액은 100 단위. 틀리면 null
+export function derbyCanon(l: DerbyLine): (DerbyTicket & { a: number }) | null {
+  const rank = (x: number) => Number.isInteger(x) && x >= 0 && x < 8;
+  if (!DERBY_BET_TYPES.includes(l.t) || !rank(l.s1) || !validTicketAmount(l.a)) return null;
+  if (l.t === 'W' || l.t === 'P') return l.s2 === -1 ? { t: l.t, s1: l.s1, s2: -1, a: l.a } : null;
+  if (!rank(l.s2) || l.s1 === l.s2) return null;
+  const [s1, s2] = l.t === 'E' || l.s1 < l.s2 ? [l.s1, l.s2] : [l.s2, l.s1];
+  return { t: l.t, s1, s2, a: l.a };
 }
 
 // 순위 글자 기록 형식 (RTDB 에 쓰는 모양. W·P 는 s2 없음)

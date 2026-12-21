@@ -73,19 +73,12 @@ test('가격: 오래 굴려도 중앙값이 중심 근처에 머물고(아래로
   assert.ok(spread.a < spread.b && spread.b < spread.c, JSON.stringify(spread));
 });
 
-test('규칙에 든 숫자와 식이 코드와 같다', () => {
-  const p = rules.p.$sym['.validate'], h = rules.h.$uid['.validate'], hist = rules.hist.$sym.$slot['.validate'];
-  for (const s of S.STOCKS) { assert.ok(p.includes(`$sym == '${s.sym}' ? ${s.amp}`) || p.includes(`: ${s.amp})`), `${s.name} 폭`); assert.ok(p.includes(String(s.mul)), `${s.name} 섞는 수`); }
-  assert.ok(p.includes('% 100003') && p.includes('* 2 - 999) / 999') && p.includes(`/ 6000 + (${S.STOCK_BASE} - `) && p.includes(`) / (${S.STOCK_BASE} + `));
-  assert.ok(p.includes(`+ ${S.TICK_MS})`) && p.includes("newData.child('at').val() == now"));
-  assert.ok(p.includes(`== ${S.STOCK_MIN} &&`) && p.includes(`== ${S.STOCK_MAX} &&`));
-  assert.ok(h.includes(`+ ${S.STOCK_FEE_DIV - 1} - (`) && h.includes(`% ${S.STOCK_FEE_DIV}) / ${S.STOCK_FEE_DIV}`));
-  assert.ok(rules.h.$uid.$sym.q['.validate'].includes(`<= ${S.STOCK_CAP}`));
-  assert.ok(hist.includes(`% ${S.HIST_SLOTS})`) && hist.includes(`% ${S.TICK_MS}) / ${S.TICK_MS}`));
-  // 반영되지 않은 가격으로는 거래할 수 없다 (세 종목 모두)
-  for (const s of S.STOCKS) assert.ok(h.includes(`root.child('stock/p/${s.sym}/sa').val() == root.child('stock/p/${s.sym}/at').val()`));
-  // 보유만 지워서 규칙을 비켜 가지 못한다: 지갑이 남아 있으면 지울 수 없다
-  assert.ok(rules.h.$uid['.write'].includes("newData.exists() || !newData.parent().parent().parent().child('wallet/' + $uid).exists()"));
+test('규칙: 가격 굴리기와 거래의 검사는 서버 도우미가 한다 (규칙에는 읽기만 남았다)', () => {
+  // 가격·기록·보유는 화면이 읽기만 한다. 내 보유를 지우는 것만 된다 (탈퇴·삭제 때)
+  assert.deepEqual(rules, { '.read': 'auth != null', h: { $uid: { '.write': "auth != null && !newData.exists() && (auth.uid == $uid || root.child('admins/' + auth.uid).val() === true)" } } });
+  // 서버 도우미는 화면과 같은 파일의 식을 쓴다 (가격 한 걸음 · 사고파는 금액 · 한도)
+  const srv = readFileSync(new URL('../worker/src/stock.ts', import.meta.url), 'utf8');
+  for (const s of ['stepPrice', 'buyCost', 'sellNet', 'invPrice', 'STOCK_CAP', 'STOCK_INV_CAP', 'TICK_MS', "from '../../src/shared/stock'"]) assert.ok(srv.includes(s), s);
 });
 
 test('하락 상품: 값은 1,000,000 ÷ 가격(내림)이고, 가격이 내리면 오른다', () => {
@@ -132,20 +125,6 @@ test('손익 순위: 평가 손익과 실현 손익을 더해 줄 세운다', ()
   assert.deepEqual(S.stockRank(null, price), []);
 });
 
-test('규칙: 하락 상품의 금액 식·한도·반영 확인이 코드와 같다', () => {
-  const h = rules.h.$uid['.validate'], sym = rules.h.$uid.$sym;
-  for (const s of S.STOCKS) {
-    const v = `root.child('stock/p/${s.sym}/v').val()`;
-    assert.ok(h.includes(`(${S.STOCK_INV_NUM} / ${v} - ${S.STOCK_INV_NUM} / ${v} % 1)`), `${s.name} 하락 상품의 값`);
-    assert.ok(h.includes(`newData.child('${s.sym}/iq')`) && h.includes(`data.child('${s.sym}/iq')`), `${s.name} 하락 상품 보유`);
-    // 반영되지 않은 가격으로는 하락 상품도 거래할 수 없다
-    assert.ok(new RegExp(`\\(\\(.{0,220}child\\('${s.sym}/iq'\\).{0,220}\\) \\|\\| root\\.child\\('stock/p/${s.sym}/sa'\\)\\.val\\(\\) == root\\.child\\('stock/p/${s.sym}/at'\\)\\.val\\(\\)\\)`).test(h), `${s.name} 반영 확인`);
-  }
-  assert.ok(sym.iq['.validate'].includes(`<= ${S.STOCK_INV_CAP}`) && sym.iq['.validate'].includes('% 1 == 0') && sym.iq['.validate'].includes('>= 0'));
-  assert.ok(sym.ia && sym.r && sym.$other['.validate'] === false);
-  assert.ok(sym['.validate'].includes("newData.hasChild('q') || newData.hasChild('iq')"));
-});
-
 test('확인창: 묻는 사이에 가격이 바뀌면 거래하지 않고, 팔 때 남는 돈은 실현 손익과 같은 식이다', () => {
   const q0 = { v: 1000, at: 5000, sa: 5000 };
   assert.equal(S.sameQuote(q0, { ...q0 }), true);
@@ -165,8 +144,9 @@ test('확인창: 묻는 사이에 가격이 바뀌면 거래하지 않고, 팔 �
   let have = 7, paid = 7777, sum = 0;
   for (const q of [2, 4, 1]) { const g = S.sellGain(q, 1000, have, paid); const cost = S.sellNet(q, 1000) - g; sum += cost; paid -= cost; have -= q; }
   assert.equal(sum, 7777);
-  const mgr = readFileSync(new URL('../src/game/stock.ts', import.meta.url), 'utf8');
-  assert.ok(mgr.includes('const left = have - q, a = left > 0 ? Math.max(0, Math.round(paid * (left / have))) : 0;'), 'StockMgr.sell 의 식이 바뀌면 sellGain 도 같이 고칠 것');
+  // 파는 것은 서버 도우미가 한다 (2026-12-21): 거기의 식이 바뀌면 sellGain 도 같이 고칠 것 (돈으로 대조하는 시험은 tests/worker.test.mjs 의 "거래소 팔기")
+  const srv = readFileSync(new URL('../worker/src/stock.ts', import.meta.url), 'utf8');
+  assert.ok(srv.includes('const left = have - n, keep = left > 0 ? Math.max(0, Math.round(paid * (left / have))) : 0;'), '서버 도우미의 팔기 식');
 });
 
 test('확인창: 거래소 사기·팔기와 상점 소모품 구매는 묻고 나서 보낸다 (펫 먹이는 묻지 않는다)', () => {

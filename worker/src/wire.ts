@@ -7,9 +7,11 @@ import type { Conf, Env, Fetcher } from './env';
 export interface Deps {
   fetch: Fetcher;
   now: () => number;
+  /** 0 ~ 2^32-1 의 고른 정수 (결과를 뽑는 데 쓴다) */
+  rand: () => number;
 }
 
-export const DEPS: Deps = { fetch: (input, init) => fetch(input, init), now: () => Date.now() };
+export const DEPS: Deps = { fetch: (input, init) => fetch(input, init), now: () => Date.now(), rand: () => crypto.getRandomValues(new Uint32Array(1))[0] };
 
 /** 관리자 권한의 DB. 에뮬레이터는 토큰 'owner' 를 관리자로 받는다 */
 export function dbOf(env: Env, conf: Conf, deps: Deps): Db {

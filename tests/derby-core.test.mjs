@@ -364,66 +364,64 @@ test('마권: 방식 펼치기·적중·적중금·열쇠·한도', () => {
   assert.equal(D.validTicketAmount(100), true); assert.equal(D.validTicketAmount(150), false); assert.equal(D.validTicketAmount(0), false);
 });
 
-test('공개 고정 자료 모양: sc = 시나리오마다 프로필 번호 · odds 열쇠 (결과 계산용 칸은 없다)', () => {
-  const data = D.derbyStaticData();
-  assert.deepEqual(Object.keys(data).sort(), ['odds', 'sc']);
-  assert.equal(data.sc.length, D.DERBY_SCENARIOS);
-  for (let s = 0; s < 500; s++) assert.equal(data.sc[s], D.derbyScenario(s).p);
-  assert.equal(data.odds.length, D.DERBY_PROFILES.length);
-  const od = D.derbyOddsTable(0);
-  assert.deepEqual(Object.keys(od).sort(), ['E', 'P', 'Q', 'R', 'W']);
-  assert.deepEqual(Object.keys(od.W), ['0', '1', '2', '3', '4', '5', '6', '7']);
-  assert.ok('01' in od.Q && !('10' in od.Q) && '10' in od.E);
-});
-
-// 숨은 결과표 칸: 앞 24자리 = 7자리 숫자의 2진수, 뒤 = derbyResolve 의 1·2·3착 + 일어난 일. 앞자리 묻기(허용 = 그 앞자리로 시작)로 칸을 되찾는다
-test('숨은 결과표 칸: 2진수 앞자리 묻기로 7자리 숫자와 결과를 되찾고, 묻는 수는 경주당 24번 이하', () => {
+// 결과 칸(race/x/{n}): 앞 24자리 = 뽑은 7자리 숫자의 2진수, 뒤 = derbyResolve 의 1·2·3착 + 일어난 일. 서버 도우미가 적고 화면이 읽는다
+test('결과 칸: 7자리 숫자와 1·2·3착·일어난 일을 그대로 되읽는다', () => {
   const n = 4987454;
-  let probes = 0, max = 0;
   const samples = ['0000000', '9999999', '0000999', '8388607', '8388608', ...Array.from({ length: 300 }, (_, i) => String((i * 33331 + 7) % 10_000_000).padStart(7, '0'))];
   for (const digits of samples) {
     const o = D.derbySecretEntry(n, digits), res = D.derbyResolve(n, digits).res;
     assert.equal(o, Number(digits).toString(2).padStart(24, '0') + res.a + res.b + res.c + res.e);
-    let bits = '', asked = 0;
-    while (bits.length < D.DERBY_SECRET_BITS) {
-      if (!D.derbyBitMayBeOne(bits)) { bits += '0'; continue; }
-      asked++;
-      bits += o.startsWith(bits + '1') ? '1' : '0';
-    }
-    assert.equal(D.derbyBitsDigits(bits), digits);
-    assert.ok(o.endsWith(res.a + res.b + res.c + res.e));
-    probes += asked; max = Math.max(max, asked);
+    assert.equal(D.derbyBitsDigits(o.slice(0, D.DERBY_SECRET_BITS)), digits);
+    assert.deepEqual(D.parseDerbyDraw({ at: 5, o, ...res }), { at: 5, digits, res });
   }
-  assert.ok(max <= 24, `최대 ${max}`);
-  assert.ok(probes / samples.length > 20, `평균 ${probes / samples.length}`);
   assert.equal(D.derbyBitsDigits('1'.repeat(24)), null, '9,999,999 보다 큰 2진수');
-  const x = D.parseDerbyDraw({ at: 5, o: D.derbySecretEntry(n, '4071935'), ...D.derbyResolve(n, '4071935').res });
-  assert.deepEqual(x, { at: 5, digits: '4071935', res: D.derbyResolve(n, '4071935').res });
-  assert.deepEqual(D.parseDerbyDraw({ at: 5 }), { at: 5, digits: null, res: null });
+  assert.deepEqual(D.parseDerbyDraw({ at: 5 }), { at: 5, digits: null, res: null }, '옛 방식으로 시각만 적힌 칸');
   assert.equal(D.parseDerbyDraw(null), null);
 });
 
-test('숨은 칸 뒷부분 묻기: 칸에 적힌 1·2·3착·일어난 일을 그대로 되찾고, 모양이 틀리면 null', async () => {
-  const bits = '0'.repeat(24);
-  for (const tail of ['013n', '765b3', '102d7', '230l0']) {
-    let asked = 0;
-    const r = await D.derbyProbeSuffix(async (p) => { asked++; return (bits + tail).startsWith(p); }, bits);
-    assert.deepEqual(r, { a: tail[0], b: tail[1], c: tail[2], e: tail.slice(3) });
-    assert.ok(asked <= 36, `${asked}`);
-  }
-  assert.equal(await D.derbyProbeSuffix(async () => false, bits), null);
+// 서버 도우미용 자료 묶음 (src/shared/derby/pack.ts): 미리 계산해 둔 값으로 만든 착순표·시나리오·배당·결과가 그 자리에서 계산한 것과 같아야 한다
+test('자료 묶음: 저장소의 worker/src/derbydata.ts 가 지금 코드로 계산한 것과 같다 (다르면 node tools/gen-derby.mjs)', async () => {
+  const G = await import('../tools/gen-derby.mjs');
+  const fresh = G.freshDerbyPack();
+  assert.equal(fresh.tb.length, D.DERBY_PROFILES.length);
+  assert.equal(fresh.sc.split('.').length, D.DERBY_SCENARIOS);
+  for (const s of fresh.tb) assert.match(s, new RegExp(`^[0-9a-z]{${D.DERBY_PERMS * 2}}$`));
+  const file = readFileSync(G.DERBY_DATA_FILE, 'utf8').replace(/\r\n/g, '\n');
+  assert.equal(file, G.derbyDataSource(fresh), 'worker/src/derbydata.ts 를 다시 만들어야 한다');
+  const { DERBY_PACK } = await import('../worker/src/derbydata.ts');
+  assert.deepEqual(DERBY_PACK, fresh);
 });
 
-test('결과표 범위 기록: 다른 버전 뒤에 잇지 않고, --replace 는 남겨 둔 칸을 새 버전으로 표시하지 않는다', async () => {
-  const G = await import('../tools/gen-derby.mjs');
-  const writes = [], write = async (p) => { writes.push(p); };
-  const old = { s: 100, e: 200, v: 'old' };
-  await assert.rejects(G.uploadSecret({ write, cur: 150, cover: old, days: 1, v: 'new' }));
-  assert.equal(writes.length, 0);
-  await G.uploadSecret({ write, cur: 150, cover: old, days: 1, replace: true, v: 'new' });
-  const rep = writes.at(-1)['race/cover'];
-  assert.deepEqual(rep, { s: 100, e: 150 + G.RACES_PER_DAY, v: 'new', f: 151 }, '100~150 은 이전 버전의 칸');
-  assert.ok(!writes.some((p) => Object.keys(p).some((k) => k === 'raceSecret/150')), '지금 경주의 칸은 그대로');
-  await G.uploadSecret({ write, cur: 160, cover: rep, days: 2, v: 'new' });
-  assert.deepEqual(writes.at(-1)['race/cover'], { s: 100, e: 160 + 2 * G.RACES_PER_DAY, v: 'new', f: 151 }, '같은 버전으로 이으면 f 를 그대로');
+test('자료 묶음으로 만든 착순표·시나리오·배당·결과가 그 자리에서 계산한 것과 같다', async () => {
+  const { DERBY_PACK } = await import('../worker/src/derbydata.ts');
+  const races = Array.from({ length: 400 }, (_, i) => 4_900_000 + i * 7919);
+  const digitsOf = (i) => String((i * 104729 + 13) % 10_000_000).padStart(7, '0');
+  const snap = () => ({
+    tables: D.DERBY_PROFILES.map((_, p) => { const tb = D.derbyTable(p); return { tuples: tb.tuples, W: tb.W, P: tb.P, Q: tb.Q, E: tb.E, R: tb.R, entries: tb.entries.join('') }; }),
+    odds: D.DERBY_PROFILES.map((_, p) => D.derbyOddsTable(p)),
+    scenarios: Array.from({ length: 600 }, (_, i) => D.derbyScenario((i * 17) % D.DERBY_SCENARIOS)),
+    results: races.map((n, i) => D.derbyResolve(n, digitsOf(i))),
+    raceOdds: races.map((n) => [D.raceOdds(n, 'W', 0), D.raceOdds(n, 'E', 7, 6), D.raceOdds(n, 'R', 2, 5)]),
+  });
+  D.useDerbyPack(null);
+  const computed = JSON.parse(JSON.stringify(snap()));
+  try {
+    D.useDerbyPack(DERBY_PACK);
+    assert.deepEqual(JSON.parse(JSON.stringify(snap())), computed);
+    // 칸 하나만 읽는 길(1만 칸을 펴지 않는다)도 같은 값이다
+    for (let p = 0; p < D.DERBY_PROFILES.length; p++) {
+      const entries = D.derbyTable(p).entries;
+      assert.equal(entries.length, D.DERBY_TABLE_SIZE);
+      for (const i of [0, 1, 4999, 9998, 9999, (p * 811 + 3) % 10000]) assert.equal(D.derbyBaseEntry(p, i), entries[i]);
+      assert.equal(D.derbyBaseEntry(p, 10000), undefined);
+      assert.equal(D.derbyBaseEntry(p, -1), undefined);
+    }
+    // 자료의 모양이 틀리면 조용히 다른 값을 내지 않고 던진다
+    D.useDerbyPack({ tb: DERBY_PACK.tb.map((s) => s.slice(2)), sc: DERBY_PACK.sc });
+    assert.throws(() => D.derbyTable(0));
+    D.useDerbyPack({ tb: DERBY_PACK.tb, sc: DERBY_PACK.sc.slice(0, 100) });
+    assert.throws(() => D.derbyScenario(5));
+  } finally {
+    D.useDerbyPack(null);
+  }
 });

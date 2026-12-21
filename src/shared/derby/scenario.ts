@@ -5,7 +5,7 @@
 // 결과: 기본 착순 칸 = 숫자 4개(천·백·십·일), 몸짓 추첨 = 숫자 3개(0~999). 숫자는 부르는 쪽이 넘긴다 (어디서 얻는지는 여기서 정하지 않는다).
 //   기세 = r 을 1착에 두고 나머지는 원래 순서 · 부진 = 원래 상위 4착에서 r 을 빼고 앞당김 · 안정 = r 이 3착 밖이면 3착(1·2착 그대로).
 import { seededRandom } from '../hash';
-import { DERBY_PROFILES, DERBY_TABLE_SIZE, derbyTable, derbyOdds, derbyCombos, DERBY_BET_TYPES } from './odds';import type { DerbyBetType } from './odds';
+import { DERBY_PROFILES, DERBY_TABLE_SIZE, derbyTable, derbyBaseEntry, derbyOdds, derbyCombos, DERBY_BET_TYPES } from './odds';import type { DerbyBetType } from './odds';
 
 export type DerbyBehavior = 'dash' | 'wild' | 'gallopIn' | 'side' | 'lazy' | 'unseat' | 'calm';
 export interface DerbyBehaviorDef { id: DerbyBehavior; name: string; where: string; a: number; b: number; g: number }
@@ -141,6 +141,22 @@ export function derbyAllowedBehaviors(p: number): { r: number; k: DerbyBehavior 
 
 const scenarios = new Map<number, DerbyScenario>();
 
+// 시나리오의 몸짓 목록 ↔ 글자 (말 하나 = 글자 하나: 순위 × 7 + 몸짓 번호). 자료 묶음(derby/pack.ts)이 쓴다
+const SLOT_CODE = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123';
+export function packDerbySlots(horses: readonly { r: number; k: DerbyBehavior }[]): string {
+  return horses.map((h) => SLOT_CODE[h.r * DERBY_BEHAVIOR_IDS.length + DERBY_BEHAVIOR_IDS.indexOf(h.k)]).join('');
+}
+function unpackDerbySlots(code: string): { r: number; k: DerbyBehavior }[] {
+  return [...code].map((ch) => {
+    const v = SLOT_CODE.indexOf(ch);
+    if (v < 0) throw new Error('derby: 시나리오 자료의 글자가 맞지 않습니다');
+    return { r: Math.floor(v / DERBY_BEHAVIOR_IDS.length), k: DERBY_BEHAVIOR_IDS[v % DERBY_BEHAVIOR_IDS.length] };
+  });
+}
+// 미리 계산해 둔 시나리오 (점으로 이은 1만 개. 서버 도우미가 쓴다). 없으면 아래에서 찾는다
+let packedSc: string | null = null, packedList: string[] | null = null;
+export function useDerbyScenarios(sc: string | null): void { packedSc = sc; packedList = null; scenarios.clear(); }
+
 // 시나리오 s (0~9999)
 export function derbyScenario(s: number): DerbyScenario {
   const hit = scenarios.get(s);
@@ -148,6 +164,13 @@ export function derbyScenario(s: number): DerbyScenario {
   const r0 = seededRandom(`derby|sc|${s}`);
   const p = Math.floor(r0() * DERBY_PROFILES.length);
   let horses: DerbySlot[] = [];
+  if (packedSc !== null) {
+    packedList ??= packedSc.split('.');
+    if (packedList.length !== DERBY_SCENARIOS) throw new Error('derby: 시나리오 자료의 개수가 맞지 않습니다');
+    const sc = { s, p, horses: buildSlots(p, unpackDerbySlots(packedList[s])) };
+    scenarios.set(s, sc);
+    return sc;
+  }
   for (let attempt = 0; attempt < 8; attempt++) {
     const rng = seededRandom(`derby|sc|${s}|${attempt}`);
     let x = rng() * 100, cnt = 0;
@@ -194,7 +217,7 @@ export function derbyResolve(n: number, digits: string | readonly number[]): Der
   const sc = derbyScenarioFor(n);
   const index = d[0] * 1000 + d[1] * 100 + d[2] * 10 + d[3];
   const ev = d[4] * 100 + d[5] * 10 + d[6];
-  const entry = derbyTable(sc.p).entries[index];
+  const entry = derbyBaseEntry(sc.p, index);
   const top4 = [...entry].map(Number);
   const pick = pickDerbyEvent(sc.horses, ev);
   const r = pick.slot ? pick.slot.r : 0;

@@ -1,9 +1,9 @@
-// 슬롯 방의 즉석 게임 두 가지: 슬롯머신과 홀짝 (2026-11-12). 서버 코드가 없어 결과는 "베팅을 쓴 서버 시각"에서 뽑는다 (경마와 같은 생각):
-//  ① 베팅: 지갑에서 값을 빼며 it = 서버 시각(규칙이 == now 를 강제), ib = 금액, ik = 게임('s' 슬롯 | 'o' 홀짝), ip = 홀짝에서 고른 쪽
-//  ② 정산: 그 it 로 결과를 계산해 딴 돈을 받으며 ic = it 로 표시 (규칙이 같은 식으로 금액을 대조한다. 꽝이면 0 을 받는 정산)
-// 클라이언트는 서버 시각을 ms 단위로 맞출 수 없다. 다만 100ms 쯤은 노릴 수 있으므로 시각을 그대로 쓰지 않고 한 번 섞는다(slotHash):
-// 이웃한 ms 가 멀리 떨어진 값이 되어, 시각을 대충 맞춰서는 결과를 고를 수 없다.
-// 아래 숫자들은 tools/gen-rules.cjs 와 database.rules.json(slot/jp)에 같은 값으로 들어 있다 (tests/slots.test.mjs 가 대조).
+// 슬롯 방의 즉석 게임 두 가지: 슬롯머신과 홀짝 (2026-11-12). 확률·배수·잭팟 숫자와 그림 맞추기.
+// 2026-12-21 부터 한 판은 서버 도우미가 처리한다(worker/src/slots.ts 의 slotPlay): 화면은 건 돈만 보내고,
+// 서버 도우미가 난수로 씨앗을 뽑아 코인을 고친 뒤 그 씨앗을 돌려준다. 화면은 같은 씨앗으로 그림을 맞춘다.
+// 아래 함수들의 at 은 그 씨앗이다. 씨앗은 한 번 섞어서 쓴다(slotHash): 0 ~ SLOT_MOD-1 의 고른 값이 된다.
+// (그 전에는 서버가 없어서 "베팅을 쓴 서버 시각"이 씨앗이었고 보안 규칙이 같은 식으로 금액을 대조했다. 그 규칙과 지갑의 it·ib·ik·ip·ic 칸은 이제 쓰지 않는다.)
+// SLOT_MOD·SLOT_MUL·SLOT_ADD 는 1:1 내기와 포커의 규칙(tools/gen-rules.cjs)에도 같은 값으로 들어 있다: 바꾸지 말 것.
 
 export const SLOT_MOD = 9973;       // 소수. 결과는 0 ~ 9972 의 고른 값
 export const SLOT_MUL = 7919;
@@ -12,7 +12,7 @@ export const slotHash = (at: number): number => ((Math.abs(Math.floor(at)) % SLO
 
 export const INSTANT_MIN = 100;
 export const INSTANT_STEP = 100;
-export const INSTANT_GAP_MS = 1000;  // 한 판과 다음 판 사이 최소 간격 (규칙이 강제)
+export const INSTANT_GAP_MS = 1000;  // 한 판과 다음 판 사이 최소 간격 (서버 도우미가 본다)
 
 // ---- 슬롯 ----
 // 칸(해시 값의 구간)마다 배수. 위에서부터 차례로 본다. 잭팟 칸은 JACKPOT_MIN_BET 이상 걸었을 때만 잭팟이고, 그보다 적게 걸었으면 50배

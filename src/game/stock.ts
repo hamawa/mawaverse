@@ -1,18 +1,22 @@
-// 거래소 (2026-11-19, 건의 반영): 가격 구독, 굴리기·반영, 사고팔기. 설계와 "왜 이렇게 하는가"는 shared/stock.ts 머리말.
-// 가격은 서버가 아니라 접속해 있는 화면 가운데 하나가 굴린다(전부가 시도하고 먼저 쓴 쪽만 통과한다. 규칙이 간격과 식을 본다).
+// 거래소 (2026-11-19, 건의 반영): 가격 구독, 굴리기, 사고팔기. 숫자와 식은 shared/stock.ts.
+// 2026-12-21 부터 가격을 굴리는 것과 사고파는 것은 서버 도우미가 한다 (worker/src/stock.ts). 화면은 요청만 보내고 stock/… 을 읽기만 한다.
+// 굴려 달라고 청하는 것은 전처럼 접속해 있는 화면이다(5분이 지났으면 저마다 조금씩 다르게 기다렸다가 청한다. 먼저 닿은 요청 하나만 굴린다).
 // 그래서 아무도 접속해 있지 않으면 가격은 멈춰 있고, 다음에 누가 들어오면 한 번 움직인다.
-import { ref, onValue, update, increment, serverTimestamp, get } from 'firebase/database';
+import { ref, onValue, get } from 'firebase/database';
 import { db } from '../firebase/app';
 import { serverNow } from '../firebase/db';
+import { callServer } from '../firebase/server';
 import { sfx } from './audio';
 import type { WorldCtx } from './state';
-import { STOCKS, TICK_MS, STOCK_CAP, STOCK_INV_CAP, HIST_SLOTS, stepPrice, settled, buyCost, sellNet, histIndex, stockOf, invPrice, stockRank, type StockSym, type StockPrice, type StockHold, type StockRankRow } from '../shared/stock';
+import { STOCKS, TICK_MS, STOCK_CAP, STOCK_INV_CAP, HIST_SLOTS, settled, buyCost, histIndex, stockOf, invPrice, stockRank, type StockSym, type StockPrice, type StockHold, type StockRankRow } from '../shared/stock';
 
-const CHECK_MS = 4000;       // 굴릴 때가 됐는지·반영이 밀렸는지 보는 간격
-const ROLL_JITTER_MS = 6000; // 굴릴 때가 되면 이 안에서 저마다 다른 만큼 기다린다 (여럿이 한꺼번에 쓰면 한 명만 통과하고 나머지는 거부된 요청이 된다)
-const SETTLE_WAIT_MS = 1200; // 굴린 직후에는 잠깐 기다렸다가 반영한다: 내가 굴린 at 은 처음엔 추정값으로 보이고 곧 서버 값으로 바뀐다
+const CHECK_MS = 4000;       // 굴릴 때가 됐는지 보는 간격
+const ROLL_JITTER_MS = 6000; // 굴릴 때가 되면 이 안에서 저마다 다른 만큼 기다린다 (여럿이 한꺼번에 청하면 하나만 굴리고 나머지는 헛요청이 된다)
+const ROLL_BACKOFF_MS = 30000; // 청했는데 굴려지지 않았으면(서버 도우미가 아직 때가 아니라고 했다 · 못 닿았다) 이만큼 쉰다
 
-export type TradeResult = 'ok' | 'wait' | 'coins' | 'cap' | 'none' | 'changed' | 'fail';
+// lost: 응답을 못 받았다 (됐는지 모른다)
+export type TradeResult = 'ok' | 'wait' | 'coins' | 'cap' | 'none' | 'changed' | 'fail' | 'lost';
+const TRADE_CODE: Record<string, TradeResult> = { wait: 'wait', coins: 'coins', cap: 'cap', none: 'none', changed: 'changed', offline: 'lost' };
 export interface HistPoint { i: number; v: number }
 
 export class StockMgr {
@@ -23,8 +27,8 @@ export class StockMgr {
   private unsubP: (() => void) | null = null;
   private unsubH: (() => void) | null = null;
   private timer = 0;
-  private rollAt = 0;            // 이 시각(서버 시각) 이후에 굴리기를 시도한다
-  private settleAfter = 0;       // 이 시각(내 시계) 이후에 반영을 시도한다
+  private rollAt = 0;            // 이 시각(서버 시각) 이후에 굴려 달라고 청한다
+  private restUntil = 0;         // 이 시각(내 시계)까지는 청하지 않는다
   private busy = false;
   private listeners = new Set<() => void>();
   constructor(private w: WorldCtx) {}
@@ -35,7 +39,6 @@ export class StockMgr {
       this.prices = (s.val() as Partial<Record<StockSym, StockPrice>> | null) || {};
       // 바로 앞 가격을 기억한다 (시세 창의 등락 표시용): 새 굴림이 반영될 때마다 그 전 값. 값이 그대로여도(변동 0) 바꾼다
       for (const { sym } of STOCKS) { const a = old[sym], b = this.prices[sym]; if (a && b && settled(b) && b.sa !== a.sa) this.prev[sym] = a.v; }
-      this.settleAfter = Math.max(this.settleAfter, performance.now() + 300 + Math.random() * SETTLE_WAIT_MS);
       this.emit();
     }, () => {});
     this.unsubH = onValue(ref(db, `stock/h/${this.w.uid}`), (s) => { this.holds = (s.val() as Partial<Record<StockSym, StockHold>> | null) || {}; this.emit(); }, () => {});
@@ -60,71 +63,47 @@ export class StockMgr {
     return ats.length ? Math.max(0, Math.min(...ats) + TICK_MS - serverNow()) : 0;
   }
 
-  // 굴릴 때가 된 종목은 굴리고(at = 지금), 굴렸는데 반영이 안 된 종목은 반영한다(v = 다음 가격, sa = at). 어느 화면이 해도 결과는 같다: 규칙이 식을 본다
+  // 굴릴 때가 된 종목이 있으면 서버 도우미에 굴려 달라고 청한다 (어느 화면이 청해도 결과는 같다: 서버 도우미가 간격을 보고 제 난수로 굴린다).
+  // 옮기기 전의 방식으로 굴려 놓고 반영하지 못한 값(sa != at)이 남아 있을 때도 청한다: 서버 도우미가 반영한다
   private async tick(): Promise<void> {
     if (this.busy || !this.w.online) return;
-    const list = STOCKS.map((s) => ({ s, p: this.prices[s.sym] })).filter((x): x is { s: typeof STOCKS[number]; p: StockPrice } => !!x.p && typeof x.p.v === 'number');
+    const list = STOCKS.map((s) => this.prices[s.sym]).filter((p): p is StockPrice => !!p && typeof p.v === 'number');
     if (!list.length) return;
     const now = serverNow();
-    const pending = list.filter((x) => !settled(x.p));
-    if (pending.length) {
-      if (performance.now() < this.settleAfter) return;
-      const upd: Record<string, unknown> = {}, rec: Record<string, unknown> = {};
-      for (const { s, p } of pending) {
-        const v = stepPrice(p.v, p.at, s.sym), i = histIndex(p.at);
-        upd[`stock/p/${s.sym}/v`] = v; upd[`stock/p/${s.sym}/sa`] = p.at;
-        rec[`stock/hist/${s.sym}/${i % HIST_SLOTS}`] = { i, v };
-      }
-      this.busy = true;
-      // 그래프용 기록은 따로 쓴다: 기록 쓰기가 어떤 이유로든 거부돼도 가격 반영은 멈추지 않게
-      try { await update(ref(db), upd); void update(ref(db), rec).catch(() => {}); } catch { /* 다른 화면이 먼저 반영했다 */ } finally { this.busy = false; }
-      return;
-    }
-    const due = list.filter((x) => now >= x.p.at + TICK_MS + 300);
-    if (!due.length) { this.rollAt = 0; return; }
+    if (!list.some((p) => !settled(p) || now >= p.at + TICK_MS + 300)) { this.rollAt = 0; return; }
+    if (performance.now() < this.restUntil) return;
     if (!this.rollAt) { this.rollAt = now + Math.random() * ROLL_JITTER_MS; return; }
     if (now < this.rollAt) return;
     this.rollAt = 0;
-    const upd: Record<string, unknown> = {};
-    for (const { s } of due) upd[`stock/p/${s.sym}/at`] = serverTimestamp();
     this.busy = true;
-    try { await update(ref(db), upd); this.settleAfter = performance.now() + SETTLE_WAIT_MS; } catch { /* 다른 화면이 먼저 굴렸다 */ } finally { this.busy = false; }
+    try {
+      const r = await callServer<{ n: number }>('stockRoll');
+      if (!r.ok || !(r.n > 0)) this.restUntil = performance.now() + ROLL_BACKOFF_MS;
+    } finally { this.busy = false; }
   }
 
-  // 사기: 코인이 값 × 수량 + 수수료만큼 줄고 보유가 는다 (쓰기 한 번. 규칙이 금액을 본다). inv: 하락 상품 (값 = invPrice(가격), 보유 칸 iq·ia)
+  // 사기: 코인이 값 × 수량 + 수수료만큼 줄고 보유가 는다. inv: 하락 상품 (값 = invPrice(가격), 보유 칸 iq·ia).
+  // 내가 본 가격(v)을 같이 보낸다: 그 사이에 가격이 바뀌었으면 서버 도우미가 거래하지 않는다
   async buy(sym: StockSym, q: number, inv = false): Promise<TradeResult> {
     const p = this.prices[sym];
     if (!p || !stockOf(sym) || q < 1 || q % 1 !== 0) return 'fail';
     if (!settled(p)) return 'wait';
     if ((inv ? this.heldInv(sym) : this.held(sym)) + q > (inv ? STOCK_INV_CAP : STOCK_CAP)) return 'cap';
-    const cost = buyCost(q, inv ? invPrice(p.v) : p.v);
-    if (this.w.wallet.balance < cost) return 'coins';
-    const base = `stock/h/${this.w.uid}/${sym}`;
-    try {
-      await update(ref(db), { [`wallet/${this.w.uid}/c`]: increment(-cost), [`${base}/${inv ? 'iq' : 'q'}`]: increment(q), [`${base}/${inv ? 'ia' : 'a'}`]: increment(cost) });
-      sfx('coin');
-      return 'ok';
-    } catch { return this.prices[sym]?.v !== p.v || !settled(this.prices[sym]) ? 'changed' : 'fail'; }
+    if (this.w.wallet.balance < buyCost(q, inv ? invPrice(p.v) : p.v)) return 'coins';
+    return this.trade({ y: sym, s: 'b', n: q, i: inv ? 1 : 0, v: p.v });
   }
-  // 팔기: 보유가 줄고 코인이 값 × 수량 − 수수료만큼 는다. 지갑 규칙에 맞게 획득(e)도 같이 올린다.
-  // 실현 손익(r = 받은 돈 − 판 주식을 산 값)도 같은 쓰기에 더한다: 손익 순위에 쓰는 표시용 값이다 (규칙이 대조하지 않는다)
+  // 팔기: 보유가 줄고 코인이 값 × 수량 − 수수료만큼 는다. 실현 손익(r)도 서버 도우미가 같이 적는다 (손익 순위에 쓰는 표시용 값)
   async sell(sym: StockSym, q: number, inv = false): Promise<TradeResult> {
     const p = this.prices[sym], h = this.holds[sym];
     if (!p || !stockOf(sym) || q < 1 || q % 1 !== 0) return 'fail';
-    const have = (inv ? h?.iq : h?.q) || 0, paid = (inv ? h?.ia : h?.a) || 0;
-    if (have < q) return 'none';
+    if (((inv ? h?.iq : h?.q) || 0) < q) return 'none';
     if (!settled(p)) return 'wait';
-    const net = sellNet(q, inv ? invPrice(p.v) : p.v);
-    const left = have - q, a = left > 0 ? Math.max(0, Math.round(paid * (left / have))) : 0; // 남은 것의 산 값 (평단은 그대로)
-    const base = `stock/h/${this.w.uid}/${sym}`;
-    try {
-      await update(ref(db), {
-        [`wallet/${this.w.uid}/c`]: increment(net), [`wallet/${this.w.uid}/e`]: increment(net),
-        [`${base}/${inv ? 'iq' : 'q'}`]: increment(-q), [`${base}/${inv ? 'ia' : 'a'}`]: a, [`${base}/r`]: increment(net - (paid - a)),
-      });
-      sfx('coin');
-      return 'ok';
-    } catch { return this.prices[sym]?.v !== p.v || !settled(this.prices[sym]) ? 'changed' : 'fail'; }
+    return this.trade({ y: sym, s: 's', n: q, i: inv ? 1 : 0, v: p.v });
+  }
+  private async trade(body: Record<string, unknown>): Promise<TradeResult> {
+    const r = await callServer('stockTrade', body);
+    if (r.ok) { sfx('coin'); return 'ok'; }
+    return TRADE_CODE[r.code] ?? 'fail';
   }
   // 손익 순위 (2026-11-25): 모두의 보유를 한 번 읽어 지금 가격으로 줄 세운다 (판에서 순위를 열 때만. 구독하지 않는다)
   async ranking(): Promise<StockRankRow[]> {

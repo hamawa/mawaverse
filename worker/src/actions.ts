@@ -2,39 +2,15 @@
 // 액션을 부르기 전에 index.ts 가 로그인 증명서와 승인·이용 시간을 이미 확인했다. 여기서는 그 일 자체의 조건만 본다.
 // 새 콘텐츠의 검사는 여기에 액션으로 더한다 (보안 규칙 자리를 쓰지 않는다). 지킬 것은 worker/README.md.
 import { SERVER_TIME } from './rtdb';
-import type { Db } from './rtdb';
-import type { Who } from './gate';
-import type { Conf } from './env';
+import { duelAnswer, duelEnd, duelFish, duelOpen } from './duel';
+import { derbyBuy, derbyDraw, derbySettle } from './derby';
+import { pokerAct, pokerJoin, pokerOpen } from './poker';
+import { slotPlay } from './slots';
+import { stockRoll, stockTrade } from './stock';
+import type { Action } from './ctx';
 
-export interface Ctx {
-  uid: string;
-  who: Who;
-  /** 이 요청을 받은 서버 시각 (ms) */
-  now: number;
-  db: Db;
-  /** 화면이 보낸 값. 믿지 않는다: 쓰기 전에 모양과 범위를 확인할 것 */
-  body: Record<string, unknown>;
-  conf: Conf;
-  /** 화면의 버전 (CLIENT_VERSION). 모르면 0 */
-  clientVersion: number;
-}
-
-/** 조건에 안 맞아 거절할 때 던진다. code 는 화면이 안내 글을 고르는 데 쓴다 */
-export class ActionError extends Error {
-  code: string;
-  status: number;
-  constructor(code: string, status = 400) {
-    super(code);
-    this.code = code;
-    this.status = status;
-  }
-}
-
-export interface Action {
-  /** 관리자만 부를 수 있다 */
-  admin?: boolean;
-  run(c: Ctx): Promise<Record<string, unknown>>;
-}
+export { ActionError } from './ctx';
+export type { Action, Ctx } from './ctx';
 
 /** 연결 확인용 기록을 두는 곳. 규칙에 없는 경로라 화면은 읽지도 쓰지도 못한다 */
 export const SELFTEST_PATH = 'ops/worker/selftest';
@@ -60,4 +36,22 @@ export const ACTIONS: Record<string, Action> = {
       return { n, ms: { cas: t1 - t0, update: Date.now() - t1 } };
     },
   },
+  // 슬롯 방의 즉석 게임(슬롯·홀짝) 한 판. 설명은 slots.ts
+  slotPlay,
+  // 1:1 내기(주사위 대결·낚시 내기): 신청 · 수락/거절 · 낚시 기록 · 마무리. 설명은 duel.ts
+  duelOpen,
+  duelAnswer,
+  duelFish,
+  duelEnd,
+  // 거래소: 가격 굴리기 · 사고팔기. 설명은 stock.ts
+  stockRoll,
+  stockTrade,
+  // 인디언 포커: 판 열기 · 참가 · 판에서 하는 일(취소·다이·콜·레이즈·시간 초과). 설명은 poker.ts
+  pokerOpen,
+  pokerJoin,
+  pokerAct,
+  // 경마공원: 마권 사기 · 결과 뽑기 · 환급. 설명은 derby.ts
+  derbyBuy,
+  derbyDraw,
+  derbySettle,
 };

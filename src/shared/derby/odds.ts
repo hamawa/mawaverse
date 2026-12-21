@@ -37,18 +37,26 @@ export interface DerbyTable {
 
 const tables = new Map<number, DerbyTable>();
 
-// 프로필 p 의 착순표 (처음 부를 때 만들고 기억해 둔다)
-export function derbyTable(p: number): DerbyTable {
-  const hit = tables.get(p);
-  if (hit) return hit;
+// 상위 4착 조합의 차례: a·b·c·d 가 서로 다른 1,680가지 (착순표와 자료 묶음이 이 차례를 같이 쓴다)
+const PERMS: (readonly [number, number, number, number])[] = [];
+for (let a = 0; a < 8; a++) for (let b = 0; b < 8; b++) for (let c = 0; c < 8; c++) for (let d = 0; d < 8; d++) {
+  if (a === b || a === c || a === d || b === c || b === d || c === d) continue;
+  PERMS.push([a, b, c, d]);
+}
+export const DERBY_PERMS = PERMS.length;
+
+// 미리 계산해 둔 칸 수 (derby/pack.ts. 서버 도우미가 쓴다: 그 자리에서 계산하면 요청 하나의 계산 시간 한도를 넘는다). 없으면 아래 식으로 계산한다
+let packedCounts: readonly string[] | null = null;
+export function useDerbyTables(tb: readonly string[] | null): void { packedCounts = tb; tables.clear(); }
+
+// 프로필 p 에서 조합마다의 칸 수 (PERMS 차례, 합 1만): Harville 확률을 최대 잔여법으로 나누고 쌍승 조합이 모두 한 칸 이상이게 고친다
+function harvilleCounts(p: number): number[] {
   const w = DERBY_PROFILES[p].w;
-  const list: { a: number; b: number; c: number; d: number; x: number; n: number }[] = [];
-  for (let a = 0; a < 8; a++) for (let b = 0; b < 8; b++) for (let c = 0; c < 8; c++) for (let d = 0; d < 8; d++) {
-    if (a === b || a === c || a === d || b === c || b === d || c === d) continue;
+  const list = PERMS.map(([a, b, c, d]) => {
     const pr = w[a] * (w[b] / (1 - w[a])) * (w[c] / (1 - w[a] - w[b])) * (w[d] / (1 - w[a] - w[b] - w[c]));
     const x = pr * DERBY_TABLE_SIZE;
-    list.push({ a, b, c, d, x, n: Math.floor(x) });
-  }
+    return { a, b, c, d, x, n: Math.floor(x) };
+  });
   // 최대 잔여법: 남는 칸을 소수 부분이 큰 순서로 (같으면 앞 조합)
   let left = DERBY_TABLE_SIZE - list.reduce((s, t) => s + t.n, 0);
   const byFrac = list.map((t, i) => i).sort((i, j) => (list[j].x - list[j].n) - (list[i].x - list[i].n) || i - j);
@@ -61,27 +69,67 @@ export function derbyTable(p: number): DerbyTable {
     same.reduce((m, t) => (t.x > m.x ? t : m)).n++;
     list.reduce((m, t) => (t.n > m.n ? t : m)).n--;
   }
-  const tbl: DerbyTable = {
-    entries: [], tuples: [],
+  return list.map((t) => t.n);
+}
+// 칸 수 ↔ 글자 (조합마다 36진수 두 자리)
+export function packDerbyCounts(counts: readonly number[]): string { return counts.map((n) => n.toString(36).padStart(2, '0')).join(''); }
+const DIGIT36 = (ch: number): number => (ch <= 57 ? ch - 48 : ch - 87); // '0'~'9' · 'a'~'z'
+export function derbyTableCounts(p: number): number[] {
+  const s = packedCounts?.[p];
+  if (typeof s !== 'string') return harvilleCounts(p);
+  if (s.length !== DERBY_PERMS * 2) throw new Error('derby: 착순표 자료의 길이가 맞지 않습니다');
+  const out: number[] = new Array(DERBY_PERMS);
+  for (let i = 0; i < DERBY_PERMS; i++) out[i] = DIGIT36(s.charCodeAt(i * 2)) * 36 + DIGIT36(s.charCodeAt(i * 2 + 1));
+  return out;
+}
+
+// 프로필 p 의 착순표 (처음 부를 때 만들고 기억해 둔다).
+// 서버 도우미에서는 요청 하나의 계산 시간에 들어가므로 단순한 반복문으로 적는다 (구조 분해·for…of 는 처음 도는 코드에서 몇 배 느리다)
+export function derbyTable(p: number): DerbyTable {
+  const hit = tables.get(p);
+  if (hit) return hit;
+  const counts = derbyTableCounts(p);
+  const tbl = {
+    tuples: [],
     W: Array(8).fill(0), P: Array(8).fill(0), Q: Array(64).fill(0), E: Array(64).fill(0), R: Array(64).fill(0),
-  };
-  for (const t of list) {
-    if (!t.n) continue;
-    tbl.tuples.push({ a: t.a, b: t.b, c: t.c, d: t.d, n: t.n });
-    const key = `${t.a}${t.b}${t.c}${t.d}`;
-    for (let i = 0; i < t.n; i++) tbl.entries.push(key);
-    tbl.W[t.a] += t.n;
-    tbl.P[t.a] += t.n; tbl.P[t.b] += t.n; tbl.P[t.c] += t.n;
-    tbl.E[t.a * 8 + t.b] += t.n;
-    tbl.Q[Math.min(t.a, t.b) * 8 + Math.max(t.a, t.b)] += t.n;
-    for (const [x, y] of [[t.a, t.b], [t.a, t.c], [t.b, t.c]]) tbl.R[Math.min(x, y) * 8 + Math.max(x, y)] += t.n;
+  } as unknown as DerbyTable;
+  // 1만 칸은 처음 읽을 때 편다 (배당만 계산하는 길·칸 하나만 읽는 길(derbyBaseEntry)은 펴지 않는다)
+  let entries: string[] | null = null;
+  Object.defineProperty(tbl, 'entries', {
+    enumerable: true,
+    get(): string[] {
+      if (!entries) {
+        entries = [];
+        for (const t of tbl.tuples) { const key = `${t.a}${t.b}${t.c}${t.d}`; for (let i = 0; i < t.n; i++) entries.push(key); }
+      }
+      return entries;
+    },
+  });
+  const pair = (x: number, y: number): number => (x < y ? x * 8 + y : y * 8 + x);
+  for (let i = 0; i < DERBY_PERMS; i++) {
+    const n = counts[i];
+    if (!n) continue;
+    const q = PERMS[i], a = q[0], b = q[1], c = q[2], d = q[3];
+    tbl.tuples.push({ a, b, c, d, n });
+    tbl.W[a] += n;
+    tbl.P[a] += n; tbl.P[b] += n; tbl.P[c] += n;
+    tbl.E[a * 8 + b] += n;
+    tbl.Q[pair(a, b)] += n;
+    tbl.R[pair(a, b)] += n; tbl.R[pair(a, c)] += n; tbl.R[pair(b, c)] += n;
   }
   tables.set(p, tbl);
   return tbl;
 }
 
-// 기본 착순표 칸 (p, i) → 상위 4착 순위 글자 'abcd'
-export function derbyBaseEntry(p: number, i: number): string { return derbyTable(p).entries[i]; }
+// 기본 착순표 칸 (p, i) → 상위 4착 순위 글자 'abcd' (1만 칸을 펴지 않고 조합의 칸 수를 차례로 세어 찾는다. 값은 entries[i] 와 같다)
+export function derbyBaseEntry(p: number, i: number): string {
+  let left = i;
+  if (Number.isInteger(i) && i >= 0) for (const t of derbyTable(p).tuples) {
+    if (left < t.n) return `${t.a}${t.b}${t.c}${t.d}`;
+    left -= t.n;
+  }
+  return undefined as unknown as string; // 범위 밖 (entries[i] 와 같게)
+}
 
 // 정수 나눗셈 (부동소수 오차 없이)
 export function idiv(num: number, den: number): number {

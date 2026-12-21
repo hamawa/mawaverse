@@ -1,28 +1,26 @@
 // 1:1 내기 (2026-11-12): 주사위 대결. 캐릭터 메뉴에서 신청 → 상대가 수락 → 높은 쪽이 판돈을 가져간다.
-// 서버 코드가 없어 이렇게 한다 (경마·슬롯과 같은 생각):
-//  ① 신청: 신청한 사람이 duel/{id} 를 만들며 같은 쓰기에서 판돈을 낸다 (지갑 b='duel', dl=id). 상대에게는 duelInv/{상대 uid} 로 알린다
-//  ② 수락: 상대가 같은 쓰기에서 판돈을 내고 duel/{id}/acc = 서버 시각을 적는다 (규칙이 == now 강제). 결과는 이 시각을 섞은 값으로 정해진다:
-//     수락하는 쪽도 서버 시각을 ms 단위로 맞출 수 없어 고를 수 없다
-//  ③ 정산: 이긴 사람이 판돈 합계에서 수수료를 뺀 돈을 받으며 duel/{id}/paid 를 적는다 (지갑 dc=id. 규칙이 승자와 금액을 대조)
-//  ④ 수락하지 않으면(거절·시간 초과) 신청한 사람이 낸 돈을 돌려받는다
-// 주사위 눈은 보여 주기용이다: 승패는 섞은 값의 홀짝으로 정확히 반반이고, 눈은 이긴 쪽이 더 크게 나오도록 그 값에서 고른다 (비기는 판이 없다).
-// 아래 숫자는 tools/gen-rules.cjs 와 database.rules.json(duel)에 같은 값으로 들어 있다 (tests/duel.test.mjs 가 대조).
+// 2026-12-21 부터 판돈·수락·정산은 서버 도우미가 한다 (worker/src/duel.ts). 화면은 duel/{id}·duelInv/{내 uid} 를 읽기만 한다:
+//  ① 신청: 서버 도우미가 신청한 사람의 판돈을 빼고 duel/{id} 와 초대 duelInv/{상대} 를 만든다
+//  ② 수락: 서버 도우미가 상대의 판돈을 빼고 수락 시각 acc 를 적는다. 주사위는 그 자리에서 서버의 난수 r 로 승패를 정해 이긴 쪽에 준다(paid)
+//  ③ 거절·시간 초과: 신청한 사람에게 돌려준다(paid)
+// 주사위 눈은 보여 주기용이다: 승패는 r 을 섞은 값의 홀짝으로 정확히 반반이고, 눈은 이긴 쪽이 더 크게 나오도록 그 값에서 고른다 (비기는 판이 없다).
+// 아래 숫자는 화면과 서버 도우미가 같이 쓴다 (규칙에는 이제 없다).
 import { slotHash } from './slots';
 
 export const DUEL_MIN = 100;
 export const DUEL_STEP = 100;
 export const DUEL_ACCEPT_MS = 20000;       // 수락을 기다리는 시간 (화면)
-export const DUEL_ACCEPT_GRACE_MS = 5000;  // 규칙은 이만큼 더 받아 준다 (통신 지연으로 정상 수락이 거부되지 않게)
+export const DUEL_ACCEPT_GRACE_MS = 5000;  // 서버 도우미는 이만큼 더 받아 준다 (통신 지연으로 정상 수락이 거부되지 않게)
 export const DUEL_FEE_DEFAULT = 5;         // 수수료 % (config/duelFee 로 관리자가 조정. 판돈 합계에서 떼고 없앤다)
-export const DUEL_KEEP_MS = 86400000;      // 끝난 내기는 하루 뒤 아무나 지울 수 있다
+export const DUEL_KEEP_MS = 86400000;      // 끝난 내기는 하루 뒤 서버 도우미의 예약 실행이 지운다
 
 // 낚시 내기 (2026-11-12): 수락한 뒤 5분 동안 각자 잡은 물고기 중 가장 큰 것의 크기(fa·fb)를 겨룬다. 크기는 각자 화면이 적는다(낚시와 같은 신뢰 수준이라 판돈 한도를 낮게 뒀다).
 //  시간이 끝나면(수락 + 5분 + 여유) 큰 쪽이 정산하고, 같으면(둘 다 못 잡은 경우 포함) 각자 낸 돈을 돌려받는다
 export const DUEL_FISH_MS = 300000;
-export const DUEL_FISH_GRACE_MS = 5000;    // 마지막 순간에 잡은 것을 적을 여유. 규칙은 이 시간이 지난 뒤에야 정산을 받는다
+export const DUEL_FISH_GRACE_MS = 5000;    // 마지막 순간에 잡은 것을 적을 여유. 서버 도우미는 이 시간이 지난 뒤에야 마무리한다
 export const DUEL_FISH_MAX = 5000;         // 낚시 내기 판돈 한도
 export type DuelKind = 'dice' | 'fish';
-export interface Duel { a: string; b: string; an: string; bn: string; k: DuelKind; s: number; o: number; acc?: number; no?: boolean; paid?: boolean; fa?: number; fb?: number; ra?: boolean; rb?: boolean }
+export interface Duel { a: string; b: string; an: string; bn: string; k: DuelKind; s: number; o: number; acc?: number; r?: number; no?: boolean; paid?: boolean; fa?: number; fb?: number; ra?: boolean; rb?: boolean }
 export const fishDuelClosed = (d: { acc?: number }, now: number): boolean => typeof d.acc === 'number' && now > d.acc + DUEL_FISH_MS + DUEL_FISH_GRACE_MS;
 export const fishDuelWinner = (d: { fa?: number; fb?: number }): 'a' | 'b' | 'tie' => { const fa = d.fa || 0, fb = d.fb || 0; return fa > fb ? 'a' : fb > fa ? 'b' : 'tie'; };
 export const duelMaxStake = (kind: DuelKind, betMax: number): number => (kind === 'fish' ? Math.min(DUEL_FISH_MAX, betMax) : betMax);

@@ -123,13 +123,13 @@ export interface DerbyLiveSeam {
   close?(): void;                          // 구독을 모두 거둔다
 }
 
-// ---- 발매 연결 (2026-11-24, SPEC "경마공원 · 마권 구매 · 결과 추첨과 공개 · 데이터와 규칙") ----
-// 읽기와 추첨·공개 순서만 여기서 정하고, 쓰기는 WalletMgr 가 한다 (구매 buyDerby · 추첨 drawDerby · 공개 revealDerby · 환급 settleDerby. 규칙은 tools/gen-rules.cjs derbyBlocks).
-// 발매 여부는 서버 시각의 경주표(config/raceHours · 공휴일 · 차단 설정)와 숨은 결과표가 덮은 범위(race/cover)로 정한다. 승인·하트비트는 없다.
-// 구독 (공원에 있는 동안만): race/cover (결과표를 올릴 때만 바뀜) · race/x/{지금 경주} (경주마다 추첨 한 번 + 공개 한 번). 경주가 바뀌면 옮겨 건다.
+// ---- 발매 연결 (2026-11-24, SPEC "경마공원 · 마권 구매 · 결과 · 데이터") ----
+// 읽기와 결과를 청하는 때만 여기서 정하고, 구매·결과·환급은 WalletMgr 를 거쳐 서버 도우미가 한다 (buyDerby · revealDerby · settleDerby → worker/src/derby.ts. 2026-12-21).
+// 발매 여부는 서버 시각의 경주표(config/raceHours · 공휴일 · 차단 설정)로 정한다. 결과는 마감 뒤에 서버 도우미가 뽑으므로 미리 올려 둘 결과표가 없다
+// (2026-12-21 까지는 관리자가 올린 숨은 결과표가 덮은 범위 race/cover 도 같이 봤다).
+// 구독 (공원에 있는 동안만): race/x/{지금 경주} (경주마다 결과 한 번). 경주가 바뀌면 옮겨 건다.
 //  이번 방문에 마권을 산 지난 경주는 환급을 받을 때까지 race/x/{n} 만 남긴다.
-// 추첨·공개: 마감 뒤(경주마다 다른 0~1.5초 늦게) 결과가 없으면 추첨을 쓰고, 내 추첨이 받아들여졌으면 바로 공개한다.
-//  다른 사람이 추첨했으면 그 사람이 공개할 시간(REVEAL_WAIT_MS)을 기다렸다가, 그때도 없으면 내가 공개한다.
+// 결과: 마감 뒤(화면마다 다른 0~1.5초 늦게) 결과가 없으면 서버 도우미에 청한다. 처음 청한 요청이 뽑고, 모두가 구독으로 같은 결과를 받는다.
 // 내 마권·장부(race/t/{n}/{uid} · race/u/{uid}/{n})는 살 때 · 결과가 났을 때 · 다른 탭이 샀을 때(지갑 kd·kb 가 바뀜)만 한 번씩 읽는다.
 export interface DerbyLiveWallet {
   derbySpent(n: number): number;
@@ -160,12 +160,8 @@ const DRAW_JITTER_MS = 1500;           // 마감 뒤 추첨을 늦추는 폭 (�
 const SETTLE_RETRY_MS = 15000;         // 환급이 덜 끝났으면 이만큼 뒤에 다시 해 본다
 type LiveTicket = { t: DerbyBetType; s1: string; s2?: string; a: number; od: number };
 interface LiveMine { tk: Record<string, LiveTicket>; paid: Record<string, true>; s: number; c: number }
-type Cover = { s: number; e: number };
 const isRec = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object';
 const rankCh = (v: unknown): v is string => typeof v === 'string' && /^[0-7]$/.test(v);
-export function parseCover(v: unknown): Cover | null {
-  return isRec(v) && Number.isInteger(v.s) && Number.isInteger(v.e) ? { s: v.s as number, e: v.e as number } : null;
-}
 function parseTickets(v: unknown): Record<string, LiveTicket> {
   const out: Record<string, LiveTicket> = {};
   if (!isRec(v)) return out;
@@ -195,12 +191,12 @@ const BUY_ERR: Record<Extract<DerbyBuyResult, { ok: false }>['why'], string> = {
   full: `이 경주에는 더 살 수 없어요 (최대 ${DERBY_TICKETS_PER_RACE}장).`,
   closed: '발매가 마감됐어요.',
   denied: '발매가 잠시 멈췄거나 지금 자리에서는 살 수 없어요.',
+  lost: '응답을 받지 못했어요. 내 마권 탭에서 샀는지 확인해 주세요.',
 };
 const koCoins = (v: number) => v.toLocaleString('ko-KR');
 
 export class DerbyLive implements DerbyLiveSeam {
   private cur: number | null = null;
-  private cover: Cover | null | undefined = undefined;   // 없음 = 아직 모름, null = 결과표 없음
   private results = new Map<number, DerbyDraw | null>(); // 없음 = 아직 모름, null = 추첨 전
   private seenAt = new Map<number, number>();              // 결과를 처음 본 주기 안 시각 (쇼가 대열 → 결과 경로를 이어 붙이는 기준)
   private shows = new Map<number, ShowResult | null>();
@@ -231,7 +227,6 @@ export class DerbyLive implements DerbyLiveSeam {
       const prev = this.cur;
       this.cur = cur;
       this.walletOff ??= this.d.wallet.listen(() => this.walletChanged());
-      this.watch('race/cover', (v) => { this.cover = parseCover(v); this.emit(); });
       if (prev !== null && !this.unsettled(prev)) this.forget(prev);
       this.watch(`race/x/${cur}`, (v) => this.onResult(cur, v));
       for (const n of new Set([...this.results.keys(), ...this.mine.keys()])) if (n < cur && !this.unsettled(n)) this.forget(n);
@@ -259,7 +254,6 @@ export class DerbyLive implements DerbyLiveSeam {
     this.results.delete(n); this.seenAt.delete(n); this.shows.delete(n); this.mine.delete(n); this.retryAt.delete(n); this.fails.delete(n); this.settleAt.delete(n);
   }
   private stuck(n: number): boolean { return (this.fails.get(n) ?? 0) >= REVEAL_MAX_TRIES; }
-  private covered(n: number): boolean { return !!this.cover && this.cover.s <= n && n < this.cover.e; }
   // 결승(4:40)이 지났나. 공개값은 마감 1~2초 뒤에 온다(쇼가 그 착순대로 달리게 하려고 일찍 받는다). 하지만 판의 '결과 확정'·착순·적중 표시와 환급은
   //  결승 뒤에 한다: 말이 달리는 40초 동안 결과와 적중금이 먼저 보이지 않게 (2026-11-24, 검토 반영)
   private finished(n: number, now = this.d.now()): boolean { return now >= cycleStart(n) + DERBY_FINISH_MS; }
@@ -281,7 +275,7 @@ export class DerbyLive implements DerbyLiveSeam {
         continue;
       }
       if (this.drawing.has(n) || this.stuck(n) || now < (this.retryAt.get(n) ?? 0) || now < cycleStart(n) + DERBY_SALE_MS + this.jitter) continue;
-      if (!this.covered(n) || (n === cur ? !raceScheduled(n, this.d.hours(), this.d.env()) && !this.holds(n) : !this.unsettled(n))) continue;
+      if (n === cur ? !raceScheduled(n, this.d.hours(), this.d.env()) && !this.holds(n) : !this.unsettled(n)) continue;
       if (x && now - x.at < REVEAL_WAIT_MS) continue; // 추첨한 사람이 공개하는 중
       this.drawing.add(n);
       const run = async () => (x || await this.d.wallet.drawDerby(n) ? this.d.wallet.revealDerby(n) : null);
@@ -362,18 +356,16 @@ export class DerbyLive implements DerbyLiveSeam {
     return this.shows.get(n) ?? null;
   }
 
-  // 발매 상태: 경주표(운영 시간)와 결과표 범위로 발매 여부를, 마감 뒤에는 추첨·공개 칸으로 결과 여부를 정한다. authEpoch = 그 경주의 시작 시각
+  // 발매 상태: 경주표(운영 시간)로 발매 여부를, 마감 뒤에는 결과 칸으로 결과 여부를 정한다. authEpoch = 그 경주의 시작 시각
   sale(n: number): DerbyLiveSale | null {
     const now = this.d.now(), cur = raceNo(now), hours = this.d.hours(), env = this.d.env();
     const close = cycleStart(n) + DERBY_SALE_MS, epoch = cycleStart(n);
     const off = (status: DerbyRaceStatus, statusLabel: string): DerbyLiveSale => ({ status, statusLabel, sellable: false, authEpoch: epoch, closesInMs: 0 });
     const scheduled = raceScheduled(n, hours, env);
     if (n > cur) return off('nosale', scheduled ? `발매 전 · ${raceTimeLabel(n, now)} 발매 시작` : derbyStatusText(now, hours, env));
-    if (this.cover === undefined) return off('nosale', '발매 정보를 확인하는 중');
-    const sold = scheduled && this.covered(n);
+    const sold = scheduled;
     if (now < close) {
       if (!scheduled) return off('nosale', derbyStatusText(now, hours, env));
-      if (!sold) return off('nosale', '발매하지 않는 경주');
       return { status: 'selling', statusLabel: '발매 중', sellable: true, authEpoch: epoch, closesInMs: close - now, closesAt: close };
     }
     if (this.shownRes(n)) return off('done', '결과 확정'); // 결승 전에는 공개값이 있어도 아래의 '경주 중'

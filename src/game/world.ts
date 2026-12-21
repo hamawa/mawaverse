@@ -210,6 +210,8 @@ export class World implements WorldCtx {
   private tvAsk = false; // 방금 켰다: 나오는 노래가 없으면 한 번 알려 준다 (구독한 뒤 첫 값을 받아야 알 수 있다)
   private rouletteUnsub: (() => void) | null = null;
   private lastCoinText = '';
+  // 붙잡아 둔 코인 표시 (슬롯이 도는 동안: 그림이 멈추기 전에 결과가 코인으로 먼저 보이지 않게). 풀리지 않는 일이 없게 기한을 둔다
+  private coinHold: { text: string; until: number } | null = null;
   hud!: Hud;
   private stopped = false;
   private lastTickAt = 0;   // 마지막으로 화면을 갱신한 시각 (뒤쪽 탭에서는 멈춘다)
@@ -1153,7 +1155,7 @@ export class World implements WorldCtx {
     });
     this.raceHoursUnsub = onValue(ref(db, 'config/raceHours'), (s) => { this.raceHoursLive = normalizeRaceHours(s.val()); d.changed(); }, () => {});
     this.raceCapUnsub = onValue(ref(db, `config/raceMax/${where}`), (s) => { this.raceCapLive = { v: s.val() }; d.changed(); }, () => {});
-    // 발매 연결: 결과표 범위와 지금 경주의 추첨·공개 칸만 구독하고, 구매·추첨·공개·환급은 지갑(buyDerby · drawDerby · revealDerby · settleDerby)으로 (derbyview.ts DerbyLive 머리말)
+    // 발매 연결: 지금 경주의 결과 칸만 구독하고, 구매·결과 청하기·환급 청하기는 지갑(buyDerby · revealDerby · settleDerby: 서버 도우미를 부른다)으로 (derbyview.ts DerbyLive 머리말)
     d.attachLive(new DerbyLive({
       where, uid: this.uid, now, hours, env, cap,
       watch: (path, cb) => onValue(ref(db, path), (s) => cb(s.val()), () => {}),
@@ -2182,7 +2184,15 @@ export class World implements WorldCtx {
       },
     });
   }
+  // 위쪽 코인 표시를 지금 글자로 붙잡아 두거나(on) 푼다. 붙잡은 동안에는 지갑이 바뀌어도 표시가 그대로다 (가장 길게 15초)
+  holdCoins(on: boolean): void {
+    if (on) { this.coinHold = null; this.coinHold = { text: this.coinText(), until: performance.now() + 15000 }; return; }
+    if (!this.coinHold) return;
+    this.coinHold = null;
+    const t = this.coinText(); this.lastCoinText = t; this.hud.setCoins(t);
+  }
   private coinText(): string {
+    if (this.coinHold) { if (performance.now() < this.coinHold.until) return this.coinHold.text; this.coinHold = null; }
     const a = this.contest.active();
     // 금광에 있는 동안은 금덩이 개수도 같이 보인다
     return fmtCoins(this.wallet.balance) + (this.mapId === GOLD_MINE_MAP_ID ? ` · ${fmtGold(this.wallet.gold)}` : '') + (this.wallet.autoReelActive() ? ` · 🤖 ${this.wallet.autoReelLeftText()}` : '') + (this.wallet.autoBugActive() ? ` · 🥅 ${this.wallet.autoBugLeftText()}` : '') + (a ? ` · 🏁 ${fmtLeft(a.end - serverNow())}` : '');

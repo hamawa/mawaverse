@@ -1,8 +1,11 @@
 // 정해진 시각에 도는 일 (5분마다: wrangler.jsonc 의 triggers).
 //   1) 가입 신청 알림 (signup.ts). 디스코드 웹후크 주소가 없으면 건너뛴다.
-//   2) 돌았다는 표시를 ops/worker/cron 에 적는다 (언제 · 걸린 시간 · 결과). 예약 실행이 살아 있는지 여기서 본다.
+//   2) 화면이 마무리하지 못한 일의 뒤처리: 끝나지 않은 1:1 내기 (duel.ts sweepDuels) · 멈춘 포커 판 (poker.ts sweepPoker)
+//   3) 돌았다는 표시를 ops/worker/cron 에 적는다 (언제 · 걸린 시간 · 결과). 예약 실행이 살아 있는지 여기서 본다.
 // 기록(콘솔)에는 건수와 우리가 만든 오류 글만 찍는다.
+import { sweepDuels } from './duel';
 import { confOf, reach } from './env';
+import { sweepPoker } from './poker';
 import type { Conf, Env, Fetcher } from './env';
 import { SERVER_TIME } from './rtdb';
 import { run } from './signup';
@@ -34,7 +37,7 @@ function discordSender(webhook: string, fetcher: Fetcher) {
   };
 }
 
-export type CronResult = { signup: 'off' | 'none' | 'sent' | 'fail' };
+export type CronResult = { signup: 'off' | 'none' | 'sent' | 'fail'; sweep: 'ok' | 'fail' };
 
 export async function cron(env: Env, deps: Deps): Promise<CronResult> {
   const t0 = Date.now();
@@ -57,10 +60,20 @@ export async function cron(env: Env, deps: Deps): Promise<CronResult> {
       err = e;
     }
   }
-  await db.put(CRON_PATH, { t: SERVER_TIME, ms: Date.now() - t0, r: signup });
+  // 뒤처리는 가입 알림이 실패해도 한다 (서로 무관한 일이다)
+  let sweep: CronResult['sweep'] = 'ok';
+  for (const work of [sweepDuels, sweepPoker]) {
+    try {
+      await work(db, deps.now);
+    } catch (e) {
+      sweep = 'fail';
+      err = err || e;
+    }
+  }
+  await db.put(CRON_PATH, { t: SERVER_TIME, ms: Date.now() - t0, r: signup, w: sweep });
   if (err) {
     console.error(safeMessage(err));
     throw new Error(safeMessage(err));
   }
-  return { signup };
+  return { signup, sweep };
 }

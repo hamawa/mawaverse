@@ -280,17 +280,12 @@ const liveRig = (over = {}) => {
 };
 const gateOfRank = (n, r) => D.derbyCard(n).runners.find((x) => x.rank === Number(r)).gate;
 const rankOfGate = (n, g) => D.derbyCard(n).runners.find((x) => x.gate === g).rank;
-const COVER = { s: N - 5, e: N + 5, v: 'x' };
 const revealed = (n, digits, at) => ({ at, o: D.derbySecretEntry(n, digits), ...D.derbyResolve(n, digits).res });
 
-test('발매 연결: 경주표·결과표 범위로 발매 중 → 마감 → 집계 중 → 추첨 → 확정. 구독은 결과표 범위와 지금 경주의 추첨·공개 칸뿐', () => {
+test('발매 연결: 경주표로 발매 중 → 마감 → 집계 중 → 확정. 구독은 지금 경주의 결과 칸뿐', () => {
   const { st, live, fire } = liveRig();
   live.tick(st.now);
-  assert.deepEqual([...st.watch.keys()].sort(), ['race/cover', `race/x/${N}`]);
-  assert.equal(live.sale(N).statusLabel, '발매 정보를 확인하는 중');
-  fire('race/cover', null);
-  assert.deepEqual([live.sale(N).status, live.sale(N).statusLabel, live.sale(N).sellable], ['nosale', '발매하지 않는 경주', false]);
-  fire('race/cover', COVER);
+  assert.deepEqual([...st.watch.keys()].sort(), [`race/x/${N}`]); // 미리 올려 둔 결과표가 없으니 그 범위(race/cover)도 보지 않는다
   assert.deepEqual(live.sale(N), { status: 'selling', statusLabel: '발매 중', sellable: true, authEpoch: T0, closesInMs: D.DERBY_SALE_MS - 10000, closesAt: CLOSE }); // closesAt: 창이 마감 시계를 매 프레임 그리는 기준
   assert.equal(live.sale(N + 1).status, 'nosale');
   st.now = CLOSE + 1000;
@@ -310,32 +305,18 @@ test('발매 연결: 경주표·결과표 범위로 발매 중 → 마감 → �
   assert.equal(st.settles.length, 0); // 마권이 없으면 환급 쓰기를 하지 않는다
   st.now = T0 + D.DERBY_CYCLE_MS + 1000;
   live.tick(st.now);
-  assert.deepEqual([...st.watch.keys()].sort(), ['race/cover', `race/x/${N + 1}`]);
+  assert.deepEqual([...st.watch.keys()].sort(), [`race/x/${N + 1}`]);
   live.close();
   assert.equal(st.watch.size, 0);
   assert.equal(st.walletCbs.size, 0);
 });
 
-test('발매 연결: 결과표 범위 밖이거나 운영 시간 밖인 경주는 팔지 않는다', () => {
-  const { st, live, fire } = liveRig();
-  live.tick(st.now);
-  fire('race/cover', { s: N + 1, e: N + 9 });
-  assert.deepEqual([live.sale(N).status, live.sale(N).statusLabel], ['nosale', '발매하지 않는 경주']);
+test('발매 연결: 운영 시간 밖인 경주는 팔지 않는다', () => {
   const closed = liveRig({ hours: () => ({ on: false, d: HOURS.d }) });
   closed.live.tick(closed.st.now);
-  closed.fire('race/cover', COVER);
   assert.equal(closed.live.sale(N).sellable, false);
   closed.st.now = CLOSE + 5000;
   assert.deepEqual([closed.live.sale(N).status, closed.live.sale(N).statusLabel], ['nosale', '발매하지 않은 경주']);
-});
-
-test('발매 연결: 결과표 범위는 s 이상 e 미만 (s · e−1 은 발매, s−1 · e 는 아님)', () => {
-  for (const [cover, sold] of [[{ s: N, e: N + 3 }, true], [{ s: N - 3, e: N + 1 }, true], [{ s: N + 1, e: N + 4 }, false], [{ s: N - 3, e: N }, false]]) {
-    const { st, live, fire } = liveRig();
-    live.tick(st.now);
-    fire('race/cover', cover);
-    assert.equal(live.sale(N).sellable, sold, JSON.stringify(cover));
-  }
 });
 
 test('추첨·공개: 공개가 안 되면(숨은 칸 없음) 간격을 늘려 가며 정해진 횟수만 해 보고 멈춘 뒤 판에 알린다', async () => {
@@ -344,7 +325,6 @@ test('추첨·공개: 공개가 안 되면(숨은 칸 없음) 간격을 늘려 �
   st.data[`race/u/${U}/${N}`] = { i: true, s: 100, c: 1 };
   st.next = 1; st.spent = 100;
   live.tick(st.now);
-  fire('race/cover', COVER);
   fire(`race/x/${N}`, null);
   await flush();
   const at = [];
@@ -380,7 +360,6 @@ test('쇼 결과: 1·2·3착과 일어난 일은 공개값을 따른다 (지금 
 test('추첨·공개: 마감 뒤 결과가 없으면 추첨하고, 내 추첨이 받아들여졌으면 바로 공개한다. 다른 사람이 추첨했으면 기다렸다가 공개한다', async () => {
   const { st, live, fire, flush } = liveRig();
   live.tick(st.now);
-  fire('race/cover', COVER);
   fire(`race/x/${N}`, null);
   st.now = CLOSE - 1;
   live.tick(st.now);
@@ -394,7 +373,6 @@ test('추첨·공개: 마감 뒤 결과가 없으면 추첨하고, 내 추첨이
 
   const o = liveRig();
   o.live.tick(o.st.now);
-  o.fire('race/cover', COVER);
   o.fire(`race/x/${N}`, { at: CLOSE + 200 });
   o.st.now = CLOSE + 2000;
   o.live.tick(o.st.now);
@@ -408,28 +386,25 @@ test('추첨·공개: 마감 뒤 결과가 없으면 추첨하고, 내 추첨이
   const lost = liveRig();
   lost.st.drawWins = false;
   lost.live.tick(lost.st.now);
-  lost.fire('race/cover', COVER);
   lost.fire(`race/x/${N}`, null);
   lost.st.now = CLOSE + 1500;
   lost.live.tick(lost.st.now);
   await lost.flush(); await lost.flush();
   assert.deepEqual([lost.st.draws, lost.st.reveals], [[N], []], '추첨을 놓치면 공개하지 않고 기다린다');
 
-  const out = liveRig();
+  const out = liveRig({ hours: () => ({ on: false, d: HOURS.d }) });
   out.live.tick(out.st.now);
-  out.fire('race/cover', { s: N + 1, e: N + 9 });
   out.fire(`race/x/${N}`, null);
   out.st.now = CLOSE + 5000;
   out.live.tick(out.st.now);
   await out.flush();
-  assert.deepEqual(out.st.draws, [], '결과표가 없는 경주는 추첨하지 않는다');
+  assert.deepEqual(out.st.draws, [], '열리지 않은 경주(운영 시간 밖)는 결과를 청하지 않는다');
 });
 
 test('발매 연결 구매: 마번 → 인기 순위, 경주 확인, 장마다 결과와 사유, 산 뒤 내 마권을 한 번 읽는다', async () => {
   const { st, live, fire } = liveRig();
   st.buyResult = (lines) => lines.map((_, i) => (i === 0 ? { ok: true, n: N, nn: '00', a: 100, od: 31 } : { ok: false, why: 'cap' }));
   live.tick(st.now);
-  fire('race/cover', COVER);
   const tickets = [
     { lineId: 'd1#1', key: 'W:3', kind: 'W', legs: [3], stake: 100 },
     { lineId: 'd1#2', key: 'Q:2-5', kind: 'Q', legs: [5, 2], stake: 200 },
@@ -460,7 +435,6 @@ test('발매 연결 환급: 결과가 공개돼도 결승 전에는 판에 보�
   st.data[`race/u/${U}/${N}`] = { i: true, s: 200, c: 2 };
   st.next = 2; st.spent = 200;
   live.tick(st.now);
-  fire('race/cover', COVER);
   await flush();
   assert.deepEqual(live.account(N).tickets.map((t) => t.status), ['sold', 'sold']);
   assert.equal(live.account(N).spent, 200);
@@ -541,7 +515,6 @@ test('분점 발매: 분점 한도로 지갑에 사고(공원에서 산 금액�
   st.buyResult = (lines) => lines.map((_, i) => ({ ok: true, nn: String(i).padStart(2, '0') }));
   st.spent = 40000; // 공원에서 이미 산 금액 (race/u 장부·지갑 kt 는 공원·분점 합산)
   live.tick(st.now);
-  fire('race/cover', COVER);
   const req = (where) => ({ confirmId: 'c', draftId: 'd', where, seenN: N, seenAuth: T0, tickets: [{ lineId: 'l1', key: 'W:1', kind: 'W', legs: [1], stake: 100 }] });
   assert.deepEqual((await live.submit(req('park'))).map((l) => [l.ok, l.error]), [[false, '이 창구에서는 살 수 없어요.']]);
   assert.equal(st.buys.length, 0);

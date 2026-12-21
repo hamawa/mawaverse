@@ -316,9 +316,6 @@ test('경마공원: 38×34 내장 맵, 주로·대기장은 못 들어가고 창
   assert.equal(m.id, RACE_PARK_MAP_ID);
   assert.deepEqual([m.w, m.h], [38, 34]); // 2026-11-24 에 84×49 에서 줄였다 (쓰이지 않던 마방·위너스 서클·지하마도와 빈 풀밭을 없앴다)
   assert.deepEqual([RACE_PARK_W, RACE_PARK_H], [m.w, m.h]);
-  // 맵 크기는 보안 규칙에도 들어 있다 (공원에서 마권을 살 수 있는 자리). 생성기의 숫자와 같아야 한다
-  const gen = readFileSync(new URL('../tools/gen-rules.cjs', import.meta.url), 'utf8');
-  assert.ok(gen.includes(`const DERBY_PARK_W = ${m.w}, DERBY_PARK_H = ${m.h};`), '규칙 생성기의 공원 맵 크기');
   assert.ok(BUILTIN_MAP_IDS.includes(RACE_PARK_MAP_ID));
   assert.equal(isReservedMapId(RACE_PARK_MAP_ID), true);
   // 물이 없다 (낚시 없음). 풀밭에는 다른 맵처럼 곤충이 나온다

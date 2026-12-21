@@ -83,24 +83,27 @@ test('홀짝: 반반이고, 보여 주는 수의 홀짝이 결과와 같고, 맞
   assert.equal(ODD_EVEN_NUM / ODD_EVEN_DEN, 1.9);
 });
 
-test('규칙 생성기와 규칙 원본의 숫자가 클라이언트와 같다', () => {
+test('규칙: 슬롯·홀짝의 검사는 서버 도우미가 한다 (지갑 식의 베팅·정산 갈래와 잭팟 쓰기 규칙은 걷어 냈다)', () => {
   const gen = readFileSync(new URL('../tools/gen-rules.cjs', import.meta.url), 'utf8');
-  const m = /const SLOT_MOD = (\d+), SLOT_MUL = (\d+), SLOT_ADD = (\d+), JACKPOT_MIN_BET = (\d+), JACKPOT_SEED = (\d+), INSTANT_GAP_MS = (\d+);/.exec(gen);
-  assert.ok(m, 'gen-rules.cjs 에서 상수를 찾지 못함');
-  assert.deepEqual(m.slice(1).map(Number), [SLOT_MOD, SLOT_MUL, SLOT_ADD, JACKPOT_MIN_BET, JACKPOT_SEED, INSTANT_GAP_MS]);
-  const tiers = /const SLOT_TIERS = (\[\[.*?\]\]);/.exec(gen);
-  assert.ok(tiers);
-  assert.deepEqual(JSON.parse(tiers[1]), SLOT_TIERS.map((t) => [t.below, t.mult]));
-  const oe = /const ODD_EVEN_NUM = (\d+), ODD_EVEN_DEN = (\d+);/.exec(gen);
-  assert.deepEqual([Number(oe[1]), Number(oe[2])], [ODD_EVEN_NUM, ODD_EVEN_DEN]);
-  // 잭팟 금액 규칙(손으로 넣은 줄): 기여 3%, 되돌리는 금액, 해시 식, 잭팟 조건
+  for (const gone of ['betInstant', 'instantWin', 'SLOT_TIERS', 'JACKPOT_']) assert.ok(!gen.includes(gone), `${gone} 가 생성기에 남아 있다`);
   const rules = JSON.parse(readFileSync(new URL('../database.rules.json', import.meta.url), 'utf8')).rules;
-  const jp = rules.slot.jp['.validate'];
-  assert.ok(jp.includes(`* ${JACKPOT_PCT} / 100`));
-  assert.ok(jp.includes(`newData.val() == ${JACKPOT_SEED}`));
-  assert.ok(jp.includes(`% ${SLOT_MOD}) * ${SLOT_MUL} + ${SLOT_ADD}) % ${SLOT_MOD} < ${SLOT_TIERS[0].below}`));
-  assert.ok(jp.includes(`>= ${JACKPOT_MIN_BET}`));
-  // 지갑 규칙에 즉석 게임 분기가 들어 있다
+  // 잭팟 금액은 화면이 읽기만 한다
+  assert.deepEqual(rules.slot, { jp: { '.read': 'auth != null' } });
+  // 지갑 식에 즉석 게임의 칸이 없고, 옛 칸은 그대로 두거나 지우기만 된다
   const wv = rules.wallet.$uid['.validate'];
-  for (const s of ["== 'slot'", "== 'oddeven'", "child('ic')", 'slot/jp']) assert.ok(wv.includes(s), s);
+  for (const s of ["child('ic')", "child('it')", "child('ik')", "child('ib')", "child('ip')", 'slot/jp']) assert.ok(!wv.includes(s), s);
+  for (const k of ['ik', 'ib', 'ip', 'it', 'ic']) assert.deepEqual(rules.wallet.$uid[k], { '.validate': 'newData.val() === data.val()' }, k);
+  // 'slot'·'oddeven' 표시로는 보통 구매도 할 수 없다
+  for (const s of ["!= 'slot'", "!= 'oddeven'"]) assert.ok(wv.includes(s), s);
+  // 서버 도우미와 화면은 같은 파일의 숫자를 쓴다
+  const srv = readFileSync(new URL('../worker/src/slots.ts', import.meta.url), 'utf8');
+  assert.ok(srv.includes("from '../../src/shared/slots'"));
+  const ui = readFileSync(new URL('../src/game/slotui.ts', import.meta.url), 'utf8');
+  assert.ok(ui.includes("callServer<Played>('slotPlay'") && !ui.includes('instantBet') && !ui.includes('instantSettle'));
+  const wal = readFileSync(new URL('../src/game/wallet.ts', import.meta.url), 'utf8');
+  assert.ok(!wal.includes('instantBet') && !wal.includes("'slot/jp'"), '화면은 슬롯의 지갑 쓰기를 하지 않는다');
+  assert.equal(INSTANT_GAP_MS, 1000);
+  assert.equal(JACKPOT_PCT, 3);
+  assert.equal(JACKPOT_MIN_BET, 1000);
+  assert.equal(JACKPOT_SEED, 10000);
 });

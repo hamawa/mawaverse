@@ -8,7 +8,7 @@ import { ACTIONS, ActionError } from './actions';
 import { cron } from './cron';
 import { confOf, ConfigError } from './env';
 import type { Conf, Env } from './env';
-import { gate, whoOf } from './gate';
+import { gateCached, whoOf } from './gate';
 import { verifyIdToken } from './idtoken';
 import { DbError } from './rtdb';
 import { DEPS, dbOf, safeMessage } from './wire';
@@ -30,7 +30,11 @@ function json(status: number, body: Record<string, unknown>, headers: Record<str
 
 const fail = (status: number, code: string, headers: Record<string, string>) => json(status, { ok: false, code }, headers);
 
-export async function handle(req: Request, env: Env, deps: Deps = DEPS): Promise<Response> {
+/**
+ * 요청 하나를 처리한다.
+ * wait: 응답을 보낸 뒤에도 끝까지 돌릴 일을 맡기는 함수(Workers 의 ctx.waitUntil). 없으면(시험) 그 일이 끝난 뒤에 응답한다
+ */
+export async function handle(req: Request, env: Env, deps: Deps = DEPS, wait?: (work: Promise<unknown>) => void): Promise<Response> {
   const url = new URL(req.url);
   if (req.method === 'GET' && (url.pathname === '/' || url.pathname === '/health')) return json(200, { ok: true, name: 'mawaverse-api' });
 
@@ -75,12 +79,22 @@ export async function handle(req: Request, env: Env, deps: Deps = DEPS): Promise
 
     const db = dbOf(env, conf, deps);
     const who = whoOf(db, uid);
-    const g = await gate(db, who, now);
+    const g = await gateCached(db, who, now);
     if (!g.ok) return fail((status = 403), g.code, cors);
     if (action.admin && !(await who.isAdmin())) return fail((status = 403), 'admin', cors);
 
     const v = +(req.headers.get('X-MV') || 0);
-    const out = await action.run({ uid, who, now, db, body: body as Record<string, unknown>, conf, clientVersion: Number.isFinite(v) ? v : 0 });
+    const later: Promise<unknown>[] = [];
+    const defer = (work: Promise<unknown>): void => {
+      const safe = work.catch((e) => console.error(`${name} (뒤에 하는 일): ${safeMessage(e)}`));
+      if (wait) wait(safe);
+      else later.push(safe);
+    };
+    const running = action.run({ uid, who, now, clock: deps.now, db, body: body as Record<string, unknown>, conf, clientVersion: Number.isFinite(v) ? v : 0, rand: deps.rand, defer });
+    // 화면이 응답을 기다리다 끊겨도(탭을 닫음) 하던 일은 끝까지 한다: 코인을 빼고 기록을 적기 전에 멈추면 안 된다
+    if (wait) wait(running.catch(() => {}));
+    const out = await running;
+    if (later.length) await Promise.all(later);
     return json(200, { ok: true, ...out }, cors);
   } catch (e) {
     if (e instanceof ActionError) return fail((status = e.status), e.code, cors);
@@ -95,8 +109,8 @@ export async function handle(req: Request, env: Env, deps: Deps = DEPS): Promise
 }
 
 export default {
-  fetch(req: Request, env: Env): Promise<Response> {
-    return handle(req, env);
+  fetch(req: Request, env: Env, ctx?: { waitUntil(work: Promise<unknown>): void }): Promise<Response> {
+    return handle(req, env, DEPS, ctx ? (work) => ctx.waitUntil(work) : undefined);
   },
   async scheduled(_controller: unknown, env: Env): Promise<void> {
     await cron(env, DEPS);

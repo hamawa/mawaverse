@@ -71,18 +71,25 @@ test('내 차례에 할 수 있는 일: 체크·콜·올인 콜·레이즈 폭',
   assert.equal(otherSide('a'), 'b');
 });
 
-test('규칙 생성기의 숫자가 클라이언트와 같다', () => {
+test('규칙: 포커 판을 고치는 것은 서버 도우미다. 규칙에는 읽기만 남았고, 내 카드는 여전히 나만 못 읽는다', () => {
   const gen = readFileSync(new URL('../tools/gen-rules.cjs', import.meta.url), 'utf8');
-  const m = /const POKER_ANTES = (\[[\d, ]+\]), POKER_CAP_MULT = (\d+), POKER_TURN_LIMIT_MS = (\d+), POKER_DEAL_LIMIT_MS = (\d+), POKER_TABLE_STALE_MS = (\d+);/.exec(gen);
-  assert.ok(m, 'gen-rules.cjs 에서 상수를 찾지 못함');
-  assert.deepEqual(JSON.parse(m[1]), [...POKER_ANTES]);
-  assert.deepEqual(m.slice(2).map(Number), [POKER_CAP_MULT, POKER_TURN_MS + POKER_TURN_GRACE_MS, POKER_DEAL_LIMIT_MS, POKER_TABLE_STALE_MS]);
+  for (const gone of ['betPoker', 'pokerWin', 'POKER_ANTES', 'POKER_TURN_LIMIT_MS']) assert.ok(!gen.includes(gone), `${gone} 가 생성기에 남아 있다`);
   const rules = JSON.parse(readFileSync(new URL('../database.rules.json', import.meta.url), 'utf8')).rules;
-  assert.ok(rules.pkh && rules.pkc && rules.pkt, '포커 규칙 블록이 원본에 들어 있다 (node tools/gen-rules.cjs final)');
+  assert.deepEqual(rules.pkh, { '.read': 'auth != null' });
+  assert.deepEqual(rules.pkt, { '.read': 'auth != null' });
   // 카드 주인은 자기 카드를 못 읽는다: a 의 카드는 b 만, b 의 카드는 a 만 (공개 전)
+  assert.deepEqual(Object.keys(rules.pkc.$hid).sort(), ['a', 'b']);
+  assert.deepEqual(Object.keys(rules.pkc.$hid.a), ['.read']);
+  assert.deepEqual(Object.keys(rules.pkc.$hid.b), ['.read']);
   assert.ok(rules.pkc.$hid.a['.read'].includes("'/b').val() == auth.uid") && !rules.pkc.$hid.a['.read'].includes("'/a').val() == auth.uid"));
   assert.ok(rules.pkc.$hid.b['.read'].includes("'/a').val() == auth.uid") && !rules.pkc.$hid.b['.read'].includes("'/b').val() == auth.uid"));
+  assert.equal(rules.pkc['.read'], undefined, '카드 전체로는 읽을 수 없다');
   assert.equal(rules.pkc.$hid['.read'], undefined, '카드 묶음째로는 읽을 수 없다');
+  // 지갑 식에 포커의 갈래가 없고, 옛 칸은 그대로 두거나 지우기만 된다
   const wv = rules.wallet.$uid['.validate'];
-  for (const s of ["== 'poker'", "child('pk')", "child('pc')", "child('ps')"]) assert.ok(wv.includes(s), s);
+  for (const s of ["== 'poker'", "child('pk')", "child('pc')", "child('ps')", 'pkh/']) assert.ok(!wv.includes(s), s);
+  for (const k of ['pk', 'ps', 'pc']) assert.deepEqual(rules.wallet.$uid[k], { '.validate': 'newData.val() === data.val()' }, k);
+  // 서버 도우미는 화면과 같은 파일의 숫자·계산을 쓴다
+  const srv = readFileSync(new URL('../worker/src/poker.ts', import.meta.url), 'utf8');
+  for (const s of ['POKER_ANTES', 'POKER_TURN_MS', 'POKER_TURN_GRACE_MS', 'POKER_DEAL_LIMIT_MS', 'POKER_TABLE_STALE_MS', 'pokerOptions', 'pokerPayout', 'pokerWinner', "from '../../src/shared/poker'"]) assert.ok(srv.includes(s), s);
 });

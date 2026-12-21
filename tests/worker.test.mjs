@@ -28,7 +28,16 @@ const { confOf, ConfigError, b64uToBytes, bytesToB64u, textToB64u, b64uToText } 
 const { verifyIdToken, resetKeys, JWK_URL } = await import('../worker/src/idtoken.ts');
 const { accessToken, resetToken, TOKEN_URL, SCOPES } = await import('../worker/src/google.ts');
 const { makeDb, checkPath, DbError, SERVER_TIME, increment } = await import('../worker/src/rtdb.ts');
-const { gate, whoOf, workHours } = await import('../worker/src/gate.ts');
+const { gate, gateCached, resetGate, GATE_TTL_MS, whoOf, workHours } = await import('../worker/src/gate.ts');
+const { seedOf, resetSlots, JACKPOT_PATH } = await import('../worker/src/slots.ts');
+const { DUEL_OPS, settleDuel, sweepDuels } = await import('../worker/src/duel.ts');
+const DU = await import('../src/shared/duel.ts');
+// 예약 실행의 뒤처리가 읽는 서버 전용 색인 (가입 알림 시험에서는 이 읽기를 빼고 센다)
+const { POKER_OPS } = await import('../worker/src/poker.ts');
+const PK = await import('../src/shared/poker.ts');
+const SWEEPS = [DUEL_OPS, POKER_OPS];
+const DB = await import('../src/shared/derby.ts');
+const SL = await import('../src/shared/slots.ts');
 const { handle } = await import('../worker/src/index.ts');
 const worker = (await import('../worker/src/index.ts')).default;
 const { cron, webhookOf, CRON_PATH } = await import('../worker/src/cron.ts');
@@ -76,7 +85,7 @@ async function mint(over = {}, opt = {}) {
 // ───────────── 가짜 바깥 세상: 구글 열쇠 목록 · 구글 토큰 · Realtime Database(REST) · 디스코드 ─────────────
 function world(root = {}) {
   const calls = { jwk: 0, token: 0, db: [], hook: [] };
-  const S = { root, calls, jwkAge: 3600, tokenStatus: 0, hookStatus: 204, dbDown: false, beforeWrite: null, serverNow: NOW, assertion: null };
+  const S = { root, calls, jwkAge: 3600, tokenStatus: 0, hookStatus: 204, dbDown: false, patchDown: false, patchFails: 0, beforeWrite: null, serverNow: NOW, assertion: null, rands: [] };
   const walk = (segs) => segs.reduce((o, k) => (o && typeof o === 'object' && k in o ? o[k] : null), S.root) ?? null;
   const etagOf = (v) => (v === null ? 'null_etag' : `e${[...JSON.stringify(v)].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7)}`);
   const sv = (v, cur) => {
@@ -124,6 +133,8 @@ function world(root = {}) {
         return new Response(null, { status: 204 });
       }
       if (method === 'PATCH' && !segs.length) {
+        if (S.patchFails > 0) { S.patchFails--; return new Response('{"error":"down"}', { status: 503 }); } // 다음 n 번만 실패
+        if (S.patchDown) return new Response('{"error":"down"}', { status: 503 });
         for (const [p, v] of Object.entries(body)) set(p.split('/'), v);
         return new Response(null, { status: 204 });
       }
@@ -131,11 +142,15 @@ function world(root = {}) {
     }
     throw new Error(`시험에 없는 주소: ${u.origin}`);
   };
-  S.deps = { fetch: S.fetch, now: () => S.serverNow };
+  // 난수: 시험이 넣어 둔 값을 차례로 내주고, 다 쓰면 꽝이 나오는 값
+  S.deps = { fetch: S.fetch, now: () => S.serverNow, rand: () => (S.rands.length ? S.rands.shift() : MISS) };
   return S;
 }
 
-const fresh = () => { resetKeys(); resetToken(); };
+// 씨앗 고르기: 섞은 값(slotHash)이 조건에 맞는 가장 작은 씨앗
+const seedWhere = (pred) => { for (let r = 1; r < 200000; r++) if (pred(SL.slotHash(r))) return r; throw new Error('씨앗을 못 찾음'); };
+const MISS = seedWhere((h) => h >= SL.SLOT_TIERS.at(-1).below && h % 2 === 0); // 슬롯은 꽝, 홀짝은 짝
+const fresh = () => { resetKeys(); resetToken(); resetGate(); resetSlots(); };
 const post = (action, { token, body, headers = {}, origin } = {}) => new Request(`https://api.test/api/${action}`, {
   method: 'POST',
   headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}), 'Content-Type': 'application/json', ...(origin ? { Origin: origin } : {}), ...headers },
@@ -572,9 +587,9 @@ test('예약 실행: 웹후크가 없으면 가입 신청을 읽지 않고, 돌�
   const W = world({ signups: { a: { at: 5, name: '실명', reason: '사유' } } });
   for (const hook of [undefined, '', 'off', 'not a url', 'http://plain.example.com/hook', 'ftp://x/y']) {
     const { value: r } = await quiet(() => cron({ ...ENV, DISCORD_WEBHOOK_URL: hook }, W.deps));
-    assert.deepEqual(r, { signup: 'off' }, String(hook));
+    assert.deepEqual(r, { signup: 'off', sweep: 'ok' }, String(hook));
   }
-  assert.ok(W.calls.db.every((c) => c.method === 'PUT' && c.path === CRON_PATH));
+  assert.ok(W.calls.db.every((c) => (c.method === 'PUT' && c.path === CRON_PATH) || (c.method === 'GET' && SWEEPS.includes(c.path))));
   assert.equal(W.get(CRON_PATH).r, 'off');
   assert.equal(W.get(CRON_PATH).t, NOW);
   assert.equal(W.calls.hook.length, 0);
@@ -591,19 +606,19 @@ test('예약 실행: 새 가입 신청을 한 번만 알리고, 실명·사유�
   });
   const env = { ...ENV, DISCORD_WEBHOOK_URL: HOOK };
   const { value: r1, out } = await quiet(() => cron(env, W.deps));
-  assert.deepEqual(r1, { signup: 'sent' });
+  assert.deepEqual(r1, { signup: 'sent', sweep: 'ok' });
   assert.equal(W.calls.hook.length, 1);
   assert.match(W.calls.hook[0].content, /가입 신청 1건/);
   assert.match(W.calls.hook[0].content, new RegExp(`https://${PROJECT}\\.web\\.app/admin\\.html`));
   assert.deepEqual(W.calls.hook[0].allowed_mentions, { parse: [] });
   assert.deepEqual(W.get(STATE_PATH), { t: 200 });
   assert.equal(W.get(CRON_PATH).r, 'sent');
-  const reads = W.calls.db.filter((c) => c.method === 'GET');
+  const reads = W.calls.db.filter((c) => c.method === 'GET' && !SWEEPS.includes(c.path));
   assert.deepEqual(reads.map((c) => c.path + (c.q.shallow ? '?shallow' : '')), ['signups?shallow', 'approved?shallow', STATE_PATH, 'signups/a/at', 'signups/b/at']);
   const all = JSON.stringify(W.calls.hook) + out.join(' ');
   for (const secret of ['실명', '사유', '"a"', HOOK]) assert.ok(!all.includes(secret), secret);
   const { value: r2 } = await quiet(() => cron(env, W.deps));
-  assert.deepEqual(r2, { signup: 'none' });
+  assert.deepEqual(r2, { signup: 'none', sweep: 'ok' });
   assert.equal(W.calls.hook.length, 1, '같은 신청을 또 알리지 않는다');
 });
 
@@ -617,10 +632,10 @@ test('예약 실행: 전송이 실패하면 표시를 남기고 던지되, 알�
   assert.equal(W.get(CRON_PATH).r, 'fail');
   assert.ok(!out.join(' ').includes('discord.test'), '기록에 웹후크 주소가 남지 않는다');
   const { value: r2 } = await quiet(() => cron(env, W.deps));
-  assert.deepEqual(r2, { signup: 'fail' }, '이어지는 실패는 던지지 않는다');
+  assert.deepEqual(r2, { signup: 'fail', sweep: 'ok' }, '이어지는 실패는 던지지 않는다');
   W.hookStatus = 204;
   const { value: r3 } = await quiet(() => cron(env, W.deps));
-  assert.deepEqual(r3, { signup: 'sent' });
+  assert.deepEqual(r3, { signup: 'sent', sweep: 'ok' });
   assert.deepEqual(W.get(STATE_PATH), { t: 300 });
 });
 
@@ -702,4 +717,1073 @@ test('화면: 로그인 증명서와 버전을 실어 보내고, 서버의 답�
     globalThis.fetch = realFetch;
     globalThis.__auth.currentUser = null;
   }
+});
+
+// ───────────── 기억하는 판정 (승인·차단 설정을 1분 동안) ─────────────
+test('판정 기억: 승인된 사람은 1분 동안 다시 읽지 않고, 승인을 거두면 1분 안에 반영된다', async () => {
+  fresh();
+  const W = world({ approved: { u1: true } });
+  const reads = () => W.calls.db.filter((c) => c.method === 'GET').map((c) => c.path);
+  await quiet(async () => {
+    assert.equal((await call(W, 'ping', { token: await mint() })).status, 200);
+    assert.equal((await call(W, 'ping', { token: await mint() })).status, 200);
+    assert.deepEqual(reads(), ['approved/u1'], '두 번째 요청은 DB 를 읽지 않는다');
+    delete W.root.approved.u1;                                   // 승인을 거뒀다
+    W.serverNow = NOW + GATE_TTL_MS - 1;
+    assert.equal((await call(W, 'ping', { token: await mint({}, { now: W.serverNow }) })).status, 200, '기억한 동안에는 통과한다');
+    W.serverNow = NOW + GATE_TTL_MS;
+    const r = await call(W, 'ping', { token: await mint({}, { now: W.serverNow }) });
+    assert.deepEqual([r.status, r.body.code], [403, 'unapproved'], '1분이 지나면 다시 읽어 거절한다');
+    // 승인 안 된 사람은 기억하지 않는다: 승인되면 바로 통과
+    W.root.approved.u1 = true;
+    assert.equal((await call(W, 'ping', { token: await mint({}, { now: W.serverNow }) })).status, 200);
+  });
+});
+
+test('판정 기억: 차단 설정도 1분 동안 기억하고, 시각 판정은 요청마다 한다', async () => {
+  fresh();
+  const W = world({ approved: { u1: true }, config: { hoursBlock: true } });
+  W.serverNow = WORK;
+  const who = whoOf(makeDb(confOf(ENV), async () => 'tok1', W.fetch), 'u1');
+  const db = makeDb(confOf(ENV), async () => 'tok1', W.fetch);
+  assert.deepEqual(await gateCached(db, who, WORK), { ok: false, code: 'hours' });
+  W.root.config.hoursBlock = false;
+  assert.deepEqual(await gateCached(db, who, WORK + 1000), { ok: false, code: 'hours' }, '기억한 값');
+  assert.deepEqual(await gate(db, who, WORK + 1000), { ok: true }, '기억하지 않는 판정은 바로 본다');
+  assert.deepEqual(await gateCached(db, who, WORK + GATE_TTL_MS), { ok: true });
+  // 쉬는 시간·주말은 설정을 읽지 않고 통과한다
+  resetGate();
+  W.root.config.hoursBlock = true;
+  const before = W.calls.db.length;
+  assert.deepEqual(await gateCached(db, who, LUNCH), { ok: true });
+  assert.deepEqual(W.calls.db.slice(before).map((c) => c.path), ['approved/u1']);
+});
+
+// ───────────── 슬롯·홀짝 (worker/src/slots.ts) ─────────────
+const WIN4 = seedWhere((h) => h >= 240 && h < 739);                  // 트리플 체리 ×4
+const JACK = seedWhere((h) => h < 10);                               // 잭팟 칸
+const ODD = seedWhere((h) => h % 2 === 1), EVEN = seedWhere((h) => h % 2 === 0);
+const slotWorld = (over = {}) => world({ approved: { u1: true, u2: true }, wallet: { u1: { c: 5000, e: 9000, sp: 100, b: 'rod2', rs: 7 } }, slot: { jp: 12000 }, ...over });
+const play = async (W, body, sub = 'u1') => call(W, 'slotPlay', { token: await mint({ sub, user_id: sub }, { now: W.serverNow }), body });
+
+test('슬롯: 씨앗은 0 ~ SLOT_MOD-1 에 고르게 퍼지고, 남는 꼬리 구간은 버리고 다시 뽑는다', () => {
+  const limit = Math.floor(2 ** 32 / SL.SLOT_MOD) * SL.SLOT_MOD;
+  const q = [limit, 2 ** 32 - 1, 12345];
+  assert.equal(seedOf(() => q.shift()), 12345);
+  assert.equal(seedOf(() => limit - 1), limit - 1);
+  assert.throws(() => seedOf(() => 2 ** 32 - 1));
+  // 이어진 SLOT_MOD 개의 씨앗은 섞은 값이 전부 다르다 (그래서 고른 씨앗이면 결과도 고르다)
+  const seen = new Set();
+  for (let r = 777; r < 777 + SL.SLOT_MOD; r++) seen.add(SL.slotHash(r));
+  assert.equal(seen.size, SL.SLOT_MOD);
+  assert.equal(limit % SL.SLOT_MOD, 0);
+});
+
+test('슬롯: 꽝이면 건 돈만 빠지고, 당첨이면 건 돈을 빼고 딴 돈을 더한 값이 코인 한 칸에 한 번에 적힌다', async () => {
+  fresh();
+  const W = slotWorld();
+  await quiet(async () => {
+    W.rands = [MISS];
+    const a = await play(W, { k: 's', b: 500 });
+    assert.deepEqual([a.status, a.body], [200, { ok: true, r: MISS, win: 0, jp: false }]);
+    assert.deepEqual(W.root.wallet.u1, { c: 4500, e: 9000, sp: 600, b: 'rod2', rs: 7 }, '다른 칸은 그대로');
+    assert.equal(W.root.slot.jp, 12015, '슬롯 베팅의 3% 가 잭팟에 쌓인다');
+    W.serverNow += SL.INSTANT_GAP_MS;
+    W.rands = [WIN4];
+    const b = await play(W, { k: 's', b: 500 });
+    assert.deepEqual(b.body, { ok: true, r: WIN4, win: 2000, jp: false });
+    assert.deepEqual(W.root.wallet.u1, { c: 4500 - 500 + 2000, e: 11000, sp: 1100, b: 'rod2', rs: 7 });
+    assert.equal(W.root.slot.jp, 12030);
+  });
+  // 코인은 그 한 칸만 조건부로 쓴다 (지갑을 통째로 쓰지 않는다)
+  const puts = W.calls.db.filter((c) => c.method === 'PUT').map((c) => c.path);
+  assert.deepEqual(puts, ['wallet/u1/c', 'wallet/u1/c']);
+  assert.ok(W.calls.db.filter((c) => c.method === 'PUT').every((c) => !('print' in c.q)));
+  // 화면이 받은 씨앗으로 같은 결과를 낸다
+  assert.equal(SL.slotResult(WIN4, 500).mult, 4);
+  assert.deepEqual(SL.slotReels(WIN4, 500), ['🍒', '🍒', '🍒']);
+});
+
+test('홀짝: 맞히면 1.9배, 틀리면 0. 고른 쪽이 없거나 틀린 값이면 받지 않는다', async () => {
+  fresh();
+  const W = slotWorld();
+  await quiet(async () => {
+    W.rands = [ODD];
+    const a = await play(W, { k: 'o', b: 1000, p: 1 });
+    assert.deepEqual(a.body, { ok: true, r: ODD, win: 1900, jp: false });
+    assert.deepEqual([W.root.wallet.u1.c, W.root.wallet.u1.e, W.root.wallet.u1.sp], [5900, 10900, 1100]);
+    assert.equal(W.root.slot.jp, 12000, '홀짝은 잭팟에 쌓지 않는다');
+    W.serverNow += 2000;
+    W.rands = [EVEN];
+    const b = await play(W, { k: 'o', b: 1000, p: 1 });
+    assert.deepEqual(b.body, { ok: true, r: EVEN, win: 0, jp: false });
+    assert.deepEqual([W.root.wallet.u1.c, W.root.wallet.u1.e, W.root.wallet.u1.sp], [4900, 10900, 2100]);
+    for (const body of [{ k: 'o', b: 1000 }, { k: 'o', b: 1000, p: 2 }, { k: 'o', b: 1000, p: '1' }, { k: 'o', b: 1000, p: true }]) {
+      W.serverNow += 2000;
+      const r = await play(W, body);
+      assert.deepEqual([r.status, r.body.code], [400, 'bad'], JSON.stringify(body));
+    }
+    assert.equal(W.root.wallet.u1.c, 4900);
+  });
+});
+
+test('슬롯: 값의 모양·한도·코인이 안 맞으면 아무것도 쓰지 않고 거절한다', async () => {
+  fresh();
+  const W = slotWorld();
+  const snap = () => JSON.stringify(W.root);
+  const before = snap();
+  await quiet(async () => {
+    for (const body of [{}, { k: 'x', b: 100 }, { k: 's' }, { k: 's', b: '100' }, { k: 's', b: 99 }, { k: 's', b: 150 }, { k: 's', b: 100.5 }, { k: 's', b: -100 }, { k: 's', b: 0 }, { k: 's', b: 2 ** 60 }, { k: 's', b: null }]) {
+      const r = await play(W, body);
+      assert.deepEqual([r.status, r.body.code], [400, 'bad'], JSON.stringify(body));
+    }
+    assert.equal(W.calls.db.filter((c) => c.path !== 'approved/u1').length, 0, '모양이 틀린 요청은 DB 에 닿지 않는다');
+    // 한도: 설정이 없으면 10,000
+    let r = await play(W, { k: 's', b: 10100 });
+    assert.deepEqual([r.status, r.body.code], [400, 'max']);
+    // 코인이 모자람 (5,000 가진 사람이 5,100)
+    W.serverNow += 2000;
+    r = await play(W, { k: 's', b: 5100 });
+    assert.deepEqual([r.status, r.body.code], [400, 'coins']);
+    // 지갑이 없는 사람
+    r = await play(W, { k: 's', b: 100 }, 'u2');
+    assert.deepEqual([r.status, r.body.code], [400, 'coins']);
+    assert.equal(snap(), before, '거절된 요청은 아무것도 바꾸지 않는다');
+    // 가진 만큼은 걸 수 있다
+    W.serverNow += 2000;
+    r = await play(W, { k: 's', b: 5000 });
+    assert.equal(r.status, 200);
+    assert.equal(W.root.wallet.u1.c, 0);
+  });
+});
+
+test('슬롯: 한도는 관리자 설정을 따르고 1분 동안 기억한다', async () => {
+  fresh();
+  const W = slotWorld({ config: { casinoMax: 3000 } });
+  await quiet(async () => {
+    assert.equal((await play(W, { k: 's', b: 3100 })).body.code, 'max');
+    W.serverNow += 2000;
+    assert.equal((await play(W, { k: 's', b: 3000 })).status, 200);
+    assert.equal(W.calls.db.filter((c) => c.path === 'config/casinoMax').length, 1, '한도는 한 번만 읽는다');
+    W.root.config.casinoMax = 500;
+    W.serverNow += 60000;
+    W.root.wallet.u1.c = 5000;
+    assert.equal((await play(W, { k: 's', b: 600 })).body.code, 'max', '1분 뒤에는 다시 읽는다');
+  });
+});
+
+test('슬롯: 1초 안에 또 누르면 받지 않는다 (사람마다 따로)', async () => {
+  fresh();
+  const W = slotWorld({ wallet: { u1: { c: 5000, e: 0 }, u2: { c: 5000, e: 0 } } });
+  await quiet(async () => {
+    assert.equal((await play(W, { k: 's', b: 100 })).status, 200);
+    W.serverNow += SL.INSTANT_GAP_MS - 1;
+    const r = await play(W, { k: 's', b: 100 });
+    assert.deepEqual([r.status, r.body.code], [429, 'fast']);
+    assert.equal((await play(W, { k: 's', b: 100 }, 'u2')).status, 200, '다른 사람은 상관없다');
+    W.serverNow += 1;
+    assert.equal((await play(W, { k: 's', b: 100 })).status, 200);
+    assert.equal(W.root.wallet.u1.c, 4800);
+  });
+});
+
+test('잭팟: 1,000코인 이상 건 잭팟 칸에서 쌓인 금액과 이 판의 3% 를 받고, 금액은 시작 금액으로 돌아간다', async () => {
+  fresh();
+  const W = slotWorld({ slot: { jp: 34590 }, wallet: { u1: { c: 5000, e: 0 } } });
+  await quiet(async () => {
+    W.rands = [JACK];
+    const a = await play(W, { k: 's', b: 1000 });
+    assert.deepEqual(a.body, { ok: true, r: JACK, win: 34590 + 30, jp: true });
+    assert.deepEqual(W.root.wallet.u1, { c: 5000 - 1000 + 34620, e: 34620, sp: 1000 });
+    assert.equal(W.root.slot.jp, SL.JACKPOT_SEED);
+    // 1,000코인보다 적게 걸면 같은 칸이 50배 (잭팟은 그대로 쌓인다)
+    W.serverNow += 2000;
+    W.rands = [JACK];
+    const b = await play(W, { k: 's', b: 500 });
+    assert.deepEqual(b.body, { ok: true, r: JACK, win: 25000, jp: false });
+    assert.equal(W.root.slot.jp, SL.JACKPOT_SEED + 15);
+    // 잭팟 금액이 없으면 시작 금액에서 시작한 것으로 본다
+    delete W.root.slot;
+    W.serverNow += 2000;
+    W.rands = [JACK];
+    const c = await play(W, { k: 's', b: 1000 });
+    assert.equal(c.body.win, SL.JACKPOT_SEED + 30);
+    assert.equal(W.root.slot.jp, SL.JACKPOT_SEED);
+  });
+  assert.equal(SL.slotResult(JACK, 1000).jackpot, true);
+  assert.deepEqual(SL.slotReels(JACK, 1000), ['💎', '💎', '💎']);
+});
+
+test('잭팟: 금액을 꺼낸 뒤 코인을 못 쓰면 꺼낸 만큼을 도로 넣는다', async () => {
+  fresh();
+  const W = slotWorld({ slot: { jp: 34590 }, wallet: { u1: { c: 5000, e: 0 } } });
+  await quiet(async () => {
+    // 금액을 꺼내는 순간에 코인이 줄었다 (다른 기기에서 썼다)
+    W.rands = [JACK];
+    W.beforeWrite = (path) => { if (path === JACKPOT_PATH) W.root.wallet.u1.c = 10; };
+    const a = await play(W, { k: 's', b: 1000 });
+    assert.deepEqual([a.status, a.body.code], [400, 'coins']);
+    assert.equal(W.root.slot.jp, 34590, '잭팟은 그대로');
+    assert.deepEqual(W.root.wallet.u1, { c: 10, e: 0 });
+    // 코인 칸이 계속 바뀌어 쓰지 못한 경우
+    W.root.wallet.u1.c = 5000;
+    W.serverNow += 2000;
+    W.rands = [JACK];
+    W.beforeWrite = (path) => { if (path === 'wallet/u1/c') W.root.wallet.u1.c += 1; };
+    const b = await play(W, { k: 's', b: 1000 });
+    assert.deepEqual([b.status, b.body.code], [409, 'busy']);
+    assert.equal(W.root.slot.jp, 34590);
+    assert.equal(W.root.wallet.u1.e, 0);
+  });
+});
+
+test('슬롯: 한꺼번에 온 요청이 같은 지갑을 고쳐도 성공한 판만큼만 정확히 바뀐다', async () => {
+  fresh();
+  const W = slotWorld({ wallet: { u1: { c: 100000, e: 0 } } });
+  W.rands = [WIN4, MISS, WIN4, MISS, MISS, WIN4, MISS, MISS];
+  const token = await mint();
+  const { value: rs } = await quiet(() => Promise.all(Array.from({ length: 8 }, () => call(W, 'slotPlay', { token, body: { k: 's', b: 1000 } }))));
+  const ok = rs.filter((r) => r.status === 200);
+  assert.ok(ok.length >= 1);
+  assert.ok(rs.every((r) => r.status === 200 || ['busy', 'fast'].includes(r.body.code)));
+  const won = ok.reduce((n, r) => n + r.body.win, 0);
+  assert.equal(W.root.wallet.u1.c, 100000 - 1000 * ok.length + won);
+  assert.equal(W.root.wallet.u1.sp, 1000 * ok.length);
+  assert.equal(W.root.wallet.u1.e ?? 0, won);
+  assert.equal(W.root.slot.jp, 12000 + 30 * ok.length);
+});
+
+test('슬롯: 집계(누적 사용·누적 획득·잭팟 3%)는 응답 뒤에 적고, 그것이 실패해도 코인과 응답은 맞다', async () => {
+  fresh();
+  const W = slotWorld();
+  // 응답 뒤에 할 일을 맡길 곳이 있으면(Workers) 응답이 먼저 나간다
+  const later = [];
+  W.rands = [WIN4];
+  const { value: res } = await quiet(async () => handle(post('slotPlay', { token: await mint(), body: { k: 's', b: 500 } }), ENV, W.deps, (work) => later.push(work)));
+  assert.equal(res.status, 200);
+  assert.equal(W.root.wallet.u1.c, 5000 - 500 + 2000, '코인은 응답 전에 바뀌어 있다');
+  assert.equal(later.length, 2, '액션 자체(화면이 끊겨도 끝까지 돌게)와 뒤로 미룬 집계');
+  await Promise.all(later);
+  assert.deepEqual([W.root.wallet.u1.sp, W.root.wallet.u1.e, W.root.slot.jp], [600, 11000, 12015]);
+  // 집계 쓰기가 실패: 기록에만 남는다 (열쇠·주소·uid 없이)
+  W.serverNow += 2000;
+  W.patchDown = true;
+  W.rands = [WIN4];
+  const { value: r, out } = await quiet(async () => play(W, { k: 's', b: 500 }));
+  assert.deepEqual([r.status, r.body.win], [200, 2000]);
+  assert.equal(W.root.wallet.u1.c, 6500 - 500 + 2000);
+  assert.equal(W.root.wallet.u1.sp, 600, '집계는 빠졌다');
+  assert.ok(out.some((l) => l.includes('slotPlay 집계')));
+  assert.ok(!out.join(' ').includes('u1') && !out.join(' ').includes('tok'));
+});
+
+test('슬롯: 승인 안 된 사람·차단 시간에는 돌릴 수 없다', async () => {
+  fresh();
+  const W = slotWorld({ config: { hoursBlock: true } });
+  await quiet(async () => {
+    const a = await play(W, { k: 's', b: 100 }, 'stranger');
+    assert.deepEqual([a.status, a.body.code], [403, 'unapproved']);
+    W.serverNow = WORK;
+    const b = await play(W, { k: 's', b: 100 });
+    assert.deepEqual([b.status, b.body.code], [403, 'hours']);
+    assert.equal(W.root.wallet.u1.c, 5000);
+  });
+});
+
+// ───────────── 1:1 내기 ─────────────
+const duelWorld = (over = {}) => world({
+  approved: { u1: true, u2: true, u3: true },
+  players: { u1: { n: '가나' }, u2: { n: '다라' }, u3: { n: '마' } },
+  wallet: { u1: { c: 5000, e: 5000 }, u2: { c: 3000, e: 3000 }, u3: { c: 100 } },
+  ...over,
+});
+const as = async (W, sub, action, body) => call(W, action, { token: await mint({ sub, user_id: sub }, { now: W.serverNow }), body });
+const openDuel = async (W, k = 'dice', s = 1000, from = 'u1', to = 'u2') => (await as(W, from, 'duelOpen', { to, k, s })).body.id;
+const ACCEPT_UNTIL = DU.DUEL_ACCEPT_MS + DU.DUEL_ACCEPT_GRACE_MS, FISH_UNTIL = DU.DUEL_FISH_MS + DU.DUEL_FISH_GRACE_MS;
+
+test('내기 신청: 판돈을 빼고 내기와 초대를 만든다. 안 되는 신청은 코인을 건드리지 않는다', async () => {
+  fresh();
+  const W = duelWorld();
+  await quiet(async () => {
+    const bad = async (sub, body, code) => assert.equal((await as(W, sub, 'duelOpen', body)).body.code, code, JSON.stringify(body));
+    await bad('u1', { to: 'u1', k: 'dice', s: 1000 }, 'bad');
+    await bad('u1', { to: 'u2', k: 'coin', s: 1000 }, 'bad');
+    await bad('u1', { to: 'u2', k: 'dice', s: 150 }, 'bad');
+    await bad('u1', { to: 'u2', k: 'dice', s: 0 }, 'bad');
+    await bad('u1', { to: 'u2', k: 'dice', s: '1000' }, 'bad');
+    await bad('u1', { to: 'a/b', k: 'dice', s: 100 }, 'bad');
+    await bad('u1', { to: 'nobody', k: 'dice', s: 100 }, 'gone');
+    await bad('u1', { to: 'u2', k: 'dice', s: 20000 }, 'max');
+    await bad('u1', { to: 'u2', k: 'fish', s: DU.DUEL_FISH_MAX + 100 }, 'max');
+    await bad('u3', { to: 'u2', k: 'dice', s: 1000 }, 'coins');
+    W.root.players.u2.r = 'slots';
+    await bad('u1', { to: 'u2', k: 'dice', s: 1000 }, 'room');
+    delete W.root.players.u2.r;
+    W.root.players.u2.nd = true;
+    await bad('u1', { to: 'u2', k: 'dice', s: 1000 }, 'nodu');
+    delete W.root.players.u2.nd;
+    assert.deepEqual(W.root.wallet.u1, { c: 5000, e: 5000 });
+    assert.equal(W.root.duel, undefined);
+
+    const r = await as(W, 'u1', 'duelOpen', { to: 'u2', k: 'dice', s: 1000 });
+    assert.equal(r.status, 200);
+    const id = r.body.id;
+    assert.match(id, /^d[a-z0-9]{8,}$/);
+    assert.deepEqual(W.root.duel[id], { a: 'u1', b: 'u2', an: '가나', bn: '다라', k: 'dice', s: 1000, o: NOW });
+    assert.deepEqual(W.root.duelInv.u2, { id, f: 'u1', fn: '가나', s: 1000, k: 'dice', t: NOW });
+    assert.deepEqual(W.root.wallet.u1, { c: 4000, e: 5000, sp: 1000 });
+    assert.equal(W.get(`${DUEL_OPS}/open/${id}`), NOW + ACCEPT_UNTIL);
+    // 방금 초대받은 사람에게는 30초 동안 다른 신청이 가지 않는다
+    W.root.wallet.u3.c = 5000;
+    await bad('u3', { to: 'u2', k: 'dice', s: 100 }, 'taken');
+    assert.equal(W.root.wallet.u3.c, 5000);
+    W.serverNow += 30001;
+    assert.equal((await as(W, 'u3', 'duelOpen', { to: 'u2', k: 'dice', s: 100 })).status, 200);
+  });
+});
+
+test('내기 신청: 판돈을 뺀 뒤 내기를 적지 못하면 뺀 돈을 도로 넣는다', async () => {
+  fresh();
+  const W = duelWorld();
+  await quiet(async () => {
+    W.patchFails = 3; // 내기를 적는 쓰기가 세 번 다 실패하고, 돌려주는 쓰기는 된다
+    const r = await as(W, 'u1', 'duelOpen', { to: 'u2', k: 'dice', s: 1000 });
+    assert.deepEqual([r.status, r.body.code], [500, 'server']);
+    assert.deepEqual(W.root.wallet.u1, { c: 5000, e: 5000 });
+    assert.equal(W.root.duel, undefined);
+  });
+});
+
+test('주사위 대결: 수락하면 상대의 판돈을 빼고 그 자리에서 이긴 쪽에 준다 (한 번만)', async () => {
+  fresh();
+  const W = duelWorld();
+  await quiet(async () => {
+    const id = await openDuel(W);
+    W.serverNow += 3000;
+    assert.equal((await as(W, 'u1', 'duelAnswer', { id, yes: true })).body.code, 'bad', '신청한 사람이 대신 수락할 수 없다');
+    assert.equal((await as(W, 'u3', 'duelAnswer', { id, yes: true })).body.code, 'bad', '남이 수락할 수 없다');
+    assert.equal((await as(W, 'u2', 'duelAnswer', { id, yes: 1 })).body.code, 'bad');
+    W.rands = [ODD]; // 섞은 값이 홀수면 수락한 쪽(b)이 이긴다
+    assert.equal(DU.duelWinner(ODD), 'b');
+    const r = await as(W, 'u2', 'duelAnswer', { id, yes: true });
+    assert.deepEqual(r.body, { ok: true, acc: NOW + 3000, r: ODD });
+    assert.deepEqual(W.root.duel[id], { a: 'u1', b: 'u2', an: '가나', bn: '다라', k: 'dice', s: 1000, o: NOW, acc: NOW + 3000, r: ODD, paid: true });
+    assert.deepEqual(W.root.wallet.u2, { c: 3000 - 1000 + 1900, e: 3000 + 1900, sp: 1000 }, '판돈 합계에서 수수료 5% 를 뗀 돈');
+    assert.deepEqual(W.root.wallet.u1, { c: 4000, e: 5000, sp: 1000 });
+    assert.equal(W.get('duelInv/u2'), null);
+    assert.equal(W.get(`${DUEL_OPS}/open/${id}`), null);
+    assert.equal(W.get(`${DUEL_OPS}/done/${id}`), NOW + 3000);
+    // 또 수락·거절·마무리해도 돈이 다시 나가지 않는다
+    assert.equal((await as(W, 'u2', 'duelAnswer', { id, yes: true })).body.code, 'late');
+    assert.equal((await as(W, 'u2', 'duelAnswer', { id, yes: false })).status, 200);
+    assert.equal((await as(W, 'u1', 'duelEnd', { id })).body.end, 'done');
+    assert.deepEqual([W.root.wallet.u1.c, W.root.wallet.u2.c], [4000, 3900]);
+  });
+  // 신청한 쪽이 이기는 판 · 수수료 설정(10%)
+  fresh();
+  const V = duelWorld({ config: { duelFee: 10 } });
+  await quiet(async () => {
+    const id = await openDuel(V);
+    V.rands = [EVEN];
+    assert.equal((await as(V, 'u2', 'duelAnswer', { id, yes: true })).body.r, EVEN);
+    assert.deepEqual(V.root.wallet.u1, { c: 4000 + 1800, e: 5000 + 1800, sp: 1000 });
+    assert.deepEqual(V.root.wallet.u2, { c: 2000, e: 3000, sp: 1000 });
+  });
+});
+
+test('주사위 대결: 코인이 모자라면 수락되지 않고, 수락하는 사이에 내기가 끝났으면 뺀 판돈을 돌려준다', async () => {
+  fresh();
+  const W = duelWorld();
+  await quiet(async () => {
+    W.root.wallet.u1.c = 50000;
+    const id = await openDuel(W, 'dice', 5000);
+    const r = await as(W, 'u2', 'duelAnswer', { id, yes: true });
+    assert.equal(r.body.code, 'coins');
+    assert.equal(W.root.duel[id].acc, undefined);
+    assert.equal(W.root.wallet.u2.c, 3000);
+    // 판돈을 뺀 직후, 내기를 고치기 직전에 신청한 쪽의 시간 초과 환불이 먼저 들어온 경우
+    W.serverNow += 31000;
+    const id2 = await openDuel(W, 'dice', 1000);
+    let hit = false;
+    W.beforeWrite = (path) => { if (path === `duel/${id2}` && !hit) { hit = true; Object.assign(W.root.duel[id2], { paid: true }); } };
+    const late = await as(W, 'u2', 'duelAnswer', { id: id2, yes: true });
+    W.beforeWrite = null;
+    assert.equal(late.body.code, 'late');
+    assert.equal(hit, true);
+    assert.deepEqual(W.root.wallet.u2, { c: 3000, e: 3000 }, '뺀 판돈이 돌아왔고 집계도 그대로');
+    assert.equal(W.root.duel[id2].acc, undefined);
+  });
+});
+
+test('내기: 거절하면 바로, 수락 시간이 지나면 마무리 때 신청한 사람에게 돌려준다', async () => {
+  fresh();
+  const W = duelWorld();
+  await quiet(async () => {
+    const id = await openDuel(W);
+    assert.deepEqual((await as(W, 'u2', 'duelAnswer', { id, yes: false })).body, { ok: true });
+    assert.deepEqual(W.root.duel[id], { a: 'u1', b: 'u2', an: '가나', bn: '다라', k: 'dice', s: 1000, o: NOW, no: true, paid: true });
+    assert.deepEqual(W.root.wallet.u1, { c: 5000, e: 6000, sp: 1000 }, '돌려받은 돈도 누적 획득에 든다 (옮기기 전과 같다)');
+    assert.equal(W.get('duelInv/u2'), null);
+    assert.equal((await as(W, 'u2', 'duelAnswer', { id, yes: true })).body.code, 'late');
+    assert.equal(W.root.wallet.u2.c, 3000);
+
+    W.serverNow += 31000;
+    const id2 = await openDuel(W);
+    assert.equal(W.root.wallet.u1.c, 4000);
+    W.serverNow += ACCEPT_UNTIL - 1000;
+    assert.equal((await as(W, 'u1', 'duelEnd', { id: id2 })).body.end, 'wait', '수락 시간이 남았으면 돌려주지 않는다');
+    assert.equal(W.root.wallet.u1.c, 4000);
+    W.serverNow += 1001;
+    assert.equal((await as(W, 'u2', 'duelAnswer', { id: id2, yes: true })).body.code, 'late', '시간이 지나면 수락되지 않는다');
+    assert.equal(W.root.wallet.u2.c, 3000);
+    assert.equal((await as(W, 'u3', 'duelEnd', { id: id2 })).body.end, 'gone', '낀 사람만 마무리를 청할 수 있다');
+    const ends = (await Promise.all([as(W, 'u1', 'duelEnd', { id: id2 }), as(W, 'u2', 'duelEnd', { id: id2 })])).map((r) => r.body.end).sort();
+    assert.deepEqual(ends, ['back', 'done'], '둘이 같이 청해도 한 번만 돌려준다');
+    assert.equal((await as(W, 'u1', 'duelEnd', { id: id2 })).body.end, 'done');
+    assert.equal(W.root.wallet.u1.c, 5000);
+    assert.equal((await as(W, 'u1', 'duelEnd', { id: 'nope' })).body.end, 'gone');
+    assert.equal((await as(W, 'u1', 'duelEnd', { id: 'a/b' })).body.code, 'bad');
+  });
+});
+
+test('낚시 내기: 수락 뒤 5분 동안 최고 크기를 적고, 끝나면 큰 쪽이 받는다. 같으면 둘 다 돌려받는다', async () => {
+  fresh();
+  const W = duelWorld();
+  await quiet(async () => {
+    const id = await openDuel(W, 'fish');
+    W.serverNow += 2000;
+    const acc = W.serverNow;
+    assert.deepEqual((await as(W, 'u2', 'duelAnswer', { id, yes: true })).body, { ok: true, acc }, '낚시 내기는 수락할 때 승패가 정해지지 않는다');
+    assert.deepEqual([W.root.wallet.u1.c, W.root.wallet.u2.c], [4000, 2000]);
+    assert.equal(W.root.duel[id].paid, undefined);
+    assert.equal(W.get(`${DUEL_OPS}/open/${id}`), acc + FISH_UNTIL);
+    const fish = async (sub, z) => (await as(W, sub, 'duelFish', { id, z })).body;
+    assert.deepEqual(await fish('u1', 30.5), { ok: true });
+    assert.deepEqual(await fish('u1', 20), { ok: true });
+    assert.equal(W.root.duel[id].fa, 30.5, '더 작은 값으로 내려가지 않는다');
+    assert.deepEqual(await fish('u2', 41), { ok: true });
+    for (const z of [0, -1, 100000, '50', NaN]) assert.equal((await fish('u1', z)).code, 'bad', String(z));
+    assert.equal((await fish('u3', 99)).code, 'bad', '낀 사람만 적는다');
+    assert.equal((await as(W, 'u1', 'duelEnd', { id })).body.end, 'wait');
+    W.serverNow = acc + DU.DUEL_FISH_MS + 4000;
+    assert.deepEqual(await fish('u1', 40), { ok: true }, '여유 시간 안에는 마지막 기록을 받는다');
+    assert.equal((await as(W, 'u1', 'duelEnd', { id })).body.end, 'wait');
+    W.serverNow = acc + FISH_UNTIL + 1;
+    assert.equal((await fish('u1', 99)).code, 'late');
+    const ends = (await Promise.all([as(W, 'u1', 'duelEnd', { id }), as(W, 'u2', 'duelEnd', { id })])).map((r) => r.body.end).sort();
+    assert.deepEqual(ends, ['b', 'done']);
+    assert.deepEqual(W.root.wallet.u2, { c: 2000 + 1900, e: 3000 + 1900, sp: 1000 });
+    assert.deepEqual(W.root.wallet.u1, { c: 4000, e: 5000, sp: 1000 });
+    assert.deepEqual([W.root.duel[id].fa, W.root.duel[id].fb, W.root.duel[id].paid], [40, 41, true]);
+    assert.equal((await fish('u1', 99)).code, 'late', '끝난 내기에는 적지 못한다');
+
+    // 둘 다 못 잡았다: 비김
+    W.serverNow += 31000;
+    const id2 = await openDuel(W, 'fish', 500);
+    await as(W, 'u2', 'duelAnswer', { id: id2, yes: true });
+    W.serverNow += FISH_UNTIL + 1;
+    assert.equal((await as(W, 'u2', 'duelEnd', { id: id2 })).body.end, 'tie');
+    assert.deepEqual([W.root.duel[id2].ra, W.root.duel[id2].rb, W.root.duel[id2].paid], [true, true, true]);
+    assert.deepEqual([W.root.wallet.u1.c, W.root.wallet.u2.c], [4000, 3900], '각자 낸 돈을 돌려받는다');
+  });
+});
+
+test('내기: 돈을 주는 쓰기가 실패하면 끝났다는 표시를 되돌려 다음에 다시 준다', async () => {
+  fresh();
+  const W = duelWorld();
+  await quiet(async () => {
+    const id = await openDuel(W);
+    W.serverNow += ACCEPT_UNTIL + 1;
+    W.patchFails = 3;
+    const r = await as(W, 'u1', 'duelEnd', { id });
+    assert.deepEqual([r.status, r.body.code], [500, 'server']);
+    assert.equal(W.root.duel[id].paid, undefined);
+    assert.equal(W.root.wallet.u1.c, 4000);
+    assert.equal((await as(W, 'u1', 'duelEnd', { id })).body.end, 'back');
+    assert.equal(W.root.wallet.u1.c, 5000);
+  });
+});
+
+test('예약 실행: 둘 다 나간 내기를 마무리하고, 끝난 지 하루 지난 내기를 지운다', async () => {
+  fresh();
+  const W = duelWorld();
+  await quiet(async () => {
+    const lost = await openDuel(W);                 // 수락되지 않은 채 둘 다 나갔다
+    W.serverNow += 31000;
+    const fishId = await openDuel(W, 'fish');       // 낚시 내기 도중에 둘 다 나갔다
+    await as(W, 'u2', 'duelAnswer', { id: fishId, yes: true });
+    await as(W, 'u1', 'duelFish', { id: fishId, z: 12 });
+    assert.deepEqual((await cron(ENV, W.deps)), { signup: 'off', sweep: 'ok' });
+    assert.equal(W.root.duel[lost].paid, true, '수락 시간이 지난 것은 돌려줬다');
+    assert.equal(W.root.duel[fishId].paid, undefined, '도는 낚시 내기는 건드리지 않는다');
+    assert.equal(W.root.wallet.u1.c, 5000 - 1000);
+    W.serverNow += FISH_UNTIL + 1;
+    await cron(ENV, W.deps);
+    assert.equal(W.root.duel[fishId].paid, true);
+    assert.equal(W.root.wallet.u1.c, 4000 + 1900, '큰 쪽이 받았다');
+    assert.deepEqual(Object.keys(W.get(`${DUEL_OPS}/open`) || {}), []);
+    const before = W.root.wallet.u1.c;
+    await cron(ENV, W.deps);
+    assert.equal(W.root.wallet.u1.c, before, '또 돌아도 다시 주지 않는다');
+    // 하루 뒤: 끝난 내기와 색인을 지운다
+    W.serverNow += DU.DUEL_KEEP_MS + 1;
+    await cron(ENV, W.deps);
+    assert.deepEqual(Object.keys(W.root.duel || {}), []);
+    assert.deepEqual(Object.keys(W.get(`${DUEL_OPS}/done`) || {}), []);
+  });
+});
+
+test('예약 실행: 옮기기 전의 방식으로 남은 내기도 같은 식으로 끝낸다', async () => {
+  fresh();
+  const O = NOW - 3600000;
+  const old = { a: 'u1', b: 'u2', an: '가나', bn: '다라', s: 1000, o: O };
+  const W = duelWorld({
+    duel: {
+      dice1: { ...old, k: 'dice', acc: O + 5000 },                                  // 수락됐는데 이긴 사람이 아직 안 받았다
+      fish1: { ...old, k: 'fish', acc: O + 5000, fa: 10, fb: 10, ra: true },        // 비겼고 신청한 쪽만 돌려받았다
+      wait1: { ...old, k: 'dice' },                                                 // 수락되지 않았고 돌려받지 않았다
+    },
+    ops: { duel: { open: { dice1: 1, fish1: 1, wait1: 1 } } },
+  });
+  await quiet(async () => {
+    await cron(ENV, W.deps);
+    const win = DU.duelWinner(O + 5000) === 'a' ? 'u1' : 'u2';
+    const got = { u1: W.root.wallet.u1.c - 5000, u2: W.root.wallet.u2.c - 3000 };
+    assert.equal(got[win], 1900 + (win === 'u1' ? 1000 : 1000), '주사위의 이긴 쪽 1,900 + (신청한 쪽이면 미수락 환불, 수락한 쪽이면 비긴 판 환불) 1,000');
+    assert.equal(got.u1 + got.u2, 1900 + 1000 + 1000, '이미 돌려받은 쪽(ra)에는 또 주지 않는다');
+    for (const id of ['dice1', 'fish1', 'wait1']) assert.equal(W.root.duel[id].paid, true, id);
+  });
+});
+
+// ───────────── 거래소 ─────────────
+const ST = await import('../src/shared/stock.ts');
+const OLD = NOW - ST.TICK_MS - 1000;   // 굴릴 때가 지난 시각
+const stockWorld = (over = {}) => world({
+  approved: { u1: true, u2: true },
+  wallet: { u1: { c: 3000000, e: 0 }, u2: { c: 100 } },
+  stock: { p: { a: { v: 1000, at: OLD, sa: OLD }, b: { v: 2000, at: NOW - 10000, sa: NOW - 10000 }, c: { v: 500, at: OLD, sa: OLD } } },
+  ...over,
+});
+
+test('거래소 굴리기: 5분이 지난 종목만, 서버의 난수로 다음 가격을 정해 반영까지 한 번에 한다', async () => {
+  fresh();
+  const W = stockWorld();
+  await quiet(async () => {
+    W.rands = [111, 222];
+    const r = await as(W, 'u1', 'stockRoll', {});
+    assert.deepEqual(r.body, { ok: true, n: 2 });
+    const va = ST.stepPrice(1000, 111, 'a'), vc = ST.stepPrice(500, 222, 'c');
+    assert.deepEqual(W.root.stock.p, { a: { v: va, at: NOW, sa: NOW }, b: { v: 2000, at: NOW - 10000, sa: NOW - 10000 }, c: { v: vc, at: NOW, sa: NOW } });
+    const i = ST.histIndex(NOW);
+    assert.deepEqual(W.root.stock.hist, { a: { [i % ST.HIST_SLOTS]: { i, v: va } }, c: { [i % ST.HIST_SLOTS]: { i, v: vc } } }, '그래프용 기록');
+    // 요청이 닿은 시각으로 정하지 않는다: 같은 시각에 굴려도 난수가 다르면 값이 다르다
+    assert.notEqual(ST.stepPrice(1000, 111, 'c'), ST.stepPrice(1000, 900, 'c'));
+    assert.deepEqual((await as(W, 'u1', 'stockRoll', {})).body, { ok: true, n: 0 }, '바로 또 청하면 아무것도 굴리지 않는다');
+    assert.equal(W.root.stock.p.a.v, va);
+    // 여럿이 같이 청해도 종목마다 한 번만 굴린다
+    W.serverNow += ST.TICK_MS;
+    const rs = await Promise.all([1, 2, 3, 4, 5].map((k) => as(W, k % 2 ? 'u1' : 'u2', 'stockRoll', {})));
+    assert.equal(rs.reduce((s, x) => s + x.body.n, 0), 3, '세 종목이 한 번씩');
+    assert.deepEqual(Object.values(W.root.stock.p).map((x) => [x.at, x.sa]), [[W.serverNow, W.serverNow], [W.serverNow, W.serverNow], [W.serverNow, W.serverNow]]);
+  });
+  // 없는 종목은 만들지 않고, 옮기기 전의 방식으로 굴려 놓고 반영하지 못한 값은 그때의 식대로 반영만 한다
+  fresh();
+  const V = stockWorld({ stock: { p: { a: { v: 1000, at: NOW - 5000, sa: OLD } } } });
+  await quiet(async () => {
+    assert.equal((await as(V, 'u1', 'stockTrade', { y: 'a', s: 'b', n: 1 })).body.code, 'wait');
+    assert.deepEqual((await as(V, 'u1', 'stockRoll', {})).body, { ok: true, n: 1 });
+    assert.deepEqual(V.root.stock.p, { a: { v: ST.stepPrice(1000, NOW - 5000, 'a'), at: NOW - 5000, sa: NOW - 5000 } });
+  });
+});
+
+test('거래소 사기: 값 × 수량 + 수수료만큼 코인이 빠지고 보유가 는다. 본 가격이 달라졌으면 거래하지 않는다', async () => {
+  fresh();
+  const W = stockWorld();
+  await quiet(async () => {
+    const buy = async (body, sub = 'u1') => (await as(W, sub, 'stockTrade', { s: 'b', ...body })).body;
+    for (const body of [{ y: 'z', n: 1 }, { y: 'a', n: 0 }, { y: 'a', n: 1.5 }, { y: 'a', n: '3' }, { y: 'a', n: 1001 }, { y: 'a', n: 1, i: 2 }, { y: 'a', n: 1, s: 'x' }]) assert.equal((await buy(body)).code, 'bad', JSON.stringify(body));
+    assert.equal((await buy({ y: 'b', n: 10, v: 1999 })).code, 'changed');
+    assert.equal((await buy({ y: 'b', n: 1 }, 'u2')).code, 'coins');
+    assert.deepEqual([W.root.wallet.u1.c, W.root.wallet.u2.c, W.root.stock.h], [3000000, 100, undefined]);
+
+    const cost = ST.buyCost(10, 2000);
+    assert.equal(cost, 20400);
+    assert.deepEqual(await buy({ y: 'b', n: 10, v: 2000 }), { ok: true, paid: cost });
+    assert.deepEqual(W.root.wallet.u1, { c: 3000000 - cost, e: 0 }, '살 때는 코인만 준다');
+    assert.deepEqual(W.root.stock.h.u1.b, { q: 10, a: cost });
+    // 하락 상품: 값은 1,000,000 ÷ 가격
+    const icost = ST.buyCost(4, ST.invPrice(2000));
+    assert.deepEqual(await buy({ y: 'b', n: 4, i: 1 }), { ok: true, paid: icost });
+    assert.deepEqual(W.root.stock.h.u1.b, { q: 10, a: cost, iq: 4, ia: icost });
+    assert.equal(W.root.wallet.u1.c, 3000000 - cost - icost);
+    // 한도: 보통 종목 1,000주
+    assert.equal((await buy({ y: 'b', n: ST.STOCK_CAP - 9 })).code, 'cap');
+    assert.equal((await buy({ y: 'b', n: ST.STOCK_CAP - 10 })).ok, true);
+    assert.equal(W.root.stock.h.u1.b.q, ST.STOCK_CAP);
+    assert.equal((await buy({ y: 'b', n: 1 })).code, 'cap');
+  });
+});
+
+test('거래소 팔기: 보유가 줄고 값 × 수량 − 수수료가 들어온다. 실현 손익을 같이 적는다', async () => {
+  fresh();
+  const W = stockWorld({ stock: { p: { a: { v: 1200, at: NOW, sa: NOW } }, h: { u1: { a: { q: 10, a: 10200, iq: 3, ia: 3060, r: 50 } } } } });
+  await quiet(async () => {
+    const sell = async (body) => (await as(W, 'u1', 'stockTrade', { y: 'a', s: 's', ...body })).body;
+    assert.equal((await sell({ n: 11 })).code, 'none');
+    assert.equal((await sell({ n: 4, i: 1 })).code, 'none');
+    assert.equal((await sell({ n: 4, v: 1000 })).code, 'changed');
+    const net = ST.sellNet(4, 1200);
+    assert.deepEqual(await sell({ n: 4, v: 1200 }), { ok: true, got: net });
+    assert.deepEqual(W.root.wallet.u1, { c: 3000000 + net, e: net }, '판 돈은 누적 획득에도 든다');
+    assert.deepEqual(W.root.stock.h.u1.a, { q: 6, a: 6120, iq: 3, ia: 3060, r: 50 + ST.sellGain(4, 1200, 10, 10200) });
+    // 하락 상품을 전부 판다: 산 값이 0 이 된다
+    const inet = ST.sellNet(3, ST.invPrice(1200));
+    assert.deepEqual(await sell({ n: 3, i: 1 }), { ok: true, got: inet });
+    const h = W.root.stock.h.u1.a;
+    assert.deepEqual([h.q, h.a, h.iq, h.ia], [6, 6120, 0, 0]);
+    assert.equal(W.root.wallet.u1.c, 3000000 + net + inet);
+  });
+});
+
+test('거래소: 한꺼번에 사도 한도를 넘지 않고 코인은 산 만큼만 빠진다. 판 돈을 못 주면 보유를 되돌린다', async () => {
+  fresh();
+  const W = stockWorld({ stock: { p: { a: { v: 1000, at: NOW, sa: NOW } }, h: { u1: { a: { q: 990, a: 1000000 } } } } });
+  await quiet(async () => {
+    const rs = await Promise.all([1, 2, 3, 4, 5].map(() => as(W, 'u1', 'stockTrade', { y: 'a', s: 'b', n: 5 })));
+    const ok = rs.filter((r) => r.body.ok).length;
+    assert.ok(ok >= 1 && ok <= 2, `성공 ${ok}`);
+    assert.equal(W.root.stock.h.u1.a.q, 990 + 5 * ok);
+    assert.equal(W.root.wallet.u1.c, 3000000 - ok * ST.buyCost(5, 1000), '한도에 걸린 요청은 뺀 돈을 도로 넣었다');
+    // 한꺼번에 팔기: 가진 만큼만 팔린다
+    const have = W.root.stock.h.u1.a.q, before = W.root.wallet.u1.c;
+    const ss = await Promise.all([1, 2, 3].map(() => as(W, 'u1', 'stockTrade', { y: 'a', s: 's', n: 400 })));
+    const sold = ss.filter((r) => r.body.ok).length;
+    assert.equal(sold, 2);
+    assert.equal(W.root.stock.h.u1.a.q, have - 800);
+    assert.equal(W.root.wallet.u1.c, before + 2 * ST.sellNet(400, 1000));
+    // 판 돈을 주는 쓰기가 실패: 보유가 그대로 돌아온다
+    const left = W.root.stock.h.u1.a.q, coins = W.root.wallet.u1.c, snap = JSON.stringify(W.root.stock.h.u1.a);
+    W.patchFails = 3;
+    const r = await as(W, 'u1', 'stockTrade', { y: 'a', s: 's', n: 10 });
+    assert.deepEqual([r.status, r.body.code], [500, 'server']);
+    assert.equal(JSON.stringify(W.root.stock.h.u1.a), snap);
+    assert.deepEqual([W.root.stock.h.u1.a.q, W.root.wallet.u1.c], [left, coins]);
+  });
+});
+
+// ───────────── 인디언 포커 ─────────────
+const cardSeed = (n) => seedWhere((h) => h % 10 === n - 1); // 그 카드(1~10)가 나오는 씨앗
+const pokerWorld = (over = {}) => world({
+  approved: { u1: true, u2: true, u3: true },
+  players: { u1: { n: '가나' }, u2: { n: '다라' }, u3: { n: '마' } },
+  wallet: { u1: { c: 5000, e: 0 }, u2: { c: 3000, e: 0 }, u3: { c: 150, e: 0 } },
+  ...over,
+});
+// 판을 열고(u1) 들어온다(by). 카드: a 는 ca, b 는 cb
+const dealt = async (W, ca, cb, by = 'u2', A = 100, t = 't1') => {
+  const hid = (await as(W, 'u1', 'pokerOpen', { t, A })).body.h;
+  W.rands = [cardSeed(ca), cardSeed(cb)];
+  const j = await as(W, by, 'pokerJoin', { h: hid });
+  assert.deepEqual(j.body, { ok: true }, JSON.stringify(j.body));
+  return hid;
+};
+const pact = async (W, sub, h, k, by) => (await as(W, sub, 'pokerAct', by === undefined ? { h, k } : { h, k, by })).body;
+
+test('포커 열기·참가: 참가비를 빼고 판을 테이블에 올린다. 들어오면 두 장을 나누고 나중에 들어온 쪽부터 베팅한다', async () => {
+  fresh();
+  const W = pokerWorld();
+  await quiet(async () => {
+    for (const body of [{ t: 't3', A: 100 }, { t: 't1', A: 150 }, { t: 't1' }, { t: 't1', A: '100' }]) assert.equal((await as(W, 'u1', 'pokerOpen', body)).body.code, 'bad', JSON.stringify(body));
+    assert.equal((await as(W, 'u3', 'pokerOpen', { t: 't1', A: 1000 })).body.code, 'coins');
+    assert.equal(W.root.pkh, undefined);
+    const r = await as(W, 'u1', 'pokerOpen', { t: 't1', A: 100 });
+    const hid = r.body.h;
+    assert.match(hid, /^p[a-z0-9]{8,}$/);
+    assert.deepEqual(W.root.pkh[hid], { t: 't1', A: 100, a: 'u1', an: '가나', pa: 100, pb: 0, st: 'wait', o: NOW });
+    assert.deepEqual(W.root.pkt, { t1: { hid } });
+    assert.deepEqual(W.root.wallet.u1, { c: 4900, e: 0, sp: 100 });
+    assert.equal(typeof W.get(`${POKER_OPS}/open/${hid}`), 'number');
+    assert.equal((await as(W, 'u2', 'pokerOpen', { t: 't1', A: 100 })).body.code, 'taken', '판이 도는 테이블에는 못 연다');
+    assert.equal((await as(W, 'u1', 'pokerOpen', { t: 't2', A: 100 })).body.code, 'busy', '낀 판이 있으면 다른 판을 못 연다');
+    assert.equal((await as(W, 'u1', 'pokerJoin', { h: hid })).body.code, 'bad', '제 판에 들어갈 수 없다');
+    assert.equal((await as(W, 'u2', 'pokerJoin', { h: 'nope' })).body.code, 'taken');
+    assert.deepEqual([W.root.wallet.u1.c, W.root.wallet.u2.c], [4900, 3000]);
+
+    W.rands = [cardSeed(9), cardSeed(3)];
+    assert.deepEqual((await as(W, 'u2', 'pokerJoin', { h: hid })).body, { ok: true });
+    const h = W.root.pkh[hid];
+    assert.deepEqual(h, { t: 't1', A: 100, a: 'u1', an: '가나', pa: 100, pb: 100, st: 'bet', o: NOW, b: 'u2', bn: '다라', tj: NOW, turn: 'b', n: 0, ta: NOW });
+    assert.deepEqual([PK.pokerCard(W.root.pkc[hid].a.at), PK.pokerCard(W.root.pkc[hid].b.at)], [9, 3]);
+    assert.deepEqual(W.root.wallet.u2, { c: 2900, e: 0, sp: 100 });
+    assert.equal((await as(W, 'u3', 'pokerJoin', { h: hid })).body.code, 'taken');
+    assert.equal(W.root.wallet.u3.c, 150);
+  });
+});
+
+test('포커 베팅: 체크 → 레이즈 → 콜이면 공개하고, 그 자리에서 두 사람의 몫을 준다', async () => {
+  fresh();
+  const W = pokerWorld();
+  await quiet(async () => {
+    const hid = await dealt(W, 9, 3);
+    assert.equal((await pact(W, 'u1', hid, 'call')).code, 'late', '차례가 아니다');
+    assert.equal((await pact(W, 'u3', hid, 'call')).code, 'bad', '낀 사람이 아니다');
+    assert.deepEqual(await pact(W, 'u2', hid, 'call'), { ok: true });                 // b 체크: 차례만 넘어간다
+    assert.deepEqual([W.root.pkh[hid].turn, W.root.pkh[hid].n, W.root.pkh[hid].st], ['a', 1, 'bet']);
+    for (const by of [0, 50, -100, 150, '200', 100 * PK.POKER_CAP_MULT]) assert.equal((await pact(W, 'u1', hid, 'raise', by)).code, 'bad', String(by));
+    assert.deepEqual(await pact(W, 'u1', hid, 'raise', 200), { ok: true });           // a 레이즈: 300
+    assert.deepEqual([W.root.pkh[hid].pa, W.root.pkh[hid].turn, W.root.pkh[hid].n, W.root.wallet.u1.c], [300, 'b', 2, 4700]);
+    assert.deepEqual(await pact(W, 'u2', hid, 'call'), { ok: true, done: true });     // b 콜: 공개
+    const h = W.root.pkh[hid];
+    assert.deepEqual([h.st, h.w, h.why, h.pa, h.pb, h.xa, h.xb], ['done', 'a', 'show', 300, 300, true, true]);
+    assert.equal(PK.pokerPayout(h, 'a', 5), 570);
+    assert.deepEqual(W.root.wallet.u1, { c: 4700 + 570, e: 570, sp: 300 }, '건 돈 300 + 겨룬 돈 300 − 수수료 30');
+    assert.deepEqual(W.root.wallet.u2, { c: 3000 - 300, e: 0, sp: 300 });
+    assert.equal(W.get(`${POKER_OPS}/open/${hid}`), null);
+    assert.equal(typeof W.get(`${POKER_OPS}/done/${hid}`), 'number');
+    for (const k of ['call', 'fold', 'cancel', 'time']) assert.equal((await pact(W, 'u1', hid, k)).code, 'late', k);
+    assert.equal(W.root.wallet.u1.c, 5270, '끝난 판에서는 돈이 다시 나가지 않는다');
+    // 끝난 테이블에는 새 판을 열 수 있다
+    assert.equal((await as(W, 'u2', 'pokerOpen', { t: 't1', A: 1000 })).status, 200);
+  });
+});
+
+test('포커: 다이는 상대가 이기고, 콜이 모자라면 가진 만큼만 내고 겨룬 돈만큼만 오간다', async () => {
+  fresh();
+  const W = pokerWorld();
+  await quiet(async () => {
+    const hid = await dealt(W, 2, 8);
+    assert.deepEqual(await pact(W, 'u2', hid, 'fold'), { ok: true, done: true });
+    assert.deepEqual([W.root.pkh[hid].w, W.root.pkh[hid].why], ['a', 'fold']);
+    assert.deepEqual([W.root.wallet.u1.c, W.root.wallet.u2.c], [4900 + 190, 2900], '참가비 100 + 100 − 수수료 10');
+  });
+  // 올인: u3 는 참가비를 내고 50 이 남는다. 500 을 올려도 50 만 따라가고, 이기면 겨룬 150 만 가져간다
+  fresh();
+  const V = pokerWorld();
+  await quiet(async () => {
+    const hid = await dealt(V, 4, 7, 'u3');
+    await pact(V, 'u3', hid, 'call');
+    assert.deepEqual(await pact(V, 'u1', hid, 'raise', 500), { ok: true });
+    assert.deepEqual(await pact(V, 'u3', hid, 'call'), { ok: true, done: true });
+    const h = V.root.pkh[hid];
+    assert.deepEqual([h.pa, h.pb, h.w, h.why], [600, 150, 'b', 'show']);
+    assert.deepEqual(V.root.wallet.u3, { c: 0 + 150 + 150 - 15, e: 285, sp: 150 });
+    assert.deepEqual(V.root.wallet.u1, { c: 5000 - 600 + 450, e: 450, sp: 600 }, '상대가 못 따라온 450 은 돌려받는다');
+  });
+  // 비기면 각자 건 돈을 돌려받는다
+  fresh();
+  const T = pokerWorld();
+  await quiet(async () => {
+    const hid = await dealt(T, 5, 5);
+    await pact(T, 'u2', hid, 'call');
+    assert.deepEqual(await pact(T, 'u1', hid, 'call'), { ok: true, done: true }, '둘째 차례의 체크는 공개다');
+    assert.equal(T.root.pkh[hid].w, 'tie');
+    assert.deepEqual([T.root.wallet.u1.c, T.root.wallet.u2.c], [5000, 3000]);
+  });
+});
+
+test('포커: 기다리던 판은 연 사람이 취소하고, 시간이 지난 차례는 서버 도우미의 시각으로 진다', async () => {
+  fresh();
+  const W = pokerWorld();
+  await quiet(async () => {
+    const hid = (await as(W, 'u1', 'pokerOpen', { t: 't2', A: 1000 })).body.h;
+    assert.equal((await pact(W, 'u2', hid, 'cancel')).code, 'bad');
+    assert.equal((await pact(W, 'u1', hid, 'fold')).code, 'late');
+    assert.deepEqual(await pact(W, 'u1', hid, 'cancel'), { ok: true, done: true });
+    assert.deepEqual([W.root.pkh[hid].w, W.root.pkh[hid].why, W.root.wallet.u1.c], ['void', 'cancel', 5000]);
+
+    const h2 = await dealt(W, 6, 2);                       // b(u2)의 차례
+    W.serverNow += PK.POKER_TURN_MS - 1000;
+    assert.equal((await pact(W, 'u2', h2, 'time')).code, 'late', '아직 시간이 남았다');
+    W.serverNow += 2000;
+    assert.equal((await pact(W, 'u1', h2, 'time')).code, 'late', '상대는 여유 5초를 더 기다려야 한다');
+    W.serverNow += PK.POKER_TURN_GRACE_MS;
+    assert.deepEqual(await pact(W, 'u1', h2, 'time'), { ok: true, done: true });
+    assert.deepEqual([W.root.pkh[h2].w, W.root.pkh[h2].why], ['a', 'time']);
+
+    // 차례인 사람이 접속해 있지 않으면 3초만 기다린다
+    const h3 = await dealt(W, 6, 2);
+    delete W.root.players.u2;
+    W.serverNow += 2000;
+    assert.equal((await pact(W, 'u1', h3, 'time')).code, 'late');
+    W.serverNow += 1500;
+    assert.deepEqual(await pact(W, 'u1', h3, 'time'), { ok: true, done: true });
+    W.root.players.u2 = { n: '다라' };
+
+    // 제 차례를 넘긴 사람이 스스로 알려도 진다
+    const h4 = await dealt(W, 6, 2);
+    W.serverNow += PK.POKER_TURN_MS + 1;
+    assert.deepEqual(await pact(W, 'u2', h4, 'time'), { ok: true, done: true });
+    assert.equal(W.root.pkh[h4].w, 'a');
+  });
+});
+
+test('포커: 둘이 같이 들어와도 한 명만 앉고, 연달아 눌러도 한 번만 처리한다', async () => {
+  fresh();
+  const W = pokerWorld({ wallet: { u1: { c: 5000 }, u2: { c: 3000 }, u3: { c: 3000 } } });
+  await quiet(async () => {
+    const hid = (await as(W, 'u1', 'pokerOpen', { t: 't1', A: 100 })).body.h;
+    const js = await Promise.all([as(W, 'u2', 'pokerJoin', { h: hid }), as(W, 'u3', 'pokerJoin', { h: hid })]);
+    assert.deepEqual(js.map((r) => r.body.ok === true).sort(), [false, true]);
+    const b = W.root.pkh[hid].b, out = b === 'u2' ? 'u3' : 'u2';
+    assert.equal(W.root.wallet[b].c, 2900);
+    assert.equal(W.root.wallet[out].c, 3000, '못 앉은 사람의 참가비는 돌아왔다');
+    assert.equal(W.root.pkh[hid].st, 'bet');
+    // b 가 체크를 두 번 보냈다: 한 번만 넘어간다
+    const cs = await Promise.all([pact(W, b, hid, 'call'), pact(W, b, hid, 'call')]);
+    assert.deepEqual(cs.map((r) => r.ok === true).sort(), [false, true]);
+    assert.deepEqual([W.root.pkh[hid].turn, W.root.pkh[hid].n], ['a', 1]);
+    // a 가 레이즈를 두 번 보냈다: 한 번만 낸다
+    const rs = await Promise.all([pact(W, 'u1', hid, 'raise', 100), pact(W, 'u1', hid, 'raise', 100)]);
+    assert.deepEqual(rs.map((r) => r.ok === true).sort(), [false, true]);
+    assert.deepEqual([W.root.pkh[hid].pa, W.root.wallet.u1.c], [200, 4800]);
+    // b 가 콜을 두 번 보냈다: 한 번만 내고 한 번만 받는다
+    const before = W.root.wallet.u1.c + W.root.wallet[b].c;
+    const fs = await Promise.all([pact(W, b, hid, 'call'), pact(W, b, hid, 'call')]);
+    assert.deepEqual(fs.map((r) => r.ok === true).sort(), [false, true]);
+    const h = W.root.pkh[hid];
+    assert.deepEqual([h.st, h.pa, h.pb], ['done', 200, 200]);
+    const fee = h.w === 'tie' ? 0 : PK.pokerFee(200, 5);
+    assert.equal(W.root.wallet.u1.c + W.root.wallet[b].c, before - 100 + 400 - fee, '판돈 400 에서 수수료만 빠졌다');
+  });
+});
+
+test('포커: 몫을 주는 쓰기가 실패하면 판을 되돌려 다음에 다시 끝낸다', async () => {
+  fresh();
+  const W = pokerWorld();
+  await quiet(async () => {
+    const hid = await dealt(W, 2, 8);
+    W.patchFails = 3;
+    const r = await as(W, 'u2', 'pokerAct', { h: hid, k: 'fold' });
+    assert.deepEqual([r.status, r.body.code], [500, 'server']);
+    assert.equal(W.root.pkh[hid].st, 'bet');
+    assert.deepEqual([W.root.wallet.u1.c, W.root.wallet.u2.c], [4900, 2900]);
+    assert.deepEqual(await pact(W, 'u2', hid, 'fold'), { ok: true, done: true });
+    assert.equal(W.root.wallet.u1.c, 4900 + 190);
+  });
+});
+
+test('예약 실행: 둘 다 나가 멈춘 포커 판을 끝내고, 끝난 지 하루 지난 판과 카드를 지운다', async () => {
+  fresh();
+  const W = pokerWorld();
+  await quiet(async () => {
+    const waitId = (await as(W, 'u1', 'pokerOpen', { t: 't1', A: 100 })).body.h;   // 연 사람이 나가 버린 판
+    W.root.pkh.stuck = { t: 't2', A: 100, a: 'u2', an: '다라', b: 'u3', bn: '마', pa: 100, pb: 100, st: 'deal', o: NOW, tj: NOW }; // 카드를 나누다 멈춘 판
+    W.root.ops.poker.open.stuck = NOW;
+    await cron(ENV, W.deps);
+    assert.equal(W.root.pkh[waitId].st, 'wait', '연 사람이 접속해 있고 1분이 안 지났으면 두 판 다 그대로');
+    delete W.root.players.u1;
+    W.serverNow += 61000;
+    await cron(ENV, W.deps);
+    assert.deepEqual([W.root.pkh[waitId].st, W.root.pkh[waitId].w, W.root.wallet.u1.c], ['done', 'void', 5000]);
+    assert.deepEqual([W.root.pkh.stuck.st, W.root.pkh.stuck.w, W.root.pkh.stuck.why], ['done', 'void', 'deal']);
+    assert.deepEqual([W.root.wallet.u2.c, W.root.wallet.u3.c], [3100, 250], '각자 건 돈을 돌려받았다');
+    // 베팅 중에 둘 다 나갔다: 차례인 쪽이 진다
+    W.root.players.u1 = { n: '가나' };
+    const betId = await dealt(W, 3, 9);
+    W.serverNow += 61000;
+    await cron(ENV, W.deps);
+    assert.deepEqual([W.root.pkh[betId].st, W.root.pkh[betId].w, W.root.pkh[betId].why], ['done', 'a', 'time']);
+    assert.deepEqual(Object.keys(W.get(`${POKER_OPS}/open`) || {}), []);
+    const coins = JSON.stringify(W.root.wallet);
+    await cron(ENV, W.deps);
+    assert.equal(JSON.stringify(W.root.wallet), coins, '또 돌아도 다시 주지 않는다');
+    W.serverNow += PK.POKER_KEEP_MS + 1;
+    await cron(ENV, W.deps);
+    assert.deepEqual(Object.keys(W.root.pkh || {}), []);
+    assert.deepEqual(Object.keys(W.root.pkc || {}), []);
+    assert.deepEqual(Object.keys(W.get(`${POKER_OPS}/done`) || {}), []);
+  });
+});
+
+// ───────────── 경마공원 ─────────────
+const ALL_DAY = { on: true, d: Object.fromEntries([0, 1, 2, 3, 4, 5, 6, 7].map((k) => [k, { s: 0, e: 1440 }])) };
+const N0 = DB.raceNo(NOW);                       // NOW 는 경주가 시작하는 시각이다 (발매 4분)
+const derbyWorld = (over = {}) => world({
+  approved: { u1: true, u2: true, u3: true },
+  config: { raceHours: ALL_DAY },
+  players: { u1: { n: '가나', m: 'race-park', x: 3, y: 3 }, u2: { n: '다라', r: 'casino', x: 36, y: 7 }, u3: { n: '마', x: 10, y: 10 } },
+  wallet: { u1: { c: 50000, e: 0 }, u2: { c: 50000, e: 0 }, u3: { c: 50000, e: 0 } },
+  ...over,
+});
+const buy = async (W, sub, lines, n = N0) => (await as(W, sub, 'derbyBuy', { n, lines })).body;
+const W8 = [0, 1, 2, 3, 4, 5, 6, 7].map((s) => ({ t: 'W', s1: s, s2: -1, a: 100 })); // 단승 여덟 장: 꼭 하나가 맞는다
+const afterClose = (W, n = N0) => { W.serverNow = DB.cycleStart(n) + DB.DERBY_SALE_MS + 1500; };
+const afterFinish = (W, n = N0) => { W.serverNow = DB.cycleStart(n) + DB.DERBY_FINISH_MS + 2000; };
+
+test('경마 자료: 서버 도우미에 실은 자료 묶음으로 계산한 배당·결과가 화면의 계산과 같은 모양이다', () => {
+  // (값이 그 자리에서 계산한 것과 같은지는 tests/derby-core.test.mjs 가 본다. 여기서는 서버 도우미가 자료를 읽어 쓰는지만)
+  const od = DB.raceOdds(N0, 'E', 0, 1);
+  assert.ok(Number.isInteger(od) && od >= 10);
+  const r = DB.derbyResolve(N0, '0123456');
+  assert.match(r.res.a + r.res.b + r.res.c, /^[0-7]{3}$/);
+  assert.equal(new Set(r.order).size, 8);
+});
+
+test('마권 사기: 발매 중인 경주·자리·한도·코인을 보고, 배당은 서버 도우미가 적는다', async () => {
+  fresh();
+  const W = derbyWorld();
+  await quiet(async () => {
+    for (const body of [{ n: N0 }, { n: N0, lines: [] }, { n: 'x', lines: W8 }, { n: -1, lines: W8 }, { n: N0, lines: 'x' }]) assert.equal((await as(W, 'u1', 'derbyBuy', body)).body.code, 'bad', JSON.stringify(body));
+    assert.deepEqual((await buy(W, 'u1', W8, N0 + 1)).res.map((r) => r.why), Array(8).fill('closed'), '다음 경주는 아직 못 산다');
+    assert.deepEqual((await buy(W, 'u3', W8)).res.map((r) => r.why), Array(8).fill('denied'), '공원·분점이 아닌 자리');
+    assert.equal(W.root.race, undefined, '거절된 요청은 아무것도 적지 않는다');
+    const r = await buy(W, 'u1', [
+      { t: 'W', s1: 2, s2: -1, a: 300 },
+      { t: 'Q', s1: 5, s2: 1, a: 200 },     // 복승은 작은 순위가 앞으로
+      { t: 'E', s1: 5, s2: 1, a: 100 },
+      { t: 'W', s1: 2, s2: 3, a: 100 },     // 단승에 둘째 말
+      { t: 'Q', s1: 4, s2: 4, a: 100 },     // 같은 말 두 번
+      { t: 'P', s1: 0, s2: -1, a: 150 },    // 100 단위가 아님
+      { t: 'X', s1: 0, s2: -1, a: 100 },
+    ]);
+    assert.deepEqual(r.res.map((x) => (x.ok ? x.nn : x.why)), ['00', '01', '02', 'line', 'line', 'line', 'line']);
+    assert.deepEqual(W.root.race.t[N0].u1, {
+      '00': { t: 'W', s1: '2', a: 300, od: DB.raceOdds(N0, 'W', 2) },
+      '01': { t: 'Q', s1: '1', s2: '5', a: 200, od: DB.raceOdds(N0, 'Q', 1, 5) },
+      '02': { t: 'E', s1: '5', s2: '1', a: 100, od: DB.raceOdds(N0, 'E', 5, 1) },
+    });
+    assert.deepEqual(W.root.race.u.u1[N0], { i: true, s: 600, c: 3 });
+    assert.deepEqual(W.root.wallet.u1, { c: 49400, e: 0, sp: 600, kd: String(N0), kb: '02', kt: 600 });
+    // 한도(공원 10,000): 넘는 줄만 빠진다
+    const big = await buy(W, 'u1', [{ t: 'W', s1: 0, s2: -1, a: 9000 }, { t: 'W', s1: 1, s2: -1, a: 500 }, { t: 'W', s1: 1, s2: -1, a: 400 }]);
+    assert.deepEqual(big.res.map((x) => (x.ok ? x.nn : x.why)), ['03', 'cap', '04']);
+    assert.deepEqual([W.root.race.u.u1[N0].s, W.root.wallet.u1.c, W.root.wallet.u1.kb], [10000, 40000, '04']);
+    // 분점(경마분점 방 안): 한도 5,000 · 관리자 설정이 있으면 그 값
+    assert.deepEqual((await buy(W, 'u2', [{ t: 'W', s1: 0, s2: -1, a: 5100 }])).res[0], { ok: false, why: 'cap' });
+    W.root.config.raceMax = { branch: 300 };
+    resetSlots();
+    assert.deepEqual((await buy(W, 'u2', [{ t: 'W', s1: 0, s2: -1, a: 300 }, { t: 'W', s1: 1, s2: -1, a: 100 }])).res.map((x) => x.ok || x.why), [true, 'cap']);
+    // 코인: 살 수 있는 줄까지만
+    W.root.wallet.u2.c = 250;
+    W.root.config.raceMax = { branch: 5000 };
+    resetSlots();
+    assert.deepEqual((await buy(W, 'u2', [{ t: 'W', s1: 0, s2: -1, a: 200 }, { t: 'W', s1: 1, s2: -1, a: 100 }])).res.map((x) => x.ok || x.why), [true, 'coins']);
+    assert.equal(W.root.wallet.u2.c, 50);
+    // 마감 뒤 · 휴장
+    W.serverNow = NOW + DB.DERBY_SALE_MS;
+    assert.deepEqual((await buy(W, 'u2', W8)).res.map((x) => x.why), Array(8).fill('closed'));
+    W.serverNow = NOW + DB.DERBY_CYCLE_MS + 1000;
+    W.root.config.raceHours = { on: false, d: ALL_DAY.d };
+    resetSlots();
+    assert.deepEqual((await buy(W, 'u1', W8, N0 + 1)).res.map((x) => x.why), Array(8).fill('denied'), '운영 시간이 아니면 못 산다');
+    assert.equal(W.root.race.t[N0 + 1], undefined);
+  });
+});
+
+test('마권 사기: 두 곳에서 같이 사도 번호가 겹치지 않고 한도·코인이 맞는다', async () => {
+  fresh();
+  const W = derbyWorld({ wallet: { u1: { c: 8000, e: 0 } } });
+  await quiet(async () => {
+    const line = (a) => [{ t: 'W', s1: 0, s2: -1, a }, { t: 'P', s1: 1, s2: -1, a }];
+    const rs = await Promise.all([buy(W, 'u1', line(3000)), buy(W, 'u1', line(3000))]);
+    const tk = W.root.race.t[N0].u1, sum = Object.values(tk).reduce((s, x) => s + x.a, 0);
+    assert.deepEqual(Object.keys(tk).sort(), Object.keys(tk).map((_, i) => String(i).padStart(2, '0')), '번호가 00 부터 이어진다');
+    assert.ok(sum <= 8000 && sum <= 10000, `산 금액 ${sum}`);
+    assert.equal(W.root.wallet.u1.c, 8000 - sum, '산 만큼만 나갔다');
+    assert.equal(rs.flatMap((r) => r.res).filter((x) => x.ok).reduce((s, x) => s + x.a, 0), sum, '응답이 말한 것과 적힌 마권이 같다');
+    assert.equal(W.root.race.u.u1[N0].i, true);
+  });
+});
+
+test('경마 결과: 마감 전에는 뽑지 않고, 마감 뒤 처음 청한 요청이 한 번만 뽑는다', async () => {
+  fresh();
+  const W = derbyWorld();
+  await quiet(async () => {
+    assert.equal((await as(W, 'u1', 'derbyDraw', { n: N0 })).body.code, 'early');
+    assert.equal((await as(W, 'u1', 'derbyDraw', { n: N0 + 1 })).body.code, 'bad');
+    assert.equal(W.root.race, undefined);
+    afterClose(W);
+    W.rands = [4071935];
+    const a = (await as(W, 'u3', 'derbyDraw', { n: N0 })).body;
+    const want = DB.derbyResolve(N0, '4071935').res;
+    assert.deepEqual(a.x, { at: W.serverNow, o: DB.derbySecretEntry(N0, '4071935'), ...want });
+    assert.deepEqual(W.root.race.x[N0], a.x);
+    assert.deepEqual(DB.parseDerbyDraw(a.x), { at: W.serverNow, digits: '4071935', res: want });
+    W.rands = [1234567];
+    W.serverNow += 5000;
+    assert.deepEqual((await as(W, 'u1', 'derbyDraw', { n: N0 })).body.x, a.x, '다시 청해도 같은 결과');
+    // 한꺼번에 청해도 결과는 하나
+    const n2 = N0 + 1;
+    afterClose(W, n2);
+    W.rands = [111, 222, 333, 444];
+    const rs = await Promise.all([0, 1, 2, 3].map((i) => as(W, `u${(i % 3) + 1}`, 'derbyDraw', { n: n2 })));
+    assert.equal(new Set(rs.map((r) => JSON.stringify(r.body.x))).size, 1);
+    assert.deepEqual(rs[0].body.x, W.root.race.x[n2]);
+    // 옛 방식으로 시각만 적힌 칸은 그 시각을 두고 결과를 채운다
+    const n3 = N0 + 2;
+    afterClose(W, n3);
+    W.root.race.x[n3] = { at: 777 };
+    W.rands = [42];
+    assert.deepEqual((await as(W, 'u1', 'derbyDraw', { n: n3 })).body.x, { at: 777, o: DB.derbySecretEntry(n3, '0000042'), ...DB.derbyResolve(n3, '0000042').res });
+  });
+});
+
+test('경마 환급: 결승 뒤에 맞힌 마권만큼 한 번만 준다 (결과가 없으면 뽑는다)', async () => {
+  fresh();
+  const W = derbyWorld();
+  await quiet(async () => {
+    await buy(W, 'u1', [...W8, ...[0, 1, 2, 3, 4, 5, 6, 7].map((s) => ({ t: 'P', s1: s, s2: -1, a: 200 }))]);
+    assert.equal(W.root.wallet.u1.c, 50000 - 800 - 1600);
+    afterClose(W);
+    assert.deepEqual((await as(W, 'u1', 'derbySettle', { n: N0 })).body, { ok: true, paid: 0, tickets: 0, pending: 1 }, '결승 전에는 받지 않는다');
+    assert.equal(W.root.race.x, undefined, '결승 전의 환급 요청은 결과를 뽑지도 않는다');
+    afterFinish(W);
+    W.rands = [9000000];
+    const before = W.root.wallet.u1.c;
+    const r = (await as(W, 'u1', 'derbySettle', { n: N0 })).body;
+    const res = DB.derbyResolve(N0, '9000000').res;
+    const want = 10 * DB.raceOdds(N0, 'W', Number(res.a)) + [res.a, res.b, res.c].reduce((s, k) => s + 20 * DB.raceOdds(N0, 'P', Number(k)), 0);
+    assert.deepEqual(r, { ok: true, paid: want, tickets: 16, pending: 0 });
+    assert.deepEqual([W.root.wallet.u1.c, W.root.wallet.u1.e], [before + want, want]);
+    const led = W.root.race.u.u1[N0];
+    assert.equal(led.i, undefined, '다 받은 경주는 표시를 내린다');
+    assert.equal(Object.keys(led).filter((k) => /^\d\d$/.test(k) && led[k] === true).length, 16);
+    assert.deepEqual((await as(W, 'u1', 'derbySettle', { n: N0 })).body, { ok: true, paid: 0, tickets: 0, pending: 0 }, '또 청해도 다시 주지 않는다');
+    assert.equal(W.root.wallet.u1.c, before + want);
+    // 마권이 없는데 표시만 남은 경주: 표시를 내린다
+    W.root.race.u.u2 = { [N0]: { i: true } };
+    assert.deepEqual((await as(W, 'u2', 'derbySettle', { n: N0 })).body, { ok: true, paid: 0, tickets: 0, pending: 0 });
+    assert.equal(W.get(`race/u/u2/${N0}/i`), null);
+    assert.equal((await as(W, 'u1', 'derbySettle', { n: N0 + 5 })).body.code, 'bad');
+  });
+});
+
+test('경마 환급: 두 기기가 같이 청해도 한 번만 나가고, 못 줬으면 영수증을 되돌린다. 옛 방식으로 일부만 받은 경주는 남은 것만 준다', async () => {
+  fresh();
+  const W = derbyWorld();
+  await quiet(async () => {
+    await buy(W, 'u1', W8);
+    afterFinish(W);
+    W.rands = [5, 6, 7];
+    const base = W.root.wallet.u1.c;
+    const rs = await Promise.all([as(W, 'u1', 'derbySettle', { n: N0 }), as(W, 'u1', 'derbySettle', { n: N0 }), as(W, 'u1', 'derbySettle', { n: N0 })]);
+    const win = 10 * DB.raceOdds(N0, 'W', Number(W.root.race.x[N0].a));
+    assert.deepEqual(rs.map((r) => r.body.paid).sort((a, b) => a - b), [0, 0, win]);
+    assert.equal(W.root.wallet.u1.c, base + win);
+
+    // 못 준 경우
+    const n2 = N0 + 1;
+    W.serverNow = DB.cycleStart(n2) + 1000;
+    await buy(W, 'u1', W8, n2);
+    afterFinish(W, n2);
+    const c0 = W.root.wallet.u1.c;
+    W.patchFails = 3;
+    const bad = await as(W, 'u1', 'derbySettle', { n: n2 });
+    assert.deepEqual([bad.status, bad.body.code], [500, 'server']);
+    assert.equal(W.root.wallet.u1.c, c0);
+    assert.equal(W.root.race.u.u1[n2].i, true, '영수증을 되돌려 다음에 다시 받는다');
+    const ok = (await as(W, 'u1', 'derbySettle', { n: n2 })).body;
+    assert.equal(ok.paid, 10 * DB.raceOdds(n2, 'W', Number(W.root.race.x[n2].a)));
+    assert.equal(W.root.wallet.u1.c, c0 + ok.paid);
+
+    // 옛 방식: 결과가 이미 있고 영수증이 일부 있는 경주
+    const n3 = N0 - 10, res = DB.derbyResolve(n3, '0000001').res;
+    W.root.race.x[n3] = { at: 5, o: DB.derbySecretEntry(n3, '0000001'), ...res };
+    W.root.race.t[n3] = { u2: { '00': { t: 'W', s1: res.a, a: 100, od: 25 }, '01': { t: 'W', s1: res.a, a: 300, od: 25 }, '02': { t: 'E', s1: res.b, s2: res.a, a: 100, od: 400 } } };
+    W.root.race.u.u2 = { [n3]: { i: true, s: 500, c: 3, '00': true } };
+    const c2 = W.root.wallet.u2.c;
+    assert.deepEqual((await as(W, 'u2', 'derbySettle', { n: n3 })).body, { ok: true, paid: 750, tickets: 2, pending: 0 });
+    assert.equal(W.root.wallet.u2.c, c2 + 750);
+    assert.deepEqual(W.root.race.u.u2[n3], { s: 500, c: 3, '00': true, '01': true, '02': true });
+  });
 });

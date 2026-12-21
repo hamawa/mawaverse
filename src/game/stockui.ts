@@ -21,6 +21,7 @@ const MSG: Record<Exclude<TradeResult, 'ok'>, string> = {
   none: '그만큼 가지고 있지 않아요.',
   changed: '그 사이 가격이 바뀌었어요. 새 가격을 보고 다시 눌러 주세요.',
   fail: '거래하지 못했습니다. 잠시 후 다시 시도하세요.',
+  lost: '응답을 받지 못했어요. 거래가 됐는지 보유 수와 코인을 확인한 뒤 다시 해 주세요.',
 };
 const INV_CAP_MSG = `하락 상품은 한 종목에 ${STOCK_INV_CAP}주까지만 가질 수 있어요.`;
 const num = (n: number): string => n.toLocaleString('ko-KR');

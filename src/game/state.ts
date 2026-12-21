@@ -100,6 +100,7 @@ export interface WorldCtx {
   joinedAt: number;
   online: boolean;
   toast(msg: string, err?: boolean): void;
+  holdCoins(on: boolean): void;          // 위쪽 코인 표시를 잠깐 붙잡는다 (연출이 끝나기 전에 결과가 코인으로 먼저 보이지 않게. 15초면 저절로 풀린다)
   // 내 낚시·채집 소식: 화면 아래 한 줄 알림 + 개인 기록(도감 "내 기록"). 채팅에는 안 남긴다 (2026-11-09)
   catchNote(kind: 'fish' | 'bug' | 'etc', text: string): void;
   catchLog: CatchLog;

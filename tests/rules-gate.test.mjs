@@ -302,401 +302,105 @@ await expect('옛 경마: 옛 칸 지우기', 'allow', () => ok.ref().update({ '
 await root.ref('casino').remove();
 await root.ref('wallet/OK').set({ c: 700, e: 1000, sp: 300 });
 
-// ---------- 슬롯 방: 슬롯·홀짝 (2026-11-12) ----------
-// 베팅(it = 서버 시각) → 정산(ic = it, 받는 돈은 it 에서 계산한 결과와 같아야) 두 단계.
-// 시험용 규칙도 이용 시간 말고는 진짜 서버 시각을 쓴다. 그래서 베팅은 서버 시각으로 쓰고, 정산은 "원하는 결과가 나오는 시각에 베팅해 둔 지갑"을 만들어 놓고 본다
+// ---------- 슬롯 방: 슬롯·홀짝 (2026-12-21 에 서버 도우미로 옮겼다) ----------
+// 화면은 베팅·정산을 쓰지 못하고 잭팟 금액도 읽기만 한다(서버 도우미가 관리자 권한으로 쓴다. 그 검사는 tests/worker.test.mjs).
+// 지갑에 남은 옛 칸(ik·ib·ip·it·ic)은 그대로 두거나 지우기만 된다
 {
-  const SH = (t) => ((t % 9973) * 7919 + 4421) % 9973;
-  const TIERS = [[10, 50], [40, 50], [240, 10], [739, 4], [1936, 2], [2734, 1]];
   const TS = ServerValue.TIMESTAMP;
-  let cursor = Date.now() - 3600000;
-  const atWhere = (pred) => { for (let t = cursor + 1; ; t++) if (pred(SH(t))) { cursor = t; return t; } }; // 지난 한 시간 안의 시각
   await setNow('2026-11-14 13:00:00');
   const fresh = (w = {}) => root.ref('wallet/OK').set({ c: 100000, e: 100000, ...w });
-  // 그 시각(t)에 걸어 둔 지갑 (아직 정산 전)
-  const betAt = (t, bet, kind, pick) => fresh({ c: 100000 - bet, sp: bet, b: kind === 's' ? 'slot' : 'oddeven', ik: kind, ib: bet, ...(kind === 'o' ? { ip: pick } : {}), it: t });
-  const betW = (bet, kind, pick, extra = {}) => ({ 'wallet/OK/c': 100000 - bet, 'wallet/OK/sp': bet, 'wallet/OK/b': kind === 's' ? 'slot' : 'oddeven', 'wallet/OK/ik': kind, 'wallet/OK/ib': bet, ...(kind === 'o' ? { 'wallet/OK/ip': pick } : {}), 'wallet/OK/it': TS, ...extra });
-  const settleW = (t, bet, win, extra = {}) => ({ 'wallet/OK/c': 100000 - bet + win, 'wallet/OK/e': 100000 + win, 'wallet/OK/ic': t, ...extra });
   await root.ref('slot/jp').set(12000);
-
-  // 베팅 쓰기
   await fresh();
-  await expect('슬롯: 150코인 (100 단위 아님)', 'deny', () => ok.ref().update(betW(150, 's')));
-  await expect('슬롯: 한도(10,000) 초과', 'deny', () => ok.ref().update(betW(10100, 's')));
-  await expect('슬롯: 시각이 서버 시각이 아님', 'deny', () => ok.ref().update(betW(500, 's', 0, { 'wallet/OK/it': Date.now() - 5000 })));
-  await expect('슬롯: 낸 돈과 건 돈이 다름', 'deny', () => ok.ref().update({ ...betW(500, 's'), 'wallet/OK/c': 99900, 'wallet/OK/sp': 100 }));
-  await expect('슬롯: 홀짝 표시(ip)를 끼워 넣음', 'deny', () => ok.ref().update({ ...betW(500, 's'), 'wallet/OK/ip': 1 }));
-  await expect('슬롯: 잭팟에 3% 보다 많이 쌓기', 'deny', () => ok.ref().update(betW(500, 's', 0, { 'slot/jp': 12000 + 5000 })));
-  await expect('슬롯: 베팅 없이 잭팟 금액만 올리기', 'deny', () => ok.ref('slot/jp').set(99999));
-  await expect('슬롯: 잭팟 금액 지우기', 'deny', () => ok.ref('slot/jp').remove());
-  await expect('슬롯: 베팅 + 잭팟 3%', 'allow', () => ok.ref().update(betW(500, 's', 0, { 'slot/jp': 12015 })));
-  await expect('슬롯: 정산 전에 또 베팅', 'deny', () => ok.ref().update({ 'wallet/OK/c': 99000, 'wallet/OK/sp': 1000, 'wallet/OK/b': 'slot', 'wallet/OK/ik': 's', 'wallet/OK/ib': 500, 'wallet/OK/it': TS }));
-  await expect('슬롯: 정산 전에도 보통 획득은 된다', 'allow', () => ok.ref().update({ 'wallet/OK/c': 99510, 'wallet/OK/e': 100010 }));
-  await expect('슬롯: 보통 획득에 베팅 시각을 바꿔 끼우기', 'deny', () => ok.ref().update({ 'wallet/OK/c': 99520, 'wallet/OK/e': 100020, 'wallet/OK/it': TS }));
-  await expect('슬롯: 보통 획득에 정산 표시를 끼워 큰돈 받기', 'deny', async () => { const it = (await root.ref('wallet/OK/it').get()).val(); return ok.ref().update({ 'wallet/OK/c': 999510, 'wallet/OK/e': 1000010, 'wallet/OK/ic': it }); });
-
-  // 정산: 칸마다 받는 돈이 정확히 같아야 한다 (500코인을 건 판)
-  const tierCases = [...TIERS.map(([below, mult], i) => ({ name: `${mult}배 칸(${i})`, pred: (h) => h < below && (i === 0 || h >= TIERS[i - 1][0]), mult })), { name: '꽝', pred: (h) => h >= 2734, mult: 0 }];
-  for (const c of tierCases) {
-    const t = atWhere(c.pred), win = 500 * c.mult;
-    await betAt(t, 500, 's');
-    await expect(`슬롯 정산 ${c.name}: 더 많이 받기`, 'deny', () => ok.ref().update(settleW(t, 500, win + 500)));
-    if (win > 0) await expect(`슬롯 정산 ${c.name}: 덜 받기`, 'deny', () => ok.ref().update(settleW(t, 500, win - 500)));
-    await expect(`슬롯 정산 ${c.name}: 다른 시각으로 표시`, 'deny', () => ok.ref().update(settleW(t + 1, 500, win)));
-    await expect(`슬롯 정산 ${c.name}: 정확히 ${win}`, 'allow', () => ok.ref().update(settleW(t, 500, win)));
-    await expect(`슬롯 정산 ${c.name}: 두 번 받기`, 'deny', () => ok.ref().update({ 'wallet/OK/c': 100000 - 500 + win * 2 + 100, 'wallet/OK/e': 100000 + win * 2 + 100, 'wallet/OK/ic': t + 1 }));
-  }
-
-  // 잭팟: 1,000코인 이상 건 잭팟 칸. 쌓인 금액을 받고 같은 쓰기에서 시작 금액(10,000)으로 되돌려야 한다
-  let t = atWhere((h) => h < 10);
-  await betAt(t, 1000, 's'); await root.ref('slot/jp').set(34590);
-  await expect('잭팟: 되돌리지 않고 받기', 'deny', () => ok.ref().update(settleW(t, 1000, 34590)));
-  await expect('잭팟: 쌓인 금액보다 많이', 'deny', () => ok.ref().update(settleW(t, 1000, 60000, { 'slot/jp': 10000 })));
-  await expect('잭팟: 50배로 받기', 'deny', () => ok.ref().update(settleW(t, 1000, 50000)));
-  await expect('잭팟: 쌓인 금액을 받고 되돌리기', 'allow', () => ok.ref().update(settleW(t, 1000, 34590, { 'slot/jp': 10000 })));
-  await expect('잭팟: 받은 뒤 또 되돌리기', 'deny', () => ok.ref('slot/jp').set(10000));
-  // 잭팟이 아닌 판에서 금액 되돌리기
-  t = atWhere((h) => h >= 2734);
-  await betAt(t, 1000, 's'); await root.ref('slot/jp').set(50000);
-  await expect('잭팟: 꽝인 판에서 금액 되돌리기', 'deny', () => ok.ref().update(settleW(t, 1000, 0, { 'slot/jp': 10000 })));
-  await expect('잭팟: 꽝인 판에서 쌓인 금액 받기', 'deny', () => ok.ref().update(settleW(t, 1000, 50000, { 'slot/jp': 10000 })));
-  await expect('슬롯 정산 꽝: 0', 'allow', () => ok.ref().update(settleW(t, 1000, 0)));
-
-  // 간격: 지난 판에서 1초 안에는 다음 판을 못 연다
-  await fresh({ ik: 's', ib: 1000, it: Date.now() - 300, ic: Date.now() - 300 });
-  await root.ref('wallet/OK').update({ ic: (await root.ref('wallet/OK/it').get()).val() });
-  await expect('슬롯: 지난 판에서 1초 안에 다시', 'deny', () => ok.ref().update(betW(100, 's')));
-  const old = Date.now() - 5000;
-  await fresh({ ik: 's', ib: 1000, it: old, ic: old });
-  await expect('슬롯: 1초 넘게 지난 뒤', 'allow', () => ok.ref().update(betW(100, 's')));
-
-  // 홀짝
-  await fresh();
-  await expect('홀짝: 고른 쪽이 없음', 'deny', () => ok.ref().update({ ...betW(1000, 'o', 1), 'wallet/OK/ip': null }));
-  await expect('홀짝: 고른 쪽이 2', 'deny', () => ok.ref().update(betW(1000, 'o', 2)));
-  await expect('홀짝: 홀에 1,000', 'allow', () => ok.ref().update(betW(1000, 'o', 1)));
-  t = atWhere((h) => h % 2 === 1);
-  await betAt(t, 1000, 'o', 1);
-  await expect('홀짝: 맞혔는데 2배 받기', 'deny', () => ok.ref().update(settleW(t, 1000, 2000)));
-  await expect('홀짝: 정산하며 고른 쪽 바꾸기', 'deny', () => ok.ref().update(settleW(t, 1000, 1900, { 'wallet/OK/ip': 0 })));
-  await expect('홀짝: 맞혀서 1.9배', 'allow', () => ok.ref().update(settleW(t, 1000, 1900)));
-  t = atWhere((h) => h % 2 === 0);
-  await betAt(t, 1000, 'o', 1);
-  await expect('홀짝: 틀렸는데 받기', 'deny', () => ok.ref().update(settleW(t, 1000, 1900)));
-  await expect('홀짝: 틀려서 0', 'allow', () => ok.ref().update(settleW(t, 1000, 0)));
+  await expect('슬롯: 옛 방식의 베팅 쓰기', 'deny', () => ok.ref().update({ 'wallet/OK/c': 99500, 'wallet/OK/sp': 500, 'wallet/OK/b': 'slot', 'wallet/OK/ik': 's', 'wallet/OK/ib': 500, 'wallet/OK/it': TS }));
+  await expect('슬롯: 옛 방식의 베팅 + 잭팟 3%', 'deny', () => ok.ref().update({ 'wallet/OK/c': 99500, 'wallet/OK/sp': 500, 'wallet/OK/b': 'slot', 'wallet/OK/ik': 's', 'wallet/OK/ib': 500, 'wallet/OK/it': TS, 'slot/jp': 12015 }));
+  await expect('홀짝: 옛 방식의 베팅 쓰기', 'deny', () => ok.ref().update({ 'wallet/OK/c': 99000, 'wallet/OK/sp': 1000, 'wallet/OK/b': 'oddeven', 'wallet/OK/ik': 'o', 'wallet/OK/ib': 1000, 'wallet/OK/ip': 1, 'wallet/OK/it': TS }));
+  await expect('슬롯: 표시만 적고 코인 쓰기 (b=slot)', 'deny', () => ok.ref().update({ 'wallet/OK/c': 99500, 'wallet/OK/sp': 500, 'wallet/OK/b': 'slot' }));
+  await expect('잭팟 금액: 읽기', 'allow', () => ok.ref('slot/jp').get());
+  await expect('잭팟 금액: 올리기', 'deny', () => ok.ref('slot/jp').set(99999));
+  await expect('잭팟 금액: 시작 금액으로 되돌리기', 'deny', () => ok.ref('slot/jp').set(10000));
+  await expect('잭팟 금액: 지우기', 'deny', () => ok.ref('slot/jp').remove());
+  await expect('잭팟 금액: 받으며 되돌리기', 'deny', () => ok.ref().update({ 'wallet/OK/c': 112000, 'wallet/OK/e': 112000, 'slot/jp': 10000 }));
+  // 옛 칸이 남은 지갑 (정산 안 한 판이 있는 모양)
+  const old = Date.now() - 60000;
+  await fresh({ ik: 'o', ib: 1000, ip: 1, it: old, ic: old - 5000, sp: 1000 });
+  await expect('옛 칸이 남은 지갑: 보통 획득', 'allow', () => ok.ref().update({ 'wallet/OK/c': 100010, 'wallet/OK/e': 100010 }));
+  await expect('옛 칸: 정산 표시를 바꾸며 받기', 'deny', () => ok.ref().update({ 'wallet/OK/c': 101910, 'wallet/OK/e': 101910, 'wallet/OK/ic': old }));
+  await expect('옛 칸: 건 돈 바꾸기', 'deny', () => ok.ref('wallet/OK/ib').set(5000));
+  await expect('옛 칸: 베팅 시각 바꾸기', 'deny', () => ok.ref('wallet/OK/it').set(TS));
+  await expect('옛 칸: 지갑을 통째로 다시 쓰기 (옛 칸은 그대로)', 'allow', async () => { const w = (await root.ref('wallet/OK').get()).val(); return ok.ref('wallet/OK').set({ ...w, c: w.c + 5, e: w.e + 5 }); });
+  await expect('옛 칸: 지우기', 'allow', () => ok.ref().update({ 'wallet/OK/ik': null, 'wallet/OK/ib': null, 'wallet/OK/ip': null, 'wallet/OK/it': null, 'wallet/OK/ic': null }));
+  await expect('옛 칸: 지운 뒤 새로 만들기', 'deny', () => ok.ref('wallet/OK/it').set(old));
+  await expect('옛 칸: 지운 뒤에도 보통 획득', 'allow', () => ok.ref().update({ 'wallet/OK/c': 100025, 'wallet/OK/e': 100025 }));
   await root.ref().update({ 'wallet/OK': null, 'slot/jp': null });
 }
 
-// ---------- 1:1 내기: 주사위 대결 (2026-11-12) ----------
-// 신청(내기 만들기 + 판돈 + 초대) → 수락(판돈 + acc = 서버 시각) → 이긴 사람이 정산. 수락되지 않으면 신청한 사람이 돌려받는다
+// ---------- 1:1 내기 · 인디언 포커 (2026-12-21 에 서버 도우미로 옮겼다) ----------
+// 화면은 내기·초대·판·테이블을 쓰지 못한다(서버 도우미가 관리자 권한으로 쓴다. 그 검사는 tests/worker.test.mjs).
+// 지갑에 남은 옛 칸(dl·dc · pk·ps·pc)은 그대로 두거나 지우기만 된다. 포커의 내 카드는 여전히 나만 못 읽는다
 {
-  const SH = (t) => ((t % 9973) * 7919 + 4421) % 9973;
   const TS = ServerValue.TIMESTAMP;
   await setNow('2026-11-14 14:00:00');
-  await root.ref().update({ 'approved/OTHER': true, 'wallet/OK': { c: 50000, e: 50000 }, 'wallet/OTHER': { c: 50000, e: 50000 }, 'players/OK': presence, 'players/OTHER': presence, 'duel': null, 'duelInv': null });
-  const duelOf = (s, extra = {}) => ({ a: 'OK', b: 'OTHER', an: '닉', bn: '닉2', k: 'dice', s, o: TS, ...extra });
-  const invOf = (id, s) => ({ id, f: 'OK', fn: '닉', s, k: 'dice', t: TS });
-  const stake = (uid, bal, s, id) => ({ [`wallet/${uid}/c`]: bal - s, [`wallet/${uid}/sp`]: s, [`wallet/${uid}/b`]: 'duel', [`wallet/${uid}/dl`]: id });
-  const claim = (uid, bal, sp, amount, id) => ({ [`wallet/${uid}/c`]: bal + amount, [`wallet/${uid}/e`]: 50000 + amount, [`wallet/${uid}/sp`]: sp, [`wallet/${uid}/dc`]: id, [`duel/${id}/paid`]: true });
+  await root.ref().update({
+    'approved/OTHER': true, 'approved/THIRD': true, 'wallet/OK': { c: 50000, e: 50000 }, 'wallet/OTHER': { c: 50000, e: 50000 }, 'players/OK': presence, 'players/OTHER': presence,
+    'duel/D1': { a: 'OK', b: 'OTHER', an: '닉', bn: '닉2', k: 'dice', s: 1000, o: 1 }, 'duelInv/OTHER': { id: 'D1', f: 'OK', fn: '닉', s: 1000, k: 'dice', t: 1 },
+  });
+  const third = as('THIRD');
+  await expect('내기: 읽기', 'allow', () => third.ref('duel/D1').get());
+  await expect('내기: 옛 방식의 신청 쓰기 (내기 + 판돈 + 초대)', 'deny', () => ok.ref().update({ 'duel/D2': { a: 'OK', b: 'OTHER', an: '닉', bn: '닉2', k: 'dice', s: 1000, o: TS }, 'wallet/OK/c': 49000, 'wallet/OK/sp': 1000, 'wallet/OK/b': 'duel', 'wallet/OK/dl': 'D2', 'duelInv/OTHER': { id: 'D2', f: 'OK', fn: '닉', s: 1000, k: 'dice', t: TS } }));
+  await expect('내기: 내기만 만들기', 'deny', () => ok.ref('duel/D2').set({ a: 'OK', b: 'OTHER', an: '닉', bn: '닉2', k: 'dice', s: 1000, o: TS }));
+  await expect('내기: 옛 방식의 수락 쓰기', 'deny', () => other.ref().update({ 'duel/D1/acc': TS, 'wallet/OTHER/c': 49000, 'wallet/OTHER/sp': 1000, 'wallet/OTHER/b': 'duel', 'wallet/OTHER/dl': 'D1', 'duelInv/OTHER': null }));
+  await expect('내기: 수락 시각만 적기', 'deny', () => other.ref('duel/D1/acc').set(TS));
+  await expect('내기: 거절 표시 적기', 'deny', () => other.ref('duel/D1/no').set(true));
+  await expect('내기: 낚시 기록 적기', 'deny', () => ok.ref('duel/D1/fa').set(99));
+  await expect('내기: 정산 표시를 적으며 받기', 'deny', () => ok.ref().update({ 'duel/D1/paid': true, 'wallet/OK/c': 51900, 'wallet/OK/e': 51900, 'wallet/OK/dc': 'D1' }));
+  await expect('내기: 지우기', 'deny', () => ok.ref('duel/D1').remove());
+  await expect('내기 초대: 받는 사람이 읽기', 'allow', () => other.ref('duelInv/OTHER').get());
+  await expect('내기 초대: 남이 읽기', 'deny', () => third.ref('duelInv/OTHER').get());
+  await expect('내기 초대: 남에게 보내기', 'deny', () => ok.ref('duelInv/OTHER').set({ id: 'D9', f: 'OK', fn: '닉', s: 1000, k: 'dice', t: TS }));
+  await expect('내기 초대: 남의 것을 지우기', 'deny', () => ok.ref('duelInv/OTHER').remove());
+  await expect('내기 초대: 받은 사람이 고치기', 'deny', () => other.ref('duelInv/OTHER/s').set(1));
+  await expect('내기 초대: 받은 사람이 지우기 (탈퇴 때)', 'allow', () => other.ref('duelInv/OTHER').remove());
+  // 옛 칸이 남은 지갑
+  await root.ref('wallet/OK').set({ c: 50000, e: 50000, sp: 2000, b: 'duel', dl: 'D1', dc: 'D0', pk: 'H0', ps: 'a', pc: 'H0' });
+  await expect('옛 칸이 남은 지갑: 보통 획득', 'allow', () => ok.ref().update({ 'wallet/OK/c': 50010, 'wallet/OK/e': 50010 }));
+  await expect('옛 칸: 지갑을 통째로 다시 쓰기 (옛 칸은 그대로)', 'allow', async () => { const w = (await root.ref('wallet/OK').get()).val(); return ok.ref('wallet/OK').set({ ...w, c: w.c + 5, e: w.e + 5 }); });
+  await expect('옛 칸: 정산 표시를 바꾸며 받기', 'deny', () => ok.ref().update({ 'wallet/OK/c': 51915, 'wallet/OK/e': 51915, 'wallet/OK/dc': 'D1' }));
+  await expect('옛 칸: 내기 결제 표시 바꾸기', 'deny', () => ok.ref('wallet/OK/dl').set('D5'));
+  await expect('옛 칸: 포커 판 바꾸기', 'deny', () => ok.ref().update({ 'wallet/OK/pk': 'H1', 'wallet/OK/ps': 'b' }));
+  await expect('옛 칸: 포커 정산 표시를 바꾸며 받기', 'deny', () => ok.ref().update({ 'wallet/OK/c': 55000, 'wallet/OK/e': 55000, 'wallet/OK/pc': 'H1' }));
+  await expect('옛 표시로 코인 쓰기 (b=duel)', 'deny', () => ok.ref().update({ 'wallet/OK/c': 49015, 'wallet/OK/sp': 3000, 'wallet/OK/b': 'duel' }));
+  await expect('옛 표시로 코인 쓰기 (b=poker)', 'deny', () => ok.ref().update({ 'wallet/OK/c': 49015, 'wallet/OK/sp': 3000, 'wallet/OK/b': 'poker' }));
+  await expect('옛 칸: 지우기', 'allow', () => ok.ref().update({ 'wallet/OK/dl': null, 'wallet/OK/dc': null, 'wallet/OK/pk': null, 'wallet/OK/ps': null, 'wallet/OK/pc': null }));
+  await expect('옛 칸: 지운 뒤 새로 만들기', 'deny', () => ok.ref('wallet/OK/pk').set('H0'));
+  await expect('옛 칸: 지운 뒤에도 보통 획득', 'allow', () => ok.ref().update({ 'wallet/OK/c': 50025, 'wallet/OK/e': 50025 }));
 
-  // 신청
-  await expect('내기: 판돈 없이 내기만 만들기', 'deny', () => ok.ref('duel/D1').set(duelOf(1000)));
-  await expect('내기: 내기 없이 판돈 표시만', 'deny', () => ok.ref().update(stake('OK', 50000, 1000, 'D1')));
-  await expect('내기: 낸 돈과 판돈이 다름', 'deny', () => ok.ref().update({ 'duel/D1': duelOf(1000), ...stake('OK', 50000, 100, 'D1') }));
-  await expect('내기: 150코인 (100 단위 아님)', 'deny', () => ok.ref().update({ 'duel/D1': duelOf(150), ...stake('OK', 50000, 150, 'D1') }));
-  await expect('내기: 남의 이름으로 신청', 'deny', () => ok.ref().update({ 'duel/D1': duelOf(1000, { a: 'OTHER', b: 'OK' }), ...stake('OK', 50000, 1000, 'D1') }));
-  await expect('내기: 자기 자신에게', 'deny', () => ok.ref().update({ 'duel/D1': duelOf(1000, { b: 'OK' }), ...stake('OK', 50000, 1000, 'D1') }));
-  await expect('내기: 접속해 있지 않은 상대', 'deny', () => ok.ref().update({ 'duel/D1': duelOf(1000, { b: 'NOBODY' }), ...stake('OK', 50000, 1000, 'D1') }));
-  await expect('내기: 수락까지 같이 적어 신청', 'deny', () => ok.ref().update({ 'duel/D1': duelOf(1000, { acc: TS }), ...stake('OK', 50000, 1000, 'D1') }));
-  await expect('내기: 초대만 보내기 (내기 없음)', 'deny', () => ok.ref('duelInv/OTHER').set(invOf('D1', 1000)));
-  await expect('내기: 신청 (내기 + 판돈 + 초대)', 'allow', () => ok.ref().update({ 'duel/D1': duelOf(1000), 'duelInv/OTHER': invOf('D1', 1000), ...stake('OK', 50000, 1000, 'D1') }));
-  await expect('내기: 초대는 받는 사람만 읽는다', 'deny', () => ok.ref('duelInv/OTHER').get());
-  await expect('내기: 받는 사람이 초대 읽기', 'allow', () => other.ref('duelInv/OTHER').get());
-  await expect('내기: 방금 초대받은 사람에게 또 신청', 'deny', () => ok.ref().update({ 'duel/D1b': duelOf(1000), 'duelInv/OTHER': invOf('D1b', 1000), ...stake('OK', 49000, 1000, 'D1b') }));
-  await expect('내기: 수락 전에 신청한 사람이 돌려받기', 'deny', () => ok.ref().update(claim('OK', 49000, 1000, 1000, 'D1')));
-
-  // 수락
-  await expect('내기: 신청한 사람이 대신 수락', 'deny', () => ok.ref('duel/D1/acc').set(TS));
-  await expect('내기: 판돈 없이 수락', 'deny', () => other.ref('duel/D1/acc').set(TS));
-  await expect('내기: 수락 시각이 서버 시각이 아님', 'deny', () => other.ref().update({ 'duel/D1/acc': Date.now() - 3000, ...stake('OTHER', 50000, 1000, 'D1') }));
-  await expect('내기: 판돈보다 적게 내고 수락', 'deny', () => other.ref().update({ 'duel/D1/acc': TS, ...stake('OTHER', 50000, 100, 'D1') }));
-  await expect('내기: 수락 (판돈 + acc + 초대 지우기)', 'allow', () => other.ref().update({ 'duel/D1/acc': TS, 'duelInv/OTHER': null, ...stake('OTHER', 50000, 1000, 'D1') }));
-  await expect('내기: 수락한 뒤 거절 표시', 'deny', () => other.ref('duel/D1/no').set(true));
-  await expect('내기: 두 번 수락', 'deny', () => other.ref('duel/D1/acc').set(TS));
-
-  // 정산: 이긴 사람만, 정확한 금액(1,000 × 2 − 5% = 1,900)
-  const acc = (await root.ref('duel/D1/acc').get()).val();
-  const win = SH(acc) % 2 === 0 ? 'OK' : 'OTHER', lose = win === 'OK' ? 'OTHER' : 'OK';
-  const dbOf = (uid) => (uid === 'OK' ? ok : other);
-  await expect('내기: 진 사람이 정산', 'deny', () => dbOf(lose).ref().update(claim(lose, 49000, 1000, 1900, 'D1')));
-  await expect('내기: 이긴 사람이 수수료 없이 받기', 'deny', () => dbOf(win).ref().update(claim(win, 49000, 1000, 2000, 'D1')));
-  await expect('내기: paid 표시 없이 받기', 'deny', () => dbOf(win).ref().update({ [`wallet/${win}/c`]: 50900, [`wallet/${win}/e`]: 51900, [`wallet/${win}/sp`]: 1000, [`wallet/${win}/dc`]: 'D1' }));
-  await expect('내기: 돈은 안 받고 paid 만 적기', 'deny', () => dbOf(lose).ref('duel/D1/paid').set(true));
-  await expect('내기: 이긴 사람이 1,900 받기', 'allow', () => dbOf(win).ref().update(claim(win, 49000, 1000, 1900, 'D1')));
-  await expect('내기: 두 번 받기', 'deny', () => dbOf(win).ref().update({ [`wallet/${win}/c`]: 52800, [`wallet/${win}/e`]: 53800, [`wallet/${win}/dc`]: 'D1x', 'duel/D1/paid': true }));
-  await expect('내기: 하루 안 된 내기 지우기', 'deny', () => ok.ref('duel/D1').remove());
-
-  // 수수료 설정을 바꾸면 그 값으로
-  await root.ref().update({ 'config/duelFee': 10, 'wallet/OK': { c: 50000, e: 50000 }, 'wallet/OTHER': { c: 50000, e: 50000 }, 'duel/D2': { a: 'OK', b: 'OTHER', an: '닉', bn: '닉2', k: 'dice', s: 500, o: Date.now() - 5000, acc: Date.now() - 2000 } });
-  const acc2 = (await root.ref('duel/D2/acc').get()).val();
-  const win2 = SH(acc2) % 2 === 0 ? 'OK' : 'OTHER';
-  await expect('내기: 수수료 10% 인데 5% 로 받기', 'deny', () => dbOf(win2).ref().update({ [`wallet/${win2}/c`]: 50950, [`wallet/${win2}/e`]: 50950, [`wallet/${win2}/dc`]: 'D2', 'duel/D2/paid': true }));
-  await expect('내기: 수수료 10% 로 900 받기', 'allow', () => dbOf(win2).ref().update({ [`wallet/${win2}/c`]: 50900, [`wallet/${win2}/e`]: 50900, [`wallet/${win2}/dc`]: 'D2', 'duel/D2/paid': true }));
-  await root.ref('config/duelFee').remove();
-
-  // 거절 → 신청한 사람이 판돈 그대로 돌려받는다
-  await root.ref().update({ 'wallet/OK': { c: 50000, e: 50000 }, 'duelInv': null });
-  await ok.ref().update({ 'duel/D3': duelOf(2000), 'duelInv/OTHER': invOf('D3', 2000), ...stake('OK', 50000, 2000, 'D3') });
-  await expect('내기: 남이 거절 표시', 'deny', () => ok.ref('duel/D3/no').set(true));
-  await expect('내기: 받는 사람이 거절', 'allow', () => other.ref().update({ 'duel/D3/no': true, 'duelInv/OTHER': null }));
-  await expect('내기: 거절한 뒤 수락', 'deny', () => other.ref().update({ 'duel/D3/acc': TS, ...stake('OTHER', 50000, 2000, 'D3') }));
-  await expect('내기: 거절됐는데 더 많이 돌려받기', 'deny', () => ok.ref().update(claim('OK', 48000, 2000, 3800, 'D3')));
-  await expect('내기: 받는 사람이 대신 돌려받기', 'deny', () => other.ref().update({ 'wallet/OTHER/c': 52000, 'wallet/OTHER/e': 52000, 'wallet/OTHER/dc': 'D3', 'duel/D3/paid': true }));
-  await expect('내기: 신청한 사람이 판돈 돌려받기', 'allow', () => ok.ref().update(claim('OK', 48000, 2000, 2000, 'D3')));
-
-  // 시간 초과: 25초가 지나야 돌려받고, 그 뒤에는 수락할 수 없다
-  await root.ref().update({ 'wallet/OK': { c: 48000, e: 50000, sp: 2000, b: 'duel', dl: 'D4' }, 'duel/D4': { a: 'OK', b: 'OTHER', an: '닉', bn: '닉2', k: 'dice', s: 2000, o: Date.now() - 10000 } });
-  await expect('내기: 10초밖에 안 지났는데 돌려받기', 'deny', () => ok.ref().update(claim('OK', 48000, 2000, 2000, 'D4')));
-  await root.ref('duel/D4/o').set(Date.now() - 26000);
-  await expect('내기: 시간이 지난 뒤 수락', 'deny', () => other.ref().update({ 'duel/D4/acc': TS, ...stake('OTHER', 50000, 2000, 'D4') }));
-  await expect('내기: 시간이 지나 돌려받기', 'allow', () => ok.ref().update(claim('OK', 48000, 2000, 2000, 'D4')));
-  await expect('내기: 돌려받은 뒤 수락', 'deny', () => other.ref().update({ 'duel/D4/acc': TS, ...stake('OTHER', 50000, 2000, 'D4') }));
-
-  // 끼워 넣기: 다른 쓰기에 내기 표시를 바꿔 넣지 못한다
-  await root.ref('wallet/OK').set({ c: 50000, e: 50000 });
-  await expect('내기: 보통 획득에 정산 표시 끼우기', 'deny', () => ok.ref().update({ 'wallet/OK/c': 50010, 'wallet/OK/e': 50010, 'wallet/OK/dc': 'D1' }));
-  await expect('내기: 보통 획득에 결제 표시 끼우기', 'deny', () => ok.ref().update({ 'wallet/OK/c': 50010, 'wallet/OK/e': 50010, 'wallet/OK/dl': 'D9' }));
+  // 포커: 판 H1 (a = OK, b = OTHER). 카드는 서버 도우미가 적는다
+  const hand = { t: 't1', A: 100, a: 'OK', an: '닉', b: 'OTHER', bn: '닉2', pa: 100, pb: 100, st: 'bet', o: 1, tj: 1, turn: 'b', n: 0, ta: 1 };
+  await root.ref().update({ 'pkh/H1': hand, 'pkt/t1': { hid: 'H1' }, 'pkc/H1': { a: { at: 4000 }, b: { at: 5000 } } });
+  await expect('포커: 판 읽기', 'allow', () => third.ref('pkh/H1').get());
+  await expect('포커: 테이블 읽기', 'allow', () => third.ref('pkt').get());
+  await expect('포커: 판 열기 쓰기', 'deny', () => ok.ref().update({ 'pkh/H2': { t: 't2', A: 100, a: 'OK', an: '닉', pa: 100, pb: 0, st: 'wait', o: TS }, 'pkt/t2': { hid: 'H2' } }));
+  await expect('포커: 테이블만 바꾸기', 'deny', () => ok.ref('pkt/t1').set({ hid: 'H9' }));
+  await expect('포커: 판 고치기 (차례 넘기기)', 'deny', () => other.ref('pkh/H1').update({ turn: 'a', n: 1, ta: TS }));
+  await expect('포커: 건 돈 올리기', 'deny', () => other.ref('pkh/H1/pb').set(500));
+  await expect('포커: 끝난 것으로 바꾸기', 'deny', () => ok.ref('pkh/H1').update({ st: 'done', w: 'a', why: 'fold', xa: true }));
+  await expect('포커: 판 지우기', 'deny', () => ok.ref('pkh/H1').remove());
+  await expect('포커 카드: 내 카드 읽기 (a)', 'deny', () => ok.ref('pkc/H1/a').get());
+  await expect('포커 카드: 내 카드의 값만 읽기 (a)', 'deny', () => ok.ref('pkc/H1/a/at').get());
+  await expect('포커 카드: 상대 카드 읽기 (a 가 b 의 것)', 'allow', () => ok.ref('pkc/H1/b/at').get());
+  await expect('포커 카드: 내 카드 읽기 (b)', 'deny', () => other.ref('pkc/H1/b/at').get());
+  await expect('포커 카드: 상대 카드 읽기 (b 가 a 의 것)', 'allow', () => other.ref('pkc/H1/a/at').get());
+  await expect('포커 카드: 두 장을 한꺼번에 읽기', 'deny', () => ok.ref('pkc/H1').get());
+  await expect('포커 카드: 구경꾼이 읽기', 'deny', () => third.ref('pkc/H1/a/at').get());
+  await expect('포커 카드: 내 카드 적기', 'deny', () => ok.ref('pkc/H1/a/at').set(1234));
+  await expect('포커 카드: 상대 카드 적기', 'deny', () => ok.ref('pkc/H1/b/at').set(1234));
+  await expect('포커 카드: 지우기', 'deny', () => ok.ref('pkc/H1').remove());
+  await root.ref('pkh/H1').update({ st: 'done', w: 'a', why: 'show', xa: true, xb: true });
+  await expect('포커 카드: 끝난 판은 내 카드도 읽는다', 'allow', () => ok.ref('pkc/H1/a/at').get());
+  await expect('포커 카드: 끝난 판은 구경꾼도 읽는다', 'allow', () => third.ref('pkc/H1/b/at').get());
   await expect('내기: 접속 표시에 신청 안 받음', 'allow', () => ok.ref('players/OK/nd').set(true));
   await expect('내기: 접속 표시에 이상한 값', 'deny', () => ok.ref('players/OK/nd').set('x'));
-  await root.ref().update({ 'wallet/OK': null, 'wallet/OTHER': null, duel: null, duelInv: null, 'players/OK/nd': null });
-}
-
-// ---------- 1:1 내기: 낚시 내기 (2026-11-12) ----------
-// 주사위 대결과 같은 틀(신청·수락 때 판돈). 수락 뒤 5분 동안 각자 최고 크기(fa·fb)를 적고, 시간이 끝나야 큰 쪽이 정산한다. 같으면 각자 환불
-{
-  const TS = ServerValue.TIMESTAMP;
-  await setNow('2026-11-14 16:00:00');
-  await root.ref().update({ 'approved/OTHER': true, 'wallet/OK': { c: 50000, e: 50000 }, 'wallet/OTHER': { c: 50000, e: 50000 }, 'players/OK': presence, 'players/OTHER': presence, duel: null, duelInv: null });
-  const fishOf = (s) => ({ a: 'OK', b: 'OTHER', an: '닉', bn: '닉2', k: 'fish', s, o: TS });
-  const invOf = (id, s) => ({ id, f: 'OK', fn: '닉', s, k: 'fish', t: TS });
-  const stake = (uid, bal, s, id) => ({ [`wallet/${uid}/c`]: bal - s, [`wallet/${uid}/sp`]: s, [`wallet/${uid}/b`]: 'duel', [`wallet/${uid}/dl`]: id });
-  const win = (uid, amount, id, flag = 'paid') => ({ [`wallet/${uid}/c`]: 49000 + amount, [`wallet/${uid}/e`]: 50000 + amount, [`wallet/${uid}/dc`]: id, [`duel/${id}/${flag}`]: true });
-
-  await expect('낚시 내기: 한도(5,000)를 넘는 판돈', 'deny', () => ok.ref().update({ 'duel/F1': fishOf(6000), 'duelInv/OTHER': invOf('F1', 6000), ...stake('OK', 50000, 6000, 'F1') }));
-  await expect('낚시 내기: 신청', 'allow', () => ok.ref().update({ 'duel/F1': fishOf(1000), 'duelInv/OTHER': invOf('F1', 1000), ...stake('OK', 50000, 1000, 'F1') }));
-  await expect('낚시 내기: 수락 전에 크기 적기', 'deny', () => ok.ref('duel/F1/fa').set(40));
-  await expect('낚시 내기: 수락', 'allow', () => other.ref().update({ 'duel/F1/acc': TS, 'duelInv/OTHER': null, ...stake('OTHER', 50000, 1000, 'F1') }));
-  await expect('낚시 내기: 상대 칸에 적기', 'deny', () => ok.ref('duel/F1/fb').set(40));
-  await expect('낚시 내기: 0 을 적기', 'deny', () => ok.ref('duel/F1/fa').set(0));
-  await expect('낚시 내기: 터무니없는 크기', 'deny', () => ok.ref('duel/F1/fa').set(1000000));
-  await expect('낚시 내기: 내 최고 크기 적기', 'allow', () => ok.ref('duel/F1/fa').set(42.5));
-  await expect('낚시 내기: 더 작은 값으로 바꾸기', 'deny', () => ok.ref('duel/F1/fa').set(30));
-  await expect('낚시 내기: 더 큰 값으로 갱신', 'allow', () => ok.ref('duel/F1/fa').set(55));
-  await expect('낚시 내기: 상대도 적기', 'allow', () => other.ref('duel/F1/fb').set(61));
-  await expect('낚시 내기: 시간이 끝나기 전에 정산', 'deny', () => other.ref().update(win('OTHER', 1900, 'F1')));
-  await root.ref('duel/F1/acc').set(Date.now() - 306000);
-  await expect('낚시 내기: 시간이 끝난 뒤 크기 적기', 'deny', () => ok.ref('duel/F1/fa').set(99));
-  await expect('낚시 내기: 진 쪽이 정산', 'deny', () => ok.ref().update(win('OK', 1900, 'F1')));
-  await expect('낚시 내기: 진 쪽이 비김 환불', 'deny', () => ok.ref().update(win('OK', 1000, 'F1', 'ra')));
-  await expect('낚시 내기: 이긴 쪽이 수수료 없이', 'deny', () => other.ref().update(win('OTHER', 2000, 'F1')));
-  await expect('낚시 내기: 이긴 쪽 1,900', 'allow', () => other.ref().update(win('OTHER', 1900, 'F1')));
-  await expect('낚시 내기: 두 번 받기', 'deny', () => other.ref().update({ 'wallet/OTHER/c': 52800, 'wallet/OTHER/e': 53800, 'wallet/OTHER/dc': 'F1x', 'duel/F1/paid': true }));
-
-  // 비김 (둘 다 못 잡았거나 같은 크기): 각자 낸 돈을 돌려받는다
-  await root.ref().update({ 'wallet/OK': { c: 49000, e: 50000, sp: 1000, b: 'duel', dl: 'F2' }, 'wallet/OTHER': { c: 49000, e: 50000, sp: 1000, b: 'duel', dl: 'F2' }, 'duel/F2': { a: 'OK', b: 'OTHER', an: '닉', bn: '닉2', k: 'fish', s: 1000, o: Date.now() - 320000, acc: Date.now() - 306000 } });
-  await expect('낚시 내기: 비겼는데 이긴 것으로 받기', 'deny', () => ok.ref().update(win('OK', 1900, 'F2')));
-  await expect('낚시 내기: 비김 환불을 승자 표시로', 'deny', () => ok.ref().update(win('OK', 1000, 'F2')));
-  await expect('낚시 내기: 비김 환불을 상대 표시로', 'deny', () => ok.ref().update(win('OK', 1000, 'F2', 'rb')));
-  await expect('낚시 내기: 비김 환불 (a)', 'allow', () => ok.ref().update(win('OK', 1000, 'F2', 'ra')));
-  await expect('낚시 내기: 비김 환불 (b)', 'allow', () => other.ref().update(win('OTHER', 1000, 'F2', 'rb')));
-  await expect('낚시 내기: 비김 환불 두 번', 'deny', () => ok.ref().update({ 'wallet/OK/c': 51000, 'wallet/OK/e': 52000, 'wallet/OK/dc': 'F2x', 'duel/F2/ra': true }));
-
-  // 주사위 대결은 낚시 내기 식으로, 낚시 내기는 주사위 식으로 받을 수 없다
-  const accD = Date.now() - 306000;
-  await root.ref().update({ 'wallet/OK': { c: 49000, e: 50000, sp: 1000, b: 'duel', dl: 'F3' }, 'wallet/OTHER': { c: 49000, e: 50000, sp: 1000, b: 'duel', dl: 'F3' }, 'duel/F3': { a: 'OK', b: 'OTHER', an: '닉', bn: '닉2', k: 'fish', s: 1000, o: accD - 5000, acc: accD, fa: 10, fb: 80 } });
-  await expect('낚시 내기: 크기는 졌는데 주사위 식으로 받기', 'deny', () => ok.ref().update(win('OK', 1900, 'F3')));
-  await expect('낚시 내기: 크기로 이긴 쪽', 'allow', () => other.ref().update(win('OTHER', 1900, 'F3')));
-  await root.ref().update({ 'wallet/OK': null, 'wallet/OTHER': null, duel: null, duelInv: null });
-}
-
-// ---------- 인디언 포커 (2026-11-12) ----------
-// 판 열기 → 참가 → 서로 상대 카드를 적음(주인은 못 읽는다) → 베팅(다이·체크/콜·레이즈, 올인) → 공개 → 결과 → 각자 정산
-{
-  const SH = (t) => ((t % 9973) * 7919 + 4421) % 9973;
-  const cardOf = (at) => (SH(at) % 10) + 1;
-  const TS = ServerValue.TIMESTAMP;
-  let cur = Date.now() - 3600000;
-  const atCard = (n) => { for (let t = cur + 1; ; t++) if (cardOf(t) === n) { cur = t; return t; } };
-  await setNow('2026-11-14 15:00:00');
-  await root.ref().update({ 'approved/OTHER': true, 'wallet/OK': { c: 100000, e: 100000 }, 'wallet/OTHER': { c: 100000, e: 100000 }, 'players/OK': presence, 'players/OTHER': presence, pkh: null, pkc: null, pkt: null });
-  const db = { OK: ok, OTHER: other };
-  const wal = async (uid) => (await root.ref(`wallet/${uid}`).get()).val();
-  // 지갑에서 amount 를 판(hid)의 내 자리(side)에 건다
-  const put = (uid, w, amount, hid, side) => ({ [`wallet/${uid}/c`]: w.c - amount, [`wallet/${uid}/sp`]: (w.sp || 0) + amount, [`wallet/${uid}/b`]: 'poker', [`wallet/${uid}/pk`]: hid, [`wallet/${uid}/ps`]: side });
-  const H = (hid, o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [`pkh/${hid}/${k}`, v]));
-  const claim = (uid, w, amount, hid, side) => ({ [`wallet/${uid}/c`]: w.c + amount, [`wallet/${uid}/e`]: w.e + amount, [`wallet/${uid}/pc`]: hid, [`pkh/${hid}/x${side}`]: true });
-
-  // ---- 판 열기 ----
-  const hand1 = { t: 't1', A: 1000, a: 'OK', an: '닉', pa: 1000, pb: 0, st: 'wait', o: TS };
-  let w = await wal('OK');
-  await expect('포커: 참가비 없이 판 열기', 'deny', () => ok.ref().update({ 'pkh/H1': hand1, 'pkt/t1/hid': 'H1' }));
-  await expect('포커: 없는 참가비(500)', 'deny', () => ok.ref().update({ 'pkh/H1': { ...hand1, A: 500, pa: 500 }, 'pkt/t1/hid': 'H1', ...put('OK', w, 500, 'H1', 'a') }));
-  await expect('포커: 테이블에 올리지 않고 판만', 'deny', () => ok.ref().update({ 'pkh/H1': hand1, ...put('OK', w, 1000, 'H1', 'a') }));
-  await expect('포커: 판 없이 테이블만', 'deny', () => ok.ref('pkt/t1').set({ hid: 'H1' }));
-  await expect('포커: 상대 돈을 채워서 열기', 'deny', () => ok.ref().update({ 'pkh/H1': { ...hand1, pb: 1000 }, 'pkt/t1/hid': 'H1', ...put('OK', w, 1000, 'H1', 'a') }));
-  await expect('포커: 남의 이름으로 열기', 'deny', () => ok.ref().update({ 'pkh/H1': { ...hand1, a: 'OTHER' }, 'pkt/t1/hid': 'H1', ...put('OK', w, 1000, 'H1', 'a') }));
-  await expect('포커: 없는 테이블(t3)', 'deny', () => ok.ref().update({ 'pkh/H1': { ...hand1, t: 't3' }, 'pkt/t3/hid': 'H1', ...put('OK', w, 1000, 'H1', 'a') }));
-  await expect('포커: 판 열기 (참가비 1,000, 테이블 1)', 'allow', () => ok.ref().update({ 'pkh/H1': hand1, 'pkt/t1/hid': 'H1', ...put('OK', w, 1000, 'H1', 'a') }));
-  let w2 = await wal('OTHER');
-  await expect('포커: 판이 진행 중인 테이블에 새 판', 'deny', () => other.ref().update({ 'pkh/H1x': { ...hand1, a: 'OTHER' }, 'pkt/t1/hid': 'H1x', ...put('OTHER', w2, 1000, 'H1x', 'a') }));
-
-  // ---- 참가 ----
-  const joinW = H('H1', { st: 'deal', b: 'OTHER', bn: '닉2', pb: 1000, tj: TS });
-  await expect('포커: 참가비 없이 참가', 'deny', () => other.ref().update(joinW));
-  await expect('포커: 자기 판에 참가', 'deny', () => ok.ref().update({ ...H('H1', { st: 'deal', b: 'OK', bn: '닉', pb: 1000, tj: TS }), ...put('OK', { c: 99000, sp: 1000 }, 1000, 'H1', 'b') }));
-  await expect('포커: 참가비보다 적게 내고 참가', 'deny', () => other.ref().update({ ...joinW, 'pkh/H1/pb': 500, ...put('OTHER', w2, 500, 'H1', 'b') }));
-  await expect('포커: 참가하며 상대가 건 돈을 바꿈', 'deny', () => other.ref().update({ ...joinW, 'pkh/H1/pa': 9000, ...put('OTHER', w2, 1000, 'H1', 'b') }));
-  await expect('포커: 참가', 'allow', () => other.ref().update({ ...joinW, ...put('OTHER', w2, 1000, 'H1', 'b') }));
-
-  // ---- 카드: 상대가 적고, 주인은 못 읽는다 ----
-  const startW = H('H1', { st: 'bet', turn: 'b', n: 0, ta: TS });
-  await expect('포커: 내 카드를 내가 적기', 'deny', () => ok.ref('pkc/H1/a').set({ at: TS }));
-  await expect('포커: 카드 시각이 서버 시각이 아님', 'deny', () => other.ref('pkc/H1/a').set({ at: Date.now() - 1000 }));
-  await expect('포커: 카드와 베팅 시작을 한 번에 (시각이 드러난다)', 'deny', () => other.ref().update({ 'pkc/H1/a': { at: TS }, ...startW }));
-  await expect('포커: 상대 카드 적기', 'allow', () => other.ref('pkc/H1/a').set({ at: TS }));
-  await expect('포커: 카드 다시 적기', 'deny', () => other.ref('pkc/H1/a').set({ at: TS }));
-  await expect('포커: 내 카드 읽기', 'deny', () => ok.ref('pkc/H1/a').get());
-  await expect('포커: 내 카드의 시각만 읽기', 'deny', () => ok.ref('pkc/H1/a/at').get());
-  await expect('포커: 카드 묶음째 읽기', 'deny', () => ok.ref('pkc/H1').get());
-  await expect('포커: 상대 카드 읽기', 'allow', () => other.ref('pkc/H1/a').get());
-  await expect('포커: 카드가 한 장뿐인데 베팅 시작', 'deny', () => ok.ref().update(startW));
-  await expect('포커: 나머지 카드 적기', 'allow', () => ok.ref('pkc/H1/b').set({ at: TS }));
-  await expect('포커: 먼저 하는 사람을 바꿔 시작', 'deny', () => ok.ref().update({ ...startW, 'pkh/H1/turn': 'a' }));
-  await expect('포커: 베팅 시작', 'allow', () => other.ref().update(startW));
-
-  // ---- 베팅: 참가한 쪽(b = OTHER)부터 ----
-  w = await wal('OK'); w2 = await wal('OTHER');
-  await expect('포커: 차례가 아닌데 레이즈', 'deny', () => ok.ref().update({ ...H('H1', { pa: 2000, turn: 'b', n: 1, ta: TS }), ...put('OK', w, 1000, 'H1', 'a') }));
-  await expect('포커: 돈을 안 내고 레이즈', 'deny', () => other.ref().update(H('H1', { pb: 3000, turn: 'a', n: 1, ta: TS })));
-  await expect('포커: 참가비 단위가 아닌 레이즈', 'deny', () => other.ref().update({ ...H('H1', { pb: 2500, turn: 'a', n: 1, ta: TS }), ...put('OTHER', w2, 1500, 'H1', 'b') }));
-  await expect('포커: 상한(참가비 × 50)을 넘는 레이즈', 'deny', () => other.ref().update({ ...H('H1', { pb: 51000, turn: 'a', n: 1, ta: TS }), ...put('OTHER', w2, 50000, 'H1', 'b') }));
-  await expect('포커: 레이즈하며 상대가 건 돈을 줄임', 'deny', () => other.ref().update({ ...H('H1', { pb: 3000, pa: 100, turn: 'a', n: 1, ta: TS }), ...put('OTHER', w2, 2000, 'H1', 'b') }));
-  await expect('포커: 레이즈 (+2,000)', 'allow', () => other.ref().update({ ...H('H1', { pb: 3000, turn: 'a', n: 1, ta: TS }), ...put('OTHER', w2, 2000, 'H1', 'b') }));
-  await expect('포커: 베팅 중에도 내 카드는 못 읽는다', 'deny', () => ok.ref('pkc/H1/a').get());
-  await expect('포커: 제한 시간 전에 시간 초과 처리', 'deny', () => other.ref().update(H('H1', { st: 'done', w: 'b', why: 'time' })));
-  await expect('포커: 돈이 남았는데 덜 내고 콜', 'deny', () => ok.ref().update({ ...H('H1', { pa: 2000, st: 'show' }), ...put('OK', w, 1000, 'H1', 'a') }));
-  await expect('포커: 돈을 안 내고 콜', 'deny', () => ok.ref().update(H('H1', { pa: 3000, st: 'show' })));
-  await expect('포커: 콜하며 결과까지 적기', 'deny', () => ok.ref().update({ ...H('H1', { pa: 3000, st: 'done', w: 'a' }), ...put('OK', w, 2000, 'H1', 'a') }));
-  await expect('포커: 콜 → 공개', 'allow', () => ok.ref().update({ ...H('H1', { pa: 3000, st: 'show' }), ...put('OK', w, 2000, 'H1', 'a') }));
-  await expect('포커: 공개된 뒤에는 내 카드를 읽는다', 'allow', () => ok.ref('pkc/H1/a').get());
-
-  // ---- 결과와 정산 (둘 다 3,000: 이긴 쪽 3,000 + 3,000 − 300, 진 쪽 0, 비기면 3,000 씩) ----
-  const ca = cardOf((await root.ref('pkc/H1/a/at').get()).val()), cb = cardOf((await root.ref('pkc/H1/b/at').get()).val());
-  const res = ca > cb ? 'a' : ca < cb ? 'b' : 'tie', wrong = res === 'a' ? 'b' : 'a';
-  await expect('포커: 결과를 거꾸로 적기', 'deny', () => other.ref().update(H('H1', { st: 'done', w: wrong })));
-  await expect('포커: 공개된 판을 취소로 적기', 'deny', () => other.ref().update(H('H1', { st: 'done', w: 'void' })));
-  await expect('포커: 결과 적기', 'allow', () => other.ref().update(H('H1', { st: 'done', w: res, why: 'show' })));
-  const uidOf = { a: 'OK', b: 'OTHER' };
-  const pay1 = (side) => (res === 'tie' ? 3000 : res === side ? 5700 : 0);
-  for (const side of ['a', 'b']) {
-    const u = uidOf[side], cw = await wal(u), amt = pay1(side);
-    await expect(`포커: 정산(${side}) 더 받기`, 'deny', () => db[u].ref().update(claim(u, cw, amt + 100, 'H1', side)));
-    await expect(`포커: 정산(${side}) 표시 없이 받기`, 'deny', () => db[u].ref().update({ [`wallet/${u}/c`]: cw.c + amt, [`wallet/${u}/e`]: cw.e + amt, [`wallet/${u}/pc`]: 'H1' }));
-    await expect(`포커: 정산(${side}) 남의 표시 적기`, 'deny', () => db[u].ref(`pkh/H1/x${side === 'a' ? 'b' : 'a'}`).set(true));
-    if (side === 'a') await expect('포커: 지난 판을 정산하지 않고 새 판 열기', 'deny', () => ok.ref().update({ 'pkh/H1y': { ...hand1, t: 't2' }, 'pkt/t2/hid': 'H1y', ...put('OK', cw, 1000, 'H1y', 'a') }));
-    await expect(`포커: 정산(${side}) ${amt}`, 'allow', () => db[u].ref().update(claim(u, cw, amt, 'H1', side)));
-    await expect(`포커: 정산(${side}) 두 번`, 'deny', () => db[u].ref().update({ [`wallet/${u}/c`]: cw.c + amt * 2 + 100, [`wallet/${u}/e`]: cw.e + amt * 2 + 100, [`wallet/${u}/pc`]: 'H1z', [`pkh/H1/x${side}`]: true }));
-  }
-  await expect('포커: 하루 안 된 판 지우기', 'deny', () => ok.ref('pkh/H1').remove());
-
-  // ---- 다이: 끝난 테이블에 새 판 → 참가 → 카드 받는 중에 다이 (참가비 100: 이긴 쪽 100 + 100 − 10) ----
-  w2 = await wal('OTHER');
-  await expect('포커: 끝난 테이블에 새 판', 'allow', () => other.ref().update({ 'pkh/H2': { t: 't1', A: 100, a: 'OTHER', an: '닉2', pa: 100, pb: 0, st: 'wait', o: TS }, 'pkt/t1/hid': 'H2', ...put('OTHER', w2, 100, 'H2', 'a') }));
-  w = await wal('OK');
-  await ok.ref().update({ ...H('H2', { st: 'deal', b: 'OK', bn: '닉', pb: 100, tj: TS }), ...put('OK', w, 100, 'H2', 'b') });
-  await expect('포커: 남이 대신 다이', 'deny', () => other.ref().update(H('H2', { st: 'done', w: 'a', why: 'fold' })));
-  await expect('포커: 다이하며 내가 이긴 것으로', 'deny', () => ok.ref().update(H('H2', { st: 'done', w: 'b', why: 'fold' })));
-  await expect('포커: 다이', 'allow', () => ok.ref().update(H('H2', { st: 'done', w: 'a', why: 'fold' })));
-  w2 = await wal('OTHER'); w = await wal('OK');
-  await expect('포커: 다이로 이긴 쪽 190', 'allow', () => other.ref().update(claim('OTHER', w2, 190, 'H2', 'a')));
-  await expect('포커: 다이한 쪽이 돈 받기', 'deny', () => ok.ref().update(claim('OK', w, 100, 'H2', 'b')));
-  await expect('포커: 다이한 쪽 정산 0', 'allow', () => ok.ref().update(claim('OK', w, 0, 'H2', 'b')));
-
-  // ---- 아래부터는 판 상태를 만들어 놓고 본다 ----
-  const now0 = Date.now();
-  const mk = async (hid, hand, wa, wb, cards) => root.ref().update({
-    [`pkh/${hid}`]: { t: 't2', A: 1000, a: 'OK', an: '닉', b: 'OTHER', bn: '닉2', o: now0 - 60000, tj: now0 - 50000, ...hand },
-    'wallet/OK': { c: 50000, e: 100000, sp: hand.pa, b: 'poker', pk: hid, ps: 'a', pc: 'H2', ...wa },
-    'wallet/OTHER': { c: 50000, e: 100000, sp: hand.pb, b: 'poker', pk: hid, ps: 'b', pc: 'H2', ...wb },
-    ...(cards ? { [`pkc/${hid}/a`]: { at: atCard(cards[0]) }, [`pkc/${hid}/b`]: { at: atCard(cards[1]) } } : {}),
-  });
-
-  // 시간 초과: 차례인 사람이 25초를 넘기면 상대가 이긴 것으로
-  await mk('H3', { pa: 1000, pb: 1000, st: 'bet', turn: 'a', n: 1, ta: Date.now() - 10000 });
-  await expect('포커: 10초밖에 안 됐는데 시간 초과', 'deny', () => other.ref().update(H('H3', { st: 'done', w: 'b', why: 'time' })));
-  await root.ref('pkh/H3/ta').set(Date.now() - 26000);
-  await expect('포커: 차례인 사람이 스스로 시간 초과 승리', 'deny', () => ok.ref().update(H('H3', { st: 'done', w: 'a', why: 'time' })));
-  await expect('포커: 시간 초과 → 상대 승리', 'allow', () => other.ref().update(H('H3', { st: 'done', w: 'b', why: 'time' })));
-  // 접속이 끊긴 사람의 차례면 기다리지 않는다
-  await mk('H3b', { pa: 1000, pb: 1000, st: 'bet', turn: 'a', n: 1, ta: Date.now() });
-  await root.ref('players/OK').remove();
-  await expect('포커: 차례인 사람이 접속해 있지 않으면 바로 승리', 'allow', () => other.ref().update(H('H3b', { st: 'done', w: 'b', why: 'time' })));
-  await root.ref('players/OK').set(presence);
-
-  // 체크: 첫 체크는 차례를 넘기고, 둘 다 체크하면 공개
-  await mk('H4', { pa: 1000, pb: 1000, st: 'bet', turn: 'b', n: 0, ta: Date.now() });
-  await expect('포커: 첫 체크에 바로 공개', 'deny', () => other.ref().update(H('H4', { st: 'show' })));
-  await expect('포커: 첫 체크 → 차례 넘김', 'allow', () => other.ref().update(H('H4', { turn: 'a', n: 1, ta: TS })));
-  await expect('포커: 두 번째 체크 → 공개', 'allow', () => ok.ref().update(H('H4', { st: 'show' })));
-
-  // 올인: 5,000 을 받았는데 700 밖에 없다 → 가진 만큼 걸고 공개. 겨룬 돈은 1,700 씩
-  await mk('H5', { pa: 5000, pb: 1000, st: 'bet', turn: 'b', n: 1, ta: Date.now() }, {}, { c: 700 }, [9, 3]);
-  await expect('포커: 돈을 남기고 덜 낸 콜', 'deny', () => other.ref().update({ ...H('H5', { pb: 1500, st: 'show' }), ...put('OTHER', { c: 700, sp: 1000 }, 500, 'H5', 'b') }));
-  await expect('포커: 올인 콜 (가진 700 전부)', 'allow', () => other.ref().update({ ...H('H5', { pb: 1700, st: 'show' }), ...put('OTHER', { c: 700, sp: 1000 }, 700, 'H5', 'b') }));
-  await expect('포커: 카드로 이긴 쪽(a) 적기', 'allow', () => ok.ref().update(H('H5', { st: 'done', w: 'a', why: 'show' })));
-  w = await wal('OK'); w2 = await wal('OTHER');
-  await expect('포커: 올인 판 이긴 쪽이 5,000 + 5,000 받기', 'deny', () => ok.ref().update(claim('OK', w, 9750, 'H5', 'a')));
-  await expect('포커: 올인 판 이긴 쪽 5,000 + 1,700 − 170', 'allow', () => ok.ref().update(claim('OK', w, 6530, 'H5', 'a')));
-  await expect('포커: 올인 판 진 쪽 0', 'allow', () => other.ref().update(claim('OTHER', w2, 0, 'H5', 'b')));
-  // 같은 판에서 올인한 쪽이 이기면: 1,700 + 1,700 − 170, 상대는 못 따라온 3,300 을 돌려받는다
-  await mk('H6', { pa: 5000, pb: 1700, st: 'show', turn: 'b', n: 1, ta: Date.now() }, {}, { c: 0, sp: 1700 }, [2, 8]);
-  await ok.ref().update(H('H6', { st: 'done', w: 'b', why: 'show' }));
-  w = await wal('OK'); w2 = await wal('OTHER');
-  await expect('포커: 올인한 쪽이 이기면 3,230', 'allow', () => other.ref().update(claim('OTHER', w2, 3230, 'H6', 'b')));
-  await expect('포커: 진 쪽이 초과분보다 더 받기', 'deny', () => ok.ref().update(claim('OK', w, 5000, 'H6', 'a')));
-  await expect('포커: 진 쪽은 못 따라온 3,300 을 돌려받는다', 'allow', () => ok.ref().update(claim('OK', w, 3300, 'H6', 'a')));
-  // 가진 게 0 인 채 레이즈를 받으면 더 내지 않고 공개
-  await mk('H7', { pa: 3000, pb: 1000, st: 'bet', turn: 'b', n: 1, ta: Date.now() }, {}, { c: 500 });
-  await expect('포커: 돈이 있는데 안 내고 공개', 'deny', () => other.ref().update(H('H7', { st: 'show' })));
-  await root.ref('wallet/OTHER/c').set(0);
-  await expect('포커: 가진 게 없으면 그대로 공개', 'allow', () => other.ref().update(H('H7', { st: 'show' })));
-  // 비김: 건 돈 그대로
-  await mk('H8', { pa: 2000, pb: 2000, st: 'show', turn: 'a', n: 2, ta: Date.now() }, {}, {}, [6, 6]);
-  await expect('포커: 같은 카드인데 한쪽 승리로', 'deny', () => ok.ref().update(H('H8', { st: 'done', w: 'a' })));
-  await expect('포커: 비김으로 적기', 'allow', () => ok.ref().update(H('H8', { st: 'done', w: 'tie', why: 'show' })));
-  w = await wal('OK');
-  await expect('포커: 비기면 건 돈 그대로', 'allow', () => ok.ref().update(claim('OK', w, 2000, 'H8', 'a')));
-
-  // 카드가 제때 안 나오면 취소
-  await mk('H9', { pa: 1000, pb: 1000, st: 'deal', tj: Date.now() - 5000 });
-  await expect('포커: 5초 만에 판 취소', 'deny', () => ok.ref().update(H('H9', { st: 'done', w: 'void', why: 'deal' })));
-  await root.ref('pkh/H9/tj').set(Date.now() - 21000);
-  await expect('포커: 20초 넘게 카드가 안 나와 취소', 'allow', () => ok.ref().update(H('H9', { st: 'done', w: 'void', why: 'deal' })));
-  w2 = await wal('OTHER');
-  await expect('포커: 취소된 판은 건 돈 그대로', 'allow', () => other.ref().update(claim('OTHER', w2, 1000, 'H9', 'b')));
-  // 기다리던 판은 연 사람만 취소
-  await root.ref().update({ 'pkh/H10': { t: 't2', A: 100, a: 'OK', an: '닉', pa: 100, pb: 0, st: 'wait', o: Date.now() }, 'wallet/OK': { c: 50000, e: 100000, sp: 100, b: 'poker', pk: 'H10', ps: 'a', pc: 'H9' } });
-  await expect('포커: 남이 판 취소', 'deny', () => other.ref().update(H('H10', { st: 'done', w: 'void', why: 'cancel' })));
-  await expect('포커: 연 사람이 판 취소', 'allow', () => ok.ref().update(H('H10', { st: 'done', w: 'void', why: 'cancel' })));
-  w = await wal('OK');
-  await expect('포커: 취소한 판 참가비 돌려받기', 'allow', () => ok.ref().update(claim('OK', w, 100, 'H10', 'a')));
-
-  // 끼워 넣기
-  w = await wal('OK');
-  await expect('포커: 보통 획득에 정산 표시 끼우기', 'deny', () => ok.ref().update({ 'wallet/OK/c': w.c + 10, 'wallet/OK/e': w.e + 10, 'wallet/OK/pc': 'H1' }));
-  await expect('포커: 보통 획득에 판 표시 끼우기', 'deny', () => ok.ref().update({ 'wallet/OK/c': w.c + 10, 'wallet/OK/e': w.e + 10, 'wallet/OK/pk': 'H99' }));
-  await expect('포커: 판에 없는 칸 적기', 'deny', () => ok.ref('pkh/H10/zz').set(1));
-  await root.ref().update({ 'wallet/OK': null, 'wallet/OTHER': null, pkh: null, pkc: null, pkt: null });
+  await root.ref().update({ duel: null, duelInv: null, pkh: null, pkc: null, pkt: null, 'wallet/OK': null, 'wallet/OTHER': null, 'players/OK/nd': null, 'approved/THIRD': null });
 }
 
 // ---------- 게시판: 패치 노트 분류는 관리자만 (2026-11-12) ----------
@@ -1188,122 +892,32 @@ await root.ref().update({ 'board/comments': null, 'board/posts/p-junk/cc': 0 });
   await root.ref().update({ homes: null, players: null, occ: null, 'approved/OTHER': null, 'approved/NOHOME': null, 'users/OK/own': null });
 }
 
-// ---------- 거래소 (stock, 2026-11-19, shared/stock.ts) ----------
+// ---------- 거래소 (stock. 2026-12-21 에 서버 도우미로 옮겼다) ----------
+// 가격 굴리기와 사고팔기는 서버 도우미가 한다(tests/worker.test.mjs). 화면은 가격·기록·보유를 읽기만 하고, 내 보유를 지우는 것만 된다(탈퇴·삭제 때)
 {
-  const S = await import('../src/shared/stock.ts');
-  const SV = { '.sv': 'timestamp' };
-  await setNow('2026-11-14 12:00:00');
-  const T0 = Date.now();
-  const P = 'stock/p', HO = 'stock/h/OK';
-  const seed = async (over = {}) => root.ref('stock').set({ p: { a: { v: 1000, at: T0 - 400000, sa: T0 - 400000 }, b: { v: 800, at: T0 - 400000, sa: T0 - 400000 }, c: { v: 1500, at: T0 - 1000, sa: T0 - 1000 }, ...over } });
-  await root.ref().update({ 'wallet/OK': { c: 100000, e: 100000 }, 'wallet/OTHER': { c: 5000, e: 5000 }, 'approved/OTHER': true });
-  await seed();
-  // 읽기
-  await expect('거래소: 승인된 사용자가 가격 읽기', 'allow', () => ok.ref(P).get());
-  await expect('거래소: 대기 중인 사용자가 가격 읽기', 'deny', () => pend.ref(P).get());
-  // 굴리기: 간격이 지나야, at 은 서버 시각, 가격·반영 표시는 그대로
-  await expect('굴리기: 아직 5분이 안 됐다', 'deny', () => ok.ref(`${P}/c/at`).set(SV));
-  await expect('굴리기: 시각을 내 마음대로', 'deny', () => ok.ref(`${P}/a/at`).set(T0 + 123));
-  await expect('굴리기: 굴리면서 가격도 바꾸기', 'deny', () => ok.ref(`${P}/a`).update({ at: SV, v: 2000 }));
-  await expect('굴리기: 없는 종목 만들기', 'deny', () => ok.ref(`${P}/z`).set({ v: 1, at: SV, sa: 1 }));
-  await expect('굴리기: 때가 된 종목', 'allow', () => ok.ref(`${P}/a/at`).set(SV));
-  await expect('굴리기: 반영되지 않았는데 또 굴리기', 'deny', () => ok.ref(`${P}/a/at`).set(SV));
-  // 반영: 규칙이 식을 검산한다
-  const a1 = (await root.ref(`${P}/a`).get()).val();
-  const next = S.stepPrice(a1.v, a1.at, 'a');
-  await expect('반영 전에는 그 종목을 사고팔 수 없다', 'deny', () => ok.ref().update({ 'wallet/OK/c': 100000 - S.buyCost(1, 1000), [`${HO}/a/q`]: 1 }));
-  await expect('반영: 다른 가격', 'deny', () => ok.ref(`${P}/a`).update({ v: next + 1, sa: a1.at }));
-  await expect('반영: 가격은 맞는데 표시를 안 맞춤', 'deny', () => ok.ref(`${P}/a`).update({ v: next }));
-  await expect('반영: 식대로', 'allow', () => ok.ref().update({ [`${P}/a/v`]: next, [`${P}/a/sa`]: a1.at, [`stock/hist/a/${S.histIndex(a1.at) % S.HIST_SLOTS}`]: { i: S.histIndex(a1.at), v: next } }));
-  await expect('기록: 지금 가격과 다른 값', 'deny', () => ok.ref(`stock/hist/a/${S.histIndex(a1.at) % S.HIST_SLOTS}`).set({ i: S.histIndex(a1.at), v: next + 5 }));
-  await expect('기록: 엉뚱한 칸', 'deny', () => ok.ref(`stock/hist/a/${(S.histIndex(a1.at) + 1) % S.HIST_SLOTS}`).set({ i: S.histIndex(a1.at), v: next }));
-  // 화면의 계산식과 규칙의 식이 같은가: 아무 값이나 넣어 반영해 본다 (하나라도 어긋나면 그 가격에서 거래소가 멈춘다)
-  let seedN = 4242, agree = 0;
-  const rnd = () => (seedN = (seedN * 1103515245 + 12345) % 2147483648) / 2147483648;
-  const CASES = 150;
-  for (let k = 0; k < CASES; k++) {
-    const sym = 'abc'[k % 3], v = k < 6 ? [100, 101, 9999, 9998, 1000, 5000][k] : 100 + Math.floor(rnd() * 9900), at = T0 - 600000 + Math.floor(rnd() * 500000);
-    await root.ref(`${P}/${sym}`).set({ v, at, sa: at - 300000 });
-    try { await ok.ref(`${P}/${sym}`).update({ v: S.stepPrice(v, at, sym), sa: at }); agree++; } catch { console.error(`  ✖ 식이 어긋남: ${sym} v=${v} at=${at} → ${S.stepPrice(v, at, sym)}`); }
-  }
-  await expect(`계산식 대조: ${CASES}개 값 모두 규칙이 받는다 (${agree})`, 'allow', async () => { if (agree !== CASES) throw new Error('mismatch'); });
-  // 거래: 코인이 바뀐 양 = 가격 × 수량 ∓ 수수료
-  await seed();
-  await root.ref('stock/h').remove();
-  await expect('사기: 1주, 정확한 값', 'allow', () => ok.ref().update({ 'wallet/OK/c': 100000 - S.buyCost(1, 1000), [`${HO}/a/q`]: 1, [`${HO}/a/a`]: S.buyCost(1, 1000) }));
-  await expect('사기: 수수료를 안 냄', 'deny', () => ok.ref().update({ 'wallet/OK/c': 100000 - S.buyCost(1, 1000) - 1000, [`${HO}/a/q`]: 2 }));
-  await expect('사기: 코인은 그대로 두고 보유만 늘리기', 'deny', () => ok.ref(`${HO}/a/q`).set(50));
-  await expect('사기: 보유만 새 종목으로 적기', 'deny', () => ok.ref(`${HO}/b`).set({ q: 10 }));
-  await root.ref(`${HO}/a/q`).set(S.STOCK_CAP); // 한도까지 채운 것으로 두고 한 주 더 사 본다 (금액은 맞게)
-  await expect(`사기: 한도(${S.STOCK_CAP}주) 넘기`, 'deny', () => ok.ref().update({ 'wallet/OK/c': 100000 - S.buyCost(1, 1000) - S.buyCost(1, 1000), [`${HO}/a/q`]: S.STOCK_CAP + 1 }));
-  await root.ref(`${HO}/a/q`).set(1);
-  await expect('사기: 소수 주', 'deny', () => ok.ref().update({ 'wallet/OK/c': 100000 - S.buyCost(1, 1000) - 510, [`${HO}/a/q`]: 1.5 }));
-  const c1 = 100000 - S.buyCost(1, 1000);
-  await expect('사기: 다른 종목 10주', 'allow', () => ok.ref().update({ 'wallet/OK/c': c1 - S.buyCost(10, 800), [`${HO}/b/q`]: 10 }));
-  const c2 = c1 - S.buyCost(10, 800);
-  await expect('팔기: 받는 돈을 부풀리기', 'deny', () => ok.ref().update({ 'wallet/OK/c': c2 + 8000, 'wallet/OK/e': 108000, [`${HO}/b/q`]: 9 }));
-  await expect('팔기: 가진 것보다 많이', 'deny', () => ok.ref().update({ 'wallet/OK/c': c2 + S.sellNet(11, 800), 'wallet/OK/e': 100000 + S.sellNet(11, 800), [`${HO}/b/q`]: -1 }));
-  await expect('팔기: 4주, 정확한 값', 'allow', () => ok.ref().update({ 'wallet/OK/c': c2 + S.sellNet(4, 800), 'wallet/OK/e': 100000 + S.sellNet(4, 800), [`${HO}/b/q`]: 6 }));
-  const c3 = c2 + S.sellNet(4, 800);
-  await expect('팔기: 보유를 지우면서 코인 받기 (전부 판 것으로 계산된다)', 'allow', () => ok.ref().update({ 'wallet/OK/c': c3 + S.sellNet(6, 800), 'wallet/OK/e': 100000 + S.sellNet(4, 800) + S.sellNet(6, 800), [`${HO}/b`]: null }));
-  await expect('보유를 지우기만 하기 (지갑이 남아 있다)', 'deny', () => ok.ref(HO).remove());
-  await expect('보유 한 종목을 지우면서 코인을 더 받기', 'deny', () => ok.ref().update({ 'wallet/OK/c': c3 + S.sellNet(6, 800) + 99999, 'wallet/OK/e': 999999, [`${HO}/a`]: null }));
-  await expect('남의 보유 고치기', 'deny', () => other.ref(`${HO}/a/q`).set(0));
-  await expect('남의 보유로 내 코인 받기', 'deny', () => other.ref().update({ 'wallet/OTHER/c': 5000 + S.sellNet(1, 1000), 'wallet/OTHER/e': 5000 + S.sellNet(1, 1000), [`${HO}/a/q`]: 0 }));
-  // 굴려 놓고 반영 전에 옛 가격으로 파는 길 (지우기 포함)
-  await root.ref(`${P}/a`).update({ at: T0 - 5 });
-  await expect('반영 전: 옛 가격으로 팔기', 'deny', () => ok.ref().update({ 'wallet/OK/c': c3 + S.sellNet(6, 800) + S.sellNet(1, 1000), 'wallet/OK/e': 200000, [`${HO}/a/q`]: 0 }));
-  await root.ref(`${HO}/b`).set({ q: 1 });
-  await expect('반영 전: 보유를 지워서 옛 가격으로 팔기', 'deny', () => ok.ref().update({ 'wallet/OK/c': c3 + S.sellNet(6, 800) + S.sellNet(1, 1000), 'wallet/OK/e': 200000, [`${HO}/a`]: null }));
-  // 하락 상품 (2026-11-25): 값 = 1,000,000 ÷ 가격(내림). 보유 칸은 iq·ia, 한도는 STOCK_INV_CAP (300 으로 시작해 2026-12-01 에 1,000)
-  {
-    const W = 500000, WO = 'wallet/OK';
-    await seed();
-    await root.ref().update({ [WO]: { c: W, e: W }, [HO]: null });
-    const ic = S.invPrice(1500); // 666
-    await expect('하락 상품 사기: 3주, 정확한 값', 'allow', () => ok.ref().update({ [`${WO}/c`]: W - S.buyCost(3, ic), [`${HO}/c/iq`]: 3, [`${HO}/c/ia`]: S.buyCost(3, ic) }));
-    const w1 = W - S.buyCost(3, ic);
-    await expect('하락 상품 사기: 종목 가격으로 계산', 'deny', () => ok.ref().update({ [`${WO}/c`]: w1 - S.buyCost(1, 1500), [`${HO}/c/iq`]: 4 }));
-    await expect('하락 상품 사기: 값을 올림해서 계산', 'deny', () => ok.ref().update({ [`${WO}/c`]: w1 - S.buyCost(1, ic + 1), [`${HO}/c/iq`]: 4 }));
-    await expect('하락 상품 사기: 코인은 그대로 두고 보유만', 'deny', () => ok.ref(`${HO}/c/iq`).set(50));
-    await expect('하락 상품 사기: 소수 주', 'deny', () => ok.ref().update({ [`${WO}/c`]: w1 - S.buyCost(1, ic), [`${HO}/c/iq`]: 3.5 }));
-    await root.ref(`${HO}/c/iq`).set(300);
-    await expect('하락 상품 사기: 300주를 넘겨 사기 (2026-12-01 부터 1,000주까지)', 'allow', () => ok.ref().update({ [`${WO}/c`]: w1 - S.buyCost(1, ic), [`${HO}/c/iq`]: 301 }));
-    await root.ref(`${WO}/c`).set(w1);
-    await root.ref(`${HO}/c/iq`).set(S.STOCK_INV_CAP);
-    await expect(`하락 상품 사기: 한도(${S.STOCK_INV_CAP}주) 넘기`, 'deny', () => ok.ref().update({ [`${WO}/c`]: w1 - S.buyCost(1, ic), [`${HO}/c/iq`]: S.STOCK_INV_CAP + 1 }));
-    await root.ref(`${HO}/c/iq`).set(3);
-    await expect('하락 상품 팔기: 받는 돈을 부풀리기', 'deny', () => ok.ref().update({ [`${WO}/c`]: w1 + 5000, [`${WO}/e`]: W + 5000, [`${HO}/c/iq`]: 2 }));
-    await expect('하락 상품 팔기: 가진 것보다 많이', 'deny', () => ok.ref().update({ [`${WO}/c`]: w1 + S.sellNet(4, ic), [`${WO}/e`]: W + S.sellNet(4, ic), [`${HO}/c/iq`]: -1 }));
-    await expect('하락 상품 팔기: 2주, 정확한 값 (실현 손익 기록과 함께)', 'allow', () => ok.ref().update({ [`${WO}/c`]: w1 + S.sellNet(2, ic), [`${WO}/e`]: W + S.sellNet(2, ic), [`${HO}/c/iq`]: 1, [`${HO}/c/ia`]: 680, [`${HO}/c/r`]: -52 }));
-    const w2 = w1 + S.sellNet(2, ic), e2 = W + S.sellNet(2, ic);
-    await expect('실현 손익 칸에 글자', 'deny', () => ok.ref(`${HO}/c/r`).set('많이'));
-    await expect('보통 주식과 하락 상품을 한 번에 사기', 'allow', () => ok.ref().update({ [`${WO}/c`]: w2 - S.buyCost(1, 1000) - S.buyCost(2, S.invPrice(1000)), [`${HO}/a/q`]: 1, [`${HO}/a/iq`]: 2 }));
-    const w3 = w2 - S.buyCost(1, 1000) - S.buyCost(2, S.invPrice(1000));
-    await expect('한 번에 사면서 하락 상품 값은 빼먹기', 'deny', () => ok.ref().update({ [`${WO}/c`]: w3 - S.buyCost(1, 800), [`${HO}/b/q`]: 1, [`${HO}/b/iq`]: 1 }));
-    // 굴려 놓고 반영하기 전에는 하락 상품도 사고팔 수 없다 (지우기 포함)
-    await root.ref(`${P}/c`).update({ at: T0 - 5 });
-    await expect('반영 전: 하락 상품 팔기', 'deny', () => ok.ref().update({ [`${WO}/c`]: w3 + S.sellNet(1, ic), [`${WO}/e`]: e2 + S.sellNet(1, ic), [`${HO}/c/iq`]: 0 }));
-    await expect('반영 전: 하락 상품 보유를 지워서 팔기', 'deny', () => ok.ref().update({ [`${WO}/c`]: w3 + S.sellNet(1, ic), [`${WO}/e`]: e2 + S.sellNet(1, ic), [`${HO}/c`]: null }));
-    await root.ref(`${P}/c`).update({ at: T0 - 1000 });
-    await expect('하락 상품 보유를 지우면서 코인 받기 (전부 판 것으로 계산된다)', 'allow', () => ok.ref().update({ [`${WO}/c`]: w3 + S.sellNet(1, ic), [`${WO}/e`]: e2 + S.sellNet(1, ic), [`${HO}/c`]: null }));
-    // 화면의 값과 규칙의 값이 같은가: 여러 가격에서 한 주씩 사 본다 (내림이 어긋나면 그 가격에서 하락 상품을 못 산다)
-    let seedI = 777, agreeI = 0, strict = 0;
-    const rndI = () => (seedI = (seedI * 1103515245 + 12345) % 2147483648) / 2147483648;
-    const VALS = [100, 101, 333, 666, 667, 999, 1000, 1001, 1500, 3000, 7777, 9998, 9999, ...Array.from({ length: 27 }, () => 100 + Math.floor(rndI() * 9900))];
-    for (const v of VALS) {
-      await root.ref().update({ [`${P}/a`]: { v, at: T0 - 400000, sa: T0 - 400000 }, [WO]: { c: W, e: W }, [`${HO}/a`]: { iq: 0 } });
-      // 1,000,000 이 나누어떨어지지 않는 가격에서는 한 코인만 달라도 거부돼야 한다
-      try { await ok.ref().update({ [`${WO}/c`]: W - S.buyCost(1, S.invPrice(v)) - 1, [`${HO}/a/iq`]: 1 }); } catch { strict++; }
-      try { await ok.ref().update({ [`${WO}/c`]: W - S.buyCost(1, S.invPrice(v)), [`${HO}/a/iq`]: 1 }); agreeI++; } catch { console.error(`  ✖ 하락 상품의 값이 어긋남: v=${v} → ${S.invPrice(v)}`); }
-    }
-    await expect(`하락 상품 값 대조: ${VALS.length}개 가격 모두 규칙이 받고(${agreeI}) 한 코인 다른 값은 거부한다(${strict})`, 'allow', async () => { if (agreeI !== VALS.length || strict !== VALS.length) throw new Error('mismatch'); });
-    await seed();
-  }
-  // 탈퇴: 지갑과 함께면 지울 수 있다. 관리자는 언제나
-  await expect('탈퇴: 지갑과 보유를 같이 지우기', 'allow', () => ok.ref().update({ 'wallet/OK': null, [HO]: null }));
-  await root.ref('stock/h/OTHER/a').set({ q: 1 });
-  await expect('관리자가 남의 보유 지우기', 'allow', () => admin.ref('stock/h/OTHER').remove());
+  const TS = ServerValue.TIMESTAMP;
+  await setNow('2026-11-14 15:00:00');
+  await root.ref().update({
+    'approved/OTHER': true, 'wallet/OK': { c: 100000, e: 100000 }, 'wallet/OTHER': { c: 100000, e: 100000 },
+    'stock/p': { a: { v: 1000, at: 1, sa: 1 }, b: { v: 1200, at: 1, sa: 1 }, c: { v: 800, at: 1, sa: 1 } },
+    'stock/hist/a/3': { v: 990, n: 3 }, 'stock/h/OK': { a: { q: 10, a: 10200 }, c: { iq: 3, ia: 3825 } }, 'stock/h/OTHER/b': { iq: 5, ia: 4250 },
+  });
+  await expect('거래소: 가격 읽기', 'allow', () => ok.ref('stock/p').get());
+  await expect('거래소: 기록 읽기', 'allow', () => ok.ref('stock/hist/a').get());
+  await expect('거래소: 남의 보유 읽기 (손익 순위)', 'allow', () => ok.ref('stock/h').get());
+  await expect('거래소: 가격 굴리기 쓰기', 'deny', () => ok.ref('stock/p/a/at').set(TS));
+  await expect('거래소: 가격 반영 쓰기', 'deny', () => ok.ref('stock/p/a').update({ v: 1010, sa: 1 }));
+  await expect('거래소: 가격을 마음대로', 'deny', () => ok.ref('stock/p/a/v').set(100));
+  await expect('거래소: 없는 종목 만들기', 'deny', () => ok.ref('stock/p/z').set({ v: 1000, at: TS, sa: 1 }));
+  await expect('거래소: 기록 쓰기', 'deny', () => ok.ref('stock/hist/a/4').set({ v: 1000, n: 4 }));
+  await expect('거래소: 옛 방식으로 사기 (보유 + 지갑)', 'deny', () => ok.ref().update({ 'stock/h/OK/a': { q: 11, a: 11220 }, 'wallet/OK/c': 98980 }));
+  await expect('거래소: 옛 방식으로 팔기 (보유 + 지갑)', 'deny', () => ok.ref().update({ 'stock/h/OK/a': { q: 9, a: 9180 }, 'wallet/OK/c': 100980, 'wallet/OK/e': 100980 }));
+  await expect('거래소: 보유만 늘리기', 'deny', () => ok.ref('stock/h/OK/a/q').set(1000));
+  await expect('거래소: 실현 손익 적기', 'deny', () => ok.ref('stock/h/OK/a/r').set(999999));
+  await expect('거래소: 남의 보유 지우기', 'deny', () => ok.ref('stock/h/OTHER').remove());
+  await expect('거래소: 내 종목 하나만 지우기 (다른 종목이 남는다)', 'deny', () => ok.ref('stock/h/OK/a').remove());
+  await expect('거래소: 내 보유를 통째로 지우기 (탈퇴 때)', 'allow', () => ok.ref('stock/h/OK').remove());
+  await expect('거래소: 관리자가 남의 보유 지우기 (거절·삭제 때)', 'allow', () => admin.ref('stock/h/OTHER').remove());
   await root.ref().update({ stock: null, 'wallet/OK': null, 'wallet/OTHER': null, 'approved/OTHER': null });
 }
 
@@ -2266,8 +1880,54 @@ await root.ref().update({ 'board/comments': null, 'board/posts/p-junk/cc': 0 });
   await root.ref().update({ give: null, 'users/OK': null, 'users/OTHER': null, 'approved/OTHER': null, 'wallet/OK': null, 'wallet/OTHER': null, 'logs/chat': null });
 }
 
-const { derbyEmulatorCases } = await import('./derby-rules.test.mjs');
-await derbyEmulatorCases({ root, as, expect });
+// ---------- 경마공원 (race. 2026-12-21 에 서버 도우미로 옮겼다) ----------
+// 마권 사기·결과·환급은 서버 도우미가 한다(tests/worker.test.mjs). 화면은 결과·내 마권·내 장부를 읽기만 한다. 미리 올려 두던 숨은 결과표는 없다.
+// 지갑의 kd·kb·kt(그 경주에 산 금액)는 서버 도우미가 적고 화면은 그대로 두거나 지우기만, 옛 환급 표시 kn·kr 도 같다
+{
+  const TS = ServerValue.TIMESTAMP, N = 4987000;
+  await setNow('2026-11-14 19:01:00');
+  await root.ref().update({
+    'approved/OK': true, 'approved/OTHER': true, 'config/hoursBlock': null, 'wallet/OK': { c: 50000, e: 50000, sp: 300, b: 'derby', kd: String(N), kb: '00', kt: 300, kn: String(N - 1), kr: '00' },
+    'players/OK': { ...presence, m: 'race-park' }, 'config/raceHours': { on: true, d: { 6: { s: 0, e: 1440 } } },
+    [`race/t/${N}/OK/00`]: { t: 'W', s1: '0', a: 300, od: 25 }, [`race/u/OK/${N}`]: { i: true, s: 300, c: 1 },
+    [`race/x/${N - 1}`]: { at: 5, o: '000000000000000000000001012n', a: '0', b: '1', c: '2', e: 'n' },
+  });
+  await expect('경마: 결과 읽기', 'allow', () => other.ref(`race/x/${N - 1}`).get());
+  await expect('경마: 내 마권 읽기', 'allow', () => ok.ref(`race/t/${N}/OK`).get());
+  await expect('경마: 남의 마권 읽기', 'deny', () => other.ref(`race/t/${N}/OK`).get());
+  await expect('경마: 그 경주의 마권 전체 읽기', 'deny', () => ok.ref(`race/t/${N}`).get());
+  await expect('경마: 관리자가 남의 마권 읽기', 'allow', () => admin.ref(`race/t/${N}/OK`).get());
+  await expect('경마: 내 장부 읽기', 'allow', () => ok.ref('race/u/OK').get());
+  await expect('경마: 받을 것이 남은 내 경주 찾기 (색인 i)', 'allow', () => ok.ref('race/u/OK').orderByChild('i').equalTo(true).get());
+  await expect('경마: 남의 장부 읽기', 'deny', () => other.ref('race/u/OK').get());
+  await expect('경마: 옛 방식으로 마권 사기 (마권 + 장부 + 지갑)', 'deny', () => ok.ref().update({ 'wallet/OK/c': 49900, 'wallet/OK/sp': 400, 'wallet/OK/b': 'derby', 'wallet/OK/kd': String(N), 'wallet/OK/kb': '01', 'wallet/OK/kt': 400, [`race/t/${N}/OK/01`]: { t: 'W', s1: '1', a: 100, od: 40 }, [`race/u/OK/${N}/i`]: true, [`race/u/OK/${N}/s`]: 400, [`race/u/OK/${N}/c`]: 2 }));
+  await expect('경마: 마권만 적기', 'deny', () => ok.ref(`race/t/${N}/OK/01`).set({ t: 'W', s1: '1', a: 100, od: 9300 }));
+  await expect('경마: 마권의 배당 고치기', 'deny', () => ok.ref(`race/t/${N}/OK/00/od`).set(9300));
+  await expect('경마: 결과 뽑기 쓰기', 'deny', () => ok.ref(`race/x/${N}/at`).set(TS));
+  await expect('경마: 결과 적기', 'deny', () => ok.ref(`race/x/${N}`).set({ at: 5, o: '000000000000000000000001012n', a: '0', b: '1', c: '2', e: 'n' }));
+  await expect('경마: 결과 고치기', 'deny', () => ok.ref(`race/x/${N - 1}/a`).set('7'));
+  await expect('경마: 옛 방식으로 환급 받기 (영수증 + 지갑)', 'deny', () => ok.ref().update({ 'wallet/OK/c': 50750, 'wallet/OK/e': 50750, 'wallet/OK/kn': String(N), 'wallet/OK/kr': '00', [`race/u/OK/${N}/00`]: true }));
+  await expect('경마: 영수증만 적기', 'deny', () => ok.ref(`race/u/OK/${N}/00`).set(true));
+  await expect('경마: 장부의 표시 내리기', 'deny', () => ok.ref(`race/u/OK/${N}/i`).remove());
+  await expect('경마: 숨은 결과표 자리 읽기', 'deny', () => ok.ref(`raceSecret/${N}`).get());
+  await expect('경마: 옛 묻기 자리 쓰기', 'deny', () => ok.ref(`race/q/${N}/1`).set(null));
+  await expect('경마: 옛 범위 자리 읽기', 'deny', () => ok.ref('race/cover').get());
+  // 지갑의 경마 칸
+  await expect('경마 칸이 있는 지갑: 보통 획득', 'allow', () => ok.ref().update({ 'wallet/OK/c': 50010, 'wallet/OK/e': 50010 }));
+  await expect('경마 칸이 있는 지갑: 통째로 다시 쓰기 (칸은 그대로)', 'allow', async () => { const w = (await root.ref('wallet/OK').get()).val(); return ok.ref('wallet/OK').set({ ...w, c: w.c + 5, e: w.e + 5 }); });
+  await expect('경마 칸: 산 금액 줄이기', 'deny', () => ok.ref('wallet/OK/kt').set(0));
+  await expect('경마 칸: 경주 바꾸기', 'deny', () => ok.ref().update({ 'wallet/OK/kd': String(N + 1), 'wallet/OK/kb': '00', 'wallet/OK/kt': 0 }));
+  await expect('경마 칸: 환급 표시를 바꾸며 받기', 'deny', () => ok.ref().update({ 'wallet/OK/c': 55015, 'wallet/OK/e': 55015, 'wallet/OK/kn': String(N), 'wallet/OK/kr': '00' }));
+  await expect('옛 표시로 코인 쓰기 (b=derby)', 'deny', () => ok.ref().update({ 'wallet/OK/c': 49015, 'wallet/OK/sp': 1300 }));
+  await expect('경마 칸: 지우기', 'allow', () => ok.ref().update({ 'wallet/OK/kd': null, 'wallet/OK/kb': null, 'wallet/OK/kt': null, 'wallet/OK/kn': null, 'wallet/OK/kr': null }));
+  await expect('경마 칸: 지운 뒤 새로 만들기', 'deny', () => ok.ref('wallet/OK/kt').set(100));
+  // 이용 시간 차단 중에는 다른 경로처럼 읽지 못한다 (전에는 경마만 예외였다)
+  await root.ref('config/hoursBlock').set(true);
+  await setNow('2026-11-16 14:00:00');
+  await expect('경마: 차단 시간에 결과 읽기', 'deny', () => other.ref(`race/x/${N - 1}`).get());
+  await expect('경마: 차단 시간에 관리자가 읽기', 'allow', () => admin.ref(`race/x/${N - 1}`).get());
+  await root.ref().update({ race: null, 'config/hoursBlock': null, 'config/raceHours': null, 'wallet/OK': null, 'players/OK': null, 'approved/OTHER': null });
+}
 
 console.log(`규칙 시험: 통과 ${pass} · 실패 ${fail}`);
 process.exit(fail ? 1 : 0);

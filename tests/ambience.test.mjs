@@ -1461,7 +1461,7 @@ test('보물 지도·룰렛: 화면의 값과 규칙의 상한이 같다', async
   const top = Math.max(...ROULETTE.map((s) => s.v));
   assert.equal(top, ROULETTE_MAX, '룰렛의 가장 큰 칸 = ROULETTE_MAX');
   assert.equal(Number(/const ROULETTE_MAX = (\d+);/.exec(read('../tools/gen-rules.cjs'))[1]), ROULETTE_MAX, '지갑 규칙 생성기의 룰렛 상한');
-  assert.ok(read('../database.rules.json').includes(`<= ${ROULETTE_MAX} &&`), '규칙 원본에 룰렛 상한 (node tools/gen-rules.cjs final)');
+  assert.ok(read('../database.rules.json').includes(`<= ${ROULETTE_MAX})`), '규칙 원본에 룰렛 상한 (node tools/gen-rules.cjs final)');
   assert.ok(ROULETTE_ANNOUNCE >= 500, '룰렛 공지는 규칙(roulette/feed)이 500 이상만 받는다');
   const ev = ROULETTE.reduce((s, x) => s + x.v * x.w, 0) / ROULETTE.reduce((s, x) => s + x.w, 0);
   assert.ok(ev > 800 && ev < 1000, `룰렛 기대값 약 912 (지금 ${ev})`);

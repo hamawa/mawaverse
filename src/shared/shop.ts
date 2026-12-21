@@ -569,7 +569,7 @@ export function priceOf(item: ShopItem, prices?: Record<string, number> | null):
 export interface Wallet { c: number; e: number; sp?: number; bait?: number; ar?: number; bu?: boolean; rd?: number | string; ab?: number; b?: string; wt?: number; we?: number; gf?: { n: number; at: number }; gt?: string; md?: number; ad?: number; an?: number; bn?: number; px?: Record<string, number>; pp?: string; es?: number; rs?: number; gn?: number; ga?: number; ks?: number; pi?: number; bt?: number; bd?: number; bo?: boolean; ik?: 's' | 'o'; ib?: number; ip?: number; it?: number; ic?: number; dl?: string; dc?: string; pk?: string; ps?: 'a' | 'b'; pc?: string }
 // pk/ps/pc: 인디언 포커(2026-11-12, shared/poker.ts). pk = 내가 들어간 마지막 판 id, ps = 그 판의 내 자리 (b='poker' 결제에서만 바뀜), pc = 마지막으로 정산한 판 id. pk != pc 이면 아직 정산 안 한 판
 // dl/dc: 1:1 내기(2026-11-12, shared/duel.ts). dl = 내가 판돈을 낸 마지막 내기 id (b='duel' 결제에서만 바뀜), dc = 마지막으로 정산(승리·환불)한 내기 id
-// ik/ib/ip/it/ic: 슬롯 방의 즉석 게임(슬롯·홀짝. 2026-11-12, shared/slots.ts). 베팅하면 ik(게임)·ib(건 돈)·ip(홀짝에서 고른 쪽)·it(서버 시각)가 적히고, 정산하면 ic 가 그 it 가 된다. it != ic 이면 아직 정산 안 한 판
+// ik/ib/ip/it/ic: 슬롯 방의 즉석 게임이 쓰던 칸(2026-11-12 ~ 12-21). 서버 도우미로 옮긴 뒤로는 쓰지 않는다. 라이브 지갑에 옛 값이 남아 있을 수 있고 규칙은 그대로 두거나 지우기만 받는다
 // bd: 어둠의 빠따 개수 (2026-11-17. b='darkbat' 결제에서만 늘고, b=2 가 붙은 밀치기·말랑이·끌기 쓰기에서 준다)
 // bt: 빠따 개수 (2026-11-11. b='bat' 결제에서만 늘고, 방어를 깨는 밀치기·말랑이·끌기 쓰기에서 준다), bo: 빠따 자동 사용 (기본 true)
 // gn: 가진 금덩이 (2026-11-11. 금광 채광으로 늘고 킹 낚싯대 제작·강화로 준다), ga: 마지막 채광 시각(서버 시각. 규칙이 간격을 본다), ks: 킹 낚싯대 강화 성(0~30. 주문서 1장 + 금덩이 1개가 같이 줄 때만 +1 또는 0)

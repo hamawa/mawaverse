@@ -5,8 +5,9 @@
 // 하는 일 (README "경마공원 로컬 시험"):
 //  - 시험 계정 둘: 플레이어(승인·코인 100,000·다음 로그인 때 경마공원 창구 앞에서 시작), 관리자
 //  - config/raceHours(매일 종일 운영) · config/raceMax(공원 100,000 · 분점 50,000) · config/hoursBlock=false
-//  - raceData(이 PC 의 코드로 계산한 공개 고정 자료. raceData/v 가 같으면 다시 올리지 않는다) · holidays(holidays.deploy.json)
-//  - 숨은 결과표 raceSecret + race/cover: 지금 경주부터 SEED.secretDays 일 (실제 운영의 node tools/gen-derby.mjs secret 과 같은 함수로)
+//  - holidays(holidays.deploy.json)
+//  결과는 서버 도우미가 마감 뒤에 뽑는다 (2026-12-21): 미리 올려 둘 결과표가 없다. 마권을 사고 환급받으려면 서버 도우미도 이 PC 에 띄워야 한다
+//  (worker/README.md 의 "이 PC 에서 돌려 보기": npx wrangler@4 dev --config worker/wrangler.jsonc, 화면은 .env.development.local 의 VITE_SERVER_URL=http://127.0.0.1:8787)
 // 아이디 → 이메일, 비밀번호 → 키는 src/firebase/auth.ts 의 emailFor · pwKey 를 그대로 불러 쓴다.
 import { registerHooks, stripTypeScriptTypes } from 'node:module';
 import { readFileSync, existsSync } from 'node:fs';
@@ -32,8 +33,6 @@ registerHooks({
 
 const { emailFor, pwKey, idPathKey } = await import('../src/firebase/auth.ts');
 const { nickKey } = await import('../src/shared/util.ts');
-const { raceNo } = await import('../src/shared/derby.ts');
-const { publicRaceData, uploadSecret } = await import('./gen-derby.mjs');
 
 export const EMU = Object.freeze({
   auth: 'http://127.0.0.1:9099',
@@ -46,10 +45,9 @@ export const EMU = Object.freeze({
 export const SEED = Object.freeze({
   player: { id: 'racer', pw: 'racer1234', nick: '경마손님', avatar: 'm01', coins: 100000 },
   admin: { id: 'admin', pw: 'admin1234', nick: '관리자', avatar: 'f01' },
-  secretDays: 2,
   // 경마공원 관람석 뒤 창구(18,32) 바로 앞 (map.ts RACE_TELLERS. 창구의 북쪽 칸에 선다). 0 = 아래(창구)를 본다
   spawn: { x: 18, y: 31, d: 0, m: 'race-park' },
-  // 광장 경마분점(카지노 방 zone x 35~40 · y 6~9, map.ts buildCoffeeStreet)의 첫 자리. 시험(tests/derby-e2e)이 여기 앉아 분점에서 산다
+  // 광장 경마분점(카지노 방 zone x 35~40 · y 6~9, map.ts buildCoffeeStreet)의 첫 자리
   branchSeat: { x: 35, y: 6 },
   // --branch: 다음 로그인 때 광장 경마분점 문 앞(zone exit 38,10. 기본 맵이라 m 을 싣지 않는다)에서 시작한다. 3 = 위(문)를 본다
   branchDoor: { x: 38, y: 10, d: 3 },
@@ -132,20 +130,11 @@ export async function seedDerbyEmulator({ log = console.log, start = 'park' } = 
   await ownerPatch(patch);
   if (online) log('플레이어가 접속 중입니다: 시작 위치는 다음 로그인 때부터 적용됩니다.');
 
-  const data = publicRaceData(), v = data.v;
-  if ((await ownerGet('raceData/v')) !== v) {
-    log('공개 고정 자료(raceData)를 올리는 중...');
-    await dbCall('PUT', 'raceData', data);
-  }
   const holidaysFile = fileURLToPath(new URL('../holidays.deploy.json', import.meta.url));
   if (existsSync(holidaysFile)) await dbCall('PUT', 'holidays', JSON.parse(readFileSync(holidaysFile, 'utf8')));
   else log('holidays.deploy.json 이 없어 공휴일은 올리지 않았습니다 (npm run rules 로 만듭니다).');
 
-  // 숨은 결과표: 이미 덮은 범위는 그대로 두고 뒤에 잇는다 (에뮬레이터는 이 PC 의 시계를 쓴다)
-  const cover = await ownerGet('race/cover');
-  log('숨은 결과표(raceSecret)를 올리는 중...');
-  const plan = await uploadSecret({ write: ownerPatch, cur: raceNo(Date.now()), cover, days: SEED.secretDays, replace: !!cover && cover.v !== v, v });
-  return { playerUid, adminUid, raceDataVersion: v, cover: { s: plan.s, e: plan.end } };
+  return { playerUid, adminUid };
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
@@ -154,7 +143,6 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
     console.log('에뮬레이터 준비 완료.');
     console.log(`  플레이어   아이디 ${SEED.player.id} / 비밀번호 ${SEED.player.pw} (코인 ${SEED.player.coins.toLocaleString('ko-KR')}, ${start === 'branch' ? '광장 경마분점 문 앞' : '경마공원 창구 앞'}에서 시작) uid ${r.playerUid}`);
     console.log(`  관리자     아이디 ${SEED.admin.id} / 비밀번호 ${SEED.admin.pw} uid ${r.adminUid}`);
-    console.log(`  경마공원   고정 자료 버전 ${r.raceDataVersion}, 숨은 결과표 경주 ${r.cover.s} ~ ${r.cover.e - 1}`);
   }, (e) => {
     console.error(e instanceof Error ? e.message : e);
     process.exitCode = 1;
