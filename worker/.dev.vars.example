@@ -1,0 +1,4 @@
+# 로컬 시험용 값 (에뮬레이터). 이 파일을 .dev.vars 로 복사해서 쓴다. 실제 열쇠는 여기에 넣지 않는다.
+FIREBASE_PROJECT_ID="demo-mawaverse"
+DATABASE_URL="https://demo-mawaverse-default-rtdb.firebaseio.com"
+FIREBASE_DATABASE_EMULATOR_HOST="127.0.0.1:9000"

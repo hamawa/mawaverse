@@ -103,6 +103,7 @@ Java 11 이상과 Firebase CLI(`npm i -g firebase-tools`)가 필요합니다.
 | `VITE_FIREBASE_PROJECT_ID` | `projectId` |
 | `VITE_FIREBASE_APP_ID` | `appId` |
 | `VITE_USE_EMULATOR` | `1` 이면 로컬 에뮬레이터에 붙습니다. 평소에는 `0` |
+| `VITE_SERVER_URL` | 서버 도우미의 주소(선택. 아래 "서버 도우미"). 없으면 화면은 서버 도우미를 부르지 않습니다 |
 
 값은 Firebase 콘솔 > 프로젝트 설정 > 일반 > 내 앱에서 다시 확인할 수 있습니다.
 
@@ -114,6 +115,7 @@ Java 11 이상과 Firebase CLI(`npm i -g firebase-tools`)가 필요합니다.
 | `npm run build` | 타입 검사와 프로덕션 빌드 (`dist/`) |
 | `npm test` | 이용 시간 판정 테스트 |
 | `npm run test:rules` | 보안 규칙 테스트 (에뮬레이터. Java 와 Firebase CLI 필요) |
+| `npm run test:worker` | 서버 도우미를 에뮬레이터(로그인 + DB)에 붙여 보는 테스트 |
 | `npm run rules` | 배포용 규칙 파일과 공휴일 목록 생성 |
 | `npm run emulators` | 로컬 에뮬레이터 |
 | `npm run deploy` | 빌드 후 호스팅·규칙·공휴일 목록 수동 배포 |
@@ -136,6 +138,8 @@ Java 11 이상과 Firebase CLI(`npm i -g firebase-tools`)가 필요합니다.
 | `VITE_FIREBASE_APP_ID` | 〃 |
 
 가입 알림을 쓰려면 `DISCORD_WEBHOOK_URL` 도 넣습니다(아래 "가입 알림"). 없어도 배포는 됩니다.
+
+서버 도우미(Cloudflare Workers)를 쓰려면 `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `WORKER_FIREBASE_SA` 도 넣습니다(아래 "서버 도우미"). 없으면 그 단계만 건너뜁니다.
 
 직접 배포하려면 `firebase login` 후 `npm run deploy` 를 실행합니다.
 
@@ -161,19 +165,34 @@ Java 11 이상과 Firebase CLI(`npm i -g firebase-tools`)가 필요합니다.
 
 남은 기간은 `race/cover` 의 `e`(덮은 마지막 경주 + 1. 경주 번호 = 서버 시각 ÷ 360000)로 봅니다. 결과가 공개된 지난 경주의 칸은 정산에 쓰이지 않지만(공개된 결과가 `race/x` 에 남습니다) 지우지 않아도 됩니다(한 달 약 1MB, 아무도 내려받지 않습니다).
 
+### 서버 도우미 (Cloudflare Workers)
+
+보안 규칙에는 크기 한도(256KB)가 있어서, 새 콘텐츠의 검사는 규칙 대신 작은 서버([worker/](worker/README.md))가 합니다. 데이터는 전처럼 Firebase 에 있고, 이미 있는 콘텐츠는 전처럼 규칙으로 돕니다. Cloudflare Workers 무료 플랜을 씁니다(늘 켜 둔 컴퓨터 없이, 요청이 올 때와 5분마다만 코드가 돕니다). 하는 일·지킬 것·로컬 시험은 [worker/README.md](worker/README.md).
+
+준비(한 번):
+
+1. [Cloudflare](https://dash.cloudflare.com/sign-up) 에 가입하고, 대시보드의 **Workers & Pages** 를 열어 workers.dev 주소의 이름(서브도메인)을 정합니다. 이 이름은 공개되는 주소에 들어가므로 이메일 아이디 같은 것으로 두지 않습니다.
+2. Cloudflare 에서 배포용 API 토큰을 만듭니다(권한 묶음 **Edit Cloudflare Workers**). 같은 화면에서 **Account ID** 도 확인합니다.
+3. Google Cloud 콘솔 > **IAM 및 관리자 > 서비스 계정**에서 서버 도우미 전용 서비스 계정을 만들고 역할을 **Firebase Realtime Database Admin** 하나만 줍니다. 그 계정의 **키 > 키 추가 > JSON** 으로 열쇠 파일을 받습니다. (배포용 열쇠 `FIREBASE_SERVICE_ACCOUNT` 를 같이 쓰지 않습니다: 권한이 더 넓습니다.)
+4. 저장소 **Settings > Secrets and variables > Actions** 에 `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `WORKER_FIREBASE_SA`(열쇠 파일의 내용 전체)를 넣습니다. 받은 열쇠 파일은 지웁니다.
+5. `main` 에 push 하면 서버 도우미가 게임보다 먼저 배포됩니다. 배포 기록에 나오는 주소(`https://mawaverse-api.{이름}.workers.dev`)를 `VITE_SERVER_URL` 로 넣으면 다음 배포부터 화면이 그 주소를 부릅니다.
+
+- 열쇠와 주소는 저장소에 적지 않습니다. 배포할 때 GitHub Secrets 에서 만들어 Cloudflare 의 비밀값으로 올립니다([tools/worker-secrets.mjs](tools/worker-secrets.mjs)).
+- 무료 플랜은 하루 10만 요청까지입니다. 넘으면 그날은 서버 도우미를 거치는 콘텐츠가 멈춥니다(걷기·낚시 등 규칙으로 도는 것은 그대로입니다).
+- 살아 있는지는 `https://{주소}/health`, 예약 실행이 도는지는 DB 의 `ops/worker/cron`(마지막으로 돈 시각)으로 봅니다.
+
 ### 가입 알림 (디스코드)
 
-가입 신청이 들어오면 관리자의 디스코드로 알림을 보낼 수 있습니다(선택). 늘 켜 두는 서버가 없어서 GitHub Actions([.github/workflows/signup-notify.yml](.github/workflows/signup-notify.yml))가 5분마다 승인 대기 목록을 확인합니다. **GitHub 의 예약 실행은 몇 시간씩 밀리거나 아예 돌지 않을 때가 있습니다**(2026년 11월에 넣었을 때 두 시간 넘게 한 번도 돌지 않았습니다). 그럴 때는 Actions 탭의 **Signup notify > Run workflow** 로 직접 확인합니다(누르면 새 신청을 알립니다).
+가입 신청이 들어오면 관리자의 디스코드로 알림을 보낼 수 있습니다(선택). 서버 도우미가 5분마다 승인 대기 목록을 확인합니다([worker/src/cron.ts](worker/src/cron.ts). 위 "서버 도우미"가 준비돼 있어야 합니다). 서버 도우미가 없거나 멈췄을 때는 GitHub Actions([.github/workflows/signup-notify.yml](.github/workflows/signup-notify.yml))의 **Run workflow** 로 손으로 확인할 수 있습니다. (그 작업의 예약 실행은 GitHub 사정으로 거의 돌지 않습니다: 2026년 11월에 넣었을 때 두 시간 넘게 한 번도 돌지 않았습니다. 그래서 서버 도우미로 옮겼습니다.)
 
 1. 디스코드에서 알림을 받을 채널의 **채널 편집 > 연동 > 웹후크 > 새 웹후크**를 만들고 **웹후크 URL 복사**를 누릅니다. 폰이 울리게 하려면 그 채널의 알림 설정을 **모든 메시지**로 둡니다("@mentions만"이면 글은 와도 알림이 울리지 않습니다).
 2. 저장소 **Settings > Secrets and variables > Actions > New repository secret** 에 이름 `DISCORD_WEBHOOK_URL`, 값은 복사한 주소로 넣습니다.
-3. 다음 확인 때 "가입 알림이 연결됐습니다"라는 글이 한 번 옵니다. 바로 보려면 Actions 탭의 **Signup notify > Run workflow**.
+3. `main` 에 push 해서 한 번 배포합니다(웹후크 주소가 서버 도우미로 올라갑니다). 다음 확인 때 "가입 알림이 연결됐습니다"라는 글이 한 번 옵니다. 바로 보려면 Actions 탭의 **Signup notify > Run workflow**.
 
-- 알림 글에는 건수와 관리자 페이지 주소만 들어갑니다. 실명·가입 사유·닉네임은 디스코드로 나가지 않고, 도구([tools/signup-notify.mjs](tools/signup-notify.mjs))도 그 값을 읽지 않습니다.
+- 알림 글에는 건수와 관리자 페이지 주소만 들어갑니다. 실명·가입 사유·닉네임은 디스코드로 나가지 않고, 코드([worker/src/signup.ts](worker/src/signup.ts))도 그 값을 읽지 않습니다.
 - 신청 하나에 알림은 한 번입니다.
-- `DISCORD_WEBHOOK_URL` 이 없으면 아무것도 하지 않습니다. 끄려면 그 Secret 을 지우거나 Actions 탭에서 워크플로를 Disable 합니다.
+- `DISCORD_WEBHOOK_URL` 이 없으면 아무것도 하지 않습니다. 끄려면 그 Secret 을 지우고 한 번 배포합니다.
 - 웹후크 주소를 아는 사람은 그 채널에 글을 쓸 수 있습니다. 저장소나 채팅에 적지 않습니다.
-- 저장소에 60일 동안 활동이 없으면 GitHub 이 예약 실행을 끕니다(Actions 탭에서 다시 켭니다).
 - 카카오톡으로는 보내지 못합니다: "나에게 보내기"는 알림이 울리지 않는 메모 기능입니다.
 
 ### 보안 규칙

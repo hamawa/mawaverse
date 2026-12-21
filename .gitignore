@@ -3,6 +3,10 @@ dist
 .env.local
 .env.*.local
 serviceAccount*.json
+# 서버 도우미(worker/)의 로컬 시험용 값과 wrangler 가 만드는 폴더
+.dev.vars*
+!.dev.vars.example
+.wrangler
 firebase-debug.log
 database-debug.log
 ui-debug.log

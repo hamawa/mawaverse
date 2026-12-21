@@ -1,13 +1,8 @@
 #!/usr/bin/env node
-// 가입 신청 알림: 승인을 기다리는 새 가입 신청이 있으면 디스코드로 알린다.
-// 서버가 없어서 GitHub Actions(.github/workflows/signup-notify.yml)가 5분마다 이 파일을 돌린다.
-// 의존 패키지가 없다(Node 18 이상의 fetch·crypto 만 쓴다): 돌 때마다 npm ci 를 하지 않으려고.
-//
-// 하는 일
-//   1) signups·approved 의 열쇠만 읽는다(shallow). 실명·가입 사유는 내려받지 않는다.
-//   2) 승인 안 된 신청의 신청 시각(at)만 읽어, 지난번에 알린 시각(ops/signupNotify/t)보다 뒤의 것이 있으면 알린다.
-//   3) 보낸 뒤에 그 시각을 적는다. 신청 하나에 알림 한 번.
-// 알림 글에는 건수와 관리자 페이지 주소만 들어간다(닉네임·실명·사유 없음).
+// 가입 신청 알림을 손으로 한 번 돌리는 도구: 승인을 기다리는 새 가입 신청이 있으면 디스코드로 알린다.
+// 평소에는 서버 도우미(Cloudflare Workers, worker/src/cron.ts)가 5분마다 같은 일을 한다. 이 파일은 그것이 멈췄을 때와
+// 읽기만 해 보는 확인(--dry)에 쓴다. GitHub Actions(.github/workflows/signup-notify.yml)의 Run workflow 도 이 파일을 돌린다.
+// 의존 패키지가 없다(Node 24 의 fetch·crypto 만 쓴다). 무엇을 읽고 언제 알리는지는 worker/src/signup.ts 머리말.
 // 저장소가 공개라 Actions 의 실행 기록도 공개다: 기록에는 건수만 찍고 uid·주소·토큰을 찍지 않는다.
 //
 // 환경변수
@@ -24,73 +19,9 @@ import { createSign } from 'node:crypto';
 import { resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
-/** 지난번에 알린 신청 시각(t)과 전송 실패 표시(e)를 두는 곳. 규칙에 없는 경로라 서비스 계정만 읽고 쓴다 */
-export const STATE_PATH = 'ops/signupNotify';
-
-/** 승인을 기다리는 uid 들. 둘 다 shallow 로 읽은 값이다(열쇠 → true) */
-export function pendingUids(signups, approved) {
-  const ok = approved || {};
-  return Object.keys(signups || {}).filter((uid) => !ok[uid]);
-}
-
-/** 처음 연결됐을 때 한 번 보내는 글 */
-export function firstText(pending, url) {
-  return `✅ MawaVerse 가입 알림이 연결됐습니다. 지금 승인을 기다리는 신청: ${pending}건\n<${url}>`;
-}
-
-/** 새 신청이 들어왔을 때 보내는 글 */
-export function newText(fresh, pending, url) {
-  return `🔔 MawaVerse 가입 신청 ${fresh}건이 들어왔습니다. (승인 대기 ${pending}건)\n<${url}>`;
-}
-
-/**
- * 한 번 확인한다.
- * db: { get(path, shallow?), put(path, value) } · send(글) · log(글)
- * 전송이 실패하면 던진다. 다만 실패가 이어지는 동안에는 처음 한 번만 던진다(5분마다 실패 메일이 가지 않게).
- */
-export async function run({ db, send, url, dry = false, log = console.log }) {
-  // 읽기는 하나씩 차례로 한다: 한꺼번에 보내면 연결을 여러 개 열고, 연결을 여는 비용도 다운로드 한도에 든다
-  const signups = await db.get('signups', true);
-  const approved = await db.get('approved', true);
-  const state = await db.get(STATE_PATH);
-  const pend = pendingUids(signups, approved);
-  const last = state && typeof state.t === 'number' ? state.t : null;   // null = 처음 도는 것
-
-  const ats = [];
-  for (const uid of pend) {
-    const at = await db.get(`signups/${uid}/at`);
-    if (typeof at === 'number') ats.push(at);
-  }
-  const fresh = last === null ? ats.length : ats.filter((at) => at > last).length;
-  const out = { pending: pend.length, fresh, sent: false, failed: false };
-
-  if (last !== null && fresh === 0) {
-    log(`새 가입 신청 없음 (승인 대기 ${pend.length}건)`);
-    return out;
-  }
-  const text = last === null ? firstText(pend.length, url) : newText(fresh, pend.length, url);
-  if (dry) {
-    log(`[dry] ${last === null ? '처음 연결 알림' : `새 신청 ${fresh}건 알림`}을 보낼 차례 (승인 대기 ${pend.length}건). 보내지 않음`);
-    return out;
-  }
-
-  try {
-    await send(text);
-  } catch (e) {
-    out.failed = true;
-    if (state && state.e === 1) {
-      log(`알림 전송이 계속 실패하고 있습니다: ${e.message}`);
-      return out;
-    }
-    await db.put(STATE_PATH, last === null ? { e: 1 } : { t: last, e: 1 });
-    throw e;
-  }
-  // 보낸 뒤에 적는다: 반대로 하면 전송이 실패했을 때 그 신청을 영영 알리지 못한다
-  await db.put(STATE_PATH, { t: Math.max(last ?? 0, ...ats) });
-  out.sent = true;
-  log(last === null ? `연결 알림을 보냈습니다 (승인 대기 ${pend.length}건)` : `새 가입 신청 ${fresh}건을 알렸습니다 (승인 대기 ${pend.length}건)`);
-  return out;
-}
+// 판단(무엇을 읽고 언제 알리는가)은 서버 도우미와 같은 파일을 쓴다
+import { STATE_PATH, pendingUids, firstText, newText, run } from '../worker/src/signup.ts';
+export { STATE_PATH, pendingUids, firstText, newText, run };
 
 // ───────────── 아래는 실제로 붙는 부분 ─────────────
 

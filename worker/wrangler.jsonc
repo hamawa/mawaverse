@@ -1,0 +1,15 @@
+// 서버 도우미(Cloudflare Workers) 설정. 설명은 worker/README.md.
+// 값(프로젝트 id · DB 주소 · 열쇠)은 여기에 적지 않는다: 배포할 때 비밀값으로 넣는다 (.github/workflows/deploy.yml).
+// 에뮬레이터 주소(FIREBASE_DATABASE_EMULATOR_HOST)를 여기에 넣으면 안 된다 (로그인 증명서의 서명 확인이 꺼진다. tests/worker.test.mjs 가 본다).
+{
+  "name": "mawaverse-api",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "preview_urls": false,
+  // Realtime Database 가 싱가포르(asia-southeast1)에 있다. 요청 하나에 DB 를 여러 번 오가므로 DB 가까이에서 돌린다
+  "placement": { "region": "gcp:asia-southeast1" },
+  // 5분마다: 가입 신청 알림 (src/cron.ts). 시각은 UTC 기준이다
+  "triggers": { "crons": ["*/5 * * * *"] },
+  "observability": { "enabled": true }
+}

@@ -1,5 +1,6 @@
-# 가입 신청이 들어오면 디스코드로 알린다. 서버가 없어서 5분마다 확인한다(GitHub 사정으로 더 늦게 돌 때가 많다).
-# 하는 일과 설계는 tools/signup-notify.mjs 머리말, 준비는 README 의 "가입 알림".
+# 가입 신청이 들어오면 디스코드로 알린다. 평소에는 서버 도우미(worker/src/cron.ts)가 5분마다 하는 일이고,
+# 이 작업은 그것이 멈췄을 때 손으로 돌리는 예비다(Run workflow). 아래 예약 실행은 GitHub 사정으로 거의 돌지 않는다.
+# 하는 일과 설계는 worker/src/signup.ts 머리말, 준비는 README 의 "가입 알림".
 # 쓰는 Secrets: FIREBASE_SERVICE_ACCOUNT, VITE_FIREBASE_DATABASE_URL (배포와 같은 것), DISCORD_WEBHOOK_URL (디스코드 웹후크 주소).
 # DISCORD_WEBHOOK_URL 이 없으면 아무것도 하지 않고 성공으로 끝난다.
 # 저장소가 공개라 실행 기록도 공개다: 기록에는 건수만 남는다.
@@ -27,6 +28,11 @@ jobs:
     timeout-minutes: 3
     steps:
       - uses: actions/checkout@v4
+
+      # 도구가 서버 도우미의 .ts 파일을 그대로 읽는다 (Node 24 는 타입을 스스로 걷어 낸다)
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
 
       - name: Check signups and notify
         env:
