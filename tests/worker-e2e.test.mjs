@@ -365,6 +365,34 @@ test('경마공원: 발매 중이면 마권을 사고, 마감이 지난 경주�
   await seed('race', null); await seed('config/raceHours', null);
 });
 
+test('비밀번호 초기화: 관리자가 바꾸면 새 값으로만 로그인되고 그 사람의 접속 칸이 바뀐다. 보통 사람은 못 한다', async () => {
+  // 진짜 로그인 에뮬레이터에 가입한 사람의 비밀번호를 서버 도우미가 바꾼다 (화면이 보내는 것과 같은 64자리 값)
+  const email = `pw${Date.now()}@example.com`;
+  const made = await (await fetch(`${AUTH}/identitytoolkit.googleapis.com/v1/accounts:signUp?key=demo-api-key`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email, password: 'old-emulator-pw', returnSecureToken: true }) })).json();
+  const target = made.localId, key = 'c0ffee'.repeat(10) + 'beef';
+  assert.equal(key.length, 64);
+  await seed(`users/${target}/id`, 'pwtest');
+  await seed(`sessions/${target}`, 's-old');
+  const signIn = async (password) => (await fetch(`${AUTH}/identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=demo-api-key`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email, password, returnSecureToken: true }) })).status;
+  const r = await quiet(async () => ({
+    user: await api('/api/adminSetPassword', { token: user.token, body: { uid: target, key } }),
+    ghost: await api('/api/adminSetPassword', { token: boss.token, body: { uid: 'nobody-here', key } }),
+    raw: await api('/api/adminSetPassword', { token: boss.token, body: { uid: target, key: 'plain password' } }),
+  }));
+  assert.deepEqual([r.user.status, r.user.body.code], [403, 'admin']);
+  assert.deepEqual([r.ghost.status, r.ghost.body.code], [404, 'nouser']);
+  assert.deepEqual([r.raw.status, r.raw.body.code], [400, 'bad']);
+  assert.equal(await signIn('old-emulator-pw'), 200, '거절된 요청은 아무것도 바꾸지 않는다');
+  assert.equal(await peek(`sessions/${target}`), 's-old');
+  const ok = await quiet(() => api('/api/adminSetPassword', { token: boss.token, body: { uid: target, key } }));
+  assert.deepEqual([ok.status, ok.body], [200, { ok: true }]);
+  assert.equal(await signIn(key), 200, '새 값으로 로그인된다');
+  assert.equal(await signIn('old-emulator-pw'), 400, '옛 비밀번호로는 안 된다');
+  assert.match(await peek(`sessions/${target}`), /^reset-\d+$/);
+  await seed(`users/${target}`, null);
+  await seed(`sessions/${target}`, null);
+});
+
 test('이용 시간 차단: 켜져 있어도 관리자는 통과한다 (보통 사람은 지금이 근무시간일 때만 막힌다)', async () => {
   await seed('config/hoursBlock', true);
   try {

@@ -2,6 +2,7 @@
 import type { Db } from './rtdb';
 import type { Who } from './gate';
 import type { Conf } from './env';
+import type { AuthAdmin } from './authadmin';
 
 export interface Ctx {
   uid: string;
@@ -11,6 +12,8 @@ export interface Ctx {
   /** 지금 시각 (ms). DB 를 몇 번 오간 뒤의 시각이 필요할 때 (적어 넣는 시각, 마감 판정) */
   clock: () => number;
   db: Db;
+  /** 로그인 계정 관리 (관리자 전용 액션만 쓴다: 다른 사람의 비밀번호 바꾸기) */
+  auth: AuthAdmin;
   /** 화면이 보낸 값. 믿지 않는다: 쓰기 전에 모양과 범위를 확인할 것 */
   body: Record<string, unknown>;
   conf: Conf;

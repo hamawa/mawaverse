@@ -1292,6 +1292,7 @@ export class World implements WorldCtx {
       toggleSound: () => { const on = this.toggleSound(); this.hud.setSound(on); return on; },
       duelOff: () => this.duel.optedOut(),
       setDuelOff: (off) => { this.duel.setOptOut(off); this.toast(off ? '🚫 내기 신청을 받지 않습니다.' : '🎲 내기 신청을 다시 받습니다.'); },
+      logout: () => { void this.logoutFlow(); },
       changePassword: () => { void this.changePasswordFlow(); },
       withdraw: () => { void this.withdrawFlow(); },
       ...(this.hud.mobile ? {} : { setStealth: (on: boolean) => this.setStealth(on) }),
@@ -1303,13 +1304,8 @@ export class World implements WorldCtx {
   setStealth(on: boolean): void { setPrefs({ stealth: on }); this.syncStealth(); }
   private syncStealth(): void {
     const on = !this.stopped && stealthOn();
-    if (on && !this.stealthPanel) {
-      this.stealthPanel = new StealthPanel(this, this.hud.chatBox, () => this.setStealth(false));
-      if (this.hud.chatHiddenSaved()) this.hud.setChatHidden(true); // 몰컴 모드에서 숨겨 둔 채팅창은 다시 들어와도 숨겨져 있다 (폰과 같다)
-    } else if (!on && this.stealthPanel) {
-      this.stealthPanel.dispose(); this.stealthPanel = null;
-      if (this.hud.chatHidden()) this.hud.setChatHidden(false); // PC 에는 몰컴 모드 밖에 숨기기 단추가 없다: 끄면 채팅창을 다시 편다
-    }
+    if (on && !this.stealthPanel) this.stealthPanel = new StealthPanel(this, this.hud.chatBox, () => this.setStealth(false));
+    else if (!on && this.stealthPanel) { this.stealthPanel.dispose(); this.stealthPanel = null; }
     this.syncTv(); // 가려진 채로 영상을 틀지 않는다 (유튜브 약관: 보이지 않는 플레이어로 재생하지 않는다)
   }
   private async loadMap(id: string): Promise<MapData> {
@@ -1966,26 +1962,26 @@ export class World implements WorldCtx {
     if (r === 'ok') this.chat.systemMessage(text); // 채팅창에도 남긴다: 얼마를 줬는지 나중에 볼 수 있게
   }
   openMyMenu(x: number, y: number): void {
+    // 순서는 저장소 주인이 정했다 (2026-12-21 밤). 상황에 따라서만 뜨는 줄은 제 짝 바로 아래에 둔다: 방명록은 내 집 아래, 모닥불 끄기는 피우기 자리. 로그아웃은 설정 창으로 옮겼다
     const items: MenuItem[] = [
+      { label: '👤 내 프로필 · 꾸미기', onClick: () => this.showProfile(this.uid) },
       { label: `✏ 닉네임 변경${this.wallet.owns(NICK_TICKET.id) ? ' (🎟 교환권 있음)' : ''}`, onClick: () => this.changeNickFlow() },
       { label: `🎨 외모 변경${this.wallet.owns(AVATAR_TICKET.id) ? ' (🎟 교환권 있음)' : ''}`, onClick: () => this.changeAvatarFlow() },
       { label: '📖 도감 · 내 기록', onClick: () => this.openFishBook() },
       { label: `🏅 업적 수첩 (${this.ach.count()} / ${ACH_TOTAL})`, onClick: () => openAchievements(this) },
-      { label: '👤 내 프로필 · 꾸미기', onClick: () => this.showProfile(this.uid) },
       { label: '🛍 상점', onClick: () => this.openShop() },
       { label: '📈 거래소', onClick: () => this.openStock() },
       { label: this.home.tier ? `🏠 내 집 (${homeTier(this.home.tier)?.name})` : '🏠 내 집 짓기', onClick: () => openHome(this) },
       ...(isHomeMapId(this.mapId) ? [{ label: homeOwnerOf(this.mapId) === this.uid ? '📖 내 집 방명록' : '📖 이 집 방명록 쓰기', onClick: () => openGuestbook(this, homeOwnerOf(this.mapId)) }] : []),
       { label: this.wallet.rouletteDoneToday() ? '🎰 오늘의 룰렛 (돌렸음)' : '🎰 오늘의 룰렛', onClick: () => this.openRoulette() },
       { label: '🗺 오늘의 보물 지도', onClick: () => { if (this.mapId !== MAIN_MAP_ID) { this.toast('보물 지도는 광장 맵에서만 볼 수 있어요.', true); return; } openDigMap(this.mainMap, this.dig.spots, this.dig.dug, { x: this.me.x, y: this.me.y }); } },
-      { label: '📷 사진 찍기', onClick: () => { void this.photoFlow(); } },
-      { label: '🏠 리스폰 (시작 지점으로)', onClick: () => this.respawnFlow() },
-      { label: '⚙ 설정', onClick: () => this.openSettingsWin() },
       { label: this.mafia.game ? (this.mafia.game.st === 'lobby' ? '🕵 마피아 (모집 중!)' : '🕵 마피아 (진행 중)') : '🕵 마피아 모집', onClick: () => openMafiaLobby(this) },
       ...(this.campfire.burningMine() ? [{ label: '🔥 내 모닥불 끄기', onClick: async () => { const ok = await this.campfire.putOut(); this.toast(ok ? '모닥불을 껐어요.' : '끄지 못했습니다.', !ok); } }]
         : this.campfire.owns() ? [{ label: `🔥 모닥불 피우기 (나무 ${CAMPFIRE_WOOD}개)`, onClick: () => { void this.lightCampfire(); } }] : []),
+      { label: '📷 사진 찍기', onClick: () => { void this.photoFlow(); } },
+      { label: '🏠 리스폰 (시작 지점으로)', onClick: () => this.respawnFlow() },
+      { label: '⚙ 설정', onClick: () => this.openSettingsWin() },
     ];
-    items.push({ label: '⏻ 로그아웃', danger: true, onClick: () => this.logoutFlow() });
     contextMenu(x, y, `${this.profile.nick} (나)`, items);
   }
   // 내 메뉴 → 사진 찍기 (2026-12-07, v83, 저장소 주인 요청): 3초를 세고 지금 게임 화면을 찍어 날짜를 넣는다 (game/photo.ts).

@@ -60,14 +60,15 @@ test('화면 밝기 막은 창·메뉴보다 앞이고 누르는 것을 가로�
   assert.ok(z('#coach') > z('.modal-bg') && z('#coach') > z('#hud'), '폰 도움말은 버튼 위를 덮고 구멍으로 버튼을 보여 준다');
 });
 
-test('설정 창: 내 메뉴의 설정 줄들이 옮겨 갔고, 내 메뉴에는 "설정" 한 줄과 로그아웃이 남는다', () => {
+test('설정 창: 내 메뉴의 설정 줄들이 옮겨 갔고, 내 메뉴에는 "설정" 한 줄만 남는다 (로그아웃도 설정 창으로)', () => {
   const world = read('../src/game/world.ts'), ui = read('../src/game/settingsui.ts');
   const a = world.indexOf('\n  openMyMenu(x: number, y: number): void {'), b = world.indexOf('\n  }\n', a);
   assert.ok(a > 0 && b > a);
   const menu = world.slice(a, b);
-  assert.ok(menu.includes("label: '⚙ 설정'") && menu.includes('⏻ 로그아웃'));
-  for (const gone of ['소리 설정', '낮밤 효과', '화면 꺼짐 방지', '내기 신청', '비밀번호 변경', '회원 탈퇴']) assert.ok(!menu.includes(gone), `내 메뉴에 남아 있다: ${gone}`);
-  for (const here of ['화면 밝기', '낮밤 효과', '화면 꺼짐 방지', '몰컴 모드', '배경음악', '효과음', '바탕 색', '투명도', '내기 신청 받기', '비밀번호 변경', '회원 탈퇴']) assert.ok(ui.includes(here), `설정 창에 없다: ${here}`);
+  assert.ok(menu.includes("label: '⚙ 설정'"));
+  for (const gone of ['소리 설정', '낮밤 효과', '화면 꺼짐 방지', '내기 신청', '비밀번호 변경', '회원 탈퇴', '⏻ 로그아웃']) assert.ok(!menu.includes(gone), `내 메뉴에 남아 있다: ${gone}`);
+  for (const here of ['화면 밝기', '낮밤 효과', '화면 꺼짐 방지', '몰컴 모드', '배경음악', '효과음', '바탕 색', '투명도', '내기 신청 받기', '로그아웃', '비밀번호 변경', '회원 탈퇴']) assert.ok(ui.includes(here), `설정 창에 없다: ${here}`);
+  assert.ok(world.includes('logout: () => { void this.logoutFlow(); },'), '로그아웃은 전처럼 한 번 묻고 나간다');
   assert.ok(/\.\.\.\(this\.hud\.mobile \? \{\} : \{ setStealth:/.test(world), '몰컴 모드는 PC 에서만 넘긴다');
   assert.ok(!world.includes('openSoundSettings'), '옛 소리 설정 창은 없앴다');
 });
@@ -93,13 +94,15 @@ test('몰컴 모드: 판의 글과 가리는 범위', async () => {
   assert.ok(/this\.stealthPanel\?\.dispose\(\); this\.stealthPanel = null; document\.body\.classList\.remove\('stealth'\);/.test(world), '게임에서 나가면 판을 치운다');
 });
 
-test('몰컴 모드: 채팅창 숨기기 (폰처럼). 숨겨도 작은 판은 남고, 끄면 채팅창이 다시 펴진다', () => {
+test('채팅창 숨기기: PC 에서도 된다 (폰처럼 기억한다). 몰컴 모드에서 숨겨도 작은 판은 남는다', () => {
   const css = read('../src/styles.css'), ui = read('../src/game/ui.ts'), world = read('../src/game/world.ts');
-  assert.ok(css.includes('body.stealth #chat-hide { display: inline-block; }'));
+  assert.ok(css.includes('\n#chat-hide { display: inline-block; }'), '숨기기 단추는 PC 에도 늘 보인다');
+  assert.ok(!css.includes('body.mobile #chat-hide') && !css.includes('body.stealth #chat-hide'));
+  assert.ok(ui.includes('if (hidden) this.setChatHidden(true);'), '숨겨 둔 것은 PC 에서도 다시 들어왔을 때 숨겨져 있다');
+  assert.ok(!/stealthPanel[^\n]*setChatHidden|setChatHidden[^\n]*stealth/.test(world), '몰컴 모드를 켜고 꺼도 채팅창의 숨김은 그대로다');
   assert.ok(css.includes('body.stealth #chat.hidden { display: flex;'));
   assert.ok(css.includes('body.stealth #chat.hidden #chat-log-wrap, body.stealth #chat.hidden #chat-input-row { display: none; }'));
   assert.ok(ui.includes('if (!this.mobile && this.chatHidden()) this.setChatHidden(false);'), 'PC 에서 숨긴 채 Enter 를 치면 다시 편다');
-  assert.ok(world.includes('if (this.hud.chatHidden()) this.hud.setChatHidden(false);'));
 });
 
 test('도움말(PC): 키보드 그림의 줄 너비가 같고, 쓰는 키마다 설명이 있다', async () => {
@@ -115,7 +118,11 @@ test('도움말(PC): 키보드 그림의 줄 너비가 같고, 쓰는 키마다 
   assert.ok(input.includes("KeyE: { emote: 10 }, KeyR: { emote: 14 }, KeyT: 'toss'") && input.includes("KeyY: 'tv'"));
   assert.ok(input.includes("e.key === 'f' || e.key === 'F'") && input.includes("e.code === 'Space'") && input.includes("e.code === 'Tab'"));
   const cap = (k) => KEY_ROWS.flat().find((c) => c.k === k)?.cap;
-  assert.deepEqual([cap('E'), cap('R'), cap('T'), cap('F'), cap('Y')], ['밀치기', '끌기', '말랑이', '상호작용', '유튜브']);
+  assert.deepEqual([cap('E'), cap('R'), cap('T'), cap('G'), cap('F'), cap('Y')], ['밀치기', '끌기', '말랑이', '말랑이', '상호작용', '유튜브']);
+  // 2026-12-21: 0 키의 밀치기를 없앴다 (G 는 말랑이 키로 남기고 그림에도 적는다)
+  assert.ok(input.includes("KeyG: 'toss'"));
+  assert.ok(!/'0': 10/.test(input) && /KEY_EMOTE[^\n]*'9': 9 \}/.test(input), '숫자 키는 1~9 의 이모트뿐이다');
+  assert.equal(KEY_ROWS.flat().find((c) => c.k === '0')?.g, undefined, '0 키에는 빛깔이 없다');
 });
 
 test('도움말(폰): 설명 글은 화면 밖으로 나가지 않고, 가리킬 버튼이 실제 화면에 있다', async () => {
@@ -197,6 +204,36 @@ test('크리스마스 이벤트: 눈이 오는 이틀 동안만 산타가 따로
   for (let i = 0; i < 500000; i++) if (xmasSanta(day, true, rnd)) n++;
   assert.ok(n > 1700 && n < 2300, `50만 번에 2,000번 안팎: ${n}`);
   assert.ok(read('../src/game/bugs.ts').includes('xmasSanta(serverNow(), this.w.snowing()) ?? bugColl.pick('), '벌레를 뽑을 때 산타를 먼저 본다');
+});
+
+test('내 메뉴의 순서 (2026-12-21, 저장소 주인이 정한 순서). 상황에 따라 뜨는 줄은 제 짝 아래에', () => {
+  const world = read('../src/game/world.ts');
+  const a = world.indexOf('\n  openMyMenu(x: number, y: number): void {'), b = world.indexOf('\n  }\n', a);
+  const menu = world.slice(a, b);
+  const want = ['내 프로필 · 꾸미기', '닉네임 변경', '외모 변경', '도감 · 내 기록', '업적 수첩', "'🛍 상점'", "'📈 거래소'", '내 집 짓기', '이 집 방명록 쓰기', '오늘의 룰렛', '오늘의 보물 지도', '마피아 모집', '내 모닥불 끄기', '모닥불 피우기', '사진 찍기', '리스폰', "'⚙ 설정'"];
+  const at = want.map((s) => { const i = menu.indexOf(s); assert.ok(i >= 0, s); return i; });
+  for (let i = 1; i < at.length; i++) assert.ok(at[i] > at[i - 1], `${want[i - 1]} → ${want[i]}`);
+  assert.ok(menu.trimEnd().endsWith('contextMenu(x, y, `${this.profile.nick} (나)`, items);'), '설정이 맨 끝이다 (그 뒤에 덧붙이는 줄이 없다)');
+});
+
+test('내 집 창의 탭: 단추가 아니라 탭 모양 (아래 줄 + 고른 탭만 테두리)', () => {
+  const css = read('../src/styles.css');
+  const rule = (sel) => { const i = css.indexOf(`\n${sel} {`); assert.ok(i >= 0, sel); return css.slice(i, css.indexOf('}', i)); };
+  assert.ok(rule('.home-tabs').includes('border-bottom: 2px solid var(--accent2)'));
+  assert.ok(rule('.home-tabs button').includes('background: transparent') && rule('.home-tabs button').includes('border-radius: 9px 9px 0 0'));
+  assert.ok(rule('.home-tabs button.active').includes('border-bottom-color: var(--panel-solid)'), '고른 탭은 아래 줄을 끊고 내용과 이어진다');
+});
+
+test('관리자 화면: 비밀번호 초기화는 서버 도우미에 맡기고, 비밀번호 글자가 아니라 만든 값만 보낸다', () => {
+  const admin = read('../src/admin/main.ts'), actions = read('../worker/src/actions.ts');
+  assert.ok(admin.includes("callServer('adminSetPassword', { uid, key: pwKey(u.id, v) })"));
+  assert.ok(admin.includes("text: '비밀번호 초기화'") && admin.includes("adminLog('reset-password', uid)"));
+  assert.ok(/adminSetPassword: \{\n    admin: true,/.test(actions), '관리자 전용 액션');
+  assert.ok(actions.includes("/^[0-9a-f]{64}$/.test(key)") && actions.includes('`sessions/${uid}`'));
+  // 화면과 CLI 가 같은 식으로 값을 만든다 (다르면 초기화한 비밀번호로 로그인할 수 없다)
+  const auth = read('../src/firebase/auth.ts'), cli = read('../tools/admin-cli.mjs');
+  assert.ok(auth.includes('return sha256Hex(`mawaverse-pw|${idKey(id)}|${pw}`);'));
+  assert.ok(cli.includes('const pwKey = (id, pw) => sha(`mawaverse-pw|${normKey(id)}|${pw}`);'));
 });
 
 test('이 시험 파일이 npm test 에 들어 있다', () => {

@@ -18,6 +18,11 @@ export interface Env {
    * 그래서 이 PC 자신(127.0.0.1·localhost)만 받는다. 배포되는 설정에는 절대 넣지 않는다 (tests/worker.test.mjs 가 본다).
    */
   FIREBASE_DATABASE_EMULATOR_HOST?: string;
+  /**
+   * 로컬 시험 전용: 로그인(Auth) 에뮬레이터의 "주소:포트". 에뮬레이터 모드(위 값이 있을 때)에서만 읽는다. 없으면 127.0.0.1:9099.
+   * 에뮬레이터 모드가 아니면 이 값은 보지 않는다: 이것만 넣어서는 로그인 계정 관리 요청이 다른 곳으로 가지 않는다.
+   */
+  FIREBASE_AUTH_EMULATOR_HOST?: string;
 }
 
 export interface Conf {
@@ -26,6 +31,8 @@ export interface Conf {
   dbBase: string;
   /** 에뮬레이터에서만: 어느 DB 인지 (?ns=) */
   ns: string | null;
+  /** 로그인 계정 관리 REST 의 앞부분 (끝에 / 없음. authadmin.ts) */
+  authBase: string;
   emulator: boolean;
   /** 화면이 열리는 주소들 (CORS) */
   origins: string[];
@@ -53,12 +60,15 @@ export function confOf(env: Env): Conf {
   const adminUrl = (env.ADMIN_URL || '').trim() || `https://${projectId}.web.app/admin.html`;
   if (emu) {
     if (!LOOPBACK.test(emu)) throw new ConfigError('에뮬레이터 주소는 이 PC(127.0.0.1·localhost)만 받습니다');
-    return { projectId, dbBase: `http://${emu}`, ns: host.split('.')[0], emulator: true, origins: [], adminUrl };
+    const authEmu = (env.FIREBASE_AUTH_EMULATOR_HOST || '').trim() || '127.0.0.1:9099';
+    if (!LOOPBACK.test(authEmu)) throw new ConfigError('에뮬레이터 주소는 이 PC(127.0.0.1·localhost)만 받습니다');
+    return { projectId, dbBase: `http://${emu}`, ns: host.split('.')[0], authBase: `http://${authEmu}/identitytoolkit.googleapis.com`, emulator: true, origins: [], adminUrl };
   }
   return {
     projectId,
     dbBase: url,
     ns: null,
+    authBase: 'https://identitytoolkit.googleapis.com',
     emulator: false,
     origins: [`https://${projectId}.web.app`, `https://${projectId}.firebaseapp.com`],
     adminUrl,

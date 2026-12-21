@@ -6,17 +6,20 @@ import type { Fetcher } from './env';
 
 export const TOKEN_URL = 'https://oauth2.googleapis.com/token';
 export const SCOPES = 'https://www.googleapis.com/auth/firebase.database https://www.googleapis.com/auth/userinfo.email';
+/** 로그인 계정 관리(authadmin.ts)에 쓰는 범위. 구글의 API 설명서가 accounts:update 에 이 범위를 요구한다. DB 용 토큰과 따로 받는다 */
+export const AUTH_SCOPE = 'https://www.googleapis.com/auth/cloud-platform';
 
 interface Sa { client_email: string; private_key: string }
 
-let memo: { email: string; token: string; exp: number } | null = null;
-let flight: Promise<string> | null = null;
+// 범위마다 따로 기억한다 (DB 용 · 로그인 계정 관리용)
+const memo = new Map<string, { email: string; token: string; exp: number }>();
+const flight = new Map<string, Promise<string>>();
 let keyMemo: { pem: string; key: CryptoKey } | null = null;
 
 /** 시험용: 기억해 둔 토큰과 열쇠를 버린다 */
 export function resetToken(): void {
-  memo = null;
-  flight = null;
+  memo.clear();
+  flight.clear();
   keyMemo = null;
 }
 
@@ -53,9 +56,9 @@ async function signingKey(pem: string): Promise<CryptoKey> {
   return key;
 }
 
-async function fresh(sa: Sa, now: number, fetcher: Fetcher): Promise<string> {
+async function fresh(sa: Sa, now: number, fetcher: Fetcher, scope: string): Promise<string> {
   const iat = Math.floor(now / 1000);
-  const unsigned = `${textToB64u(JSON.stringify({ alg: 'RS256', typ: 'JWT' }))}.${textToB64u(JSON.stringify({ iss: sa.client_email, scope: SCOPES, aud: TOKEN_URL, iat, exp: iat + 600 }))}`;
+  const unsigned = `${textToB64u(JSON.stringify({ alg: 'RS256', typ: 'JWT' }))}.${textToB64u(JSON.stringify({ iss: sa.client_email, scope, aud: TOKEN_URL, iat, exp: iat + 600 }))}`;
   const sig = new Uint8Array(await crypto.subtle.sign('RSASSA-PKCS1-v1_5', await signingKey(sa.private_key), new TextEncoder().encode(unsigned)));
   const r = await reach(fetcher, '구글 인증 실패', TOKEN_URL, {
     method: 'POST',
@@ -66,14 +69,19 @@ async function fresh(sa: Sa, now: number, fetcher: Fetcher): Promise<string> {
   const j = (await r.json()) as { access_token?: unknown; expires_in?: unknown };
   if (typeof j.access_token !== 'string' || !j.access_token) throw new Error('구글 인증 실패: 토큰이 없습니다');
   const life = typeof j.expires_in === 'number' && j.expires_in > 0 ? j.expires_in : 3600;
-  memo = { email: sa.client_email, token: j.access_token, exp: now + Math.max(life - 300, 60) * 1000 };
+  memo.set(scope, { email: sa.client_email, token: j.access_token, exp: now + Math.max(life - 300, 60) * 1000 });
   return j.access_token;
 }
 
-/** 관리자 권한의 액세스 토큰. 같은 때에 여럿이 불러도 구글에는 한 번만 묻는다 */
-export async function accessToken(saJson: string | undefined, now: number, fetcher: Fetcher): Promise<string> {
+/** 관리자 권한의 액세스 토큰. 같은 때에 여럿이 불러도 구글에는 한 번만 묻는다. scope 를 주지 않으면 DB 용이다 */
+export async function accessToken(saJson: string | undefined, now: number, fetcher: Fetcher, scope: string = SCOPES): Promise<string> {
   const sa = parseSa(saJson);
-  if (memo && memo.email === sa.client_email && now < memo.exp) return memo.token;
-  if (!flight) flight = fresh(sa, now, fetcher).finally(() => { flight = null; });
-  return flight;
+  const m = memo.get(scope);
+  if (m && m.email === sa.client_email && now < m.exp) return m.token;
+  let f = flight.get(scope);
+  if (!f) {
+    f = fresh(sa, now, fetcher, scope).finally(() => { flight.delete(scope); });
+    flight.set(scope, f);
+  }
+  return f;
 }

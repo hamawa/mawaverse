@@ -11,7 +11,7 @@ import type { Conf, Env } from './env';
 import { gateCached, whoOf } from './gate';
 import { verifyIdToken } from './idtoken';
 import { DbError } from './rtdb';
-import { DEPS, dbOf, safeMessage } from './wire';
+import { DEPS, authOf, dbOf, safeMessage } from './wire';
 import type { Deps } from './wire';
 
 const MAX_BODY = 8192;
@@ -90,7 +90,7 @@ export async function handle(req: Request, env: Env, deps: Deps = DEPS, wait?: (
       if (wait) wait(safe);
       else later.push(safe);
     };
-    const running = action.run({ uid, who, now, clock: deps.now, db, body: body as Record<string, unknown>, conf, clientVersion: Number.isFinite(v) ? v : 0, rand: deps.rand, defer });
+    const running = action.run({ uid, who, now, clock: deps.now, db, auth: authOf(env, conf, deps), body: body as Record<string, unknown>, conf, clientVersion: Number.isFinite(v) ? v : 0, rand: deps.rand, defer });
     // 화면이 응답을 기다리다 끊겨도(탭을 닫음) 하던 일은 끝까지 한다: 코인을 빼고 기록을 적기 전에 멈추면 안 된다
     if (wait) wait(running.catch(() => {}));
     const out = await running;

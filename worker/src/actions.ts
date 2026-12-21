@@ -7,6 +7,7 @@ import { derbyBuy, derbyDraw, derbySettle } from './derby';
 import { pokerAct, pokerJoin, pokerOpen } from './poker';
 import { slotPlay } from './slots';
 import { stockRoll, stockTrade } from './stock';
+import { ActionError as Refuse } from './ctx';
 import type { Action } from './ctx';
 
 export { ActionError } from './ctx';
@@ -34,6 +35,21 @@ export const ACTIONS: Record<string, Action> = {
       const t1 = Date.now();
       await c.db.update({ [`${SELFTEST_PATH}/at`]: SERVER_TIME, [`${SELFTEST_PATH}/ms`]: t1 - t0 });
       return { n, ms: { cas: t1 - t0, update: Date.now() - t1 } };
+    },
+  },
+  // 관리자 화면의 비밀번호 초기화 (2026-12-21): 다른 사람의 로그인 비밀번호를 바꾼다.
+  //  받는 것은 { uid, key }: key 는 관리자 화면이 새 비밀번호에서 만든 값(로그인할 때 보내는 것과 같은 64자리 16진수. src/firebase/auth.ts pwKey)이다.
+  //  원래 비밀번호 글자는 여기까지 오지 않는다. 바꾼 뒤에는 그 사람의 접속을 끊는다 (sessions 칸을 바꾸면 열려 있던 화면이 스스로 나간다. tools/admin-cli.mjs reset-password 와 같다)
+  adminSetPassword: {
+    admin: true,
+    async run(c) {
+      const uid = c.body.uid, key = c.body.key;
+      if (typeof uid !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(uid)) throw new Refuse('bad');
+      if (typeof key !== 'string' || !/^[0-9a-f]{64}$/.test(key)) throw new Refuse('bad');
+      if ((await c.db.get(`users/${uid}/id`)) == null) throw new Refuse('nouser', 404); // 프로필이 없는 uid (오타·이미 지운 사람)
+      await c.auth.setPassword(uid, key);
+      await c.db.update({ [`sessions/${uid}`]: `reset-${c.clock()}` });
+      return {};
     },
   },
   // 슬롯 방의 즉석 게임(슬롯·홀짝) 한 판. 설명은 slots.ts

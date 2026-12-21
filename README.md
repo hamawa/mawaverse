@@ -168,7 +168,7 @@ Java 11 이상과 Firebase CLI(`npm i -g firebase-tools`)가 필요합니다.
 
 1. [Cloudflare](https://dash.cloudflare.com/sign-up) 에 가입하고, 대시보드의 **Workers & Pages** 를 열어 workers.dev 주소의 이름(서브도메인)을 정합니다. 이 이름은 공개되는 주소에 들어가므로 이메일 아이디 같은 것으로 두지 않습니다.
 2. Cloudflare 에서 배포용 API 토큰을 만듭니다(권한 묶음 **Edit Cloudflare Workers**). 같은 화면에서 **Account ID** 도 확인합니다.
-3. Google Cloud 콘솔 > **IAM 및 관리자 > 서비스 계정**에서 서버 도우미 전용 서비스 계정을 만들고 역할을 **Firebase Realtime Database Admin** 하나만 줍니다. 그 계정의 **키 > 키 추가 > JSON** 으로 열쇠 파일을 받습니다. (배포용 열쇠 `FIREBASE_SERVICE_ACCOUNT` 를 같이 쓰지 않습니다: 권한이 더 넓습니다.)
+3. Google Cloud 콘솔 > **IAM 및 관리자 > 서비스 계정**에서 서버 도우미 전용 서비스 계정을 만들고 역할을 **Firebase Realtime Database Admin** 과 **Firebase Authentication Admin** 둘만 줍니다(뒤의 것은 관리자 페이지의 비밀번호 초기화에 쓴다. **IAM 및 관리자 > IAM** 에서 그 계정의 연필 단추로 역할을 더할 수 있습니다). 그 계정의 **키 > 키 추가 > JSON** 으로 열쇠 파일을 받습니다. (배포용 열쇠 `FIREBASE_SERVICE_ACCOUNT` 를 같이 쓰지 않습니다: 권한이 더 넓습니다.)
 4. 저장소 **Settings > Secrets and variables > Actions** 에 `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `WORKER_FIREBASE_SA`(열쇠 파일의 내용 전체)를 넣습니다. 받은 열쇠 파일은 지웁니다.
 5. `main` 에 push 하면 서버 도우미가 게임보다 먼저 배포됩니다. 배포 기록에 나오는 주소(`https://mawaverse-api.{이름}.workers.dev`)를 `VITE_SERVER_URL` 로 넣으면 다음 배포부터 화면이 그 주소를 부릅니다.
 
@@ -207,7 +207,7 @@ Java 11 이상과 Firebase CLI(`npm i -g firebase-tools`)가 필요합니다.
 
 - **로그인은 되는데 아무것도 안 됨**: 규칙이 배포됐는지(`npm run deploy:rules`), 가입이 승인됐는지, 이용 시간 차단이 켜져 있는 시간인지 확인합니다.
 - **"Firebase 설정이 없습니다"**: `.env.local` 값을 확인하고 개발 서버를 다시 시작합니다.
-- **비밀번호를 잊음**: `node tools/admin-cli.mjs reset-password <아이디> <새비밀번호>`
+- **비밀번호를 잊음**: 관리자 페이지 > 사용자 탭의 **비밀번호 초기화**(새 비밀번호를 정해 넣고 본인에게 알려 줍니다. 서버 도우미가 있어야 합니다). 또는 `node tools/admin-cli.mjs reset-password <아이디> <새비밀번호>`
 - **나간 사람의 캐릭터가 남아 있음**: 최대 2분 안에 자동으로 정리됩니다.
 
 ## 라이선스

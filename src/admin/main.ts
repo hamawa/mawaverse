@@ -1,7 +1,8 @@
 import '../styles.css';
 import { ref, get, set, update, remove, onValue, push, query, orderByKey, orderByChild, equalTo, limitToLast, serverTimestamp, runTransaction } from 'firebase/database';
 import { isConfigured, db, app } from '../firebase/app';
-import { waitForAuth, login, logout, guestNotesOf } from '../firebase/auth';
+import { waitForAuth, login, logout, guestNotesOf, pwKey } from '../firebase/auth';
+import { callServer } from '../firebase/server';
 import { isAdmin, mergeConfig } from '../firebase/db';
 import { showLoginScreen, showMessageScreen, toast, modal, promptModal, confirmModal as askModal } from '../game/ui';
 import { el, escapeHtml, fmtDateTime, fmtBytes, dayKey, nickKey, safeKey, idKey, validateNick } from '../shared/util';
@@ -98,6 +99,28 @@ async function grantCoins(uid: string, nick: string): Promise<void> {
     adminLog('grant-coins', uid, String(moved));
     toast(n > 0 ? `${nick} 에게 ${amount}코인을 지급했습니다.` : `${nick} 에게서 ${Math.abs(moved).toLocaleString('ko-KR')}코인을 회수했습니다.`);
   } catch (e) { toast('실패: ' + ((e as Error).message || String(e)), true); }
+}
+// 비밀번호 초기화 (2026-12-21, 저장소 주인 요청): 관리자가 새 비밀번호를 정해 넣는다. 다른 사람의 로그인 비밀번호는 화면이 직접 바꿀 수 없어서 서버 도우미에 맡긴다
+// (worker/src/actions.ts adminSetPassword). 보내는 것은 새 비밀번호에서 만든 값(로그인할 때 보내는 것과 같다)이고, 비밀번호 글자는 이 화면 밖으로 나가지 않는다.
+// 바뀌면 그 사람의 접속이 끊긴다. 새 비밀번호는 관리자가 본인에게 따로 알려 준다
+const RESET_FAIL: Record<string, string> = {
+  offline: '서버 도우미에 닿지 못했습니다. 잠시 뒤에 다시 해 보세요. (바뀌었는지는 그 사람이 새 비밀번호로 로그인해 보면 알 수 있습니다)',
+  perm: '서버 도우미에 로그인 계정을 관리할 권한이 없습니다. 서비스 계정에 "Firebase 인증 관리자" 역할이 있는지 확인하세요.',
+  nouser: '로그인 계정이 없습니다. (이미 지워진 계정)',
+  nourl: '서버 도우미의 주소가 설정되어 있지 않습니다.',
+  bad: '서버 도우미가 받지 않는 값입니다.',
+  admin: '관리자만 할 수 있습니다.',
+  auth: '로그인이 풀렸습니다. 새로고침한 뒤 다시 해 보세요.',
+};
+async function resetPassword(uid: string, u: UserProfile): Promise<void> {
+  const v = await promptModal(`비밀번호 초기화: ${u.nick} (${u.id})`, '새 비밀번호 (4자 이상)', '', 100);
+  if (v === null) return;
+  if (v.length < 4 || v !== v.trim()) { toast('새 비밀번호는 4자 이상이고 앞뒤에 빈칸이 없어야 합니다.', true); return; }
+  if (!(await confirmModal(`${u.nick} (${u.id}) 의 비밀번호를 "${v}" (으)로 바꿀까요? 접속 중이면 로그아웃됩니다.`, '바꾸기'))) return;
+  const r = await callServer('adminSetPassword', { uid, key: pwKey(u.id, v) });
+  if (!r.ok) { toast(RESET_FAIL[r.code] || `바꾸지 못했습니다. (${r.code})`, true); return; }
+  adminLog('reset-password', uid);
+  toast(`${u.nick} 의 비밀번호를 바꿨습니다. 새 비밀번호를 본인에게 알려 주세요.`);
 }
 async function banUser(uid: string, reason = ''): Promise<void> {
   await set(ref(db, `bans/${uid}`), { at: serverTimestamp(), reason });
@@ -393,7 +416,7 @@ function tabUsers(main: HTMLElement): void {
   main.append(el('h3', { text: '사용자' }));
   const filter = el('input', { placeholder: '아이디/닉네임 필터' });
   const box = el('div');
-  main.append(el('div', { class: 'toolbar' }, [filter, el('span', { class: 'muted', text: '계정(로그인) 자체 삭제와 비밀번호 재설정은 로컬 CLI(npm run admin)로 합니다.' })]), box);
+  main.append(el('div', { class: 'toolbar' }, [filter, el('span', { class: 'muted', text: '계정(로그인) 자체 삭제는 로컬 CLI(npm run admin)로 합니다.' })]), box);
   let users: Record<string, UserProfile> = {};
   let bans: Record<string, unknown> = {};
   let online = new Set<string>();
@@ -415,7 +438,8 @@ function tabUsers(main: HTMLElement): void {
       const kb = el('button', { class: 'btn small', text: '강퇴' }); kb.onclick = async () => { await kickUser(uid); toast('강퇴 신호를 보냈습니다.'); };
       const bb = el('button', { class: 'btn small ' + (banned ? '' : 'danger'), text: banned ? '차단 해제' : '차단' }); bb.onclick = async () => { if (banned) { await unbanUser(uid); toast('해제했습니다.'); } else if (await confirmModal(`${u.nick} 을(를) 차단할까요?`)) { await banUser(uid); toast('차단했습니다.'); } };
       const del = el('button', { class: 'btn small danger', text: '데이터 삭제' }); del.onclick = async () => { if (await confirmModal(`${u.id} 의 프로필/닉네임/아이디 데이터를 삭제할까요? (로그인 계정은 CLI로 삭제)`)) { await deleteUserData(uid, u); toast('삭제했습니다.'); } };
-      td.append(gv, ' ', nk, ' ', kb, ' ', bb, ' ', del);
+      const pwb = el('button', { class: 'btn small', text: '비밀번호 초기화' }); pwb.onclick = () => { void resetPassword(uid, u); };
+      td.append(gv, ' ', nk, ' ', pwb, ' ', kb, ' ', bb, ' ', del);
       tr.append(td);
       tb.append(tr);
     }

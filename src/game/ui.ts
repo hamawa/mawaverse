@@ -137,7 +137,7 @@ export function openKeyGuide(): void {
         <b>F</b><span>게시판 · 물가에서 낚시 · 벌레 옆에서 채집 · 광장 오락기 · 보물 자리에서 땅 파기</span>
         <b>낚시</b><span>찌가 흔들리면(!) 바로 F. 이동하면 취소</span>
         <b>채집</b><span>풀밭·꽃밭의 벌레가 옆 8칸(대각선 포함)에 있으면 F. 지나가면서도 되고 연타 가능. 달려가면 날아감</span>
-        <b>T</b><span>말랑이 던지기: 앞 3칸 안의 사람에게(말랑이 보따리가 있으면 앞 4×4칸 모두). 맞으면 1초 비틀, 0.4초 안에 옆으로 피하면 빗나감. 푹신 갑옷은 안 맞음</span>
+        <b>T · G</b><span>말랑이 던지기: 앞 3칸 안의 사람에게(말랑이 보따리가 있으면 앞 4×4칸 모두). 맞으면 1초 비틀, 0.4초 안에 옆으로 피하면 빗나감. 푹신 갑옷은 안 맞음</span>
         <b>Y</b><span>유튜브 화면 켜기 · 끄기. 클럽 안에서, 마와폰이 있으면 어디서나 (모바일은 📺 버튼)</span>
         <b>Tab</b><span>낚시 대회 점수판. 누르는 동안 보이고, 판의 📌 로 고정하면 누를 때마다 켜고 끈다 (모바일은 🏁 버튼)</span>
         <b>우클릭</b><span>메뉴 (모바일은 캐릭터를 톡 치기)</span>
@@ -431,7 +431,7 @@ export class Hud {
     this.root.append(this.chatShow);
     let hidden = false;
     try { hidden = localStorage.getItem('mv-chat-hidden') === '1'; } catch { /* ignore */ }
-    if (this.mobile && hidden) this.setChatHidden(true);
+    if (hidden) this.setChatHidden(true); // 폰만 기억하던 것을 PC 도 (2026-12-21 밤: PC 에서도 숨길 수 있다)
     this.root.append(this.chatBox);
     this.chatInput.addEventListener('focus', () => {
       h.input.enabled = false; h.input.releaseAll();
@@ -559,7 +559,7 @@ export class Hud {
   }
 
   focusChat(prefill?: string): void {
-    if (!this.mobile && this.chatHidden()) this.setChatHidden(false); // PC 의 몰컴 모드에서 채팅창을 숨겨 둔 채 Enter 를 누르면 다시 펴서 친다
+    if (!this.mobile && this.chatHidden()) this.setChatHidden(false); // PC 에서 채팅창을 숨겨 둔 채 Enter 를 누르면 다시 펴서 친다
     if (prefill !== undefined) this.chatInput.value = prefill;
     this.chatInput.focus();
     const len = this.chatInput.value.length;
@@ -582,9 +582,8 @@ export class Hud {
   }
   isChatFocused(): boolean { return document.activeElement === this.chatInput; }
 
-  // 채팅창 숨기기/보이기 (폰, 그리고 PC 의 몰컴 모드: 2026-12-21). 숨긴 동안 온 메시지 수는 💬 버튼의 배지로
+  // 채팅창 숨기기/보이기 (폰과 PC 모두: 2026-12-21). 숨긴 동안 온 메시지 수는 💬 버튼의 배지로
   chatHidden(): boolean { return this.chatBox.classList.contains('hidden'); }
-  chatHiddenSaved(): boolean { try { return localStorage.getItem('mv-chat-hidden') === '1'; } catch { return false; } }
   setChatHidden(on: boolean): void {
     this.chatBox.classList.toggle('hidden', on);
     this.chatShow.classList.toggle('on', on);

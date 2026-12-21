@@ -26,7 +26,7 @@ registerHooks({
 
 const { confOf, ConfigError, b64uToBytes, bytesToB64u, textToB64u, b64uToText } = await import('../worker/src/env.ts');
 const { verifyIdToken, resetKeys, JWK_URL } = await import('../worker/src/idtoken.ts');
-const { accessToken, resetToken, TOKEN_URL, SCOPES } = await import('../worker/src/google.ts');
+const { accessToken, resetToken, TOKEN_URL, SCOPES, AUTH_SCOPE } = await import('../worker/src/google.ts');
 const { makeDb, checkPath, DbError, SERVER_TIME, increment } = await import('../worker/src/rtdb.ts');
 const { gate, gateCached, resetGate, GATE_TTL_MS, whoOf, workHours } = await import('../worker/src/gate.ts');
 const { seedOf, resetSlots, JACKPOT_PATH } = await import('../worker/src/slots.ts');
@@ -84,8 +84,8 @@ async function mint(over = {}, opt = {}) {
 
 // ───────────── 가짜 바깥 세상: 구글 열쇠 목록 · 구글 토큰 · Realtime Database(REST) · 디스코드 ─────────────
 function world(root = {}) {
-  const calls = { jwk: 0, token: 0, db: [], hook: [] };
-  const S = { root, calls, jwkAge: 3600, tokenStatus: 0, hookStatus: 204, dbDown: false, patchDown: false, patchFails: 0, beforeWrite: null, serverNow: NOW, assertion: null, rands: [] };
+  const calls = { jwk: 0, token: 0, db: [], hook: [], auth: [] };
+  const S = { root, calls, jwkAge: 3600, tokenStatus: 0, hookStatus: 204, dbDown: false, patchDown: false, patchFails: 0, beforeWrite: null, serverNow: NOW, assertion: null, rands: [], scopes: [], authReply: null };
   const walk = (segs) => segs.reduce((o, k) => (o && typeof o === 'object' && k in o ? o[k] : null), S.root) ?? null;
   const etagOf = (v) => (v === null ? 'null_etag' : `e${[...JSON.stringify(v)].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7)}`);
   const sv = (v, cur) => {
@@ -107,7 +107,13 @@ function world(root = {}) {
     if (url === TOKEN_URL) {
       calls.token++;
       S.assertion = new URLSearchParams(init.body).get('assertion');
+      try { S.scopes.push(JSON.parse(b64uToText(S.assertion.split('.')[1])).scope); } catch { /* 모양이 다른 요청 */ }
       return S.tokenStatus ? new Response('{"error":"invalid_grant","error_description":"secret detail"}', { status: S.tokenStatus }) : Response.json({ access_token: `tok${calls.token}`, expires_in: 3600, token_type: 'Bearer' });
+    }
+    // 로그인 계정 관리 (관리자의 비밀번호 초기화): 받은 것을 적어 두고 S.authReply 가 있으면 그 답을 준다
+    if (u.origin === 'https://identitytoolkit.googleapis.com' || u.origin === 'http://127.0.0.1:9099') {
+      calls.auth.push({ url, auth: hdr.get('authorization'), body: JSON.parse(init.body) });
+      return S.authReply ? new Response(JSON.stringify(S.authReply.body), { status: S.authReply.status }) : Response.json({ localId: JSON.parse(init.body).localId });
     }
     if (url === HOOK || u.origin === 'http://127.0.0.1:7777') { calls.hook.push(JSON.parse(init.body)); return new Response(null, { status: S.hookStatus }); }
     if (u.origin === new URL(DB_URL).origin || u.origin === 'http://127.0.0.1:9000') {
@@ -1786,4 +1792,67 @@ test('경마 환급: 두 기기가 같이 청해도 한 번만 나가고, 못 �
     assert.equal(W.root.wallet.u2.c, c2 + 750);
     assert.deepEqual(W.root.race.u.u2[n3], { s: 500, c: 3, '00': true, '01': true, '02': true });
   });
+});
+
+// ───────────── 관리자의 비밀번호 초기화 (2026-12-21) ─────────────
+const KEY = 'a'.repeat(64);
+test('비밀번호 초기화: 관리자만, 값의 모양이 맞을 때만. 구글에는 uid 와 새 값만 가고 그 사람의 접속을 끊는다', async () => {
+  fresh();
+  const W = world({ approved: { u1: true, adm: true }, admins: { adm: true }, users: { u1: { id: 'tester', nick: '시험' } }, sessions: { u1: 's-old' } });
+  const { value: r, out } = await quiet(async () => {
+    const o = {};
+    o.user = await call(W, 'adminSetPassword', { token: await mint(), body: { uid: 'u1', key: KEY } });
+    o.badKey = await call(W, 'adminSetPassword', { token: await mint({ sub: 'adm' }), body: { uid: 'u1', key: 'short' } });
+    o.rawPw = await call(W, 'adminSetPassword', { token: await mint({ sub: 'adm' }), body: { uid: 'u1', key: 'my new password 1234' } });
+    o.badUid = await call(W, 'adminSetPassword', { token: await mint({ sub: 'adm' }), body: { uid: 'a/b', key: KEY } });
+    o.ghost = await call(W, 'adminSetPassword', { token: await mint({ sub: 'adm' }), body: { uid: 'nobody', key: KEY } });
+    assert.equal(W.calls.auth.length, 0, '거절된 요청은 구글에 닿지 않는다');
+    assert.equal(W.root.sessions.u1, 's-old');
+    o.ok = await call(W, 'adminSetPassword', { token: await mint({ sub: 'adm' }), body: { uid: 'u1', key: KEY } });
+    return o;
+  });
+  assert.deepEqual([r.user.status, r.user.body.code], [403, 'admin']);
+  assert.deepEqual([r.badKey.status, r.badKey.body.code], [400, 'bad']);
+  assert.deepEqual([r.rawPw.status, r.rawPw.body.code], [400, 'bad'], '비밀번호 글자 그대로는 받지 않는다 (화면이 만든 64자리 값만)');
+  assert.deepEqual([r.badUid.status, r.badUid.body.code], [400, 'bad']);
+  assert.deepEqual([r.ghost.status, r.ghost.body.code], [404, 'nouser']);
+  assert.deepEqual([r.ok.status, r.ok.body], [200, { ok: true }]);
+  assert.equal(W.calls.auth.length, 1);
+  const c = W.calls.auth[0];
+  assert.equal(c.url, `https://identitytoolkit.googleapis.com/v1/projects/${PROJECT}/accounts:update`);
+  assert.deepEqual(c.body, { localId: 'u1', password: KEY });
+  assert.match(c.auth, /^Bearer tok\d+$/);
+  assert.equal(W.root.sessions.u1, `reset-${NOW}`, '열려 있던 화면이 스스로 나가게 접속 칸을 바꾼다');
+  // 로그인 계정 관리용 토큰은 DB 용과 따로 받는다 (범위가 다르다)
+  assert.deepEqual(W.scopes.sort(), [AUTH_SCOPE, SCOPES].sort());
+  assert.ok(!out.join(' ').includes(KEY) && !out.join(' ').includes('u1'), '기록에 값도 uid 도 남지 않는다');
+});
+
+test('비밀번호 초기화: 역할이 없으면 perm, 로그인 계정이 없으면 nouser. 실패하면 접속을 끊지 않는다', async () => {
+  fresh();
+  const W = world({ approved: { adm: true }, admins: { adm: true }, users: { u1: { id: 'tester' } }, sessions: { u1: 's-old' } });
+  const { value: r, out } = await quiet(async () => {
+    const o = {};
+    W.authReply = { status: 403, body: { error: { code: 403, message: 'Caller does not have required permission', status: 'PERMISSION_DENIED' } } };
+    o.perm = await call(W, 'adminSetPassword', { token: await mint({ sub: 'adm' }), body: { uid: 'u1', key: KEY } });
+    W.authReply = { status: 400, body: { error: { code: 400, message: 'USER_NOT_FOUND' } } };
+    o.gone = await call(W, 'adminSetPassword', { token: await mint({ sub: 'adm' }), body: { uid: 'u1', key: KEY } });
+    W.authReply = { status: 500, body: { error: { message: 'secret detail' } } };
+    o.down = await call(W, 'adminSetPassword', { token: await mint({ sub: 'adm' }), body: { uid: 'u1', key: KEY } });
+    return o;
+  });
+  assert.deepEqual([r.perm.status, r.perm.body.code], [503, 'perm']);
+  assert.deepEqual([r.gone.status, r.gone.body.code], [404, 'nouser']);
+  assert.deepEqual([r.down.status, r.down.body.code], [500, 'server']);
+  assert.equal(W.root.sessions.u1, 's-old');
+  assert.ok(out.some((l) => l.includes('로그인 계정 관리 실패: HTTP 500')) && !out.join(' ').includes('secret detail'), '기록에는 우리 글만');
+});
+
+test('비밀번호 초기화: 에뮬레이터 모드에서는 이 PC 의 로그인 에뮬레이터로만 간다. 배포 설정에서는 그 주소를 보지 않는다', async () => {
+  fresh();
+  assert.equal(confOf(EMU_ENV).authBase, 'http://127.0.0.1:9099/identitytoolkit.googleapis.com');
+  assert.equal(confOf({ ...EMU_ENV, FIREBASE_AUTH_EMULATOR_HOST: 'localhost:9199' }).authBase, 'http://localhost:9199/identitytoolkit.googleapis.com');
+  assert.throws(() => confOf({ ...EMU_ENV, FIREBASE_AUTH_EMULATOR_HOST: 'evil.example:9099' }), ConfigError);
+  assert.equal(confOf({ ...ENV, FIREBASE_AUTH_EMULATOR_HOST: 'evil.example:9099' }).authBase, 'https://identitytoolkit.googleapis.com', '에뮬레이터 모드가 아니면 보지 않는다');
+  assert.equal(buildSecrets({ WORKER_FIREBASE_SA: JSON.stringify(SA), FIREBASE_PROJECT_ID: PROJECT, DATABASE_URL: DB_URL, FIREBASE_AUTH_EMULATOR_HOST: '127.0.0.1:9099' }).FIREBASE_AUTH_EMULATOR_HOST, undefined);
 });

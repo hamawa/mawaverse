@@ -257,8 +257,7 @@ body.in-draw #chat-log .msg.near, body.in-draw #chat-log .msg.sys, body.in-draw 
 #chat.collapsed #chat-log { display: none; }
 #chat-toggle { display: none; }
 /* 모바일: 채팅 숨기기(▾)와 좌측 하단 💬 (안 읽은 수 배지) */
-#chat-hide { display: none; }
-body.mobile #chat-hide { display: inline-block; }
+#chat-hide { display: inline-block; } /* 2026-12-21 밤: PC 에서도 숨길 수 있다 (전에는 폰과 몰컴 모드에서만) */
 #chat.hidden { display: none; }
 #chat-show { position: absolute; left: 8px; bottom: 8px; display: none; width: 48px; height: 44px; border-radius: 12px; font-size: 18px; background: rgba(20, 30, 25, 0.55); border: 1px solid rgba(255, 255, 255, 0.3); }
 #chat-show.on { display: inline-flex; align-items: center; justify-content: center; }
@@ -755,14 +754,14 @@ body.dj-dock #big-banner { top: calc(var(--dj-dock, 0px) + 22%); }
 .set-swatches { display: flex; gap: 4px; flex-wrap: wrap; justify-content: flex-end; }
 .set-swatch { color: #fff; border: 2px solid rgba(255, 255, 255, 0.25); border-radius: 8px; padding: 4px 7px; font-size: 11px; }
 .set-swatch.on { border-color: var(--accent); }
-.set-btns { display: flex; gap: 6px; }
+.set-btns { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; padding: 6px 0 2px; }
+.set-note { margin-top: 4px; text-align: right; }
 
 /* ── 몰컴 모드 (stealth.ts. PC 만): 채팅창과 그 위의 작은 판만 남긴다. 게임은 그대로 돈다 ── */
 body.stealth #app { background: #14161a; }
 body.stealth #game { visibility: hidden; }
 body.stealth #topbar, body.stealth #hint, body.stealth #announce, body.stealth #toasts, body.stealth #big-banner, body.stealth #contest-board, body.stealth #stock-mini, body.stealth #dj-panel, body.stealth #duel-bar, body.stealth #mafia-invite { display: none !important; }
-/* 채팅창 숨기기 (폰처럼): 몰컴 모드에서는 PC 에도 ▾ 단추가 보인다. 숨기면 채팅 기록과 입력칸만 감추고 위의 작은 판은 남긴다 (💬 단추 위로 올린다) */
-body.stealth #chat-hide { display: inline-block; }
+/* 몰컴 모드에서 채팅창을 숨기면 채팅 기록과 입력칸만 감추고 위의 작은 판은 남긴다 (💬 단추 위로 올린다) */
 body.stealth #chat.hidden { display: flex; bottom: 60px; }
 body.stealth #chat.hidden #chat-log-wrap, body.stealth #chat.hidden #chat-input-row { display: none; }
 #stealth { display: flex; flex-direction: column; gap: 5px; background: rgba(var(--chat-rgb, 6, 12, 8), var(--chat-alpha, 0.38)); border: 1px solid rgba(255, 255, 255, 0.18); border-radius: 10px; padding: 7px 10px; font-size: 12px; color: #fff; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.8); }
@@ -772,9 +771,13 @@ body.stealth #chat.hidden #chat-log-wrap, body.stealth #chat.hidden #chat-input-
 #stealth .st-auto:disabled { opacity: 0.6; }
 #stealth .st-msg:empty { display: none; }
 
-/* ── 내 집 창의 탭 (homeui.ts) ── */
-.home-tabs { margin: 10px 0 12px; }
-.home-tabs button { padding: 7px 2px; font-size: 13px; white-space: nowrap; }
+/* ── 내 집 창의 탭 (homeui.ts) ──
+   단추처럼 보여서 헷갈린다는 말이 있어(2026-12-21 밤, 저장소 주인) 탭 모양으로 바꿨다: 아래에 줄을 긋고, 고른 탭만 테두리를 두르고 그 줄을 끊어 아래 내용과 이어진다.
+   고르지 않은 탭은 테두리·바탕 없이 글자만 둔다 (창 안의 단추들과 구별된다) */
+.home-tabs { gap: 2px; margin: 12px 0 14px; padding: 0 4px; border-bottom: 2px solid var(--accent2); }
+.home-tabs button { padding: 8px 2px 7px; margin-bottom: -2px; font-size: 13px; white-space: nowrap; background: transparent; color: var(--muted); border: 2px solid transparent; border-radius: 9px 9px 0 0; }
+.home-tabs button:hover { color: var(--text); background: rgba(255, 255, 255, 0.05); }
+.home-tabs button.active { color: var(--text); font-weight: bold; background: var(--panel-solid); border-color: var(--accent2); border-bottom-color: var(--panel-solid); }
 
 /* ── 도움말 (helpui.ts): PC 는 키보드 그림 ── */
 .helpkb .kb { padding: 8px; background: rgba(0, 0, 0, 0.28); border-radius: 12px; }

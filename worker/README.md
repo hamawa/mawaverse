@@ -117,7 +117,7 @@ WORKER_URL=http://127.0.0.1:8787 node tests/worker-e2e.test.mjs           # 창 
 |---|---|
 | `CLOUDFLARE_API_TOKEN` | Cloudflare 배포용 토큰 ("Edit Cloudflare Workers" 권한) |
 | `CLOUDFLARE_ACCOUNT_ID` | Cloudflare 계정 ID |
-| `WORKER_FIREBASE_SA` | 서버 도우미 전용 서비스 계정 열쇠(JSON 파일 내용 전체). 역할은 **Firebase Realtime Database Admin** 하나만 |
+| `WORKER_FIREBASE_SA` | 서버 도우미 전용 서비스 계정 열쇠(JSON 파일 내용 전체). 역할은 **Firebase Realtime Database Admin** 과 **Firebase Authentication Admin** 둘만 (뒤의 것은 관리자 페이지의 비밀번호 초기화 `adminSetPassword` 에 쓴다. 없으면 그 기능만 `perm` 으로 거절된다) |
 | `DISCORD_WEBHOOK_URL` | 가입 신청 알림(선택). 전부터 쓰던 것 |
 | `VITE_SERVER_URL` | 배포된 서버 도우미의 주소. 화면이 부를 때 쓴다(첫 배포 뒤에 넣는다) |
 

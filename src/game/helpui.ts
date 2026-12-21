@@ -14,7 +14,7 @@ export const KEY_UNITS = 13; // 한 줄의 너비 (키 한 칸 = 1). 모든 줄�
 export const KEY_ROWS: KeyCap[][] = [
   [{ k: 'Esc', w: 1.4, g: 'chat', cap: '닫기' }, ...emote('123456789'), { k: '0' }, { k: '', w: 1.6 }],
   [{ k: 'Tab', w: 1.6, g: 'view', cap: '점수판' }, { k: 'Q' }, { k: 'W', g: 'move', cap: '위' }, { k: 'E', g: 'fight', cap: '밀치기' }, { k: 'R', g: 'fight', cap: '끌기' }, { k: 'T', g: 'fight', cap: '말랑이' }, { k: 'Y', g: 'view', cap: '유튜브' }, ...plain('UIOP'), { k: '', w: 1.4 }],
-  [{ k: 'Caps', w: 1.9 }, { k: 'A', g: 'move', cap: '왼쪽' }, { k: 'S', g: 'move', cap: '아래' }, { k: 'D', g: 'move', cap: '오른쪽' }, { k: 'F', g: 'act', cap: '상호작용' }, ...plain('GHJKL'), { k: 'Enter', w: 2.1, g: 'chat', cap: '채팅' }],
+  [{ k: 'Caps', w: 1.9 }, { k: 'A', g: 'move', cap: '왼쪽' }, { k: 'S', g: 'move', cap: '아래' }, { k: 'D', g: 'move', cap: '오른쪽' }, { k: 'F', g: 'act', cap: '상호작용' }, { k: 'G', g: 'fight', cap: '말랑이' }, ...plain('HJKL'), { k: 'Enter', w: 2.1, g: 'chat', cap: '채팅' }],
   [{ k: 'Shift', w: 2.4, g: 'run', cap: '달리기' }, ...plain('ZXCVBNM'), { k: '', w: 1.6 }, { k: '↑', g: 'move' }, { k: '', w: 1 }],
   [{ k: 'Ctrl', w: 1.4 }, { k: 'Alt', w: 1.4, g: 'chat', cap: '+2 귓속말' }, { k: 'Space', w: 5.4, g: 'view', cap: '이 도움말' }, { k: '', w: 1.8 }, { k: '←', g: 'move' }, { k: '↓', g: 'move' }, { k: '→', g: 'move' }],
 ];
@@ -23,7 +23,7 @@ export const KEY_HELP: { g: KeyGroup; keys: string; text: string }[] = [
   { g: 'move', keys: 'W A S D · 방향키', text: '이동' },
   { g: 'run', keys: 'Shift + 이동', text: '달리기 (2배 속도)' },
   { g: 'act', keys: 'F', text: '상호작용: 물가에서 낚시 · 벌레 옆에서 채집 · 게시판 · 오락기 · 포탈 · 밭 · 나무 캐기' },
-  { g: 'fight', keys: 'E · R · T', text: '밀치기 · 끌기 · 말랑이 던지기' },
+  { g: 'fight', keys: 'E · R · T (G)', text: '밀치기 · 끌기 · 말랑이 던지기 (T 와 G 둘 다 돼요)' },
   { g: 'chat', keys: 'Enter · Esc · Alt+2', text: '채팅 열기 · 닫기 · 귓속말' },
   { g: 'emote', keys: '1 ~ 9', text: '이모트' },
   { g: 'view', keys: 'Y · Tab · Space', text: '유튜브 화면 · 낚시 대회 점수판 · 이 도움말' },

@@ -1,5 +1,5 @@
 // 설정 창 (2026-12-21, v101, 저장소 주인 요청: "시스템 설정을 따로 만들고 싶어"). 내 메뉴의 "⚙ 설정".
-// 내 메뉴에 흩어져 있던 설정들(소리 · 낮밤 효과 · 화면 꺼짐 방지 · 내기 신청 받지 않기 · 비밀번호 변경 · 회원 탈퇴)을 옮겨 오고,
+// 내 메뉴에 흩어져 있던 설정들(소리 · 낮밤 효과 · 화면 꺼짐 방지 · 내기 신청 받지 않기 · 비밀번호 변경 · 회원 탈퇴 · 로그아웃)을 옮겨 오고,
 // 화면 밝기 · 채팅창 바탕 색과 투명도 · 몰컴 모드(PC)를 더했다. 저장은 전부 이 브라우저에만 한다 (prefs.ts 머리말).
 // 창은 한 번 그려 두고 값이 바뀐 단추의 글만 고친다: 통째로 다시 그리면 끌고 있던 막대가 손에서 떨어진다.
 import { el } from '../shared/util';
@@ -13,7 +13,7 @@ export interface SettingsHost {
   dayOff(): boolean; setDayOff(off: boolean): void;       // 낮밤 효과 끄기
   toggleSound(): boolean;                                   // 소리를 켜고 끈 뒤 지금 켜져 있는지 돌려준다 (위쪽 소리 버튼도 같이 바뀐다)
   duelOff(): boolean; setDuelOff(off: boolean): void;      // 내기 신청 받지 않기
-  changePassword(): void; withdraw(): void;                 // 계정: 비밀번호 변경 · 회원 탈퇴 (창을 닫고 저마다의 확인 창으로 넘어간다)
+  logout(): void; changePassword(): void; withdraw(): void; // 계정: 로그아웃 · 비밀번호 변경 · 회원 탈퇴 (창을 닫고 저마다의 확인 창으로 넘어간다)
   setStealth?: (on: boolean) => void;                       // 몰컴 모드 (PC 에서만 넘긴다)
   toast(msg: string, err?: boolean): void;
 }
@@ -45,13 +45,13 @@ export function openSettings(h: SettingsHost): void {
 
   // ── 화면
   const screen = section('화면');
-  screen.append(row('화면 밝기', slider(BRIGHT_MIN, BRIGHT_MAX, p.bright, '%', (v) => { setPrefs({ bright: v }); }), '게임 화면과 창이 함께 어두워져요.'));
+  screen.append(row('화면 밝기', slider(BRIGHT_MIN, BRIGHT_MAX, p.bright, '%', (v) => { setPrefs({ bright: v }); }), '창도 함께 어두워져요.'));
   screen.append(row('낮밤 효과', toggle(() => !h.dayOff(), (on) => { h.setDayOff(!on); }), '끄면 언제나 낮처럼 보이고 비·눈도 그리지 않아요.'));
   if (wakeLockSupported()) {
     screen.append(row('화면 꺼짐 방지', toggle(() => wakeLockOn(), async (on) => {
       const ok = await setWakeLock(on);
       if (on && !ok) h.toast('화면 꺼짐 방지를 켜지 못했어요. 기기가 배터리 절약 중일 수 있어요.', true);
-    }), '게임을 띄워 둔 동안 화면이 꺼지지 않아요. (배터리를 더 씁니다)'));
+    }), '화면이 꺼지지 않아요. (배터리를 더 써요)'));
   }
   if (h.setStealth) {
     const b = el('button', { class: 'btn small', text: '켜기' });
@@ -78,7 +78,7 @@ export function openSettings(h: SettingsHost): void {
   }
   paintSw();
   chat.append(row('바탕 색', swatches));
-  chat.append(row('투명도', slider(0, 100, p.chatClear, '%', (v) => { setPrefs({ chatClear: v }); }), '100% 면 바탕이 보이지 않아요.'));
+  chat.append(row('투명도', slider(0, 100, p.chatClear, '%', (v) => { setPrefs({ chatClear: v }); }), '100% 면 바탕이 안 보여요.'));
 
   // ── 놀이
   const play = section('놀이');
@@ -86,11 +86,14 @@ export function openSettings(h: SettingsHost): void {
 
   // ── 계정
   const acct = section('계정');
+  const lo = el('button', { class: 'btn small', text: '⏻ 로그아웃' });
+  lo.onclick = () => { opened?.close(); h.logout(); };
   const pw = el('button', { class: 'btn small', text: '비밀번호 변경' });
   pw.onclick = () => { opened?.close(); h.changePassword(); };
   const out = el('button', { class: 'btn small danger', text: '회원 탈퇴' });
   out.onclick = () => { opened?.close(); h.withdraw(); };
-  acct.append(el('div', { class: 'set-row' }, [el('div', { class: 'set-label' }, [el('div', { class: 'muted', text: '설정은 이 기기에만 저장돼요.' })]), el('div', { class: 'set-btns' }, [pw, out])]));
+  acct.append(el('div', { class: 'set-btns' }, [lo, pw, out]));
+  body.append(el('div', { class: 'muted set-note', text: '화면·소리·채팅창 설정은 이 기기에만 저장돼요.' }));
 
   const m = modal('⚙ 설정', body, [], false, () => { opened = null; }); // 아래의 닫기 단추는 두지 않는다 (오른쪽 위 ✕ · Esc · 바깥 누르기): 폰(402×714)에서 스크롤 없이 들어가게
   withCloseX(m);
