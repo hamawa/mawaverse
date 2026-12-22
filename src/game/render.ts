@@ -40,6 +40,7 @@ export interface Entity {
   moveT: number;      // 0..1 이동 진행
   pose: Pose;
   poseAt: number;     // 포즈 시작 시각 (performance.now 기준)
+  hold?: boolean;     // 이어지는 이모트 (2026-12-22): 끝낼 때까지 되풀이하고 아이콘도 머리 위에 남는다
   emoteId: number;
   bubble: Bubble | null;
   isMe: boolean;
@@ -112,7 +113,7 @@ export interface RenderState {
   treeLook?: 'autumn' | 'blossom' | null; // 계절 나무: 단풍·벚꽃 (shared/season.ts. 소나무는 그대로)
   xmas?: boolean;     // 크리스마스 철 (12/1~12/25): 소나무에 전구와 꼭대기 별 (shared/season.ts xmasSeason)
   snowCover?: boolean; // 크리스마스 이틀 (12/24~25): 풀밭·꽃밭을 눈밭으로 그린다. 맵 데이터는 그대로다 (벌레는 전처럼 그 칸에 나온다. shared/season.ts xmasEvent)
-  rain?: { level: number; snow: boolean } | null; // 비 (0~1. 겨울 맵에서는 눈으로 그린다. shared/weather.ts)
+  rain?: { level: number; snow: boolean; yard?: { x: number; y: number; w: number; h: number } } | null; // 비 (0~1. 겨울 맵에서는 눈으로 그린다. shared/weather.ts). yard: 이 타일 범위 안에만 그린다 (집의 앞마당)
   club?: { x: number; y: number; w: number; h: number; bpm: number; dancers: PetView[] } | null;
   derby?: DerbyFrame | null; // 경마공원 쇼 (derbyshow.ts 가 계산한 말·기수·게이트 그림. 유저 칸을 차지하지 않는다) // 클럽: 춤추는 바닥의 자리, 박자, 춤추는 펫 (어둡게 깔고 색 조명을 돌린다)
 }
@@ -265,7 +266,7 @@ export function render(eng: Engine, st: RenderState): void {
     const kickFlame = kickT >= 0 ? kickFlames(kickT, e.dir) : [];
     let pose = e.pose;
     let ddir = e.dir;
-    const pt = (st.now - e.poseAt) / EMOTE_MS;
+    const pt = e.hold ? ((st.now - e.poseAt) % EMOTE_MS) / EMOTE_MS : (st.now - e.poseAt) / EMOTE_MS;
     if (pose !== 'none' && pt > 1) pose = 'none';
     let ox = 0;
     if (e.dance) {
@@ -455,7 +456,13 @@ export function render(eng: Engine, st: RenderState): void {
   // ---- 화면 좌표 오버레이 ----
   eng.beginScreen();
   const s = eng.scale;
-  if (st.rain && st.rain.level > 0.01) drawRain(eng, st.now, st.rain.level, st.rain.snow); // 이름표·말풍선보다 먼저 (글자를 가리지 않게)
+  // 비·눈: 이름표·말풍선보다 먼저 (글자를 가리지 않게)
+  if (st.rain && st.rain.level > 0.01) {
+    const yard = st.rain.yard;
+    if (yard) { ctx.save(); ctx.beginPath(); ctx.rect((yard.x * TILE - eng.cam.x) * s, (yard.y * TILE - eng.cam.y) * s, yard.w * TILE * s, yard.h * TILE * s); ctx.clip(); } // 집: 앞마당에만 내린다 (방 안과 맵 바깥은 뺀다)
+    drawRain(eng, st.now, st.rain.level, st.rain.snow);
+    if (yard) ctx.restore();
+  }
   // 방 간판
   for (const z of map.zones) if (z.kind === 'casino') drawRoomSign(eng, z, st.rooms[z.id]);
   // 포탈 간판/라벨
@@ -550,7 +557,8 @@ export function render(eng: Engine, st: RenderState): void {
     let top = syTop - 4;
     // 진행 막대 (나무 캐는 중): 머리 바로 위. 이모트·말풍선은 그 위로 올라간다
     if (e.progress) { drawProgress(ctx, sx, top, e.progress.p, e.progress.parts, s); top -= Math.round(6 * s) + 6; }
-    if (e.pose === 'jump' && st.now - e.poseAt < EMOTE_MS) top -= Math.sin(Math.min(1, (st.now - e.poseAt) / EMOTE_MS) * Math.PI) * 10 * s;
+    const poseT = st.now - e.poseAt;
+    if (e.pose === 'jump' && (e.hold || poseT < EMOTE_MS)) top -= Math.sin(((e.hold ? poseT % EMOTE_MS : poseT) / EMOTE_MS) * Math.PI) * 10 * s;
     // 말랑이에 맞음
     if (st.now - e.hitAt >= 0 && st.now - e.hitAt < 1000) { drawLabel(ctx, '😵', sx, top, '#fff', 'rgba(0,0,0,0.5)', 14); top -= 20; }
     // 갑옷으로 막음
@@ -567,12 +575,11 @@ export function render(eng: Engine, st: RenderState): void {
       else drawLabel(ctx, txt, bx, by - 4 * s, e.fishing.stars || aw ? '#ffd84d' : '#cfe9dc', 'rgba(0,0,0,0.5)', 9);
     }
     // 이모트 아이콘
-    const pt = st.now - e.poseAt;
-    if (e.pose !== 'none' && pt < EMOTE_MS && EMOTE_ICON[e.emoteId]) {
-      const float = -Math.min(1, pt / EMOTE_MS) * 10;
+    if (e.pose !== 'none' && (e.hold || poseT < EMOTE_MS) && EMOTE_ICON[e.emoteId]) {
+      const float = -Math.min(1, poseT / EMOTE_MS) * 10;
       ctx.font = `${16 + 4 * (s - 1)}px sans-serif`;
       ctx.textAlign = 'center'; ctx.textBaseline = 'bottom';
-      ctx.globalAlpha = pt > EMOTE_MS * 0.7 ? 1 - (pt - EMOTE_MS * 0.7) / (EMOTE_MS * 0.3) : 1;
+      ctx.globalAlpha = !e.hold && poseT > EMOTE_MS * 0.7 ? 1 - (poseT - EMOTE_MS * 0.7) / (EMOTE_MS * 0.3) : 1;
       ctx.fillText(EMOTE_ICON[e.emoteId], sx + 14 * s, top - 2 + float);
       ctx.globalAlpha = 1;
     }

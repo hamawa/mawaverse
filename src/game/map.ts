@@ -248,6 +248,24 @@ export function findFreeTile(m: MapData, sx: number, sy: number, occupied: (x: n
   return { x: sx, y: sy };
 }
 
+// 앉을 수 있는 가구인가 (벤치 · 의자 · 소파)
+export function isSeatAt(m: MapData, x: number, y: number): boolean { const o = objectAt(m, x, y); return o === O.BENCH || o === O.CHAIR || o === O.SOFA; }
+
+// 접속할 때 서는 자리 (2026-12-22, v104, 저장소 주인 제보: 강제 새로고침을 하면 광장 말고 다른 맵의 사람들이 시작 자리에 모인다).
+//  - 마지막 자리가 의자면 그 의자에 다시 앉는다(sit). 전에는 "걸어서 못 들어가는 칸"이라고 버리고 맵의 시작 자리로 보냈다: 정원 벤치에 앉아 낚시하던 사람들이 그랬다.
+//    그새 누가 그 의자에 앉았으면 의자 옆의 빈 칸
+//  - 카지노 방 안이었으면 그 방의 문 앞 (방의 자리와 판은 다시 들어가서 잡는다)
+//  - 걸을 수 있는 칸이면 그 칸 (누가 있으면 옆의 빈 칸). 그 밖에는(가구가 놓였거나 맵이 바뀌었다) 맵의 시작 자리
+// taken: 다른 사람이 있거나 막혀 있는 칸
+export function startSpot(m: MapData, last: { x: number; y: number } | null | undefined, taken: (x: number, y: number) => boolean): { x: number; y: number; sit: boolean } {
+  const near = (p: { x: number; y: number }) => ({ ...findFreeTile(m, p.x, p.y, taken, true), sit: false });
+  if (!last || !inBounds(m, last.x, last.y)) return near(m.spawn);
+  const room = roomAt(m, last.x, last.y);
+  if (room) return near(room.exit || { x: room.x, y: room.y + room.h });
+  if (isSeatAt(m, last.x, last.y)) return taken(last.x, last.y) ? near(last) : { x: last.x, y: last.y, sit: true };
+  return near(isWalkable(m, last.x, last.y) ? last : m.spawn);
+}
+
 export function emptyMap(id: string, name: string, w: number, h: number): MapData {
   return { id, name, w, h, ground: new Array(w * h).fill(G.GRASS), objects: new Array(w * h).fill(0), zones: [], spawn: { x: Math.floor(w / 2), y: Math.floor(h / 2) }, version: 1 };
 }
@@ -764,6 +782,12 @@ export function buildHomeMap(id: string, tierNo: number, label: string, deco?: H
   m.zones.push({ id: HOME_EXIT_ZONE, kind: 'portal', x: door, y: YH - 1, w: 1, h: 1, label: '밖으로', targetMap: MAIN_MAP_ID });
   m.spawn = { x: door, y: YH - 2 };
   return m;
+}
+
+// 집 맵에서 앞마당이 시작되는 줄 (방의 앞벽 바로 아래. 집 맵이 아니면 null). 앞마당은 바깥이라 눈·비가 온다 (2026-12-22, v104)
+export function homeYardTop(m: MapData): number | null {
+  const room = m.zones.find((z) => z.id === 'lbl-home');
+  return room ? room.y + room.h + 1 : null;
 }
 
 // 저장된 맵 데이터 검증/보정

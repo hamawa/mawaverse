@@ -500,8 +500,14 @@ body.dj-dock #app, body.dj-dock #casino { top: var(--dj-dock, 0px); }
 body.mobile #mobile { display: block; }
 #mbtns { position: absolute; right: 12px; bottom: 176px; display: flex; flex-direction: column; gap: 10px; }
 #mbtn-emote { position: absolute; right: 74px; bottom: 238px; }
-#mbtns button, #mbtn-emote button { width: 52px; height: 52px; border-radius: 50%; background: rgba(20, 30, 25, 0.55); border: 1px solid rgba(255, 255, 255, 0.3); color: #fff; font-size: 18px; font-weight: bold; touch-action: none; text-shadow: 0 1px 2px #000; }
-#mbtns button:active, #mbtn-emote button:active, #mbtns button.run.on { background: rgba(95, 211, 160, 0.7); }
+#mbtn-bat { position: absolute; right: 74px; bottom: 300px; } /* 빠따 버튼: 밀치기 왼쪽, 이모트 위 (2026-12-22) */
+#mbtns button, #mbtn-emote button, #mbtn-bat button { width: 52px; height: 52px; border-radius: 50%; background: rgba(20, 30, 25, 0.55); border: 1px solid rgba(255, 255, 255, 0.3); color: #fff; font-size: 18px; font-weight: bold; touch-action: none; text-shadow: 0 1px 2px #000; }
+#mbtns button:active, #mbtn-emote button:active, #mbtn-bat button:active, #mbtns button.run.on { background: rgba(95, 211, 160, 0.7); }
+#mbtn-bat button { position: relative; }
+#mbtn-bat button.dark { background: rgba(112, 82, 170, 0.62); border-color: rgba(205, 180, 255, 0.75); }
+#mbtn-bat button.off { opacity: 0.5; }
+#mobile:has(#emote-drawer.open) #mbtn-bat { visibility: hidden; } /* 이모트 고르는 판이 이 자리에 열린다 */
+#mbtn-bat .cnt { position: absolute; top: -5px; right: -5px; min-width: 19px; height: 19px; line-height: 19px; padding: 0 4px; box-sizing: border-box; border-radius: 10px; background: rgba(10, 16, 12, 0.88); color: #ffe9a8; font-size: 11px; text-align: center; font-variant-numeric: tabular-nums; }
 #emote-drawer { position: absolute; right: 74px; bottom: 300px; display: none; grid-template-columns: repeat(5, 44px); gap: 6px; background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 6px; }
 #emote-drawer.open { display: grid; }
 #emote-drawer button { width: 44px; height: 44px; border-radius: 8px; background: #2a3b31; border: none; color: #fff; font-size: 18px; }
@@ -617,21 +623,23 @@ body.mobile #mafia-meet .cards { grid-template-columns: repeat(2, 1fr); gap: 8px
 .mafia-lobby .chip.host { border-color: var(--accent); }
 /* ---- 2026-11-24: 폰의 📺 · 🏁 버튼, 영상을 위에 붙였을 때의 배치, 낚시 대회 점수판 ---- */
 /* 🏁 버튼을 누른 채 아래로 내리면(고정) 빛깔이 바뀐다 */
-#mbtns button.score.pin { background: rgba(255, 216, 77, 0.75); }
+#mbtns button.score.pin, #mbtn-emote button.pin, #mbtn-emote button.held { background: rgba(255, 216, 77, 0.75); } /* 이모트 버튼은 고정해 둔 동안에도 (2026-12-22) */
 #mbtns button.kill { background: rgba(190, 50, 50, 0.62); border-color: rgba(255, 150, 150, 0.8); } /* 마피아가 처치할 수 있을 때의 밀치기 버튼 (🔪. 2026-12-10) */
 /* 세로가 짧은 폰: 버튼이 일곱 개까지 늘어나므로 조금 줄인다 (위쪽 버튼 줄과 겹치지 않게) */
 @media (max-height: 640px) {
   body.mobile #mbtns { gap: 6px; }
-  body.mobile #mbtns button, body.mobile #mbtn-emote button { width: 46px; height: 46px; font-size: 16px; }
+  body.mobile #mbtns button, body.mobile #mbtn-emote button, body.mobile #mbtn-bat button { width: 46px; height: 46px; font-size: 16px; }
   body.mobile #mbtn-emote { right: 68px; bottom: 228px; }
+  body.mobile #mbtn-bat { right: 68px; bottom: 280px; }
 }
 /* 영상을 위에 붙인 동안(폰): 게임 화면이 낮아지므로 채팅 기록과 버튼을 줄이고, 📺 · 🏁 는 말랑이 · 끌기의 왼쪽으로 뺀다.
    기준은 아이폰 17 프로 (사파리에서 402×714 쯤: 영상 줄 257, 게임 화면 457). 숫자를 바꾸면 그 크기에서 위쪽 버튼 줄·조이스틱과 겹치는지 볼 것 */
 body.dj-dock #chat-log { height: 58px; }
 body.dj-dock #joy { bottom: 124px; }
 body.dj-dock #mbtns { bottom: 124px; gap: 8px; }
-body.dj-dock #mbtns button, body.dj-dock #mbtn-emote button { width: 46px; height: 46px; font-size: 16px; }
+body.dj-dock #mbtns button, body.dj-dock #mbtn-emote button, body.dj-dock #mbtn-bat button { width: 46px; height: 46px; font-size: 16px; }
 body.dj-dock #mbtn-emote { right: 66px; bottom: 178px; }
+body.dj-dock #mbtn-bat { right: 66px; bottom: 232px; }
 body.dj-dock #mbtns .tv { position: absolute; right: 54px; top: 0; }
 body.dj-dock #mbtns .score { position: absolute; right: 54px; top: 54px; }
 /* 낚시 대회 점수판: TAB · 🏁 버튼. 지도를 가리지 않게 비치는 판에 그림자 글자. 왼쪽 위의 내 소식 한 줄 아래에 둔다 */
@@ -659,6 +667,8 @@ body.dj-dock #mbtns .score { position: absolute; right: 54px; top: 54px; }
 #use-panel .up-body { margin-top: 2px; }
 #use-panel .up-row { display: flex; align-items: center; gap: 8px; width: 100%; margin-top: 2px; padding: 4px; background: transparent; border: 0; border-radius: 6px; color: #fff; font: inherit; text-align: left; text-shadow: inherit; cursor: pointer; }
 #use-panel .up-row:hover { background: rgba(255, 255, 255, 0.12); }
+body.mobile #use-panel .up-row { padding: 9px 4px; } /* 손가락으로 누르는 줄 */
+body.mobile #use-panel .up-head .btn { min-width: 34px; padding: 6px 8px; }
 #use-panel .up-box { flex: none; box-sizing: border-box; width: 16px; height: 16px; border: 1.5px solid rgba(255, 255, 255, 0.75); border-radius: 4px; display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: bold; line-height: 1; color: transparent; text-shadow: none; }
 #use-panel .up-row.on .up-box { background: #ffd84d; border-color: #ffd84d; color: #1b1b1b; }
 #use-panel .up-text { flex: 1; min-width: 0; }

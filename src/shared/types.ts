@@ -26,6 +26,7 @@ export interface UserProfile {
   sold?: SoldMark | null;          // 캔 것 팔기의 오늘 판 수 (2026-12-14. d 한국 날짜의 0시 · g 금덩이 · w 나무. shared/sell.ts)
   gv?: GiveMark | null;            // 코인 주기의 오늘 준 합계 (2026-12-17. d 한국 날짜의 0시 · s 합계 · k 마지막 열쇠. shared/give.ts. 하루 한도는 규칙도 본다)
   wc?: number;                     // 지금까지 캔 나무 (2026-12-16. 나무꾼·환경파괴범 칭호의 조건. home.ts 가 나무를 받는 쓰기에 같이 올린다. 처음 값은 shared/home.ts woodPast)
+  brk?: Record<string, number>;    // 강화하다 낚싯대가 부서진 횟수 (2026-12-22. 칸 이름은 shared/shop.ts breakKey: rod2 명품 · rod3-{각성 단계} 킹)
   snowBrokenAt?: number;           // 눈사람을 마지막으로 부순 서버 시각 (벌칙 SNOW_PENALTY_MS. 쓰기는 규칙이 now 와 같을 때만 받는다)
 }
 
@@ -46,7 +47,7 @@ export interface PlayerState {
   y: number;
   d: Dir;
   s: string;            // session id
-  e?: { t: number; at: number } | null; // emote id + 시각
+  e?: { t: number; at: number; h?: number } | null; // emote id + 시각. h: 1 이면 뗄 때까지 이어지는 이모트 (2026-12-22, world.ts "이모트 고정")
   r?: string | null;    // 들어가 있는 방(카지노) id. 이 값이 있는 사람은 밀치기·끌기·말랑이로 건드릴 수 없다
   push?: PushEvent | null;
   toss?: TossMsg | null;

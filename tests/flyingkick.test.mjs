@@ -211,7 +211,7 @@ test('날라차기: 방어에 막히고, 마피아 게임에 낀 사람은 쓰�
   for (const s of ['w.homeSafe() || w.duelSafe() || w.kickBarred()) return;', "if (this.kickGuarded(who, '날라차기')) return;", '의 날라차기에 맞았다.', "if (!d || this.kickGuarded(pusher.st.n, '날라차기 충격파')) return;"]) assert.ok(net.includes(s), s);
   assert.equal(net.includes('철벽 갑옷·펫 방어도 뚫는다'), false, 'PR 의 처음 안(방어 무시)이 남아 있지 않다');
   // 보내는 쪽: 방어 중인 사람(빠따가 없을 때)·마피아 참가자에게는 값을 내기 전에 그만둔다 (포인트·쿨타임을 쓰지 않는다)
-  const kick = world.slice(world.indexOf('private async kick(): Promise<void> {'), world.indexOf('  doEmote(id: number): void {'));
+  const kick = world.slice(world.indexOf('private async kick(): Promise<void> {'), world.indexOf('  // ---- 이모트 고정 ('));
   const pay = kick.indexOf('await this.net.kick('), cool = kick.indexOf('me.lastPushAt = now;');
   assert.ok(pay > 0 && cool > 0);
   for (const s of ['if (this.kickBarred()) {', 'if (front && this.kickBarred(front.uid)) {', "guardedOf(front.st, 'push', serverNow())", 'if (front && guarded && !bat) {']) {
@@ -227,7 +227,7 @@ test('날라차기: 코인이 들지 않고, 앞에 찰 사람이 없으면 값 
   const { readFileSync } = await import('node:fs');
   const read = (p) => readFileSync(new URL(p, import.meta.url), 'utf8').split('\r').join('');
   const net = read('../src/game/net.ts'), world = read('../src/game/world.ts'), shop = read('../src/shared/shop.ts'), fk = read('../src/shared/flyingkick.ts'), shopui = read('../src/game/shopui.ts');
-  const kick = world.slice(world.indexOf('private async kick(): Promise<void> {'), world.indexOf('  doEmote(id: number): void {'));
+  const kick = world.slice(world.indexOf('private async kick(): Promise<void> {'), world.indexOf('  // ---- 이모트 고정 ('));
   const pay = kick.indexOf('await this.net.kick('), need = kick.indexOf('if (this.farm.points < KICK_SPEND_POINTS) {'), wall = kick.indexOf("if (plan.outcome === 'blocked') {");
   const none = kick.indexOf('if (!plan.target) { await this.kickMiss(plan, dx, dy, now); return; }');
   assert.ok(wall > 0 && wall < none, '앞이 막혀 있으면 달리지도 않는다');
@@ -258,7 +258,7 @@ test('날라차기: 방어 중인 사람은 빠따가 있으면 하나 써서 �
   const { readFileSync } = await import('node:fs');
   const read = (p) => readFileSync(new URL(p, import.meta.url), 'utf8').split('\r').join('');
   const net = read('../src/game/net.ts'), world = read('../src/game/world.ts');
-  const kick = world.slice(world.indexOf('private async kick(): Promise<void> {'), world.indexOf('  doEmote(id: number): void {'));
+  const kick = world.slice(world.indexOf('private async kick(): Promise<void> {'), world.indexOf('  // ---- 이모트 고정 ('));
   // 보내는 쪽: 밀치기·장풍과 같은 고르기 (wallet.nextBat: 어둠의 빠따가 있으면 그것부터)
   assert.ok(kick.includes('const bat: BatKind = guarded ? this.wallet.nextBat() : 0;'));
   assert.ok(kick.includes('const paid = await this.net.kick(hit, wave, bat);'));

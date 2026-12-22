@@ -152,8 +152,8 @@ test('사용 설정 판: 대회 중이 아닐 때 TAB 이 켜고 끄고, 상점�
   assert.ok(at > 0 && world.includes("if (typeof a === 'object' && 'board' in a) { this.tabKey(a.board); return; }"));
   assert.ok(fn.includes('if (this.contest.active()) { this.usePanel?.close(); this.board?.hold(on); return; }'), '대회 중에는 전처럼 점수판');
   assert.ok(fn.includes('if (!on) { this.board?.hold(false); return; }'), '떼는 것으로는 닫히지 않는다 (한 번 누르면 열리고 다시 누르면 닫힌다)');
-  assert.ok(fn.includes('(!this.usePanel.shown && modalOpen())'), '다른 창이 떠 있으면 새로 열지 않는다');
-  assert.ok(world.includes('if (this.usePanel?.shown && this.contest.active()) this.usePanel.close();'), '대회가 시작되면 닫는다');
+  assert.ok(fn.trimEnd().endsWith('this.toggleUse();') && world.includes('private toggleUse(): void { if (this.usePanel && (this.usePanel.shown || !modalOpen())) this.usePanel.toggle(); }'), '다른 창이 떠 있으면 새로 열지 않는다');
+  assert.ok(world.includes('if (!this.hud.mobile && this.usePanel?.shown && this.contest.active()) this.usePanel.close();'), '대회가 시작되면 닫는다 (PC)');
   assert.ok(/this\.board\?\.dispose\(\); this\.usePanel\?\.close\(\);/.test(world), '게임에서 나갈 때 걷는다');
   assert.ok(css.includes('#use-panel { position: absolute; top: 84px; left: 12px;'), '점수판이 뜨던 자리');
 });

@@ -111,6 +111,7 @@ export interface WorldCtx {
   raining(): boolean;                        // 지금 내가 있는 곳에 비가 오나 (바깥 맵만. shared/weather.ts)
   snowing(): boolean;                        // 그 비가 눈인가 (눈 오는 철. 눈 한정 종이 나온다)
   sitting(): boolean;                        // 벤치·의자·소파에 앉아 있나
+  heldEmote(): number;                       // 고정해 둔 이모트 (없으면 0. 2026-12-22)
   forceLogout(reason: string, replaced?: boolean): void;
   isTileVisible(x: number, y: number): boolean;
   playerAt(x: number, y: number): RemotePlayer | null;
@@ -137,6 +138,8 @@ export interface WorldCtx {
   petReflect(): boolean;                 // 막은 보통 밀치기·말랑이를 되받아칠지 (80%)
   leaveForTeleport(): void;             // 순간이동 전 정리: 낚시 취소, 방에 있으면 나감
   canStep(nx: number, ny: number, pushed?: boolean): boolean; // pushed: 밀치기·끌기로 움직이는 걸음 (밀려서는 카지노에 못 들어간다)
+  canSeat(x: number, y: number): boolean; // 밀치기·끌기로 앉힐 수 있는 자리인가: 빈 벤치·의자·소파 (2026-12-22)
+  seatBy(x: number, y: number, pushedDir: Dir | undefined, dur: number): void; // 그 의자로 옮겨 앉는다 (dur: 옮겨 가는 시간 ms)
   settleIfStalled(): void;              // 화면 갱신이 멈춘 동안(뒤쪽 탭) 끝나지 않은 걸음을 마무리
   reloadForUpdate(min: number): void;   // config/minVersion 이 올라 새로고침이 필요
 }

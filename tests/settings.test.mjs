@@ -183,7 +183,7 @@ test('크리스마스 이벤트: 12월 24~25일 (한국 날짜). 종일 눈이 �
   }
   assert.ok(XMAS_SNOW_LEVEL > 0 && XMAS_SNOW_LEVEL <= 1);
   const world = read('../src/game/world.ts'), render = read('../src/game/render.ts');
-  assert.ok(world.includes('this.snowCover = this.outdoors() && !winterMap && xmasEvent(serverNow());'), '바깥 맵에만 눈이 쌓인다 (집 안·금광·클럽은 아니다)');
+  assert.ok(world.includes('this.snowCover = (this.outdoors() || isHomeMapId(this.mapId)) && !winterMap && xmasEvent(serverNow());'), '바깥 맵과 집 앞마당에만 눈이 쌓인다 (금광·클럽은 아니다. 방 안에 풀밭 바닥이 없는 것은 tests/stay.test.mjs)');
   assert.ok(/st\.snowCover && \(.*G\.GRASS.*G\.FLOWER.*\) \? G_SNOW/.test(render), '풀밭·꽃밭 바닥만 눈 바닥으로 바꿔 그린다 (맵 데이터는 그대로)');
 });
 

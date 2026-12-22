@@ -3,6 +3,7 @@ import { APP_NAME, EMOTES } from '../shared/config';
 import type { Dir } from '../shared/types';
 import { PRESETS, getThumb, GROUP_NAMES, type Preset } from './sprites';
 import type { LogEntry } from './state';
+import type { BatBtn } from '../shared/shop';
 import type { Input } from './input';
 
 // ---------- 토스트 ----------
@@ -146,13 +147,14 @@ export function openKeyGuide(): void {
         <b>/w 닉네임 메시지</b><span>귓속말</span>
         <b>/r 메시지</b><span>마지막 귓속말에 답장</span>
         <b>🐾</b><span>펫은 레벨마다 걷기가 2.5% 빨라지고, Lv5 부터 달려도 벌레가 안 도망가며, Lv8 부터 밀치기·말랑이·끌기를 막고 80% 로 되받아친다</span>
-        <b>1 ~ 9</b><span>이모트</span>
+        <b>1 ~ 9</b><span>이모트. 누르고 있는 동안 계속 이어진다</span>
+        <b>B</b><span>쓸 빠따 바꾸기: 빠따 → 어둠의 빠따 → 안 쓰기. 상대의 방어에 막힐 때만 쓰인다</span>
         <b>E · R</b><span>밀치기 · 끌기 (쿨타임 공유)</span>
       </div>
       <h4>이모트</h4>
       <div class="emotes">${EMOTES.map((e) => `<span><b>${e.key}</b> ${e.icon} ${e.name} <small>${e.desc}</small></span>`).join('')}</div>
       <h4>모바일</h4>
-      <p class="mob">왼쪽 아래 조이스틱을 기울이면 그쪽으로 이동(상·하·좌·우). 오른쪽 버튼은 위부터 🧸 말랑이 · 🧲 끌기(갈고리) · 👊 밀치기 · F · 달리기(누르는 동안), 그 왼쪽에 이모트(짧게: 최근 이모트, 길게: 고르기). 채팅창은 ▾ 로 숨기고 좌측 하단 💬 로 다시 연다. 캐릭터를 톡 치면 그 사람 메뉴.</p>`;
+      <p class="mob">왼쪽 아래 조이스틱을 기울이면 그쪽으로 이동(상·하·좌·우). 오른쪽 버튼은 위부터 🧸 말랑이 · 🧲 끌기(갈고리) · 👊 밀치기 · F · 달리기(누르는 동안), 그 왼쪽에 이모트(짧게: 최근 이모트, 길게: 고르기, 아래로 끌었다 떼기: 고정). 빠따나 미끼가 있으면 밀치기 왼쪽에 빠따 버튼이 생긴다(짧게: 쓸 빠따 바꾸기, 길게: 미끼·빠따 사용 설정). 채팅창은 ▾ 로 숨기고 좌측 하단 💬 로 다시 연다. 캐릭터를 톡 치면 그 사람 메뉴.</p>`;
   keyGuide = modal('도움말 · 자세히', body, [], true, () => { keyGuide = null; });
   withCloseX(keyGuide as { close: () => void; root: HTMLElement });
 }
@@ -333,6 +335,8 @@ export function showMessageScreen(root: HTMLElement, title: string, msg: string,
 }
 
 // ---------- 게임 HUD ----------
+const LONG_PRESS_MS = 400; // 폰의 이모트·빠따 버튼을 길게 눌렀다고 보는 시간
+const PIN_DRAG_PX = 36;    // 폰의 🏁·이모트 버튼을 누른 채 이만큼 아래로 내리면 고정
 export interface HudHandlers {
   sendChat: (text: string) => void | Promise<void>;
   chatPrefill?: () => string | null; // 채팅창을 열 때 빈 입력창에 미리 넣을 글 (귓속말을 이어 갈 때 "/w 닉 ")
@@ -340,10 +344,14 @@ export interface HudHandlers {
   openPlayerMenu: (uid: string, x: number, y: number) => void;
   onlineList: () => { uid: string; nick: string; where: string }[]; // where: 그 사람이 있는 맵 이름 (접속자 목록에 보인다)
   emote: (id: number) => void;
+  emoteHold: (id: number) => void;    // 이모트 고정 (폰의 이모트 버튼을 아래로 끌었다 뗐다. 2026-12-22)
+  emoteFree: () => boolean;           // 고정 풀기 (고정돼 있었으면 true)
   interact: () => void;
   openShop: () => void;
   toss: () => void;
   tv: () => void;                     // 유튜브 화면 켜고 끄기 (폰의 📺 버튼. PC 는 Y 키)
+  batCycle: () => void;               // 쓸 빠따 바꾸기 (폰의 빠따 버튼을 짧게. PC 는 B 키)
+  useSettings: () => void;            // 미끼·빠따 사용 설정 판 켜고 끄기 (빠따 버튼을 길게. PC 는 TAB)
   boardHold: (on: boolean) => void;   // 낚시 대회 점수판: 🏁 버튼을 눌렀다/뗐다
   boardPin: () => void;               // 🏁 버튼을 누른 채 아래로 내렸다 뗐다: 점수판 고정
   sound: () => boolean; // 소리 버튼: 켜고 끈 뒤 지금 켜져 있는지 돌려준다 (2026-11-18)
@@ -371,12 +379,23 @@ export class Hud {
   private tvBtn: HTMLElement | null = null;    // 폰의 📺 버튼 (쓸 수 있을 때만 보인다: 클럽 안이거나 마와폰 보유)
   private scoreBtn: HTMLElement | null = null; // 폰의 🏁 버튼 (낚시 대회 중에만 보인다)
   private pushBtn: HTMLElement | null = null;  // 폰의 👊 밀치기 버튼. 마피아가 처치할 수 있을 때는 🔪 로 바뀐다 (2026-12-10. 누르면 world.userEmote 가 처치로 보낸다)
+  private emoteBtn: HTMLElement | null = null; // 폰의 이모트 버튼 (고정해 두면 빛깔이 바뀐다. 2026-12-22)
+  setEmoteHeld(on: boolean): void { this.emoteBtn?.classList.toggle('held', on); }
+  private batBtn: HTMLElement | null = null;   // 폰의 빠따 버튼 (밀치기 왼쪽. 빠따나 미끼가 있을 때만 보인다. 2026-12-22)
   private killOn = false;
   setKillBtn(on: boolean): void {
     if (!this.pushBtn || on === this.killOn) return;
     this.killOn = on;
     this.pushBtn.textContent = on ? '🔪' : '👊'; this.pushBtn.title = on ? '처치' : '밀치기';
     this.pushBtn.classList.toggle('kill', on);
+  }
+  setBatBtn(v: BatBtn | null): void {
+    const b = this.batBtn;
+    if (!b) return;
+    (b.parentElement as HTMLElement).style.display = v ? '' : 'none';
+    if (!v) return;
+    b.className = v.look;
+    (b.children[0] as HTMLElement).textContent = v.icon; (b.children[1] as HTMLElement).textContent = v.badge;
   }
   setTvBtn(on: boolean): void { if (this.tvBtn) this.tvBtn.style.display = on ? '' : 'none'; }
   setScoreBtn(on: boolean): void { if (this.scoreBtn) this.scoreBtn.style.display = on ? '' : 'none'; }
@@ -500,29 +519,46 @@ export class Hud {
     try { lastEmote = Number(localStorage.getItem('mv-last-emote')) || 0; } catch { /* ignore */ }
     if (ACTION_EMOTES.has(lastEmote)) lastEmote = 0;
     const iconOf = (id: number) => EMOTES.find((e) => e.id === id)?.icon || '😀';
-    const eB = el('button', { class: 'emote', text: iconOf(lastEmote), title: '이모트 (짧게: 최근 이모트, 길게: 고르기)' });
+    const eB = el('button', { class: 'emote', text: iconOf(lastEmote), title: '이모트 (짧게: 최근 이모트, 길게: 고르기, 아래로 끌기: 고정)' });
+    this.emoteBtn = eB;
     const drawer = el('div', { id: 'emote-drawer' });
     const outside = (e: Event) => { if (!drawer.contains(e.target as Node) && e.target !== eB) closeDrawer(); };
-    const closeDrawer = () => { drawer.classList.remove('open'); document.removeEventListener('pointerdown', outside, true); };
+    let pinNext = false; // 격자에서 고르는 이모트를 고정한다 (아직 쓴 이모트가 없는데 아래로 끌었다)
+    const closeDrawer = () => { pinNext = false; drawer.classList.remove('open'); document.removeEventListener('pointerdown', outside, true); };
     const openDrawer = () => { drawer.classList.add('open'); setTimeout(() => document.addEventListener('pointerdown', outside, true), 0); };
-    const useEmote = (id: number) => {
+    const useEmote = (id: number, pin = false) => {
       lastEmote = id; eB.textContent = iconOf(id);
       try { localStorage.setItem('mv-last-emote', String(id)); } catch { /* ignore */ }
-      h.emote(id);
+      if (pin) h.emoteHold(id); else h.emote(id);
     };
-    for (const e of EMOTES) { if (ACTION_EMOTES.has(e.id)) continue; const b = el('button', { text: e.icon, title: e.name }); b.onclick = (ev) => { if (!ev.isTrusted) return; useEmote(e.id); closeDrawer(); }; drawer.append(b); } // isTrusted: 스크립트가 만든 가짜 클릭은 무시
+    for (const e of EMOTES) { if (ACTION_EMOTES.has(e.id)) continue; const b = el('button', { text: e.icon, title: e.name }); b.onclick = (ev) => { if (!ev.isTrusted) return; useEmote(e.id, pinNext); closeDrawer(); }; drawer.append(b); } // isTrusted: 스크립트가 만든 가짜 클릭은 무시
     let eTimer = 0, eDone = false; // 길게 눌러 격자를 연 뒤의 pointerup 은 무시
-    eB.addEventListener('pointerdown', (e) => { if (!e.isTrusted) return; e.preventDefault(); eDone = false; eTimer = window.setTimeout(() => { eDone = true; openDrawer(); }, 400); });
+    // 누른 채 아래로 내렸다 떼면 최근 이모트를 고정한다 (2026-12-22, 저장소 주인 요청. 🏁 버튼과 같은 동작). 고정돼 있을 때 톡 치면 풀린다
+    let eId: number | null = null, eY = 0, ePin = false;
+    eB.addEventListener('pointerdown', (e) => {
+      if (!e.isTrusted || eId !== null) return;
+      e.preventDefault(); eDone = false; eId = e.pointerId; eY = e.clientY; ePin = false;
+      try { eB.setPointerCapture(e.pointerId); } catch { /* 합성 이벤트 등 */ }
+      eTimer = window.setTimeout(() => { eDone = true; openDrawer(); }, LONG_PRESS_MS);
+    });
+    eB.addEventListener('pointermove', (e) => {
+      if (e.pointerId !== eId || eDone) return;
+      const down = e.clientY - eY;
+      if (down > 10) clearTimeout(eTimer); // 끌기 시작했다: 천천히 끌어도 격자가 열리지 않게
+      if ((down > PIN_DRAG_PX) !== ePin) { ePin = !ePin; eB.classList.toggle('pin', ePin); }
+    });
     eB.addEventListener('pointerup', (e) => {
-      if (!e.isTrusted) return;
-      e.preventDefault(); clearTimeout(eTimer);
+      if (!e.isTrusted || e.pointerId !== eId) return;
+      e.preventDefault(); clearTimeout(eTimer); eId = null; eB.classList.remove('pin');
       if (eDone) return;
       eDone = true;
+      if (ePin) { if (lastEmote) { closeDrawer(); useEmote(lastEmote, true); } else { openDrawer(); pinNext = true; } return; }
+      if (h.emoteFree()) return;
       if (drawer.classList.contains('open')) closeDrawer();
       else if (lastEmote) useEmote(lastEmote);
       else openDrawer();
     });
-    const eCancel = () => { clearTimeout(eTimer); eDone = true; };
+    const eCancel = () => { clearTimeout(eTimer); eDone = true; eId = null; eB.classList.remove('pin'); };
     eB.addEventListener('pointercancel', eCancel); eB.addEventListener('pointerleave', eCancel);
     const act = (text: string, title: string, fn: () => void) => { const b = el('button', { text, title }); b.onclick = (e) => { if (e.isTrusted) fn(); }; return b; }; // isTrusted: 스크립트가 만든 가짜 클릭은 무시
     const tB = act('🧸', '말랑이 던지기 (앞 3칸)', () => h.toss());
@@ -534,6 +570,17 @@ export class Hud {
     const runOff = (e: Event) => { e.preventDefault(); h.input.setRun(false); rB.classList.remove('on'); };
     rB.addEventListener('pointerdown', runOn);
     for (const t of ['pointerup', 'pointercancel', 'pointerleave']) rB.addEventListener(t, runOff);
+    // 빠따 버튼 (2026-12-22, v104, 저장소 주인 요청: 폰에서는 상점까지 가야 바꿀 수 있었다): 지금 쓸 빠따와 남은 수가 보인다. 짧게 누르면 빠따 → 어둠의 빠따 → 안 쓰기,
+    // 길게 누르면 미끼·빠따 사용 설정 판 (usepanel.ts). 빠따나 미끼를 가진 사람에게만 보인다 (world 가 setBatBtn 으로 켠다)
+    const bB = el('button', { title: '빠따 바꾸기 (길게: 미끼·빠따 사용 설정)' }, [el('span', { class: 'ic' }), el('span', { class: 'cnt' })]);
+    let bTimer = 0, bDone = true;
+    bB.addEventListener('pointerdown', (e) => { if (!e.isTrusted) return; e.preventDefault(); bDone = false; clearTimeout(bTimer); bTimer = window.setTimeout(() => { bDone = true; h.useSettings(); }, LONG_PRESS_MS); });
+    bB.addEventListener('pointerup', (e) => { if (!e.isTrusted) return; e.preventDefault(); clearTimeout(bTimer); if (bDone) return; bDone = true; h.batCycle(); });
+    const bCancel = () => { clearTimeout(bTimer); bDone = true; };
+    bB.addEventListener('pointercancel', bCancel); bB.addEventListener('pointerleave', bCancel);
+    const bWrap = el('div', { id: 'mbtn-bat' }, [bB]);
+    bWrap.style.display = 'none';
+    this.batBtn = bB;
     // 📺 유튜브 화면 · 🏁 대회 점수판 (2026-11-24, 사용자 요청): 말랑이 위에 📺, 그 위에 🏁. 쓸 수 있을 때만 보인다 (world 가 켠다)
     const tvB = act('📺', '유튜브 화면 켜기 · 끄기', () => h.tv());
     tvB.classList.add('tv'); tvB.style.display = 'none';
@@ -547,14 +594,14 @@ export class Hud {
       try { scB.setPointerCapture(e.pointerId); } catch { /* 합성 이벤트 등 */ }
       h.boardHold(true);
     });
-    scB.addEventListener('pointermove', (e) => { if (e.pointerId !== scId) return; const pin = e.clientY - scY > 36; if (pin !== scPin) { scPin = pin; scB.classList.toggle('pin', pin); } });
+    scB.addEventListener('pointermove', (e) => { if (e.pointerId !== scId) return; const pin = e.clientY - scY > PIN_DRAG_PX; if (pin !== scPin) { scPin = pin; scB.classList.toggle('pin', pin); } });
     const scEnd = (e: PointerEvent) => { if (e.pointerId !== scId) return; scId = null; scB.classList.remove('pin'); if (scPin && e.type === 'pointerup') h.boardPin(); h.boardHold(false); };
     scB.addEventListener('pointerup', scEnd); scB.addEventListener('pointercancel', scEnd);
     this.tvBtn = tvB; this.scoreBtn = scB; this.pushBtn = pushB;
     btns.append(scB, tvB, tB, pullB, pushB, fB, rB);
     const eWrap = el('div', { id: 'mbtn-emote' });
     eWrap.append(eB);
-    m.append(joy, btns, eWrap, drawer);
+    m.append(joy, btns, bWrap, eWrap, drawer);
     this.root.append(m);
   }
 

@@ -17,7 +17,7 @@ export const KEY_ROWS: KeyCap[][] = [
   [{ k: 'Esc', w: 1.4, g: 'chat', cap: '닫기' }, ...emote('123456789'), { k: '0' }, { k: '', w: 1.6 }],
   [{ k: 'Tab', w: 1.6, g: 'view', cap: '점수판·설정' }, { k: 'Q' }, { k: 'W', g: 'move', cap: '위' }, { k: 'E', g: 'fight', cap: '밀치기' }, { k: 'R', g: 'fight', cap: '끌기' }, { k: 'T', g: 'fight', cap: '말랑이' }, { k: 'Y', g: 'view', cap: '유튜브' }, ...plain('UIOP'), { k: '', w: 1.4 }],
   [{ k: 'Caps', w: 1.9 }, { k: 'A', g: 'move', cap: '왼쪽' }, { k: 'S', g: 'move', cap: '아래' }, { k: 'D', g: 'move', cap: '오른쪽' }, { k: 'F', g: 'act', cap: '상호작용' }, { k: 'G', g: 'fight', cap: '말랑이' }, ...plain('HJKL'), { k: 'Enter', w: 2.1, g: 'chat', cap: '채팅' }],
-  [{ k: 'Shift', w: 2.4, g: 'run', cap: '달리기' }, ...plain('ZXCVBNM'), { k: '', w: 1.6 }, { k: '↑', g: 'move' }, { k: '', w: 1 }],
+  [{ k: 'Shift', w: 2.4, g: 'run', cap: '달리기' }, ...plain('ZXCV'), { k: 'B', g: 'fight', cap: '빠따' }, ...plain('NM'), { k: '', w: 1.6 }, { k: '↑', g: 'move' }, { k: '', w: 1 }],
   [{ k: 'Ctrl', w: 1.4 }, { k: 'Alt', w: 1.4, g: 'chat', cap: '+2 귓속말' }, { k: 'Space', w: 5.4, g: 'view', cap: '이 도움말' }, { k: '', w: 1.8 }, { k: '←', g: 'move' }, { k: '↓', g: 'move' }, { k: '→', g: 'move' }],
 ];
 // 키 묶음마다의 설명 (키보드 그림 아래)
@@ -25,9 +25,9 @@ export const KEY_HELP: { g: KeyGroup; keys: string; text: string }[] = [
   { g: 'move', keys: 'W A S D · 방향키', text: '이동' },
   { g: 'run', keys: 'Shift + 이동', text: '달리기 (2배 속도)' },
   { g: 'act', keys: 'F', text: '상호작용: 물가에서 낚시 · 벌레 옆에서 채집 · 게시판 · 오락기 · 포탈 · 밭 · 나무 캐기' },
-  { g: 'fight', keys: 'E · R · T (G)', text: '밀치기 · 끌기 · 말랑이 던지기 (T 와 G 둘 다 돼요)' },
+  { g: 'fight', keys: 'E · R · T (G) · B', text: '밀치기 · 끌기 · 말랑이 던지기 (T 와 G 둘 다 돼요) · 쓸 빠따 바꾸기' },
   { g: 'chat', keys: 'Enter · Esc · Alt+2', text: '채팅 열기 · 닫기 · 귓속말' },
-  { g: 'emote', keys: '1 ~ 9', text: '이모트' },
+  { g: 'emote', keys: '1 ~ 9', text: '이모트 (누르고 있는 동안 계속 이어져요)' },
   { g: 'view', keys: 'Y · Tab · Space', text: '유튜브 화면 · 낚시 대회 점수판 (대회가 아닐 때는 미끼·빠따 사용 설정) · 이 도움말' },
 ];
 
@@ -63,7 +63,7 @@ export type Side = 'left' | 'right' | 'above' | 'below';
 export interface Box { left: number; top: number; right: number; bottom: number }
 export interface CoachTarget {
   sel: string; text: string; sides: Side[];
-  anchor?: string; // 글을 붙일 기준을 다른 버튼으로 (F 버튼의 왼쪽에는 이모트 버튼이 있어서, 둘의 설명을 이모트 버튼 왼쪽에 위아래로 놓는다)
+  anchor?: string; // 글을 붙일 기준을 다른 버튼으로 (F 버튼의 왼쪽에는 이모트 버튼이 있어서, 둘의 설명을 이모트 버튼 왼쪽에 위아래로 놓는다. 밀치기와 빠따 버튼도 같다). 그 버튼이 안 보이면 제 버튼 옆에 놓는다
   dy?: number;     // 그때 위아래로 비키는 양
 }
 export const COACH_TARGETS: CoachTarget[] = [
@@ -76,9 +76,10 @@ export const COACH_TARGETS: CoachTarget[] = [
   { sel: '#mbtns button.tv', text: '유튜브 화면', sides: ['left'] },
   { sel: '#mbtns button[title^="말랑이"]', text: '말랑이 던지기', sides: ['left'] },
   { sel: '#mbtns button[title^="끌기"]', text: '끌기', sides: ['left'] },
-  { sel: '#mbtns button[title="밀치기"], #mbtns button.kill', text: '밀치기', sides: ['left'] },
+  { sel: '#mbtns button[title="밀치기"], #mbtns button.kill', text: '밀치기', sides: ['left'], anchor: '#mbtn-bat button', dy: -13 },
+  { sel: '#mbtn-bat button', text: '빠따 바꾸기 · 길게: 미끼 설정', sides: ['left'], dy: 13 },
   { sel: '#mbtns button[title="상호작용"]', text: 'F: 낚시 · 채집', sides: ['left'], anchor: '#mbtn-emote button.emote', dy: -13 },
-  { sel: '#mbtn-emote button.emote', text: '이모트', sides: ['left'], dy: 13 },
+  { sel: '#mbtn-emote button.emote', text: '이모트 · 끌면 고정', sides: ['left'], dy: 13 },
   { sel: '#mbtns button.run', text: '달리기 (누르는 동안)', sides: ['left'] },
   { sel: '#joy', text: '이동: 기울인 쪽으로 걸어요', sides: ['above'] },
   { sel: '#chat-input', text: '채팅', sides: ['above'] },
@@ -155,8 +156,8 @@ function openCoach(): void {
     const lab = el('div', { class: 'coach-label', text: t.text });
     root.append(lab);
     const size = { w: lab.offsetWidth, h: lab.offsetHeight };
-    const base = (t.anchor && shownBox(t.anchor)) || r;
-    const s = coachPlace(base, t.sides, size, { w: vw, h: vh }, blocked, t.dy ?? 0);
+    const anchor = t.anchor ? shownBox(t.anchor) : null;
+    const s = coachPlace(anchor || r, t.sides, size, { w: vw, h: vh }, blocked, t.anchor && !anchor ? 0 : t.dy ?? 0);
     lab.style.left = `${s.x}px`; lab.style.top = `${s.y}px`;
     blocked.push({ left: s.x - 2, top: s.y - 2, right: s.x + size.w + 2, bottom: s.y + size.h + 2 });
   }

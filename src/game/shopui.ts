@@ -429,7 +429,7 @@ export function openShop(h: ShopHost): void {
   const gearPane = (sub: string) => {
     const mk = () => el('div', { class: 'shop-goods' });
     const fishBox = mk(), mineBox = mk(), fightBox = mk(); // 하위 탭: 낚시·채집 · 금광 · 밀치기·고급 장비
-    const gearRow = (it: ShopItem, afterBuy: string, needs?: string) => {
+    const gearRow = (it: ShopItem, afterBuy: string, needs?: string, note = '') => { // note: 설명 아래에 한 줄 더 (강화하다 부서진 횟수)
       const price = priceOf(it, prices);
       const owned = h.wallet.owns(it.id);
       const armor = TOGGLE_KEY[it.id];
@@ -438,7 +438,7 @@ export function openShop(h: ShopHost): void {
       const [onWord, offWord, onBtn, offBtn] = gloves ? ['끼는 중', '뺌', '빼기', '끼기'] : ['입는 중', '벗음', '벗기', '입기'];
       const state = !owned ? '' : armor ? (on ? ` · ${onWord}` : ` · ${offWord}`) : ' · 보유 중';
       const row = el('div', { class: 'shop-good' });
-      row.append(el('div', { class: 'ic', text: it.icon }), el('div', { class: 'txt' }, [el('div', { class: 'nm', text: it.name + state }), el('div', { class: 'ds', text: it.desc })]));
+      row.append(el('div', { class: 'ic', text: it.icon }), el('div', { class: 'txt' }, [el('div', { class: 'nm', text: it.name + state }), el('div', { class: 'ds', text: it.desc }), ...(note ? [el('div', { class: 'ds', text: note })] : [])]));
       const b = el('button', { class: 'btn small' + (owned ? '' : ' primary'), text: owned ? (armor ? (on ? onBtn : offBtn) : '보유 중') : `구매 ${fmtCoins(price)}` });
       b.dataset.gear = it.id;
       if (owned ? !armor : (!!needs || h.wallet.balance < price)) b.disabled = true;
@@ -537,7 +537,7 @@ export function openShop(h: ShopHost): void {
       for (const kind of SELL_KINDS) mineBox.append(sellRow(kind));
     }
     fishBox.append(gearRow(ROD_GOODS[0], '희귀 이상이 더 잘 뭅니다.'));
-    fishBox.append(gearRow(ROD_GOODS[1], '최고의 낚싯대! 희귀 이상 2.5배.', !h.wallet.owns('rod1') ? '좋은 낚싯대를 먼저 사야 합니다' : undefined));
+    fishBox.append(gearRow(ROD_GOODS[1], '최고의 낚싯대! 희귀 이상 2.5배.', !h.wallet.owns('rod1') ? '좋은 낚싯대를 먼저 사야 합니다' : undefined, h.wallet.breakNote('rod2')));
     // 낚싯대 강화 (2026-11-10): 명품 낚싯대가 있을 때만. 주문서 구매 + 강화 버튼
     if (h.wallet.owns('rod2')) {
       const stars = h.wallet.stars, scrolls = h.wallet.scrolls, sp = priceOf(SCROLL, prices);
@@ -583,6 +583,7 @@ export function openShop(h: ShopHost): void {
         row.append(el('div', { class: 'ic', text: king.icon }), el('div', { class: 'txt' }, [
           el('div', { class: 'nm', text: `${king.name} · ${fmtGold(gold)}` }),
           el('div', { class: 'ds', text: `${king.desc} 제작: 명품 ★${KING_NEED_STARS}${rs >= KING_NEED_STARS ? ' ✅' : ` (지금 ★${rs})`} · 금덩이 ${KING_CRAFT_GOLD}개${gold >= KING_CRAFT_GOLD ? ' ✅' : ` (보유 ${gold})`} · ${fmtCoins(kp)}. 명품 낚싯대와 30성은 그대로 남는다.` }),
+          el('div', { class: 'ds', text: h.wallet.breakNote(KING_ROD_ID) }),
         ]));
         const make = el('button', { class: 'btn small primary', text: `제작 ${fmtCoins(kp)} + 🟡${KING_CRAFT_GOLD}` });
         if (missing) { make.disabled = true; make.title = missing; }
@@ -602,6 +603,7 @@ export function openShop(h: ShopHost): void {
         row.append(el('div', { class: 'ic', text: king.icon }), el('div', { class: 'txt' }, [
           el('div', { class: 'nm', text: `${king.name} ★${ks}${ks >= KING_MAX_STARS ? ' (최고)' : ''} · 주문서 ${scrolls}장 · ${fmtGold(gold)}` }),
           el('div', { class: 'ds', text: `${ks >= KING_MAX_STARS ? '더 강화할 수 없습니다.' : `강화 1회에 주문서 1장 + 금덩이 ${KING_ENHANCE_GOLD}개. 다음 강화 성공 ${Math.round(chance * 100)}%, 실패하면 ${king.name}가 부서져 명품 ★${KING_NEED_STARS} 으로 돌아갑니다(다시 제작).`} 지금 킹 사이즈 확률 ${pct(kingChance(ks, h.wallet.awaken))}${ks < KING_MAX_STARS ? ` → 다음 ${pct(kingChance(ks + 1, h.wallet.awaken))}` : ''}. 낚시 확률은 명품 ★${KING_BASE_STARS} 과 같다(고정).` }),
+          el('div', { class: 'ds', text: h.wallet.breakNote(KING_ROD_ID) }),
         ]));
         for (const n of [1, 10]) {
           const b = el('button', { class: 'btn small', text: `주문서 ${n}장 ${fmtCoins(sp * n)}` });

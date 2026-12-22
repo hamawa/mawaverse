@@ -21,3 +21,8 @@ export function frontTiles(x: number, y: number, dx: number, dy: number): [numbe
   for (let i = 1; i <= FRONT_DEPTH; i++) for (let l = FRONT_SIDE_MIN; l <= FRONT_SIDE_MAX; l++) out.push([x + dx * i + (dx === 0 ? l : 0), y + dy * i + (dy === 0 ? l : 0)]);
   return out;
 }
+
+// 끌기로 의자에 앉힐 사람을 찾는 칸 (2026-12-22, v104): 내 앞의 빈 의자 (x, y) 에 붙어 설 수 있는 칸들. 의자 너머(내 맞은편)가 먼저고 그다음이 의자의 양옆. (dx, dy): 내가 보는 방향
+export function seatPullTiles(x: number, y: number, dx: number, dy: number): [number, number][] {
+  return [[x + dx, y + dy], [x + dy, y + dx], [x - dy, y - dx]];
+}

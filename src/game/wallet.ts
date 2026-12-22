@@ -1,7 +1,7 @@
 import { ref, get, query, orderByChild, equalTo, onValue, runTransaction, update, serverTimestamp, increment } from 'firebase/database';
 import { db } from '../firebase/app';
 import { serverNow } from '../firebase/db';
-import { type BatKind, cleanPetName, GOLD_COST, AWAKEN_MAX, awakenItem, awakenLevelOf, AUTO_MAX_MS, GIFT_MSG_MAX, ROD_MAX_STARS, KING_ROD_ID, ICE_ROD_ID, ICE_ROD_STARS, KING_CRAFT_GOLD, KING_ENHANCE_GOLD, KING_NEED_STARS, KING_BASE_STARS, KING_MAX_STARS, autoItemMs, autoKindOf, enhanceChance, foodCost, CUSTOM_TITLE_ID, cleanTitleName, EQUIP_KEY, SKI_GLOVES_EQ, isOwnItem, itemById, canSell, shouldDeliver, type ShopItem, type Wallet, type Equip, type CosmeticKind, type ToggleKey, type GiftMark, type RodFamily } from '../shared/shop';
+import { type BatKind, type BatMode, type BatBtn, batModeOf, nextBatMode, batBtnOf, breakKey, breakText, cleanPetName, GOLD_COST, AWAKEN_MAX, awakenItem, awakenLevelOf, AUTO_MAX_MS, GIFT_MSG_MAX, ROD_MAX_STARS, KING_ROD_ID, ICE_ROD_ID, ICE_ROD_STARS, KING_CRAFT_GOLD, KING_ENHANCE_GOLD, KING_NEED_STARS, KING_BASE_STARS, KING_MAX_STARS, autoItemMs, autoKindOf, enhanceChance, foodCost, CUSTOM_TITLE_ID, cleanTitleName, EQUIP_KEY, SKI_GLOVES_EQ, isOwnItem, itemById, canSell, shouldDeliver, type ShopItem, type Wallet, type Equip, type CosmeticKind, type ToggleKey, type GiftMark, type RodFamily } from '../shared/shop';
 import { PICK_MAX, PICK_ITEM, pickCost, pickLevelOf, goldMax } from '../shared/mine';
 import { dayKey, kstDayStart } from '../shared/util';
 import { DERBY_CYCLE_MS, DERBY_SALE_MS, DERBY_FINISH_MS, raceNo, raceClock, cycleStart, parseDerbyDraw, type DerbyDraw, type DerbyLine } from '../shared/derby';
@@ -290,6 +290,13 @@ export class WalletMgr {
   darksReady(): number { return this.batOn && this.darkOn ? this.darks : 0; }
   // 방어 중인 상대 한 명을 지금 치면 쓰게 될 빠따: 2 어둠의 빠따(있으면 먼저) · 1 빠따 · 0 없음
   nextBat(): BatKind { return this.darksReady() > 0 ? 2 : this.batsReady() > 0 ? 1 : 0; }
+  // 쓸 빠따 바꾸기 (폰의 빠따 버튼 · PC 의 B 키. 2026-12-22, shared/shop.ts nextBatMode): 바뀐 상태를 돌려준다. 지갑 쓰기가 안 됐으면 null
+  async cycleBat(): Promise<BatMode | null> {
+    const m = nextBatMode(batModeOf(this.bats, this.darks, this.batOn, this.darkOn), this.bats, this.darks);
+    if (m !== 'off' && this.darks > 0) this.setDarkUse(m === 'dark'); // 어둠의 빠따가 없으면 "먼저 쓰기"는 건드리지 않는다 (나중에 사면 전처럼 먼저 쓴다)
+    return (m !== 'off') === this.batOn || (await this.setBatUse(m !== 'off')) ? m : null;
+  }
+  batBtn(): BatBtn | null { return batBtnOf({ bats: this.bats, darks: this.darks, bait: this.bait, batOn: this.batOn, darkOn: this.darkOn, baitOn: this.baitOn }); }
   buyDarks(price: number, n = 1): Promise<boolean> {
     return this.spend('darkbat', price * n, (c) => ({ ...c, bd: (c.bd || 0) + n }));
   }
@@ -379,9 +386,10 @@ export class WalletMgr {
   //  - 따로 쓰던 때에는 그 사이에 상점이 다시 그려지며 생긴 "강화 100%" 버튼이 눌려, 곧 지워질 낚싯대가 ★1 이 되고 낚싯대만 사라진 지갑이 생겼다.
   //    그러면 "성이 있으면 낚싯대 보유" 규칙에 걸려 그 지갑의 모든 쓰기가 거부됐다 (실제 발생, 계정 하나)
   //  - 구매 표시 b 를 지우는 이유: 남겨 두면 그게 이 낚싯대일 때 다음 접속의 deliverPending 이 공짜로 다시 등록해 준다
+  //  - 부서진 횟수(프로필 brk)도 같은 쓰기에서 하나 올린다 (2026-12-22. 킹 낚싯대는 지금 각성 단계의 칸). 이 화면의 값은 프로필 구독(net.ts)이 바꿔 준다
   private async breakWrite(item: string, walletPatch: Record<string, unknown>): Promise<boolean> {
     const uid = this.w.uid;
-    const upd: Record<string, unknown> = { [`wallet/${uid}/b`]: null, [`users/${uid}/own/${item}`]: null };
+    const upd: Record<string, unknown> = { [`wallet/${uid}/b`]: null, [`users/${uid}/own/${item}`]: null, [`users/${uid}/brk/${breakKey(item, this.awaken)}`]: increment(1) };
     for (const [k, v] of Object.entries(walletPatch)) upd[`wallet/${uid}/${k}`] = v;
     try { await update(ref(db), upd); } catch (e) { console.warn('강화 실패 쓰기가 거부됨', e); return false; }
     const p = this.w.profile;
@@ -389,6 +397,8 @@ export class WalletMgr {
     this.listeners.forEach((f) => f());
     return true;
   }
+  // 상점의 낚싯대 줄에 붙이는 글: 강화하다 부서진 횟수
+  breakNote(item: string): string { return breakText(this.w.profile.brk, item); }
   // 낚싯대가 없는데 성이 남은 지갑을 0 으로 바로잡는다 (접속할 때 한 번). 규칙은 그 낚싯대가 보관함에 없을 때만 주문서 없이 0 으로 되돌리기를 받는다
   private async healStars(): Promise<void> {
     const own = this.w.profile.own || {};

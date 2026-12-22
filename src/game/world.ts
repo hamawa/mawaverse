@@ -13,7 +13,7 @@ import { Engine } from './engine';
 import { Input } from './input';
 import { Emitter } from './emitter';
 import { render, poseForEmote, TEND_PET_DX, TEND_PET_DY, type Entity, type Bubble } from './render';
-import { O, objectAt, faceChairs, buildDefaultMap, buildPortalGarden, buildGoldMine, buildWinterMap, buildClubMap, buildRaceParkMap, CLUB_FLOOR, CLUB_DANCERS, djDeckFor, RACE_STANDS, buildHomeMap, HOME_EXIT_ZONE, portalNear, portalDests, sanitizeMap, isWalkable, isWater, roomAt, roomSeat, findFreeTile, nearZone, type MapData, type Zone, type PortalDest } from './map';
+import { faceChairs, buildDefaultMap, buildPortalGarden, buildGoldMine, buildWinterMap, buildClubMap, buildRaceParkMap, CLUB_FLOOR, CLUB_DANCERS, djDeckFor, RACE_STANDS, buildHomeMap, HOME_EXIT_ZONE, portalNear, portalDests, sanitizeMap, isWalkable, isWater, roomAt, roomSeat, findFreeTile, isSeatAt, startSpot, homeYardTop, nearZone, type MapData, type Zone, type PortalDest } from './map';
 import { MAIN_MAP_ID, GOLD_MINE_MAP_ID, WINTER_MAP_ID, CLUB_MAP_ID, RACE_PARK_MAP_ID, playerMapId, isHomeMapId, homeMapId, homeOwnerOf } from '../shared/maps';
 import { mapSource, parseSavedMap, arrivalTile, savedMapId, portalBlock, portalYields, primaryOnlyRoom, destView, whereLabel, MAP_INFO, PRIMARY_ONLY_ROOM_MSG } from './portal';
 import { openPortalPicker } from './portalui';
@@ -73,10 +73,10 @@ import { openDigMap } from './digui';
 import { fmtLeft } from '../shared/contest';
 import { openShop } from './shopui';
 import { fishDuelMarked } from '../shared/duel';
-import { MAWAPHONE_ID, batResultText, BAT_CHECK_MS, type BatKind, PET_NAME_FEE, PET_NAME_MAX, cleanPetName, fmtCoins, AVATAR_FEE, NICK_FEE, AVATAR_TICKET, NICK_TICKET, priceOf, PUSH_COOLDOWN_BY_TIER, pushTierOf, itemById, PET_IDS, guardedOf, kickCostText, guardBrokenOf, assignBats, GUARD_BREAK_MS, SKI_GLOVES_ID, SKI_GLOVES_EQ, CUSTOM_TITLE_ID, TITLE_NAME_FEE, TITLE_NAME_MAX, cleanTitleName, titleNameError } from '../shared/shop';
+import { MAWAPHONE_ID, batModeText, batResultText, BAT_CHECK_MS, type BatKind, PET_NAME_FEE, PET_NAME_MAX, cleanPetName, fmtCoins, AVATAR_FEE, NICK_FEE, AVATAR_TICKET, NICK_TICKET, priceOf, PUSH_COOLDOWN_BY_TIER, pushTierOf, itemById, PET_IDS, guardedOf, kickCostText, guardBrokenOf, assignBats, GUARD_BREAK_MS, SKI_GLOVES_ID, SKI_GLOVES_EQ, CUSTOM_TITLE_ID, TITLE_NAME_FEE, TITLE_NAME_MAX, cleanTitleName, titleNameError } from '../shared/shop';
 import { SnowfightState, snowGateAt, snowfightAction, SNOW_PACK_HINT, SNOW_THROW_HINT, type SnowGate } from './snowfight';
 import { TASK_FOOTPRINT, FOG_RADIUS, MAFIA_VIEW } from '../shared/mafia';
-import { dirVec, frontTiles } from './area';
+import { dirVec, frontTiles, seatPullTiles } from './area';
 import { openRoulette, watchRouletteFeed } from './rouletteui';
 import { WinterPlay } from './winterplay';
 import { SnowPenaltyMgr } from './snowpenalty';
@@ -151,6 +151,7 @@ const FX_PREVIEW_MS = 12000;  // 이펙트 미리보기 시간
 const SIT_STEP_MS = 140;      // 앉으러 가구 칸에 오르고 내려서는 걸음의 길이
 const PLAQUE_SHOW_MS = 3000;  // 집 벽의 박제를 눌렀을 때 이름·크기가 보이는 시간
 const CLUB_BPM = 126;        // 클럽의 바닥·춤추는 펫이 맞추는 박자 (곡은 124~128 이라 거의 맞는다)
+const EMOTE_HOLD_MS = 500;   // 숫자 키를 이만큼 누르고 있으면 뗄 때까지 그 이모트가 이어진다 (2026-12-22)
 const CLUB_DANCE_MS = 8000;  // 클럽에서 이모트 한 번에 춤추는 시간
 const SMASH_CONFIRM_MS = 6000; // 눈사람 부수기: 첫 F 뒤 이 시간 안에 두 번째 F 를 눌러야 한다
 export class World implements WorldCtx {
@@ -287,17 +288,17 @@ export class World implements WorldCtx {
     this.setMap(map);
     const lastHere = lp0 && savedMapId(lp0) === mapId ? lp0 : null;
 
-    // 스폰 위치: 마지막 위치 → 기본 스폰. 같은 맵의 다른 사람과 겹치지 않게
+    // 스폰 위치: 마지막 위치 (의자였으면 그 의자에 다시 앉는다) → 기본 스폰. 같은 맵의 다른 사람과 겹치지 않게 (map.ts startSpot)
     const snap = await get(ref(db, 'players'));
     const occupied = new Set<string>();
     if (snap.exists()) for (const [uid, st] of Object.entries(snap.val() as Record<string, { x: number; y: number; m?: string }>)) if (uid !== this.uid && st && this.onMyMap(st)) occupied.add(`${st.x},${st.y}`);
-    const want = lastHere && isWalkable(this.map, lastHere.x, lastHere.y) && !roomAt(this.map, lastHere.x, lastHere.y) ? lastHere : this.map.spawn;
     const tree = treeTaken(this.map, this.mapId, serverNow());
-    const spawn = findFreeTile(this.map, want.x, want.y, (x, y) => occupied.has(`${x},${y}`) || tree(x, y), true);
+    const spawn = startSpot(this.map, lastHere, (x, y) => occupied.has(`${x},${y}`) || tree(x, y));
     // 마지막 자리로 돌아왔으면 바라보던 방향도 되살린다 (자동 새로고침 뒤에도 자동 낚시가 이어지게)
     const lp = lastHere;
-    const dir: Dir = lp && lp.x === spawn.x && lp.y === spawn.y && (lp.d === 1 || lp.d === 2 || lp.d === 3) ? lp.d : 0;
+    const dir: Dir = spawn.sit ? this.seatFace(spawn) : lp && lp.x === spawn.x && lp.y === spawn.y && (lp.d === 1 || lp.d === 2 || lp.d === 3) ? lp.d : 0;
     Object.assign(this.me, { x: spawn.x, y: spawn.y, fromX: spawn.x, fromY: spawn.y, dispX: spawn.x, dispY: spawn.y, dir });
+    this.sitAt = spawn.sit ? { x: spawn.x, y: spawn.y } : null; this.sitFrom = null; // 앉아 있던 사람은 앉은 채로 들어간다 (net.join 이 si 를 같이 싣는다)
     this.resetWinter();
 
     this.wallet.fixSlots(); // 모자 칸에 들어가 있던 풍선·머리핀·날개를 제 칸으로 (접속 표시를 올리기 전에)
@@ -315,12 +316,16 @@ export class World implements WorldCtx {
       openPlayerMenu: (uid, x, y) => this.openPlayerMenu(uid, x, y),
       onlineList: () => [{ uid: this.uid, nick: this.profile.nick, where: this.whereOf(this.uid, this.mapId) }, ...[...this.players.values()].map((p) => ({ uid: p.uid, nick: p.st.n, where: this.whereOf(p.uid, playerMapId(p.st)) }))],
       emote: (id) => this.userEmote(id),
+      emoteHold: (id) => this.pinEmote(id),
+      emoteFree: () => this.freeEmote(),
       interact: () => this.input.trigger('interact'),
       openShop: () => this.openShop(),
       toss: () => this.throwToss(),
       sound: () => this.toggleSound(),
       help: () => openHelp(this.hud.mobile),
       tv: () => this.toggleTv(),
+      batCycle: () => void this.cycleBat(),
+      useSettings: () => this.toggleUse(),
       boardHold: (on) => this.board?.hold(on),
       boardPin: () => this.board?.pin(),
       soundOn: soundOn(),
@@ -330,7 +335,8 @@ export class World implements WorldCtx {
     this.wireEvents(canvas);
     applyPrefs(); this.syncStealth(); // 화면 설정 (밝기·채팅창·몰컴 모드. prefs.ts)
     this.board = new ContestBoard({ contest: this.contest, uid: this.uid, mobile: this.hud.mobile, toast: (t, bad) => this.toast(t, bad) });
-    this.usePanel = new UsePanel({ wallet: this.wallet });
+    this.usePanel = new UsePanel({ wallet: this.wallet, mobile: this.hud.mobile });
+    this.wallet.listen(() => this.hud.setBatBtn(this.wallet.batBtn())); // 폰의 빠따 버튼: 빠따·미끼가 있을 때만 보인다
     this.wallet.listen(() => this.syncTv()); // 마와폰을 샀다
     this.mafia.listen(() => this.syncTv());  // 마피아 게임이 시작됐다 (참가 중에는 못 본다)
     // 거래소 시세 창 (2026-11-30): 마와폰이 있고 켜 두었으면 뜬다. 마피아 게임에 낀 동안에는 유튜브 화면처럼 숨긴다
@@ -347,6 +353,7 @@ export class World implements WorldCtx {
     this.christmas = new ChristmasMgr({ uid: this.uid, nick: () => this.profile.nick, toast: (m, e) => this.toast(m, e), openPanel: openChristmasPanel, setInput: (on) => { this.input.enabled = on; } });
     this.christmas.enterMap(this.mapId, this.map); void this.christmas.start();
     this.campfire = new CampfireMgr(this); this.campfire.watch(this.mapId);
+    if (this.sitAt && !this.net.holdsTile) { this.standUp(); void this.teleportTo(spawn.x, spawn.y); } // 들어오는 사이에 누가 그 의자에 앉았다: 의자 옆의 빈 칸으로
     this.snowmen = new SnowmenMgr(this.uid); this.snowmen.onChange = () => this.syncSnowmen(); this.snowmen.watch(this.mapId);
     this.loadGuestPets();
     startWakeLock();
@@ -458,10 +465,12 @@ export class World implements WorldCtx {
       if (a === 'interact') { this.interact(); return; }
       if (a === 'toss') { this.throwToss(); return; }
       if (a === 'tv') { this.toggleTv(); return; }
+      if (a === 'bat') { void this.cycleBat(); return; }
       if (typeof a === 'object' && 'board' in a) { this.tabKey(a.board); return; }
       if (a === 'help') { toggleHelp(this.hud.mobile); return; }
       if (typeof a === 'object' && 'chatPrefix' in a) { this.hud.focusChat(a.chatPrefix); return; }
-      if (typeof a === 'object' && 'emote' in a) this.userEmote(a.emote);
+      if (typeof a === 'object' && 'emoteUp' in a) { if (this.keyEmote && (!a.emoteUp || a.emoteUp === this.keyEmote)) this.freeEmote(); return; }
+      if (typeof a === 'object' && 'emote' in a) { if (a.emote <= 9) this.emoteKey(a.emote); else this.userEmote(a.emote); }
     };
     canvas.addEventListener('contextmenu', (e) => { e.preventDefault(); this.onContext(e.clientX, e.clientY); });
     // 모바일: 다른 캐릭터를 짧게 톡 치면 그 사람 메뉴 (길게 누르면 브라우저가 contextmenu 를 보내 위와 같이 처리)
@@ -542,7 +551,7 @@ export class World implements WorldCtx {
     this.engine.setViewCap(this.mafia.inPlay() ? MAFIA_VIEW : null); // 마피아 게임 중의 살아 있는 참가자: 보이는 범위에 한도 (브라우저 배율을 줄여 맵 전체를 보지 못하게. 2026-11-28 건의)
     if (this.winter.active && now - this.lastSnowSync > 5000) { this.lastSnowSync = now; this.syncSnowmen(); }
     if (now - this.lastMafiaHud > 250) { this.lastMafiaHud = now; this.mafiaHud.update(); }
-    if (now - this.lastUiSync > 1000) { this.lastUiSync = now; this.board?.tick(); if (this.usePanel?.shown && this.contest.active()) this.usePanel.close(); this.hud.setScoreBtn(!!this.contest.active()); } // 🏁 버튼은 대회 중에만 보인다
+    if (now - this.lastUiSync > 1000) { this.lastUiSync = now; this.board?.tick(); if (!this.hud.mobile && this.usePanel?.shown && this.contest.active()) this.usePanel.close(); this.hud.setScoreBtn(!!this.contest.active()); } // 🏁 버튼은 대회 중에만 보인다
     if (now - this.lastCoinTick > 1000) { this.lastCoinTick = now; const t = this.coinText(); if (t !== this.lastCoinText) { this.lastCoinText = t; this.hud.setCoins(t); } }
     for (const rp of this.players.values()) {
       if (rp.moveStart) {
@@ -613,11 +622,11 @@ export class World implements WorldCtx {
     const watching = this.mafia.playing && this.mafia.isParticipant(this.uid); // 게임 중인 참가자의 화면 (살았든 유령이든)
     const loose = isHomeMapId(this.mapId); // 집 안: 데리고 온 펫은 풀려나 돌아다닌다 (roamers). 따라다니지도 타지도 않는다
     const mySeat = this.sitAt;
-    const myDance = this.danceOf(me.emoteId, me.poseAt, now);
+    const myDance = this.danceOf(me.emoteId, me.poseAt, now, this.emoteHeld);
     const list: Entity[] = [{
       // 이름표: 닉네임과 그 앞뒤의 표시를 따로 넘긴다 (이름표 효과는 닉네임에만 입힌다. render.ts drawLabel 의 side)
       uid: this.uid, nickPre: this.mafiaMark(this.uid, iGhost) + this.nickMarks(this.uid), nick: this.profile.nick, nickPost: (this.mafia.game?.st === 'end' && this.mafia.knowsMafia(this.uid) ? ' 🔪' : '') + (this.home.sleeping ? ' 😴' : '') + (this.home.shield > 0 ? ` 🐟${this.home.shield}` : '') + (this.guardBroken() ? ' 💥' : ''), avatar: this.profile.avatar, x: me.dispX, y: me.dispY, dir: mySeat ? this.seatFace(mySeat) : me.dir, moving: me.moving, sit: !!mySeat && !me.moving,
-      moveT: me.moving ? Math.min(1, (now - me.moveStart) / me.moveDur) : 0, pose: myDance ? 'dance' : me.pose, poseAt: myDance ? now : me.poseAt, emoteId: myDance ? 0 : me.emoteId, dance: myDance || undefined, bubble: me.bubble,
+      moveT: me.moving ? Math.min(1, (now - me.moveStart) / me.moveDur) : 0, pose: myDance ? 'dance' : me.pose, poseAt: myDance ? now : me.poseAt, emoteId: myDance ? 0 : me.emoteId, hold: this.emoteHeld || undefined, dance: myDance || undefined, bubble: me.bubble,
       isMe: true, pushAt: me.pushAt, pushDir: me.pushDir, hitAt: me.hitAt, blockAt: me.blockAt,
       fishing: this.fishing.view(), hat: this.profile.eq?.h || null, pin: this.wearing('hp'), wing: this.wearing('wg'), hand: this.wearing('bl'), nameColor: this.profile.eq?.nc || null, fx: this.myFx(now), title: this.profile.eq?.tt && this.profile.own?.[this.profile.eq.tt] ? this.profile.eq.tt : null, titleText: this.profile.eq?.tt === CUSTOM_TITLE_ID ? this.wallet.titleName() || null : null, bubbleSkin: this.profile.eq?.bb && this.profile.own?.[this.profile.eq.bb] ? this.profile.eq.bb : null,
       pet: this.pets.view(this.uid, loose ? null : this.myPet(), { x: me.x, y: me.y, fromX: me.fromX, fromY: me.fromY, moveStart: me.moveStart, moveDur: me.moveDur, moving: me.moving, dir: me.dir }, now, this.petRide.xp()),
@@ -632,10 +641,11 @@ export class World implements WorldCtx {
       if (ghost && !iGhost) continue;
       const onSeat = !!rp.st.si && this.isSeat(rp.toX, rp.toY); // 새 방식: 가구 칸에 실제로 올라가 있다
       const seat = !rp.st.si ? null : onSeat ? { x: rp.toX, y: rp.toY } : this.seatOf(rp.toX, rp.toY, rp.st.d ?? 0); // 앉아 있는 사람: 바라보는 쪽 옆 칸의 가구 위에 그린다
-      const dance = this.danceOf(rp.emoteId, rp.poseAt, now);
+      const hold = !!rp.st.e?.h && rp.st.e.t === rp.emoteId; // 이어지고 있는 이모트
+      const dance = this.danceOf(rp.emoteId, rp.poseAt, now, hold);
       list.push({
         uid: rp.uid, nickPre: this.mafiaMark(rp.uid, ghost) + this.nickMarks(rp.uid), nick: rp.st.n, nickPost: (this.mafia.knowsMafia(rp.uid) ? ' 🔪' : '') + (rp.st.z ? ' 💤' : '') + (rp.st.hz ? ' 😴' : '') + (rp.st.sd ? ` 🐟${rp.st.sd}` : '') + (guardBrokenOf(rp.st, sNow) || snowActive(rp.st.sn, sNow) ? ' 💥' : ''), avatar: rp.st.a, x: seat && !onSeat ? seat.x : rp.x, y: seat && !onSeat ? seat.y : rp.y, dir: seat ? this.seatFace(seat) : rp.st.d ?? 0, sit: !!seat && !(onSeat && rp.moveStart > 0), moving: rp.moveStart > 0, moveT: rp.moveStart ? Math.min(1, (now - rp.moveStart) / rp.moveDur) : 0,
-        pose: dance ? 'dance' : rp.pose, poseAt: dance ? now : rp.poseAt, emoteId: dance ? 0 : rp.emoteId, dance: dance || undefined, bubble: rp.bubble, isMe: false,
+        pose: dance ? 'dance' : rp.pose, poseAt: dance ? now : rp.poseAt, emoteId: dance ? 0 : rp.emoteId, hold: hold || undefined, dance: dance || undefined, bubble: rp.bubble, isMe: false,
         pushAt: rp.pushAt, pushDir: rp.pushDir, hitAt: rp.hitAt, blockAt: rp.blockAt,
         fishing: rp.st.f && bobberNear(rp.toX, rp.toY, rp.st.f.x, rp.st.f.y) ? { x: rp.st.f.x, y: rp.st.f.y, bite: false, since: rp.fishAt, auto: !!rp.st.f.a, rod: rp.st.f.r || 0, stars: rp.st.f.s || 0, aw: rp.st.f.w || 0 } : null,
         hat: rp.st.h || null, pin: rp.st.hp || null, wing: rp.st.wg || null, hand: rp.st.bl || null, nameColor: rp.st.nc || null, fx: rp.st.fx || null, title: rp.st.tt || null, titleText: rp.st.tt === CUSTOM_TITLE_ID ? this.titleTextOf(rp.st.ttn) : null, bubbleSkin: rp.st.bb || null,
@@ -716,6 +726,7 @@ export class World implements WorldCtx {
   startStep(nx: number, ny: number, pushedDir?: Dir, opts?: { dur?: number; onDone?: (ok: boolean) => void }): void {
     const me = this.me;
     const ox = me.x, oy = me.y;
+    this.freeEmote(); // 움직이면 고정해 둔 이모트가 풀린다
     if (pushedDir !== undefined || opts) this.winter.resetSlide(); // 밀림·끌림·갈고리 같은 바깥 걸음은 관성을 끊는다 (방향키 걸음만 tick 이 다시 건다)
     me.fromX = me.x; me.fromY = me.y; me.x = nx; me.y = ny; me.moveStart = performance.now(); me.moving = true;
     // Shift 를 누른 채 이동하면 2배 속도. 펫이 있으면 레벨마다 걷기가 빨라진다 (Lv10 25%. 2026-11-10). 밀려난 경우는 보통 속도. 갈고리처럼 여러 칸이면 dur 로 받는다
@@ -815,7 +826,8 @@ export class World implements WorldCtx {
     if (me.pushMore && !me.moving) {
       const pm = me.pushMore; me.pushMore = null;
       const nx = me.x + pm.dx, ny = me.y + pm.dy;
-      if (this.canStep(nx, ny, true)) { me.pushAt = performance.now(); me.pushDir = pm.dir; this.startStep(nx, ny, pm.dir); }
+      if (this.canSeat(nx, ny)) { me.pushAt = performance.now(); me.pushDir = pm.dir; this.seatBy(nx, ny, pm.dir, STEP_MS); } // 그 칸이 빈 의자면 앉는다
+      else if (this.canStep(nx, ny, true)) { me.pushAt = performance.now(); me.pushDir = pm.dir; this.startStep(nx, ny, pm.dir); }
     }
   }
   // ---- 카지노: 들어오면 빈 자리에 앉혀 고정한다 (2026-11-12, 사용자 요청) ----
@@ -869,6 +881,7 @@ export class World implements WorldCtx {
   async teleportTo(x: number, y: number): Promise<void> {
     const me = this.me;
     if (this.switching) return; // 맵을 옮기는 중: 옛 맵 좌표로 걸음을 보내지 않는다
+    this.freeEmote();
     this.winter.resetSlide();
     const tried = new Set<string>();
     const tree = treeTaken(this.map, this.mapId, serverNow());
@@ -878,6 +891,7 @@ export class World implements WorldCtx {
       const ox = me.x, oy = me.y;
       if (await this.net.step(t.x, t.y, me.dir, ox, oy)) {
         me.x = t.x; me.y = t.y; me.fromX = t.x; me.fromY = t.y; me.dispX = t.x; me.dispY = t.y; me.moving = false;
+        this.checkSeat(); // 앉은 채로 옮겨졌으면 바로 일어난 것으로 (화면 갱신이 멈춘 뒤쪽 탭에서도)
         return;
       }
     }
@@ -1048,8 +1062,8 @@ export class World implements WorldCtx {
     return this.mapId === CLUB_MAP_ID ? { ...CLUB_FLOOR, bpm: CLUB_BPM, dancers: this.clubPets } : null;
   }
   // 클럽에서 이모트 1~9 를 쓰면 CLUB_DANCE_MS 동안 그 번호의 춤을 춘다 (그 밖의 맵에서는 0 = 평소 이모트)
-  private danceOf(emoteId: number, poseAt: number, now: number): number {
-    return this.mapId === CLUB_MAP_ID && emoteId >= 1 && emoteId <= 9 && now - poseAt < CLUB_DANCE_MS ? emoteId : 0;
+  private danceOf(emoteId: number, poseAt: number, now: number, hold: boolean): number {
+    return this.mapId === CLUB_MAP_ID && emoteId >= 1 && emoteId <= 9 && (hold || now - poseAt < CLUB_DANCE_MS) ? emoteId : 0;
   }
   // ---- 앉기 (2026-11-18, 사용자 요청): 벤치·의자·소파를 보고 F. 보이는 모습만 그 가구 위로 옮긴다: 실제 자리는 그대로라 밀치기·끌기는 평소처럼 통하고, 움직이거나 돌아서면 일어난다 ----
   // ---- 이펙트 미리보기 (2026-11-19, 건의 반영): 사기 전에 내 캐릭터에 잠깐 입혀 본다. 이 화면에만 그린다 (서버로 가는 것은 없어 남에게는 안 보인다) ----
@@ -1068,7 +1082,7 @@ export class World implements WorldCtx {
   // 앉은 사람이 서 있던 칸을 남들이 지나갈 수 없었다. sitAt: 내가 앉은 가구 칸, sitFrom: 앉기 전에 서 있던 칸 (일어날 때 먼저 그리로 돌아간다)
   private sitAt: { x: number; y: number } | null = null;
   private sitFrom: { x: number; y: number } | null = null;
-  private isSeat(x: number, y: number): boolean { const o = objectAt(this.map, x, y); return o === O.BENCH || o === O.CHAIR || o === O.SOFA; }
+  private isSeat(x: number, y: number): boolean { return isSeatAt(this.map, x, y); }
   // 앉은 자리를 떠났거나(걸어 나감·밀려남·걸음 거부) 그 가구가 없어졌으면 앉은 상태를 푼다
   private checkSeat(): void { const s = this.sitAt; if (s && (this.me.x !== s.x || this.me.y !== s.y || !this.isSeat(s.x, s.y))) this.standUp(); }
   // 앉은 사람이 보는 쪽 = 그 가구가 보는 쪽 (집 안에서 돌려 놓은 의자·소파·벤치. 그 밖에는 앞)
@@ -1091,13 +1105,28 @@ export class World implements WorldCtx {
   private sit(): void {
     const s = this.seatAhead();
     if (!s) return;
+    this.seatBy(s.x, s.y, undefined, SIT_STEP_MS);
+    sfx('door', { vol: 0.5 });
+  }
+  // 밀치기·끌기로 앉힐 수 있는 자리인가 (2026-12-22, v104, 저장소 주인 요청: 의자에 붙어 선 사람을 밀거나 당겨서 앉힌다): 빈 벤치·의자·소파.
+  // 카지노 방 안의 의자는 뺀다 (밀려서는 방에 들어가지 않는다: canStep 과 같다)
+  canSeat(x: number, y: number): boolean {
     const me = this.me;
+    return !me.locked && !me.roomId && !this.switching && this.isSeat(x, y) && !this.occupied(x, y) && !this.campfire.burningAt(x, y) && !roomAt(this.map, x, y);
+  }
+  // 의자 (x, y) 로 옮겨 앉는다. pushedDir: 밀리거나 끌려서 앉는 것이면 그 방향 (F 로 앉으면 undefined)
+  seatBy(x: number, y: number, pushedDir: Dir | undefined, dur: number): void {
+    const me = this.me, s = { x, y }, was = this.sitAt, face = me.dir;
     this.fishing.cancel(); this.mine.cancel();
     this.sitAt = s; this.sitFrom = { x: me.x, y: me.y };
     me.dir = this.seatFace(s); // 가구가 보는 쪽을 본다 (걸음에 실려 간다)
-    // 가구 칸은 걸어서는 못 들어가는 칸이라 canStep 을 거치지 않고 바로 옮긴다. 누가 먼저 앉았으면 걸음이 거부돼 제자리로 돌아온다 (checkSeat 이 푼다)
-    this.startStep(s.x, s.y, undefined, { dur: SIT_STEP_MS, onDone: (ok) => { if (ok && this.sitAt === s) this.net.setSit(true); } });
-    sfx('door', { vol: 0.5 });
+    // 가구 칸은 걸어서는 못 들어가는 칸이라 canStep 을 거치지 않고 바로 옮긴다. 누가 먼저 앉았으면 걸음이 거부돼 제자리로 돌아온다 (의자에서 의자로 밀리던 중이었으면 앉아 있던 그대로)
+    this.startStep(x, y, pushedDir, { dur, onDone: (ok) => {
+      if (this.sitAt !== s) return;
+      if (ok) { this.net.setSit(true); void this.net.savePos(); return; } // 앉은 자리는 바로 저장한다 (걸을 때의 저장은 15초에 한 번이라, 앉자마자 새로고침하면 의자 앞에서 시작했다)
+      me.dir = face; this.net.setDir(face);
+      if (was) { this.sitAt = was; this.sitFrom = null; } else this.standUp();
+    } });
   }
   // 앉은 상태를 푼다 (자리는 건드리지 않는다: 이미 자리를 떠났거나 가구가 없어진 뒤에 부른다)
   private standUp(): void { if (!this.sitAt) return; this.sitAt = null; this.sitFrom = null; this.net.setSit(false); }
@@ -1240,18 +1269,30 @@ export class World implements WorldCtx {
   snowing(): boolean { return this.raining() && snowSeason(serverNow()); } // 눈 오는 철의 비는 눈이다 (눈 한정 채집, 2026-11-23)
   // 눈이 오는 철(11/15~1/31)에는 어느 맵에서나 비를 눈으로 그린다 (겨울 낚시터는 언제나 눈)
   private snowy(): boolean { return this.mapId === WINTER_MAP_ID || snowSeason(serverNow()); }
-  private rainView(): { level: number; snow: boolean } | null { const level = this.dayOff ? 0 : this.rainHere(); return level > 0 ? { level, snow: this.snowy() } : null; }
+  // 집의 앞마당도 바깥이라 눈·비가 온다 (2026-12-22, v104, 저장소 주인 제보). 방 안에는 안 온다: 그리는 범위(yard)를 앞마당으로 좁힌다.
+  // 모습만이다: 눈·비 한정 곤충은 전처럼 앞마당에 안 나온다 (raining·snowing 은 rainHere 를 본다)
+  private rainView(): { level: number; snow: boolean; yard?: { x: number; y: number; w: number; h: number } } | null {
+    const top = isHomeMapId(this.mapId) ? homeYardTop(this.map) : null;
+    const level = this.dayOff ? 0 : top !== null ? weatherLevel(serverNow()) : this.rainHere();
+    if (level <= 0) return null;
+    return { level, snow: this.snowy(), ...(top !== null ? { yard: { x: 0, y: top, w: this.map.w, h: this.map.h - top } } : {}) };
+  }
+  // 집에서 들리는 빗소리: 앞마당은 바깥과 같고 방 안은 절반 크기
+  private homeRainSound(): number {
+    const top = isHomeMapId(this.mapId) ? homeYardTop(this.map) : null;
+    return top === null ? 0 : weatherLevel(serverNow()) * (this.me.y >= top ? 1 : 0.5);
+  }
   private treeTint: TreeLook = null; // 지금 나무의 빛깔 (단풍·벚꽃. 1초에 한 번 본다)
   private xmasOn = false;            // 크리스마스 철의 바깥 맵인가 (소나무 전구와 별. 겨울 낚시터 포함. 1초에 한 번 본다)
-  private snowCover = false;         // 크리스마스 이틀의 바깥 맵인가: 풀밭·꽃밭을 눈밭으로 그린다 (겨울 낚시터는 원래 눈밭이라 뺀다. 1초에 한 번 본다)
+  private snowCover = false;         // 크리스마스 이틀의 바깥 맵(집 앞마당 포함)인가: 풀밭·꽃밭을 눈밭으로 그린다 (겨울 낚시터는 원래 눈밭이라 뺀다. 1초에 한 번 본다)
   private wasRaining: boolean | null = null;
   // 1초에 한 번: 빗소리를 맞추고, 비가 시작하고 그칠 때 한 줄 알린다 (처음 들어왔을 때는 알리지 않는다)
   private weatherTick(): void {
     const level = this.rainHere(), winterMap = this.mapId === WINTER_MAP_ID, snow = this.snowy();
-    setRain(snow ? 0 : level); // 눈은 소리 없이 내린다
+    setRain(snow ? 0 : Math.max(level, this.homeRainSound())); // 눈은 소리 없이 내린다
     this.treeTint = this.outdoors() && !winterMap ? treeLook(serverNow()) : null;
     this.xmasOn = this.outdoors() && xmasSeason(serverNow());
-    this.snowCover = this.outdoors() && !winterMap && xmasEvent(serverNow());
+    this.snowCover = (this.outdoors() || isHomeMapId(this.mapId)) && !winterMap && xmasEvent(serverNow()); // 집은 앞마당의 풀밭만 눈밭이 된다 (방 바닥재에는 풀밭이 없다)
     const now = weatherLevel(serverNow()) > 0;
     if (this.wasRaining !== null && now !== this.wasRaining && this.outdoors() && !winterMap) {
       if (snow) this.toast(now ? '❄ 눈이 내리기 시작합니다. 눈 오는 동안에만 낚이는 물고기가 있어요.' : '🌤 눈이 그쳤습니다.');
@@ -1488,6 +1529,7 @@ export class World implements WorldCtx {
     this.derbyCaptionShown = ''; this.derbyPrevMs = 0; this.derbyFresh = true; // 경마 쇼 자막·소리 기준 초기화 (맵을 옮기면 처음부터. 지나간 단계는 반복하지 않는다)
     if (id === CLUB_MAP_ID) window.setTimeout(() => { if (!this.stopped && this.mapId === CLUB_MAP_ID) this.note('💃 클럽에서는 이모트(1~9)가 전부 춤이 돼요!'); }, 1500);
     Object.assign(me, { x, y, fromX: x, fromY: y, dispX: x, dispY: y, moving: false, pushMore: null, bubble: null, pose: 'none', emoteId: 0 });
+    clearTimeout(this.holdTimer); this.keyEmote = 0; this.markHeld(false); // 고정해 둔 이모트: 서버의 이모트 칸은 맵을 옮기는 쓰기가 비웠다
     this.waterHoldUntil = 0;
     this.resetWinter(); // 눈덩이·눈사람·관성은 맵을 나가면 사라지고 들어올 때 새로 놓인다
     this.fishing.cancel(); // 맵을 읽는 사이 자동 낚시가 옛 맵 물에 다시 던졌을 수 있다
@@ -1745,7 +1787,7 @@ export class World implements WorldCtx {
   private async kickDash(plan: KickPlan, dx: number, dy: number): Promise<void> {
     const me = this.me;
     me.pose = poseForEmote(KICK_EMOTE); me.poseAt = performance.now(); me.emoteId = KICK_EMOTE;
-    this.net.emote(KICK_EMOTE);
+    this.markHeld(false); this.net.emote(KICK_EMOTE);
     sfx('push');
     const travel = Math.min(plan.travel, planKick(me.x, me.y, dx, dy, this.kickProbe).travel); // 그 사이 길이 막혔으면 거기까지만
     if (travel) { const [tx, ty] = plan.path[travel - 1]; await new Promise<boolean>((done) => this.startStep(tx, ty, undefined, { dur: HOOK_SLIDE_MS * travel, onDone: done })); }
@@ -1803,7 +1845,35 @@ export class World implements WorldCtx {
       await this.kickDash(plan, dx, dy);
     } finally { this.kicking = false; }
   }
-  doEmote(id: number): void {
+  // ---- 이모트 고정 (2026-12-22, v104, 저장소 주인 요청) ----
+  // PC: 숫자 키를 누르고 있는 동안 이어지고 떼면 끝난다. 폰: 이모트 버튼을 아래로 끌었다 떼면 고정되고, 그 버튼을 톡 치면 풀린다.
+  // 움직이거나(걷기·밀림·앉기) 다른 동작을 하면 저절로 풀린다. 서버에는 이모트 칸의 표시 하나(players/{uid}/e/h)를 켜고 끄는 쓰기만 간다
+  private emoteHeld = false;
+  private keyEmote = 0;  // 누르고 있는 숫자 키의 이모트 (PC. 없으면 0)
+  private holdTimer = 0;
+  heldEmote(): number { return this.emoteHeld ? this.me.emoteId : 0; }
+  private markHeld(on: boolean): void { this.emoteHeld = on; this.hud?.setEmoteHeld(on); } // 이 화면의 상태만
+  private freeEmote(): boolean {
+    clearTimeout(this.holdTimer); this.keyEmote = 0;
+    if (!this.emoteHeld) return false;
+    this.markHeld(false); this.net.holdEmote(false);
+    return true;
+  }
+  private emoteKey(id: number): void {
+    this.userEmote(id);
+    clearTimeout(this.holdTimer); this.keyEmote = id;
+    this.holdTimer = window.setTimeout(() => {
+      if (this.stopped || this.keyEmote !== id || this.me.emoteId !== id || this.me.moving) return;
+      this.markHeld(true); this.net.holdEmote(true);
+    }, EMOTE_HOLD_MS);
+  }
+  private pinEmote(id: number): void {
+    if (this.me.moving || this.switching) { this.doEmote(id); return; } // 걷는 중: 한 번만
+    this.doEmote(id, true);
+    this.note('📌 이모트를 고정했어요. 이모트 버튼을 누르거나 움직이면 풀려요.');
+  }
+  // hold: 이어지는 이모트로 보낸다 (폰의 고정)
+  doEmote(id: number, hold = false): void {
     if (this.switching) return; // 맵을 옮기는 중에는 밀치기·끌기·이모트를 보내지 않는다
     const me = this.me;
     const now = performance.now();
@@ -1842,7 +1912,7 @@ export class World implements WorldCtx {
     }
     if (id === 14 && !this.pull(now)) return;
     me.pose = poseForEmote(id); me.poseAt = now; me.emoteId = id;
-    this.net.emote(id);
+    this.markHeld(hold); this.net.emote(id, hold);
     if (id === 10 && !this.profile.own?.wave) sfx('push'); else if (id === 14) sfx('pull'); // 장풍·갈고리·말랑이 소리는 날아가는 그림(toss.ts)이 낸다
   }
   // 빠따를 쓴 결과를 한 줄로 알린다 (2026-11-20 고침). 전에는 보내자마자 "방어를 깼다"고 알렸다: 쓰기가 거부됐거나 상대 화면이 멈춰 있어 아무 일이 없었어도 그렇게 떴다.
@@ -1866,7 +1936,8 @@ export class World implements WorldCtx {
     });
   }
   // 끌기(R): 바로 앞사람을 내가 서 있던 칸으로 당기고 나는 한 칸 물러난다(뒤가 막혔으면 옆으로). 구석에 박힌 사람을 꺼내는 용도.
-  // 앞에 아무도 없고 갈고리(상점 장비)가 있으면 앞 4칸 × 옆 4칸 안의 한 명을 무작위로 내 앞 칸까지 끌어온다.
+  // 앞 칸이 빈 의자이고 그 의자에 붙어 선 사람이 있으면 그 사람을 의자로 끌어 앉힌다 (나는 물러서지 않는다. 2026-12-22).
+  // 앞에 아무도 없고 갈고리(상점 장비)가 있으면 앞 4칸 × 옆 4칸 안의 한 명을 무작위로 내 앞 칸까지 끌어온다 (그 칸이 빈 의자면 앉는다).
   // 밀치기와 쿨타임을 같이 쓰고, 철벽 갑옷을 입은 사람은 못 끈다. 끌려온 사람은 잠깐 스턴 (받는 쪽 net.ts 가 처리)
   private pull(now: number): boolean {
     const me = this.me;
@@ -1892,9 +1963,19 @@ export class World implements WorldCtx {
       this.startStep(spot[0], spot[1], undefined, { onDone: (ok) => { if (ok) this.batReport(this.net.pull(uid, ox, oy, false, bat), [{ rp: front, kind: bat }]); } });
       return true;
     }
+    const fx = me.x + dx, fy = me.y + dy, chair = this.canSeat(fx, fy);
+    // 의자에 붙어 선 사람: 이미 다른 의자에 앉아 있는 사람은 옮기지 않는다
+    const beside = chair ? seatPullTiles(fx, fy, dx, dy).map(([x, y]) => this.playerAt(x, y)).filter((rp): rp is RemotePlayer => !!rp && !rp.st.si && !this.untouchable(rp.st)) : [];
+    if (beside.length) {
+      const rp = beside.find((p) => this.wallet.nextBat() > 0 || !guardedOf(p.st, 'push', serverNow()));
+      if (!rp) { for (const p of beside) p.blockAt = now; this.toast('🛡 방어 중이라 끌리지 않습니다. (상점의 빠따로 깰 수 있어요)', true); return false; }
+      const bat = guardedOf(rp.st, 'push', serverNow()) ? this.wallet.nextBat() : 0;
+      me.lastPushAt = now;
+      this.batReport(this.net.pull(rp.uid, fx, fy, false, bat), [{ rp, kind: bat }]);
+      return true;
+    }
     if (!this.profile.own?.hook) { this.toast('앞에 끌 사람이 없습니다. 상대를 바라보고 붙어서 사용하세요. (갈고리가 있으면 앞 4칸 안에서 끌어옵니다)', true); return false; }
-    const fx = me.x + dx, fy = me.y + dy;
-    if (!this.canStep(fx, fy) || roomAt(this.map, fx, fy) !== myRoom) { this.toast('앞 칸이 막혀 있어 끌어올 수 없습니다.', true); return false; }
+    if ((!chair && !this.canStep(fx, fy)) || roomAt(this.map, fx, fy) !== myRoom) { this.toast('앞 칸이 막혀 있어 끌어올 수 없습니다.', true); return false; }
     const all: RemotePlayer[] = [];
     for (const [x, y] of frontTiles(me.x, me.y, dx, dy)) { const rp = this.playerAt(x, y); if (rp && !this.untouchable(rp.st) && !all.includes(rp)) all.push(rp); }
     if (!all.length) { this.toast('앞 4칸 안에 끌어올 사람이 없습니다. 상대 쪽을 바라보고 쓰세요.', true); return false; }
@@ -1969,8 +2050,21 @@ export class World implements WorldCtx {
   private tabKey(on: boolean): void {
     if (this.contest.active()) { this.usePanel?.close(); this.board?.hold(on); return; }
     if (!on) { this.board?.hold(false); return; }
-    if (!this.usePanel || (!this.usePanel.shown && modalOpen())) return;
-    this.usePanel.toggle();
+    this.toggleUse();
+  }
+  // 사용 설정 판 켜고 끄기 (PC 는 TAB, 폰은 빠따 버튼을 길게). 다른 창이 떠 있으면 새로 열지 않는다
+  private toggleUse(): void { if (this.usePanel && (this.usePanel.shown || !modalOpen())) this.usePanel.toggle(); }
+  // 쓸 빠따 바꾸기 (2026-12-22, v104): 폰의 빠따 버튼을 짧게 · PC 의 B 키. 빠따 → 어둠의 빠따 → 안 쓰기 (다 떨어진 종류는 건너뛴다)
+  private batBusy = false;
+  private async cycleBat(): Promise<void> {
+    const w = this.wallet;
+    if (!w.bats && !w.darks) { if (this.hud.mobile) this.toggleUse(); else this.note('🏏 가진 빠따가 없어요. 상점의 용품 탭에서 살 수 있어요.'); return; } // 폰에서 미끼만 가진 사람: 그 버튼은 사용 설정 판을 연다
+    if (this.batBusy) return; // 지갑 쓰기가 가는 중
+    this.batBusy = true;
+    try {
+      const m = await w.cycleBat();
+      if (m) this.note(batModeText(m, m === 'dark' ? w.darks : w.bats)); else this.toast('빠따를 바꾸지 못했어요. 잠시 뒤에 다시 해 주세요.', true);
+    } finally { this.batBusy = false; }
   }
 
   openMyMenu(x: number, y: number): void {

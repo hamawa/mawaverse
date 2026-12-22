@@ -97,10 +97,11 @@ export class Net {
   // 지금 칸의 occ 가 내 것인가. 입장·재등록 때 자리를 못 잡았으면(남이 먼저) false: 그 칸을 지우려 하면 규칙이 쓰기를 통째로 거부한다
   private ownsOcc = false;
   get stepping(): boolean { return this.pendingSteps > 0 || this.changing; }
+  get holdsTile(): boolean { return this.ownsOcc; } // 지금 서 있는 칸이 서버에서도 내 자리인가 (입장할 때 남이 먼저 잡았으면 false)
 
   private currentState(): PlayerState {
     const w = this.w;
-    return { n: w.profile.nick, a: w.profile.avatar, x: w.me.x, y: w.me.y, d: w.me.dir, s: w.sessionId, e: null, r: w.me.roomId, j: serverNow(), ...cosmetics(w.profile, (id) => w.wallet.petXp(id)), ...(w.wallet.shownStars > 0 ? { rs: w.wallet.shownStars } : {}), z: this.afk ? true : null, v: CLIENT_VERSION, ...this.mapField(), ...this.guardField(), ...this.snowField(), ...this.duelField(), ...this.cardField(), ...w.homeMarks(), ...(w.sitting() ? { si: true } : {}) };
+    return { n: w.profile.nick, a: w.profile.avatar, x: w.me.x, y: w.me.y, d: w.me.dir, s: w.sessionId, e: w.heldEmote() ? { t: w.heldEmote(), at: serverNow(), h: 1 } : null, r: w.me.roomId, j: serverNow(), ...cosmetics(w.profile, (id) => w.wallet.petXp(id)), ...(w.wallet.shownStars > 0 ? { rs: w.wallet.shownStars } : {}), z: this.afk ? true : null, v: CLIENT_VERSION, ...this.mapField(), ...this.guardField(), ...this.snowField(), ...this.duelField(), ...this.cardField(), ...w.homeMarks(), ...(w.sitting() ? { si: true } : {}) };
   }
 
   // 월드 입장: 현재 접속자 스냅샷을 읽고 빈 타일을 잡은 뒤 presence 등록
@@ -109,6 +110,7 @@ export class Net {
     if (!this.snowAt) this.snowAt = w.profile.snowBrokenAt || 0; // 입장 직전에 읽은 프로필의 저장 시각 (구독이 아직 안 왔어도 규칙이 요구하는 sn 을 싣는다)
     const st: PlayerState = {
       n: w.profile.nick, a: w.profile.avatar, x: spawnX, y: spawnY, d: dir, s: w.sessionId, e: null, r: null, j: serverNow(), ...cosmetics(w.profile, (id) => w.wallet.petXp(id)), v: CLIENT_VERSION, ...this.mapField(), ...this.guardField(), ...this.snowField(), ...this.duelField(), ...this.cardField(),
+      ...(w.sitting() ? { si: true } : {}), // 앉아 있던 사람은 앉은 채로 들어온다 (world.start 가 마지막 자리의 의자에 앉혀 둔다)
     };
     await onDisconnect(this.playerRef()).remove();
     // 자리(occ)와 presence 를 한 번에 올린다. 자리는 규칙이 지킨다(비었거나, 내 것이거나, 적힌 사람이 거기 없을 때만). 방금 누가 그 자리를 잡아 거부되면 자리 없이 들어가고 다음 걸음에서 잡는다
@@ -248,6 +250,7 @@ export class Net {
       const now = performance.now();
       if (!rp) {
         rp = { uid, st, x: st.x, y: st.y, fromX: st.x, fromY: st.y, toX: st.x, toY: st.y, prevX: st.x, prevY: st.y, moveStart: 0, moveDur: STEP_MS, lastMoveAt: 0, fishAt: 0, pose: 'none', poseAt: 0, emoteId: 0, bubble: null, pushAt: -1, pushDir: 0, hitAt: -1e9, blockAt: -1e9 };
+        if (st.e?.h) { rp.pose = poseForEmote(st.e.t); rp.poseAt = now; rp.emoteId = st.e.t; } // 내가 들어오기 전부터 이어지고 있던 이모트
         w.players.set(uid, rp);
       } else {
         const prev = rp.st;
@@ -271,7 +274,7 @@ export class Net {
           rp.lastMoveAt = now;
           rp.toX = st.x; rp.toY = st.y;
         }
-        if (st.e && (!prev.e || st.e.at !== prev.e.at) && serverNow() - st.e.at < 4000) {
+        if (st.e && (!prev.e || st.e.at !== prev.e.at) && (st.e.h || serverNow() - st.e.at < 4000)) { // h: 이어지는 이모트는 오래전에 시작한 것이라도 보인다
           rp.pose = poseForEmote(st.e.t); rp.poseAt = now; rp.emoteId = st.e.t;
           const snd = EMOTE_SFX[st.e.t]; if (snd && w.onMyMap(st)) sfxAt(snd, Math.abs(st.x - w.me.x) + Math.abs(st.y - w.me.y)); // 가까이서 난 남의 동작은 작게 들린다
         }
@@ -363,12 +366,14 @@ export class Net {
       w.settleIfStalled(); // 뒤쪽 탭이라 화면 갱신이 멈춰 있으면 이전 걸음부터 마무리 (안 그러면 moving 이 풀리지 않아 계속 못 민다)
       if (w.me.locked || w.me.moving) return;
       const nx = w.me.x + p.dx, ny = w.me.y + p.dy;
-      if (!w.canStep(nx, ny, true)) return;
+      const seat = w.canSeat(nx, ny); // 밀리는 쪽 옆 칸이 빈 의자면 거기 앉는다 (2026-12-22, v104)
+      if (!seat && !w.canStep(nx, ny, true)) return;
       const pdir: Dir = p.dx === 1 ? 2 : p.dx === -1 ? 1 : p.dy === 1 ? 0 : 3;
       w.me.pushAt = performance.now(); w.me.pushDir = pdir;
-      w.me.pushMore = p.n === 2 ? { dx: p.dx, dy: p.dy, dir: pdir } : null; // 장풍: 도착하면 한 칸 더 (world.afterStep)
-      w.startStep(nx, ny, pdir); sfx('push');
-      w.stunAfter(STEP_MS * (p.n === 2 ? 2 : 1)); // 밀린 사람은 도착 뒤 잠깐 스턴
+      w.me.pushMore = p.n === 2 && !seat ? { dx: p.dx, dy: p.dy, dir: pdir } : null; // 장풍: 도착하면 한 칸 더 (world.afterStep). 의자에 앉았으면 거기서 멈춘다
+      if (seat) w.seatBy(nx, ny, pdir, STEP_MS); else w.startStep(nx, ny, pdir);
+      sfx('push');
+      w.stunAfter(STEP_MS * (w.me.pushMore ? 2 : 1)); // 밀린 사람은 도착 뒤 잠깐 스턴
     }));
     // 끌기 당함: 끄는 사람이 비운 자리(보통 끌기) 또는 끄는 사람의 바로 앞 칸(갈고리)으로 당겨진다
     this.unsubs.push(onValue(ref(db, `players/${w.uid}/pull`), (s) => {
@@ -401,13 +406,15 @@ export class Net {
       if (!open && w.petGuard()) { me.blockAt = performance.now(); sfx('block'); w.toast(`🛡 펫이 ${who} 의 끌기를 막았다.`); return; }
       w.settleIfStalled();
       if (me.locked || me.moving) return;
-      if (!w.canStep(p.x, p.y, true)) return;
+      const seat = w.canSeat(p.x, p.y); // 끌려가는 칸이 빈 의자면 거기 앉는다 (2026-12-22, v104)
+      if (!seat && !w.canStep(p.x, p.y, true)) return;
       const mx = p.x - me.x, my = p.y - me.y;
       const pdir: Dir = Math.abs(mx) >= Math.abs(my) ? (mx > 0 ? 2 : 1) : (my > 0 ? 0 : 3);
       const dist = Math.abs(mx) + Math.abs(my);
       const dur = dist > 1 ? HOOK_SLIDE_MS * dist : STEP_MS;
       me.pushAt = performance.now(); me.pushDir = pdir; me.pushMore = null;
-      w.startStep(p.x, p.y, pdir, { dur }); sfx('pull');
+      if (seat) w.seatBy(p.x, p.y, pdir, dur); else w.startStep(p.x, p.y, pdir, { dur });
+      sfx('pull');
       w.stunAfter(dur);
     }));
     // 관리자가 나를 광장으로 보냈다
@@ -495,8 +502,13 @@ export class Net {
     set(ref(db, `players/${this.w.uid}/d`), dir).catch(() => {});
   }
 
-  emote(id: number): void {
-    set(ref(db, `players/${this.w.uid}/e`), { t: id, at: serverTimestamp() }).catch(() => {});
+  // hold: 뗄 때까지 이어지는 이모트 (2026-12-22)
+  emote(id: number, hold = false): void {
+    set(ref(db, `players/${this.w.uid}/e`), { t: id, at: serverTimestamp(), ...(hold ? { h: 1 } : {}) }).catch(() => {});
+  }
+  // 방금 보낸 이모트를 이어 가기 · 끝내기 (표시 하나만 켜고 끈다: 이어지는 동안 되풀이해 보내는 것이 없다)
+  holdEmote(on: boolean): void {
+    set(ref(db, `players/${this.w.uid}/e/h`), on ? 1 : null).catch(() => {});
     this.stat('emotes');
   }
 

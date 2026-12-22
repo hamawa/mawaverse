@@ -1,12 +1,13 @@
 // 사용 설정 판 (2026-12-22, v103, 저장소 주인 요청): 낚시 대회 중이 아닐 때 TAB 으로 켜고 끈다 (PC. 대회 중의 TAB 은 전처럼 점수판이다).
 // 상점 용품 탭에 있는 "자동으로 쓰기" 체크 셋을 그대로 옮겨 놓은 것이다: 미끼 · 빠따 · 어둠의 빠따 먼저 쓰기.
+// 폰에서는 밀치기 왼쪽의 빠따 버튼을 길게 눌러 켜고 끈다 (2026-12-22, v104. 대회 중에도 된다).
 // 값은 상점의 체크 칸과 같은 곳에 적힌다 (미끼 wallet.bu · 빠따 wallet.bo · 어둠의 빠따 먼저는 이 브라우저). 한쪽에서 바꾸면 다른 쪽도 바뀐다.
 // - 점수판이 뜨던 자리에 뜨는 비치는 작은 판이다. 떠 있어도 게임 입력을 막지 않는다 (걷기·낚시 그대로)
 // - 체크 칸은 input 이 아니라 button 이다: Input 은 input 에 포커스가 있으면 "글을 치는 중"으로 보고 이동 키와 TAB 을 받지 않는다
 import { el } from '../shared/util';
 import type { WalletMgr } from './wallet';
 
-export interface UseHost { wallet: WalletMgr }
+export interface UseHost { wallet: WalletMgr; mobile?: boolean }
 interface UseRow { btn: HTMLButtonElement; cnt: HTMLElement; on: () => boolean; n: () => number }
 // 판에 적는 글 (상점의 체크 칸과 같은 뜻을 짧게)
 export const USE_ROWS = [
@@ -14,6 +15,8 @@ export const USE_ROWS = [
   { id: 'bat', text: '빠따 · 방어에 막히면 자동으로 쓰기' },
   { id: 'dark', text: '어둠의 빠따 · 빠따보다 먼저 쓰기' },
 ] as const;
+
+export const USE_FOOT = { pc: 'TAB 으로 닫기 (대회 중에는 점수판) · B 로 빠따 바꾸기', mobile: '빠따 버튼: 짧게 누르면 바꾸기 · 길게 누르면 이 판' } as const;
 
 export class UsePanel {
   private root: HTMLElement | null = null;
@@ -31,7 +34,7 @@ export class UsePanel {
 
   private open(): void {
     const w = this.h.wallet;
-    const x = el('button', { class: 'btn small', text: '✕', title: '닫기 (TAB)' });
+    const x = el('button', { class: 'btn small', text: '✕', title: this.h.mobile ? '닫기' : '닫기 (TAB)' });
     x.dataset.quiet = '1';
     x.onclick = () => this.close();
     const head = el('div', { class: 'up-head' }, [el('div', { class: 'up-title', text: '⚙ 사용 설정' }), x]);
@@ -55,7 +58,7 @@ export class UsePanel {
       this.rows.push({ btn, cnt, on: s.on, n: s.n });
       body.append(btn);
     }
-    const foot = el('div', { class: 'up-foot', text: 'TAB 으로 닫기 · 낚시 대회 중에는 TAB 이 점수판이에요' });
+    const foot = el('div', { class: 'up-foot', text: this.h.mobile ? USE_FOOT.mobile : USE_FOOT.pc });
     this.root = el('div', { id: 'use-panel' }, [head, body, foot]);
     (document.getElementById('hud') || document.getElementById('app') || document.body).append(this.root); // HUD 안에 둔다: 알림(토스트)이 판 위에 보인다
     this.off = w.listen(() => this.paint()); // 미끼·빠따를 쓰거나 사면 가진 수가 바뀐다. 상점에서 체크를 바꿔도 따라 바뀐다

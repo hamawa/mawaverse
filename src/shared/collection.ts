@@ -150,3 +150,9 @@ export interface BookEntry { c: number; m: number; f: number; k?: number }   // 
 export interface WeekEntry { n: string; p: number; c: number; at: number }   // {base}/week/{weekKey}/{uid}: 닉, 점수, 마릿수, 마지막 시각
 export interface BestEntry { u: string; n: string; s: number; at: number; k?: number }   // {base}/best/{id}: 서버 최고 기록. k=1 이면 킹 사이즈
 export interface FeedEntry { u: string; n: string; f: string; s: number; ts: number; k?: number } // {base}/feed/{pushId}: 영웅 이상 공지. k=1 이면 킹 사이즈
+// 신화 등급 소식의 글: 화면 가운데 배너(title · sub)와 채팅창 한 줄(line). 채팅창에도 남기는 것은 2026-12-22 (v104, 저장소 주인 요청: 배너는 잠깐 떴다 사라져서 놓치는 사람이 생긴다)
+export function mythicNews(e: Pick<FeedEntry, 'n' | 'k'>, f: { icon: string; name: string }, verb: string, size: string): { title: string; sub: string; line: string } {
+  const say = (particle: string) => `${f.icon} ${e.n} 님이 신화 등급 ${f.name}${particle} ${verb}!`, big = `${e.k ? '👑 킹 사이즈 ' : ''}${size}`;
+  const c = f.name.charCodeAt(f.name.length - 1) - 0xac00; // 채팅에 남는 줄은 받침에 맞는 조사로 (한글이 아닌 글자로 끝나면 배너처럼 둘 다 적는다)
+  return { title: say('을(를)'), sub: `${big} · 서버 전체에 단 하나의 순간`, line: `${say(c < 0 || c > 11171 ? '을(를)' : c % 28 ? '을' : '를')} (${big})` };
+}

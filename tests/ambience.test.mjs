@@ -776,7 +776,7 @@ test('빠따: 보내는 쓰기의 성패를 돌려주고, 받는 쪽은 서버�
   assert.ok(src.includes("if (typeof st.hb === 'number' && st.hb > (prev.hb || 0)) syncServerTime(st.hb);"), '남의 하트비트로 시계를 견준다');
   assert.equal((src.match(/syncServerTime\((p|m)\.t\)/g) || []).length, 3, '밀치기·끌기·말랑이의 시각으로도 견준다');
   const world = readFileSync(new URL('../src/game/world.ts', import.meta.url), 'utf8');
-  assert.ok(!/batNote\(/.test(world) && (world.match(/this\.batReport\(this\.net\./g) || []).length === 4, '밀치기·장풍·끌기·갈고리가 결과를 확인해 알린다');
+  assert.ok(!/batNote\(/.test(world) && (world.match(/this\.batReport\(this\.net\./g) || []).length === 5, '밀치기·장풍·끌기·의자로 끌기·갈고리가 결과를 확인해 알린다');
 });
 
 test('접속자 목록의 위치: 맵 이름까지만, 집은 누구 집인지', () => {
@@ -934,7 +934,7 @@ test('입력: 게임에서 나가면 키 리스너를 뗀다 (나간 게임은 F
     now.onAction = (a) => got2.push(a);
     fire('keydown', key('KeyF', 'f')); fire('keydown', key('KeyY', 'y')); fire('keydown', key('KeyE', 'e')); fire('keydown', key('ArrowLeft', 'ArrowLeft')); fire('blur', {});
     assert.deepEqual(got, ['interact', 'tv'], '나간 게임은 더 받지 않는다');
-    assert.deepEqual(got2, ['interact', 'tv', { emote: 10 }, { board: false }], '새 게임만 받는다');
+    assert.deepEqual(got2, ['interact', 'tv', { emote: 10 }, { board: false }, { emoteUp: 0 }], '새 게임만 받는다');
     assert.equal(old.heldDir(), null, '방향키도 나간 게임을 움직이지 않는다');
     assert.equal(count(), 3, '새 게임의 것만 걸려 있다');
     now.dispose();

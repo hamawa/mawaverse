@@ -195,9 +195,10 @@ export function autoItemMs(id: string): number | null {
 }
 export function autoKindOf(id: string): 'fish' | 'bug' | null { return id.startsWith('autoreel') ? 'fish' : id.startsWith('autobug') ? 'bug' : null; }
 
+export const BAIT_ICON = '🐛';
 export const FISH_GOODS: ShopItem[] = [
   ...AUTO_TIERS.map((t): ShopItem => ({ id: `autoreel${t.suffix}`, kind: 'fish', name: `자동 낚시 ${t.label}`, price: t.price, icon: '🤖', desc: `${t.label} 동안 알아서 던지고 거둔다. 물가에 서 있기만 하면 됨. 잡은 뒤 1.5초 쉼. 밀려나도 버프는 유지. 켜져 있을 때 더 사면 이어진다(최대 1시간).` })),
-  { id: 'bait', kind: 'fish', name: '고급 미끼', price: 10, icon: '🐛', desc: '다음 1회 던지기에 꽝과 일반은 안 물고 희귀 이상만 문다. 가지고 있으면 던질 때 자동으로 하나 쓴다 (자동 낚시 중에도).' },
+  { id: 'bait', kind: 'fish', name: '고급 미끼', price: 10, icon: BAIT_ICON, desc: '다음 1회 던지기에 꽝과 일반은 안 물고 희귀 이상만 문다. 가지고 있으면 던질 때 자동으로 하나 쓴다 (자동 낚시 중에도).' },
   ...AUTO_TIERS.map((t): ShopItem => ({ id: `autobug${t.suffix}`, kind: 'fish', name: `자동 채집 ${t.label}`, price: t.price, icon: '🥅', desc: `${t.label} 동안 옆 칸(대각선 포함)에 벌레가 오면 알아서 잠자리채를 휘두른다. 걸어 다니기만 하면 됨. 켜져 있을 때 더 사면 이어진다(최대 1시간).` })),
 ];
 
@@ -248,6 +249,27 @@ export const GUARD_BREAK_MS = 60000;
 // 누가 누구에게 썼는지는 관리자만 보는 채팅 로그(logs/chat, c='d')에 남는다 (같은 쓰기에 실어 보낸다. 규칙이 강제하지는 않는다)
 export const DARK_BAT: ShopItem = { id: 'darkbat', kind: 'use', name: '어둠의 빠따', price: 3000, icon: '🌑', desc: '빠따와 같지만 맞은 사람에게 누가 쳤는지 알려지지 않는다("누군가"로만 남는다). 가지고 있으면 보통 빠따보다 먼저 쓴다.' };
 export type BatKind = 0 | 1 | 2; // 0 안 씀 · 1 빠따 · 2 어둠의 빠따 (메시지의 b 값)
+// ---- 쓸 빠따 바꾸기 (2026-12-22, v104, 저장소 주인 요청): 폰은 밀치기 왼쪽의 빠따 버튼, PC 는 B 키. 누를 때마다 빠따 → 어둠의 빠따 → 안 쓰기 ----
+// 새로 저장하는 것은 없다: 사용 설정 판·상점의 체크 둘(빠따 자동 사용 wallet.bo · 어둠의 빠따 먼저 쓰기)을 묶어서 바꾼다
+export type BatMode = 'bat' | 'dark' | 'off';
+// 지금 상태: 방어에 막혔을 때 실제로 나갈 빠따 (WalletMgr.nextBat 과 같은 차례). 나갈 것이 없으면 off
+export const batModeOf = (bats: number, darks: number, batOn: boolean, darkOn: boolean): BatMode => (batOn && darkOn && darks > 0 ? 'dark' : batOn && bats > 0 ? 'bat' : 'off');
+// 다음 상태: 다 떨어진 종류는 건너뛴다
+export function nextBatMode(cur: BatMode, bats: number, darks: number): BatMode {
+  const order: BatMode[] = ['bat', 'dark', 'off'];
+  for (let i = 1; i < 3; i++) { const m = order[(order.indexOf(cur) + i) % 3]; if (m === 'off' || (m === 'bat' ? bats : darks) > 0) return m; }
+  return cur;
+}
+export const batModeText = (m: BatMode, n: number): string => (m === 'off' ? `${BAT.icon} 이제 빠따를 안 써요` : m === 'dark' ? `${DARK_BAT.icon} 방어에 막히면 ${DARK_BAT.name}를 써요 (${n}개)` : `${BAT.icon} 방어에 막히면 ${BAT.name}를 써요 (${n}개)`);
+// 폰의 빠따 버튼에 그릴 것: 지금 쓸 빠따와 남은 수(안 쓰면 "끔"). 빠따 없이 미끼만 있으면 미끼를 보여 준다 (누르면 사용 설정 판). 셋 다 없으면 null = 버튼이 안 보인다
+export interface BatBtn { icon: string; badge: string; look: 'on' | 'dark' | 'off' }
+export function batBtnOf(u: { bats: number; darks: number; bait: number; batOn: boolean; darkOn: boolean; baitOn: boolean }): BatBtn | null {
+  if (u.bats > 0 || u.darks > 0) {
+    const m = batModeOf(u.bats, u.darks, u.batOn, u.darkOn);
+    return m === 'dark' ? { icon: DARK_BAT.icon, badge: String(u.darks), look: 'dark' } : m === 'bat' ? { icon: BAT.icon, badge: String(u.bats), look: 'on' } : { icon: BAT.icon, badge: '끔', look: 'off' };
+  }
+  return u.bait > 0 ? { icon: BAIT_ICON, badge: u.baitOn ? String(u.bait) : '끔', look: u.baitOn ? 'on' : 'off' } : null;
+}
 // 빠따를 쓴 뒤 이만큼 기다렸다가 상대의 접속 표시(방어 깨짐 gb · 든든함 sd)를 보고 결과를 알린다 (world.batReport. 2026-11-20)
 export const BAT_CHECK_MS = 1500;
 // 날라차기 (상점 장비 칸에서 장착만 한다. 배우는 값 없음): 발동 한 번마다 농사 포인트 5P 만 든다 (2026-12-03 저장소 주인 결정. 처음에는 어둠의 빠따 가격만큼의 코인도 같이 냈다)
@@ -359,6 +381,27 @@ export const AWAKEN_GOODS: ShopItem[] = [1, 2, 3, 4, 5].map((n): ShopItem => ({ 
 export function awakenLevelOf(own?: Readonly<Record<string, unknown>> | null): number { let n = 0; while (n < AWAKEN_MAX && own?.[awakenItem(n + 1)] === true) n++; return n; }
 export const awakenMythMul = (level: number): number => 1 + AWAKEN_MYTH_STEP * awakenClamp(level);
 export const awakenEffectText = (level: number): string => `신화 확률 ×${awakenMythMul(level).toFixed(1)} · 킹 사이즈 확률 +${awakenClamp(level)}%p`;
+
+// ---- 강화하다 부서진 횟수 (2026-12-22, v104, 저장소 주인 요청: 낚싯대마다 따로, 킹 낚싯대는 각성 단계마다 따로) ----
+// 프로필 users/{uid}/brk/{칸} 에 센다. 부서지는 쓰기(WalletMgr.breakWrite)에 increment 로 같이 싣는다: 따로 보내면 그 사이에 끊겼을 때 횟수만 빠진다.
+// 칸: rod2 명품 · rod3-0 킹(각성 전) · rod3-1 ~ rod3-5 킹(각성 1~5단계). 이 기능이 생기기 전에 부서진 것은 어디에도 기록이 없어 세지 못했다 (BREAK_SINCE 부터 센다)
+export const BREAK_SINCE = '2026-12-22';
+export type BreakMap = Readonly<Record<string, unknown>> | null | undefined;
+export const breakKey = (item: string, awaken = 0): string => (item === KING_ROD_ID ? `${KING_ROD_ID}-${awakenClamp(awaken)}` : item);
+// by: 킹 낚싯대의 각성 단계마다 (0 은 각성 전. 부서진 적 있는 단계만)
+export function breakCount(brk: BreakMap, item: string): { n: number; by: { level: number; n: number }[] } {
+  const at = (k: string): number => { const v = brk?.[k]; return typeof v === 'number' && v > 0 ? Math.floor(v) : 0; };
+  if (item !== KING_ROD_ID) return { n: at(item), by: [] };
+  const by: { level: number; n: number }[] = [];
+  for (let level = 0; level <= AWAKEN_MAX; level++) { const n = at(breakKey(item, level)); if (n) by.push({ level, n }); }
+  return { n: by.reduce((s, r) => s + r.n, 0), by };
+}
+// 상점의 낚싯대 줄에 붙이는 글
+export function breakText(brk: BreakMap, item: string): string {
+  const { n, by } = breakCount(brk, item);
+  const parts = by.map((r) => `${r.level ? `각성 ${r.level}단계` : '각성 전'} ${r.n.toLocaleString('ko-KR')}번`);
+  return `💥 강화하다 부서진 횟수 ${n.toLocaleString('ko-KR')}번${parts.length ? ` (${parts.join(' · ')})` : ''} · ${BREAK_SINCE.replace(/-/g, '.')}부터 셌어요`;
+}
 // 상위 잠자리채 2단계 (영구). 1단계는 실패 확률 절반, 2단계는 무조건 성공 (2026-11-09)
 export const NET_GOODS: ShopItem[] = [
   { id: 'net1', kind: 'net', name: '튼튼한 잠자리채', price: 3000, icon: '🥅', desc: '채집에 실패할 확률이 절반으로. 영구.' },

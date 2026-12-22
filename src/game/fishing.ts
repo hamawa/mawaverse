@@ -12,7 +12,7 @@ import {
   pickFish, rollSize, rollKingSize, fmtSize, reactWindowMs, fishPoints, weekKey, fishById, setFishDefs, defsFromDb, RARITY_NAME, ANNOUNCE_RARITY, BOBBER_FIX_GAP_MS,
   BITE_WAIT_MIN_MS, BITE_WAIT_MAX_MS, type FishDef, type FishBookEntry, type FishBest, type FishFeed,
 } from '../shared/fish';
-import { MYTHIC } from '../shared/collection';
+import { MYTHIC, mythicNews } from '../shared/collection';
 import { sfx } from './audio';
 import { dropChristmasMaterial } from './christmas';
 import { dropText, dropTag } from '../shared/christmas';
@@ -71,9 +71,11 @@ export class Fishing {
       const e = s.val() as FishFeed;
       const f = fishById(e.f) ?? winterFishById(e.f);
       if (!f) return;
-      // 남의 대어 소식: 전설 토스트는 없앴다 (2026-11-18 사용자 요청: 누가 무엇을 낚았다는 알림은 띄우지 않는다). 신화만 모두에게 큰 배너
-      const crown = e.k ? '👑 킹 사이즈 ' : '';
-      if (f.rarity >= MYTHIC) this.w.banner(`${f.icon} ${e.n} 님이 신화 등급 ${f.name}을(를) 낚았습니다!`, `${crown}${fmtSize(e.s)} · 서버 전체에 단 하나의 순간`);
+      // 남의 대어 소식: 전설 토스트는 없앴다 (2026-11-18 사용자 요청: 누가 무엇을 낚았다는 알림은 띄우지 않는다). 신화만 모두에게 큰 배너와 채팅창 한 줄 (2026-12-22)
+      if (f.rarity < MYTHIC) return;
+      const news = mythicNews(e, f, '낚았습니다', fmtSize(e.s));
+      this.w.banner(news.title, news.sub);
+      this.w.events.emit('log', { channel: 'notice', from: '', text: news.line, ts: e.ts || serverNow() });
     });
   }
   stop(): void {

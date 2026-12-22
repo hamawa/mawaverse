@@ -4,7 +4,7 @@ import { serverNow, onNewChild, readOwn, rememberOwn, forgetOwn } from '../fireb
 import { G, groundAt, isWalkable } from './map';
 import type { Net } from './net';
 import type { WorldCtx } from './state';
-import { RARITY_NAME, MYTHIC, type CollDef, type BookEntry, type BestEntry, type FeedEntry } from '../shared/collection';
+import { RARITY_NAME, MYTHIC, mythicNews, type CollDef, type BookEntry, type BestEntry, type FeedEntry } from '../shared/collection';
 import { bugColl, xmasSanta, bugCatchChance, bugPoints, fmtBugSize, BUG_MAX_ALIVE, BUG_SPAWN_MS, BUG_LIFE_MIN_MS, BUG_LIFE_MAX_MS, BUG_SCARE_DIST, BUG_ANNOUNCE_RARITY, BUG_SAVE_GAP_MS, BUG_AUTO_GAP_MS } from '../shared/bugs';
 import { netChance, netTierOf, PET_SWING_MS, petBugRange } from '../shared/shop';
 import { weekKey } from '../shared/fish';
@@ -37,8 +37,11 @@ export class BugHunt {
       const e = s.val() as FeedEntry;
       const f = bugColl.byId(e.f);
       if (!f) return;
-      if (f.rarity >= MYTHIC) this.w.banner(`${f.icon} ${e.n} 님이 신화 등급 ${f.name}을(를) 잡았습니다!`, `${fmtBugSize(e.s)} · 서버 전체에 단 하나의 순간`); // 신화는 모두에게 큰 배너
-      // 전설 토스트는 없앴다 (2026-11-18 사용자 요청). 신화 배너만 남는다
+      // 전설 토스트는 없앴다 (2026-11-18 사용자 요청). 신화만 모두에게 큰 배너와 채팅창 한 줄 (2026-12-22)
+      if (f.rarity < MYTHIC) return;
+      const news = mythicNews(e, f, '잡았습니다', fmtBugSize(e.s));
+      this.w.banner(news.title, news.sub);
+      this.w.events.emit('log', { channel: 'notice', from: '', text: news.line, ts: e.ts || serverNow() });
     });
     this.lastSpawn = performance.now() - BUG_SPAWN_MS + 1500; // 입장 1.5초 뒤 첫 벌레
   }
