@@ -212,7 +212,7 @@ export class World implements WorldCtx {
   private lastMafiaHud = 0;
   private lastUiSync = 0;
   private board: ContestBoard | null = null; // 낚시 대회 점수판 (TAB · 🏁 버튼)
-  private usePanel: UsePanel | null = null; // 사용 설정 판: 미끼·빠따 자동 사용 (대회 중이 아닐 때의 TAB. usepanel.ts)
+  private usePanel: UsePanel | null = null; // 사용 설정 판: 미끼·빠따 자동 사용 · 날라차기 장착 (대회 중이 아닐 때의 TAB. usepanel.ts)
   private stockMini: StockMini | null = null; // 거래소 시세 창 (마와폰. 거래소 판의 단추로 켠다)
   // 유튜브 화면을 꺼 두었나 (Y 키 · 📺 버튼 · 창의 닫기. 이 브라우저에 기억한다). 켜 두면 클럽에서, 마와폰이 있으면 어디서나 노래가 나올 때 창이 뜬다
   private tvOff = ((): boolean => { try { return localStorage.getItem('mv-tv-off') === '1'; } catch { return false; } })();
@@ -337,7 +337,10 @@ export class World implements WorldCtx {
     this.wireEvents(canvas);
     applyPrefs(); this.syncStealth(); // 화면 설정 (밝기·채팅창·몰컴 모드. prefs.ts)
     this.board = new ContestBoard({ contest: this.contest, uid: this.uid, mobile: this.hud.mobile, toast: (t, bad) => this.toast(t, bad) });
-    this.usePanel = new UsePanel({ wallet: this.wallet, mobile: this.hud.mobile });
+    this.usePanel = new UsePanel({
+      wallet: this.wallet, mobile: this.hud.mobile,
+      kick: { on: () => this.kickOn, set: (on) => this.setKick(on), left: () => Math.floor(this.farm.points / KICK_SPEND_POINTS), listen: (f) => this.farm.listen(f) },
+    });
     this.wallet.listen(() => this.hud.setBatBtn(this.wallet.batBtn())); // 폰의 빠따 버튼: 빠따·미끼가 있을 때만 보인다
     this.wallet.listen(() => this.syncTv()); // 마와폰을 샀다
     this.mafia.listen(() => this.syncTv());  // 마피아 게임이 시작됐다 (참가 중에는 못 본다)
@@ -1765,6 +1768,7 @@ export class World implements WorldCtx {
   setKick(on: boolean): void {
     this.kickOn = on;
     try { localStorage.setItem('mv-kick', on ? '1' : '0'); } catch { /* ignore */ }
+    this.usePanel?.sync(); // 상점에서 바꿔도 사용 설정 판의 체크가 따라 바뀐다
     this.toast(on ? `🦶 날라차기를 장착했습니다. ${kickCostText(KICK_SPEND_POINTS)}` : '👊 날라차기를 해제했습니다. 밀치기로 돌아왔습니다.');
   }
   private kicking = false;

@@ -28,7 +28,7 @@ export const KEY_HELP: { g: KeyGroup; keys: string; text: string }[] = [
   { g: 'fight', keys: 'E · R · T (G) · B', text: '밀치기 · 끌기 · 말랑이 던지기 (T 와 G 둘 다 돼요) · 쓸 빠따 바꾸기' },
   { g: 'chat', keys: 'Enter · Esc · Alt+2', text: '채팅 열기 · 닫기 · 귓속말' },
   { g: 'emote', keys: '1 ~ 9', text: '이모트 · 꾹 누르면 고정돼요 (같은 숫자를 다시 누르거나 움직이면 풀려요)' },
-  { g: 'view', keys: 'Y · Tab · Space', text: '유튜브 화면 · 낚시 대회 점수판 (대회가 아닐 때는 미끼·빠따 사용 설정) · 이 도움말' },
+  { g: 'view', keys: 'Y · Tab · Space', text: '유튜브 화면 · 낚시 대회 점수판 (대회가 아닐 때는 미끼·빠따·날라차기 설정) · 이 도움말' },
 ];
 
 let help: { close: () => void } | null = null;

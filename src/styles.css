@@ -696,6 +696,7 @@ body.dj-dock #mbtns .score { position: absolute; right: 54px; top: 54px; }
 #use-panel .up-body { margin-top: 2px; }
 #use-panel .up-row { display: flex; align-items: center; gap: 8px; width: 100%; margin-top: 2px; padding: 4px; background: transparent; border: 0; border-radius: 6px; color: #fff; font: inherit; text-align: left; text-shadow: inherit; cursor: pointer; }
 #use-panel .up-row:hover { background: rgba(255, 255, 255, 0.12); }
+body.mobile #use-panel { width: min(318px, calc(100vw - 84px)); } /* 오른쪽 버튼 열(말랑이)에 닿지 않게 */
 body.mobile #use-panel .up-row { padding: 9px 4px; } /* 손가락으로 누르는 줄 */
 body.mobile #use-panel .up-head .btn { min-width: 34px; padding: 6px 8px; }
 #use-panel .up-box { flex: none; box-sizing: border-box; width: 16px; height: 16px; border: 1.5px solid rgba(255, 255, 255, 0.75); border-radius: 4px; display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: bold; line-height: 1; color: transparent; text-shadow: none; }

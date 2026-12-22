@@ -120,6 +120,11 @@ export interface RenderState {
 }
 
 const EMOTE_ICON: Record<number, string> = { 1: '👋', 2: '', 3: '😆', 4: '💧', 5: '💤', 6: '🥱', 7: '💢', 8: '❤', 9: '♪', 10: '💥', 11: '🥅', 12: '🧸', 13: '⛏', 14: '🧲', 15: '🐤' }; // 16(날라차기)은 아이콘 대신 발밑 불꽃 알갱이(아래 spawnFx 'fire'). 15: 삐약 (예전 병아리 스킬. 이모트 자리는 남겨 둔다)
+// 이모트 자리(머리 위)에 그릴 그림. 점프(2)와 클럽의 춤(1~9)은 그림 없이 몸만 움직이는데, 숫자 키를 누르는 동안의 고리와 고정해 둔 📌 는 이 그림 둘레에 붙는다.
+// 그래서 그동안에만 내 화면에 그림을 띄운다 (2026-12-22 제보: 2번 이모트만 고리가 안 보인다). 남의 화면과 톡 쳤을 때는 전처럼 그림이 없다
+export function emoteIcon(e: Pick<Entity, 'emoteId' | 'dance' | 'isMe' | 'hold' | 'holdP'>): string {
+  return EMOTE_ICON[e.emoteId] || (e.isMe && (e.holdP || e.hold) ? (e.dance ? '♪' : '⤴') : '');
+}
 
 export function poseForEmote(id: number): Pose {
   return (['none', 'wave', 'jump', 'laugh', 'cry', 'sleep', 'yawn', 'angry', 'heart', 'dance', 'push', 'push', 'push', 'push', 'push', 'dance', 'push'] as Pose[])[id] || 'none'; // 11 = 잠자리채 휘두르기, 12 = 말랑이 던지기, 13 = 삽질, 14 = 끌기, 15 = 삐약 합창
@@ -576,12 +581,17 @@ export function render(eng: Engine, st: RenderState): void {
       else drawLabel(ctx, txt, bx, by - 4 * s, e.fishing.stars || aw ? '#ffd84d' : '#cfe9dc', 'rgba(0,0,0,0.5)', 9);
     }
     // 이모트 아이콘
-    if (e.pose !== 'none' && (e.hold || poseT < EMOTE_MS) && EMOTE_ICON[e.emoteId]) {
+    const icon = emoteIcon(e);
+    if (icon && e.pose !== 'none' && (e.hold || poseT < EMOTE_MS)) {
       const float = -Math.min(1, poseT / EMOTE_MS) * 10;
       ctx.font = `${16 + 4 * (s - 1)}px sans-serif`;
       ctx.textAlign = 'center'; ctx.textBaseline = 'bottom';
       ctx.globalAlpha = !e.hold && poseT > EMOTE_MS * 0.7 ? 1 - (poseT - EMOTE_MS * 0.7) / (EMOTE_MS * 0.3) : 1;
-      ctx.fillText(EMOTE_ICON[e.emoteId], sx + 14 * s, top - 2 + float);
+      if (!EMOTE_ICON[e.emoteId]) { // 위에서 빌려 온 그림(⤴ · ♪)은 얇아서 밝은 바닥에 묻힌다: 고리처럼 어두운 테두리를 깔고 희게 그린다
+        ctx.save(); ctx.lineWidth = 3; ctx.lineJoin = 'round'; ctx.strokeStyle = 'rgba(8,14,10,0.75)'; ctx.strokeText(icon, sx + 14 * s, top - 2 + float); ctx.restore();
+        ctx.fillStyle = '#ffffff';
+      }
+      ctx.fillText(icon, sx + 14 * s, top - 2 + float);
       ctx.globalAlpha = 1;
       const fs = 16 + 4 * (s - 1), ix = sx + 14 * s, iy = top - 2 + float - fs * 0.6;
       if (e.holdP) drawHoldRing(ctx, ix, iy, fs * 0.92, e.holdP);

@@ -137,7 +137,7 @@ test('도움말(PC): 숫자 키 1~9 아래에 그 키의 이모트 그림이 있
 
 test('사용 설정 판: 대회 중이 아닐 때 TAB 이 켜고 끄고, 상점의 체크 칸과 같은 값을 바꾼다', async () => {
   const { USE_ROWS } = await import('../src/game/usepanel.ts');
-  assert.deepEqual(USE_ROWS.map((r) => r.id), ['bait', 'bat', 'dark']);
+  assert.deepEqual(USE_ROWS.map((r) => r.id), ['bait', 'bat', 'dark', 'kick']);
   const panel = read('../src/game/usepanel.ts'), world = read('../src/game/world.ts'), shop = read('../src/game/shopui.ts'), css = read('../src/styles.css');
   // 상점 용품 탭의 체크 칸 셋과 같은 함수로 읽고 쓴다
   for (const f of ['w.baitOn', 'w.setBaitUse(on)', 'w.batOn', 'w.setBatUse(on)', 'w.darkOn', 'w.setDarkUse(on)']) assert.ok(panel.includes(f), f);
@@ -145,7 +145,6 @@ test('사용 설정 판: 대회 중이 아닐 때 TAB 이 켜고 끄고, 상점�
   // 체크 칸은 input 이 아니다: 포커스가 input 에 있으면 이동 키와 TAB 이 게임으로 오지 않는다
   assert.ok(!/el\('input'/.test(panel) && panel.includes("el('button', { class: 'up-row' }"));
   assert.ok(panel.includes('if (!e.isTrusted || this.busy) return;'), '실제 클릭만, 쓰기가 가는 중에는 한 번만');
-  assert.ok(panel.includes('this.off = w.listen(() => this.paint());'), '가진 수와 체크가 지갑을 따라 바뀐다');
   // TAB: 대회 중이면 점수판, 아니면 이 판
   const at = world.indexOf('private tabKey(on: boolean): void {');
   const fn = world.slice(at, world.indexOf('\n  }\n', at));
@@ -156,6 +155,43 @@ test('사용 설정 판: 대회 중이 아닐 때 TAB 이 켜고 끄고, 상점�
   assert.ok(world.includes('if (!this.hud.mobile && this.usePanel?.shown && this.contest.active()) this.usePanel.close();'), '대회가 시작되면 닫는다 (PC)');
   assert.ok(/this\.board\?\.dispose\(\); this\.usePanel\?\.close\(\);/.test(world), '게임에서 나갈 때 걷는다');
   assert.ok(css.includes('#use-panel { position: absolute; top: 84px; left: 12px;'), '점수판이 뜨던 자리');
+  assert.ok(css.includes('body.mobile #use-panel { width: min(318px, calc(100vw - 84px)); }'), '폰: 오른쪽 버튼 열에 닿지 않는다');
+});
+
+test('사용 설정 판의 날라차기: 누르면 장착, 다시 누르면 해제. 옆에는 가진 농사 포인트로 찰 수 있는 횟수', async () => {
+  const { UsePanel, USE_ROWS } = await import('../src/game/usepanel.ts');
+  const node = () => {
+    const cls = new Set();
+    return {
+      kids: [], textContent: '', dataset: {}, attrs: {}, append(...n) { this.kids.push(...n); }, setAttribute(k, v) { this.attrs[k] = v; }, blur() {}, remove() { this.gone = true; },
+      set className(v) { cls.clear(); for (const c of v.split(' ')) if (c) cls.add(c); }, classList: { toggle: (c, on) => (on ? cls.add(c) : cls.delete(c)) }, has: (c) => cls.has(c),
+    };
+  };
+  const hud = node(), prev = globalThis.document;
+  globalThis.document = { createElement: node, getElementById: (id) => (id === 'hud' ? hud : null) };
+  try {
+    const subs = { wallet: new Set(), farm: new Set() }, listen = (k) => (f) => { subs[k].add(f); return () => subs[k].delete(f); };
+    const wallet = { baitOn: true, bait: 1250, batOn: false, bats: 7, darkOn: true, darks: 3, setBaitUse: async (on) => { wallet.baitOn = on; }, setBatUse: async (on) => { wallet.batOn = on; }, setDarkUse: (on) => { wallet.darkOn = on; }, listen: listen('wallet') };
+    let kick = false, left = 39;
+    const p = new UsePanel({ wallet, kick: { on: () => kick, set: (on) => { kick = on; }, left: () => left, listen: listen('farm') } });
+    p.toggle();
+    const rows = hud.kids[0].kids[1].kids, k = rows[USE_ROWS.findIndex((r) => r.id === 'kick')], count = (r) => r.kids[2].textContent;
+    assert.deepEqual(rows.map(count), ['1,250개', '7개', '3개', '39번 남음']);
+    assert.deepEqual(rows.map((r) => r.has('on')), [true, false, true, false]);
+    await k.onclick({ isTrusted: false }); assert.equal(kick, false, '실제 클릭만');
+    await k.onclick({ isTrusted: true }); assert.equal(kick, true); assert.ok(k.has('on') && k.attrs['aria-checked'] === 'true', '장착');
+    await k.onclick({ isTrusted: true }); assert.equal(kick, false); assert.ok(!k.has('on') && k.attrs['aria-checked'] === 'false', '해제');
+    left = 38; for (const f of subs.farm) f(); assert.equal(count(k), '38번 남음', '한 번 차면 (농사 포인트가 바뀌면) 바로 준다');
+    kick = true; p.sync(); assert.ok(k.has('on'), '상점에서 장착해도 따라 바뀐다');
+    wallet.bait = 1249; for (const f of subs.wallet) f(); assert.equal(count(rows[0]), '1,249개');
+    p.toggle(); assert.equal(p.shown, false); assert.ok(hud.kids[0].gone); assert.deepEqual([subs.wallet.size, subs.farm.size], [0, 0], '닫으면 구독을 거둔다');
+    p.sync(); assert.equal(p.shown, false, '닫혀 있을 때 상점에서 바꿔도 판이 뜨지 않는다');
+  } finally { globalThis.document = prev; }
+  // 게임 쪽: 상점의 장착 단추와 같은 값이고, 횟수는 한 번 찰 때 드는 포인트로 나눈다
+  const world = read('../src/game/world.ts');
+  assert.ok(world.includes('kick: { on: () => this.kickOn, set: (on) => this.setKick(on), left: () => Math.floor(this.farm.points / KICK_SPEND_POINTS), listen: (f) => this.farm.listen(f) },'));
+  assert.ok(world.includes('kick: { on: () => this.kickOn, set: (on) => this.setKick(on), points: () => this.farm.points },'), '상점');
+  const at = world.indexOf('  setKick(on: boolean): void {'); assert.ok(world.slice(at, world.indexOf('\n  }\n', at)).includes('this.usePanel?.sync();'));
 });
 
 test('이 시험 파일이 npm test 에 들어 있다', () => {

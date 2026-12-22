@@ -214,6 +214,48 @@ test('이모트 고정(PC): 숫자 키를 0.5초 넘게 누르면 고정되고 �
   assert.equal(c.players.get('a').emoteId, 8); assert.equal(c.players.get('a').pose, 'heart');
 });
 
+test('이모트 고정(PC)의 고리와 핀: 1~9 어느 숫자든, 클럽의 춤에서도 내 화면에 그려진다 (점프와 춤은 머리 위 그림이 없어서 빠져 있었다)', async () => {
+  const { render, emoteIcon } = await import('../src/game/render.ts');
+  // 진짜 render 를 아무것도 안 그리는 캔버스에 돌리고, 원(고리)과 글자(그림)를 그린 것만 적어 둔다
+  let arcs = [], texts = [];
+  const grad = () => ({ addColorStop() {} });
+  const made = {
+    measureText: (s) => ({ width: String(s).length * 6 }), createLinearGradient: grad, createRadialGradient: grad, createPattern: () => null,
+    getImageData: (x, y, w, h) => ({ data: new Uint8ClampedArray(w * h * 4), width: w, height: h }), createImageData: (w, h) => ({ data: new Uint8ClampedArray(w * h * 4), width: w, height: h }),
+    arc: (...v) => { arcs.push(v); }, fillText: (s) => { texts.push(s); },
+  };
+  const ctx = new Proxy({ globalAlpha: 1 }, { get: (t, k) => (k in t ? t[k] : made[k] ?? (() => {})), set: (t, k, v) => { t[k] = v; return true; } });
+  const prev = globalThis.document;
+  globalThis.document = { ...prev, createElement: () => ({ width: 0, height: 0, style: {}, getContext: () => ctx }) };
+  try {
+    reset();
+    const m = field([]), a = await enter('a', m, 2, 2), b = await enter('b', m, 4, 4);
+    const eng = { ctx, cam: { x: 0, y: 0 }, scale: 1, dpr: 1, w: 400, h: 400, clear() {}, beginWorld() {}, beginScreen() {}, visibleTiles: () => ({ x0: 0, y0: 0, x1: 7, y1: 7 }), isTileVisible: () => true, worldToScreen: (x, y) => [x, y] };
+    const draw = (w, change = (e) => e) => {
+      const now = performance.now(); arcs = []; texts = [];
+      render(eng, { map: m, entities: w.entities(now).map(change), rooms: {}, now, serverNow: now, hint: null, bugs: [], tosses: [] });
+      return { arcs: arcs.length, texts };
+    };
+    const rings = (w) => draw(w).arcs - draw(w, (e) => ({ ...e, holdP: undefined })).arcs;
+    for (const where of [m.id, 'club']) {
+      a.mapId = where;
+      for (let id = 1; id <= 9; id++) {
+        a.emoteKey(id); await sleep(30);
+        assert.equal(rings(a), 2, `${where} ${id}번: 누르는 동안 고리 (어두운 바탕 하나 · 찬 만큼 하나)`);
+        assert.ok(!draw(a).texts.includes('📌'), '아직 고정되지 않았다');
+        a.emoteKeyUp(); await settle();
+      }
+    }
+    // 고정된 뒤: 그림이 없던 점프에도 📌 가 붙는다. 남의 화면에는 전처럼 몸만 뛴다
+    a.mapId = m.id; a.pinEmote(2); await settle(); await sleep(30);
+    assert.ok(draw(a).texts.includes('⤴') && draw(a).texts.includes('📌'), '내 화면');
+    const seen = draw(b).texts; assert.ok(!seen.includes('⤴') && !seen.includes('📌'), '남의 화면');
+    a.freeEmote(); await settle();
+    // 톡 치기만 한 점프에는 전처럼 그림이 없다
+    assert.equal(emoteIcon({ emoteId: 2, isMe: true }), ''); assert.equal(emoteIcon({ emoteId: 2, isMe: false, hold: true }), ''); assert.equal(emoteIcon({ emoteId: 8, isMe: false }), '❤');
+  } finally { globalThis.document = prev; }
+});
+
 test('이모트 고정(폰): 한 번의 쓰기로 고정하고, 톡 치면 풀린다. 걷기·밀림·앉기·다른 동작에도 풀린다', async () => {
   reset();
   const m = field([[5, 3, O.CHAIR]]);
