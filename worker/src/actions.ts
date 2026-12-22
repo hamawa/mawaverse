@@ -2,6 +2,7 @@
 // 액션을 부르기 전에 index.ts 가 로그인 증명서와 승인·이용 시간을 이미 확인했다. 여기서는 그 일 자체의 조건만 본다.
 // 새 콘텐츠의 검사는 여기에 액션으로 더한다 (보안 규칙 자리를 쓰지 않는다). 지킬 것은 worker/README.md.
 import { SERVER_TIME } from './rtdb';
+import { chatDelete } from './chat';
 import { duelAnswer, duelEnd, duelFish, duelOpen } from './duel';
 import { derbyBuy, derbyDraw, derbySettle } from './derby';
 import { pokerAct, pokerJoin, pokerOpen } from './poker';
@@ -70,4 +71,6 @@ export const ACTIONS: Record<string, Action> = {
   derbyBuy,
   derbyDraw,
   derbySettle,
+  // 채팅 지우기: 내가 보낸 글·귓속말 (관리자는 모두에게 보이는 남의 글도). 설명은 chat.ts
+  chatDelete,
 };

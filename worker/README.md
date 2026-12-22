@@ -39,6 +39,7 @@ MawaVerse 는 서버 코드 없이 브라우저와 Firebase 만으로 돕니다.
 | `src/poker.ts` | 인디언 포커: `pokerOpen`·`pokerJoin`·`pokerAct`, 예약 실행의 뒤처리 `sweepPoker`. 계산은 `src/shared/poker.ts` |
 | `src/derby.ts` | 경마공원: 마권 사기 `derbyBuy`, 결과 뽑기 `derbyDraw`, 환급 `derbySettle`. 계산은 `src/shared/derby/*` |
 | `src/derbydata.ts` | **만든 파일**(`node tools/gen-derby.mjs`). 경마의 착순표·시나리오를 미리 계산해 둔 것: 그 자리에서 계산하면 요청 하나의 계산 시간 한도를 넘는다. 경마 계산을 고치면 다시 만든다(시험이 코드와 같은지 본다) |
+| `src/chat.ts` | 채팅 지우기: `chatDelete`. 설계는 `src/shared/erase.ts` |
 | `src/coins.ts` | 코인을 빼고(조건부 쓰기) 주는(더하기) 공용 조각 |
 | `src/cache.ts` | 자주 안 바뀌는 설정값을 60초 기억하기 |
 | `src/gate.ts` | 승인·이용 시간 검사(승인된 사람과 이용 시간 설정은 60초 기억한다). 판정 함수와 쉬는 시간·공휴일 목록은 화면과 같은 파일(`src/shared/hours.ts`, `hours.json`, `holidays.json`)을 쓴다 |
@@ -63,6 +64,7 @@ MawaVerse 는 서버 코드 없이 브라우저와 Firebase 만으로 돕니다.
 | `stockRoll` · `stockTrade` | 거래소 가격 굴리기(5분이 지난 종목만, 난수로) · 사기/팔기 `{ y: 종목, s: 'b' 사기 또는 's' 팔기, n: 수량, i: 하락 상품이면 true }` |
 | `pokerOpen` · `pokerJoin` · `pokerAct` | 포커 판 열기 · 참가(카드 두 장을 여기서 나눈다) · 판에서 하는 일 `{ h: 판, k: 'cancel'·'fold'·'call'·'raise'·'time', by: 레이즈 폭 }`. 판이 끝나는 순간 두 사람의 몫을 준다 |
 | `derbyBuy` · `derbyDraw` · `derbySettle` | 마권 사기 `{ n: 경주, lines: [{ t, s1, s2, a }] }` · 마감이 지난 경주의 결과 뽑기 · 결승이 지난 경주의 내 마권 환급 |
+| `chatDelete` | 채팅 지우기 `{ k: 글의 열쇠 }`. 내가 보낸 글과 귓속말, 관리자는 모두에게 보이는 남의 글도. 글을 없애고 "지웠다는 표시"를 같은 목록에 남긴다 |
 
 서버 도우미만 쓰는 색인(규칙에 없는 경로): `ops/duel/open`·`done`, `ops/poker/open`·`done`. 예약 실행이 이것을 보고 둘 다 나가 버린 내기·포커 판을 끝내고, 끝난 지 하루 지난 것을 지운다.
 

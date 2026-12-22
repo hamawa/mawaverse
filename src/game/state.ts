@@ -57,10 +57,12 @@ export interface LogEntry {
   text: string;
   ts: number;
   self?: boolean;
+  id?: string;   // 서버에 적힌 글의 열쇠: 지울 수 있는 채팅(일반 채팅·귓속말)에만 있다
 }
 
 export type WorldEvents = {
   log: [LogEntry];
+  erase: [{ id: string; uid: string; admin: boolean }]; // 채팅 글이 지워졌다 (uid: 그 글을 쓴 사람 · admin: 관리자가 지웠다)
   toast: [string, boolean?];
   players: [];
   rooms: [];

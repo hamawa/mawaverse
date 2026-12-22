@@ -13,6 +13,7 @@ import { isMapId, isHomeMapId, homeOwnerOf, playerMapId, MAIN_MAP_ID, GARDEN_MAP
 import { MAP_INFO } from '../game/portal';
 import { groundTile, objectSprite } from '../game/tiles';
 import { catLabel } from '../game/board';
+import { eraseFailText, ERASED_BY_ADMIN } from '../shared/erase';
 import { ALL_ITEMS, priceOf, itemById, petLevel, type Wallet } from '../shared/shop';
 import { BET_MAX_DEFAULT } from '../shared/casino';
 import { christmasUserPaths } from '../shared/christmas';
@@ -394,7 +395,17 @@ function tabChat(main: HTMLElement): void {
   const render = () => {
     const f = filter.value.trim(), c = ch.value;
     box.innerHTML = (c === 'gv' ? gives : rows).filter((r) => (!c || r.c === c) && (!f || r.n.includes(f) || r.t.includes(f) || (r.toNick || '').includes(f))).slice().reverse()
-      .map((r) => `<div><span class="ts">${fmtDateTime(r.ts)}</span> [${chName[r.c] || r.c}] <b>${escapeHtml(r.n)}</b>${r.toNick ? ` → <b>${escapeHtml(r.toNick)}</b>` : ''}: ${escapeHtml(r.t)}</div>`).join('') || '<span class="muted">로그 없음</span>';
+      .map((r) => `<div><span class="ts">${fmtDateTime(r.ts)}</span> [${chName[r.c] || r.c}] <b>${escapeHtml(r.n)}</b>${r.toNick ? ` → <b>${escapeHtml(r.toNick)}</b>` : ''}: ${escapeHtml(r.t)}${r.x ? ` <span class="muted">(${r.x === ERASED_BY_ADMIN ? '관리자가 지움' : '본인이 지움'})</span>` : r.c === 'near' ? ` <button class="del" data-k="${escapeHtml(r.key)}">지우기</button>` : ''}</div>`).join('') || '<span class="muted">로그 없음</span>';
+  };
+  // 모두에게 보이는 글 지우기 (2026-12-22. shared/erase.ts): 게임 채팅창에서도 되지만, 내가 접속하기 전의 글은 거기 없다. 지우면 기록에 표시가 남아 목록이 다시 그려진다
+  box.onclick = async (ev) => {
+    const b = (ev.target as HTMLElement).closest<HTMLButtonElement>('button.del');
+    if (!b || b.disabled) return;
+    const k = b.dataset.k!, row = rows.find((r) => r.key === k);
+    if (!row || !(await confirmModal(`“${row.t}” (${row.n}) 글을 모두의 화면에서 지울까요?`))) return;
+    b.disabled = true;
+    const r = await callServer('chatDelete', { k });
+    if (r.ok) adminLog('delete-chat', row.u, k); else { toast(eraseFailText(r.code), true); b.disabled = false; }
   };
   filter.oninput = render; ch.onchange = render;
   trim.onclick = async () => { const c = mergeConfig((await get(ref(db, 'config'))).val()); const n = await trimByKey('logs/chat', c.logRetention.chat); toast(`${n}건 정리`); adminLog('trim-chat', undefined, String(n)); };

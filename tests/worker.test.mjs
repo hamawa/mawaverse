@@ -1856,3 +1856,90 @@ test('비밀번호 초기화: 에뮬레이터 모드에서는 이 PC 의 로그�
   assert.equal(confOf({ ...ENV, FIREBASE_AUTH_EMULATOR_HOST: 'evil.example:9099' }).authBase, 'https://identitytoolkit.googleapis.com', '에뮬레이터 모드가 아니면 보지 않는다');
   assert.equal(buildSecrets({ WORKER_FIREBASE_SA: JSON.stringify(SA), FIREBASE_PROJECT_ID: PROJECT, DATABASE_URL: DB_URL, FIREBASE_AUTH_EMULATOR_HOST: '127.0.0.1:9099' }).FIREBASE_AUTH_EMULATOR_HOST, undefined);
 });
+// ───────────── 채팅 지우기 (2026-12-22, v106. worker/src/chat.ts) ─────────────
+const chatWorld = () => world({
+  approved: { u1: true, u2: true, boss: true }, admins: { boss: true },
+  chat: { public: { K1: { u: 'u1', n: '하나', t: '비밀', c: 'near', x: 1, y: 2, ts: 5 }, K2: { u: 'u2', n: '둘', t: '남의 글', c: 'near', x: 1, y: 2, ts: 6 } }, whisper: { u2: { W2: { f: 'u1', fn: '하나', t: '아직 못 받은 귓속말', ts: 8 } } } },
+  logs: { chat: {
+    K1: { u: 'u1', n: '하나', c: 'near', t: '비밀', ts: 5 }, K2: { u: 'u2', n: '둘', c: 'near', t: '남의 글', ts: 6 }, OLD: { u: 'u1', n: '하나', c: 'near', t: '이미 치운 글', ts: 1 },
+    W1: { u: 'u1', n: '하나', c: 'w', to: 'u2', toNick: '둘', t: '속닥', ts: 7 }, W2: { u: 'u1', n: '하나', c: 'w', to: 'u2', toNick: '둘', t: '아직 못 받은 귓속말', ts: 8 },
+  } },
+});
+const marks = (W, path) => Object.entries(W.get(path) || {}).filter(([, v]) => v.del).map(([, v]) => v); // 지웠다는 표시
+const patches = (W) => W.calls.db.filter((c) => c.method === 'PATCH').length;
+const erase = async (W, uid, k) => { const r = await call(W, 'chatDelete', { token: await mint({ sub: uid, user_id: uid }), body: { k } }); return [r.status, r.body.ok ? 'ok' : r.body.code]; };
+
+test('채팅 지우기: 내가 보낸 글은 쓰기 한 번으로 없애고, 쓴 사람을 적은 표시를 같은 목록에 남긴다', async () => {
+  fresh(); const W = chatWorld();
+  await quiet(async () => {
+    assert.deepEqual(await erase(W, 'u1', 'K1'), [200, 'ok']);
+    assert.equal(W.get('chat/public/K1'), null);
+    assert.deepEqual(marks(W, 'chat/public'), [{ u: 'u1', n: '하나', t: '삭제된 메시지입니다.', c: 'near', ts: NOW, del: 'K1' }], '관리자 표시(a)는 없다');
+    assert.deepEqual(W.get('logs/chat/K1'), { u: 'u1', n: '하나', c: 'near', t: '비밀', ts: 5, x: 1 }, '기록은 남고 지운 표시만 붙는다');
+    assert.ok(W.get('chat/public/K2') && patches(W) === 1, '다른 글은 그대로, 쓰기는 한 번');
+    // 또 누른 것 (응답만 못 받은 경우): 된 것으로 답하고 아무것도 적지 않는다
+    assert.deepEqual(await erase(W, 'u1', 'K1'), [200, 'ok']); assert.equal(patches(W), 1);
+    // 두 시간이 지나 이미 치운 글: 남의 채팅창에는 떠 있을 수 있으므로 표시를 보낸다
+    assert.deepEqual(await erase(W, 'u1', 'OLD'), [200, 'ok']);
+    assert.deepEqual([marks(W, 'chat/public').at(-1).del, marks(W, 'chat/public').at(-1).u, W.get('logs/chat/OLD/x')], ['OLD', 'u1', 1]);
+  });
+});
+
+test('채팅 지우기: 남의 글은 관리자만. 표시에는 지운 관리자가 아니라 쓴 사람을 적는다', async () => {
+  fresh(); const W = chatWorld();
+  await quiet(async () => {
+    assert.deepEqual(await erase(W, 'u1', 'K2'), [403, 'notmine']); assert.ok(W.get('chat/public/K2')); assert.equal(patches(W), 0);
+    assert.deepEqual(await erase(W, 'boss', 'K2'), [200, 'ok']);
+    assert.deepEqual(marks(W, 'chat/public'), [{ u: 'u2', n: '둘', t: '관리자가 삭제한 메시지입니다.', c: 'near', ts: NOW, del: 'K2', a: 1 }]);
+    assert.equal(W.get('logs/chat/K2/x'), 2);
+    assert.deepEqual(await erase(W, 'boss', 'OLD'), [200, 'ok']); assert.equal(marks(W, 'chat/public').at(-1).u, 'u1'); // 관리자 페이지에서 지난 글을 지울 때
+  });
+});
+
+test('채팅 지우기: 기록만 제 이름으로 남겨서 남의 글을 제 것이라고 우길 수 없다', async () => {
+  fresh(); const W = chatWorld();
+  W.root.logs.chat.K2 = { u: 'u1', n: '하나', c: 'near', t: '내 글인 척', ts: 6 };
+  await quiet(async () => {
+    assert.deepEqual(await erase(W, 'u1', 'K2'), [403, 'notmine']); assert.equal(patches(W), 0);
+    // 기록이 다른 사람 것이면 관리자가 지울 때도 그 기록은 건드리지 않는다. 기록이 없는 글(옛 화면이 보낸 것)도 지운다: 빈 기록을 만들지 않는다
+    assert.deepEqual(await erase(W, 'boss', 'K2'), [200, 'ok']); assert.equal(W.get('logs/chat/K2/x'), null); assert.equal(marks(W, 'chat/public')[0].u, 'u2');
+    W.root.chat.public.K3 = { u: 'u1', n: '하나', t: '옛 화면의 글', c: 'near', ts: 9 };
+    assert.deepEqual(await erase(W, 'u1', 'K3'), [200, 'ok']); assert.equal(W.get('logs/chat/K3'), null);
+  });
+});
+
+test('귓속말 지우기: 보낸 사람만. 받는 사람의 칸에 표시를 보내고, 아직 못 받은 것은 거기서도 없앤다', async () => {
+  fresh(); const W = chatWorld();
+  await quiet(async () => {
+    assert.deepEqual(await erase(W, 'u2', 'W1'), [404, 'gone'], '받은 사람'); assert.deepEqual(await erase(W, 'boss', 'W1'), [404, 'gone'], '관리자'); assert.equal(patches(W), 0);
+    assert.deepEqual(await erase(W, 'u1', 'W1'), [200, 'ok']);
+    assert.deepEqual(marks(W, 'chat/whisper/u2'), [{ f: 'u1', fn: '하나', t: '삭제된 메시지입니다.', ts: NOW, del: 'W1' }]);
+    assert.equal(W.get('logs/chat/W1/x'), 1); assert.equal(marks(W, 'chat/public').length, 0, '모두에게 가는 목록에는 아무것도 남기지 않는다');
+    assert.deepEqual(await erase(W, 'u1', 'W1'), [200, 'ok']); assert.equal(patches(W), 1, '또 눌러도 표시는 하나');
+    assert.deepEqual(await erase(W, 'u1', 'W2'), [200, 'ok']); assert.equal(W.get('chat/whisper/u2/W2'), null);
+  });
+});
+
+test('채팅 지우기: 틀린 열쇠·없는 글·지웠다는 표시는 거절하고, 기록의 받는 사람이 이상하면 쓰지 않는다', async () => {
+  fresh(); const W = chatWorld();
+  W.root.logs.chat.BAD1 = { u: 'u1', n: '하나', c: 'w', to: 'u2/../../wallet/u2', toNick: '둘', t: 'x', ts: 9 };
+  W.root.logs.chat.BAD2 = { u: 'u1', n: '하나', c: 'w', t: 'x', ts: 9 };
+  W.root.logs.chat.DJ = { u: 'u1', n: '하나', c: 'dj', t: '예약', ts: 9 };
+  await quiet(async () => {
+    for (const k of [undefined, null, 5, '', 'a/b', '../x', 'a.b', 'a'.repeat(65), ['K1'], { k: 'K1' }]) assert.deepEqual(await erase(W, 'u1', k), [400, 'bad'], JSON.stringify(k));
+    for (const k of ['NOPE', 'BAD1', 'BAD2', 'DJ']) assert.deepEqual(await erase(W, 'u1', k), [404, 'gone'], k);
+    assert.deepEqual(await erase(W, 'u1', 'K1'), [200, 'ok']);
+    const mark = Object.entries(W.get('chat/public')).find(([, v]) => v.del)[0];
+    assert.deepEqual(await erase(W, 'u1', mark), [404, 'gone']); assert.deepEqual(await erase(W, 'boss', mark), [404, 'gone'], '표시는 글이 아니다');
+    assert.equal(patches(W), 1); assert.equal(W.get('wallet'), null);
+  });
+});
+
+test('채팅 지우기: 승인되지 않은 사람은 못 하고, 쓰기가 실패하면 아무것도 바뀌지 않는다', async () => {
+  fresh(); const W = chatWorld(); W.root.approved.u1 = null;
+  await quiet(async () => {
+    assert.deepEqual(await erase(W, 'u1', 'K1'), [403, 'unapproved']); W.root.approved.u1 = true; fresh();
+    W.patchDown = true; assert.deepEqual(await erase(W, 'u1', 'K1'), [500, 'server']);
+    assert.ok(W.get('chat/public/K1') && W.get('logs/chat/K1/x') === null && !marks(W, 'chat/public').length);
+  });
+});

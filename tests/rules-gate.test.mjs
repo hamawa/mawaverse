@@ -224,6 +224,21 @@ for (const [kind, value] of Object.entries(spatial)) {
 await expect('맵: 보조 맵의 근처 채팅 허용', 'allow', () => ok.ref('chat/public/garden-near').set({ u: 'OK', n: '닉', t: '정원', c: 'near', m: 'portal-garden', x: 1, y: 1, ts: 1 }));
 await expect('맵: 보조 맵에서 기본 맵 채팅으로 위조 거부', 'deny', () => ok.ref('chat/public/garden-fake').set({ u: 'OK', n: '닉', t: '기본 공간 위조', c: 'near', x: 1, y: 1, ts: 1 }));
 await root.ref('players/OK/m').set('main');
+// ---------- 채팅 지우기 (2026-12-22): 지우는 일은 서버 도우미가 하고 규칙은 고치지 않았다. 화면이 기대는 것 — "쓴 사람은 늘 본인이다" — 만 확인한다 (src/shared/erase.ts) ----------
+{
+  await root.ref('users/OK/lastMsg').remove();
+  const line = (over = {}) => ({ u: 'OK', n: '승인됨', t: '글', c: 'near', x: 1, y: 1, ts: 1, ...over }), wh = (over = {}) => ({ f: 'OK', fn: '승인됨', t: '속닥', ts: 1, x: 1, y: 1, ...over });
+  await expect('채팅 지우기: 글과 기록을 같은 열쇠로 보내기', 'allow', () => ok.ref().update({ 'chat/public/ek1': line(), 'logs/chat/ek1': { u: 'OK', n: '승인됨', c: 'near', t: '글', ts: 1 }, 'users/OK/lastMsg': 1 }));
+  await expect('채팅 지우기: 귓속말과 기록을 같은 열쇠로 보내기', 'allow', () => ok.ref().update({ 'chat/whisper/OTHER/ek2': wh(), 'logs/chat/ek2': { u: 'OK', n: '승인됨', c: 'w', to: 'OTHER', toNick: '다른이', t: '속닥', ts: 1 }, 'users/OK/lastMsg': 1 }));
+  await root.ref('chat/public/ek3').set(line({ u: 'OTHER', ts: Date.now() }));
+  await expect('채팅 지우기: 남이 쓴 것처럼 꾸민 표시는 못 적는다', 'deny', () => ok.ref('chat/public/ef1').set(line({ u: 'OTHER', del: 'ek3' })));
+  await expect('채팅 지우기: 남이 보낸 것처럼 꾸민 귓속말 표시는 못 적는다', 'deny', () => ok.ref('chat/whisper/OTHER/ef2').set(wh({ f: 'ADMIN', del: 'ek2' })));
+  await expect('채팅 지우기: 화면이 직접 남의 글을 지우기', 'deny', () => ok.ref('chat/public/ek3').remove());
+  await expect('채팅 지우기: 기록에 지운 표시를 화면이 직접 적기', 'deny', () => ok.ref('logs/chat/ek1/x').set(1));
+  await root.ref('chat/whisper/OTHER/es1').set({ f: 'OK', fn: '승인됨', t: '삭제', ts: 1, del: 'ek2' });
+  await expect('채팅 지우기: 받은 사람이 제 칸의 표시를 치우기', 'allow', () => other.ref('chat/whisper/OTHER/es1').remove());
+  await root.ref().update({ 'chat/public/ek1': null, 'chat/public/ek3': null, 'chat/whisper/OTHER': null, 'logs/chat/ek1': null, 'logs/chat/ek2': null, 'users/OK/lastMsg': null });
+}
 await expect('맵: 다른 맵 사용자에게 관리자 순간이동 거부', 'deny', () => admin.ref('players/OTHER/tp').set({ f: 'ADMIN', x: 1, y: 1, t: 1 }));
 await root.ref('players/OTHER/m').remove();
 for (const [kind, value] of Object.entries(spatial)) {

@@ -2,10 +2,12 @@ import { ref, push, update, remove, query, orderByChild, endAt, limitToFirst, ge
 import { db } from '../firebase/app';
 import { serverNow, onNewChild } from '../firebase/db';
 import { uidByNick } from '../firebase/auth';
+import { callServer, SERVER_URL } from '../firebase/server';
 import { CHAT_MAX_LEN, MSG_MIN_INTERVAL_MS } from '../shared/config';
 import type { ChatMsg, WhisperMsg, GhostMsg } from '../shared/types';
-import type { WorldCtx } from './state';
+import type { LogEntry, WorldCtx } from './state';
 import { MAIN_MAP_ID } from '../shared/maps';
+import { canErase, eraseFailText } from '../shared/erase';
 
 export class Chat {
   private unsubs: (() => void)[] = [];
@@ -20,11 +22,11 @@ export class Chat {
   start(): void {
     const w = this.w;
     // 과거 기록은 불러오지 않는다: 내가 들어온 뒤에 쓰인 메시지만 받는다
-    this.unsubs.push(onNewChild('chat/public', serverNow(), 30, (s) => this.onPublic(s.val() as ChatMsg)));
+    this.unsubs.push(onNewChild('chat/public', serverNow(), 30, (s) => this.onPublic(s.key!, s.val() as ChatMsg)));
     this.unsubs.push(onChildAdded(ref(db, `chat/whisper/${w.uid}`), (s) => {
       const m = s.val() as WhisperMsg;
       remove(s.ref).catch(() => {});
-      this.onWhisper(m);
+      this.onWhisper(s.key!, m);
     }));
     this.trimTimer = window.setInterval(() => this.maybeTrim(), 10 * 60 * 1000);
     window.setTimeout(() => this.maybeTrim(), 20000);
@@ -48,20 +50,33 @@ export class Chat {
 
   // 기본 채팅은 거리·맵과 상관없이 접속자 모두에게 보인다 (2026-11-03, 사용자 결정: 전체 채팅 채널을 따로 두지 않는다).
   // 말풍선은 보낸 사람이 같은 맵의 화면 안에 있을 때만. 옛 클라이언트가 보낸 c:'all' 도 같은 취급. m 이 없으면 기본 맵에서 보낸 것
-  private onPublic(m: ChatMsg): void {
+  private onPublic(id: string, m: ChatMsg): void {
     const w = this.w;
+    if (m.del) { w.events.emit('erase', { id: m.del, uid: m.u, admin: m.a === 1 }); return; } // 글이 아니라 지웠다는 표시
     const self = m.u === w.uid;
-    w.events.emit('log', { channel: 'near', uid: m.u, from: m.n, text: m.t, ts: m.ts, self });
+    w.events.emit('log', { channel: 'near', uid: m.u, from: m.n, text: m.t, ts: m.ts, self, id });
     const at = this.senderTile(m.u, m.x, m.y, m);
-    if (!self && at && w.isTileVisible(at[0], at[1])) w.setBubble(m.u, { text: m.t, kind: 'near', at: performance.now() });
+    if (!self && at && w.isTileVisible(at[0], at[1])) w.setBubble(m.u, { text: m.t, kind: 'near', at: performance.now(), id });
   }
 
-  private onWhisper(m: WhisperMsg): void {
+  private onWhisper(id: string, m: WhisperMsg): void {
     const w = this.w;
+    if (m.del) { w.events.emit('erase', { id: m.del, uid: m.f, admin: false }); return; }
     this.lastWhisperFrom = m.fn;
-    w.events.emit('log', { channel: 'w', uid: m.f, from: m.fn, to: w.profile.nick, text: m.t, ts: m.ts });
+    w.events.emit('log', { channel: 'w', uid: m.f, from: m.fn, to: w.profile.nick, text: m.t, ts: m.ts, id });
     const at = this.senderTile(m.f, m.x, m.y);
-    if (at && w.isTileVisible(at[0], at[1])) w.setBubble(m.f, { text: m.t, kind: 'w', at: performance.now() });
+    if (at && w.isTileVisible(at[0], at[1])) w.setBubble(m.f, { text: m.t, kind: 'w', at: performance.now(), id });
+  }
+
+  // 지우기 (2026-12-22): 내가 보낸 글·귓속말, 관리자는 모두에게 보이는 남의 글도. 확인하고 지우는 일은 서버 도우미가 한다 (shared/erase.ts)
+  canErase(e: LogEntry): boolean { return !!SERVER_URL && canErase(e, this.w.isAdmin); }
+  async erase(e: LogEntry): Promise<boolean> {
+    const w = this.w;
+    if (!e.id || !e.uid) return false;
+    const r = await callServer('chatDelete', { k: e.id });
+    if (!r.ok) { w.toast(eraseFailText(r.code), true); return false; }
+    w.events.emit('erase', { id: e.id, uid: e.uid, admin: e.uid !== w.uid }); // 모두에게 보이는 글은 표시로도 온다 (두 번 와도 같다). 내가 보낸 귓속말은 표시가 상대에게만 간다
+    return true;
   }
 
   // 채팅창을 열 때 미리 넣어 둘 글: 마지막에 보낸 것이 귓속말이고 그 상대가 아직 접속해 있으면 "/w 닉 " (2026-11-12, 귓속말로 대화를 이어 가기 불편하다는 요청)
@@ -108,7 +123,7 @@ export class Chat {
     // 그 사이에 들어온 두 번째 전송(위의 끝 글자)이 간격 제한에 안 걸리고 "/w" 없이 공개 채팅으로 나갔다 (2026-11-17, 채팅 로그에서 하루 6건)
     this.lastSent = now; this.lastText = text;
     const base = { u: w.uid, n: w.profile.nick, ts: serverTimestamp() };
-    const logKey = push(ref(db, 'logs/chat')).key!;
+    const logKey = push(ref(db, 'logs/chat')).key!; // 일반 채팅·귓속말은 글도 이 열쇠로 적는다: 지울 때 서버 도우미가 기록으로 누가 누구에게 쓴 글인지 안다
     const upd: Record<string, unknown> = {};
 
     // 그림방 안: 일반 채팅은 방 채팅(= 정답 입력)으로 간다. 방 사람에게만 보인다 (draw.ts chatUpdate. 글이면 못 보내는 까닭이다)
@@ -125,13 +140,12 @@ export class Chat {
       this.whisperTo = null;
       w.setBubble(w.uid, { text, kind: 'near', at: performance.now() });
     } else if (channel === 'near') {
-      const key = push(ref(db, 'chat/public')).key!;
-      upd[`chat/public/${key}`] = { ...base, t: text, c: channel, x: w.me.x, y: w.me.y, ...(w.mapId === MAIN_MAP_ID ? {} : { m: w.mapId }) }; // m: 규칙이 내 presence 의 맵과 대조 (없으면 기본 맵)
+      upd[`chat/public/${logKey}`] = { ...base, t: text, c: channel, x: w.me.x, y: w.me.y, ...(w.mapId === MAIN_MAP_ID ? {} : { m: w.mapId }) }; // m: 규칙이 내 presence 의 맵과 대조 (없으면 기본 맵)
       upd[`logs/chat/${logKey}`] = { ...base, c: channel, t: text };
       upd[`users/${w.uid}/lastMsg`] = serverTimestamp();
       this.whisperTo = null; // 일반 채팅을 보냈다: 다음에 채팅창을 열 때 귓속말 상대를 미리 넣지 않는다
       // 내 말풍선은 즉시 표시
-      w.setBubble(w.uid, { text, kind: channel, at: performance.now() });
+      w.setBubble(w.uid, { text, kind: channel, at: performance.now(), id: logKey });
     } else {
       const toUid = await uidByNick(targetNick);
       if (!toUid) { w.toast(`'${targetNick}' 닉네임을 찾을 수 없습니다.`, true); return; }
@@ -140,13 +154,12 @@ export class Chat {
       // 마피아 유령은 게임이 끝날 때까지 살아 있는 참가자에게 귓속말을 못 보낸다 (2026-11-30: 유령에게 모두의 직업을 보여 주게 되면서. 화면이 막는다: 규칙은 그대로)
       if (this.ghostMute(toUid)) { w.toast('👻 유령은 게임이 끝날 때까지 살아 있는 참가자에게 귓속말을 보낼 수 없어요.', true); return; }
       const toNick = w.nickOf(toUid);
-      const key = push(ref(db, `chat/whisper/${toUid}`)).key!;
-      upd[`chat/whisper/${toUid}/${key}`] = { f: w.uid, fn: w.profile.nick, t: text, ts: serverTimestamp(), x: w.me.x, y: w.me.y };
+      upd[`chat/whisper/${toUid}/${logKey}`] = { f: w.uid, fn: w.profile.nick, t: text, ts: serverTimestamp(), x: w.me.x, y: w.me.y };
       upd[`logs/chat/${logKey}`] = { ...base, c: 'w', to: toUid, toNick, t: text };
       upd[`users/${w.uid}/lastMsg`] = serverTimestamp();
-      w.events.emit('log', { channel: 'w', uid: w.uid, from: w.profile.nick, to: toNick, text, ts: serverNow(), self: true });
+      w.events.emit('log', { channel: 'w', uid: w.uid, from: w.profile.nick, to: toNick, text, ts: serverNow(), self: true, id: logKey });
       this.whisperTo = toUid;
-      w.setBubble(w.uid, { text, kind: 'w', at: performance.now() });
+      w.setBubble(w.uid, { text, kind: 'w', at: performance.now(), id: logKey });
     }
     try {
       await update(ref(db), upd);

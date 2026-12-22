@@ -45,6 +45,20 @@ export function keyHint(): string | null {
   return KEY_HINT;
 }
 
+// 내가 보낸 글을 누르면 지울 수 있다는 한 줄 (2026-12-22): 눌러 본 적이 없는 기기에서 처음 두 번만 채팅창에 뜬다
+const ERASE_KEY = 'mv-erase-hint';
+export const ERASE_HINT = '💡 내가 보낸 글을 누르면 지울 수 있어요.';
+const ERASE_HINT_MAX = 2;
+export function eraseHint(): string | null {
+  try {
+    const n = Number(localStorage.getItem(ERASE_KEY)) || 0;
+    if (n >= ERASE_HINT_MAX) return null;
+    localStorage.setItem(ERASE_KEY, String(n + 1));
+  } catch { return null; }
+  return ERASE_HINT;
+}
+export function eraseLearned(): void { try { localStorage.setItem(ERASE_KEY, String(ERASE_HINT_MAX)); } catch { /* ignore */ } }
+
 export class PressCue {
   private tip: HTMLElement | null = null;
   private tips: { pull: string; drop: string } = PIN_TIP;

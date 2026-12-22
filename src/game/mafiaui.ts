@@ -142,10 +142,14 @@ export class MafiaHud {
     this.updateMeet(g);
   }
   // 회의 중 채팅 (world 가 log 이벤트에서 넘겨준다): 그 사람 얼굴 옆 말풍선으로 MEET_BUBBLE_MS 동안
-  private bubbles = new Map<string, { text: string; at: number }>();
-  chat(uid: string, text: string): void {
-    this.bubbles.set(uid, { text, at: performance.now() });
+  private bubbles = new Map<string, { text: string; at: number; id?: string }>();
+  chat(uid: string, text: string, id?: string): void {
+    this.bubbles.set(uid, { text, at: performance.now(), id });
     this.renderBubbles();
+  }
+  // 그 글이 지워졌다: 떠 있던 말풍선을 내린다
+  erase(uid: string, id: string): void {
+    if (this.bubbles.get(uid)?.id === id) { this.bubbles.delete(uid); this.renderBubbles(); }
   }
   private renderBubbles(): void {
     if (!this.meet) return;

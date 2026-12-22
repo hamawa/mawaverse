@@ -599,7 +599,7 @@ test('그리기: 내가 보낸 획은 돌아와도 다시 긋지 않고, 남의 
 test('연결: 그림방 안의 채팅은 방 채팅으로 가고(공개 채팅에 새지 않는다), 판은 접지 않으며, 나갈 때 닫는다', () => {
   const chat = read('../src/game/chat.ts'), world = read('../src/game/world.ts'), map = read('../src/game/map.ts');
   assert.ok(chat.includes("const room = channel === 'near' ? this.roomChat(text, logKey) : null;"));
-  assert.ok(chat.indexOf('if (room) {') < chat.indexOf("push(ref(db, 'chat/public'))"), '공개 채팅보다 먼저 가른다');
+  const pub = chat.indexOf('upd[`chat/public/${logKey}`] ='); assert.ok(pub > 0 && chat.indexOf('if (room) {') < pub, '공개 채팅보다 먼저 가른다');
   assert.ok(world.includes('this.me.roomId === DRAW_ROOM && this.draw.active ? this.draw.chatUpdate(text, logKey) : null'));
   assert.ok(world.includes('room === DRAW_ROOM ? this.drawPanel'));
   assert.ok(world.includes('this.drawPanel.hide();'), '게임에서 나갈 때 판을 닫는다 (구독·참가를 거둔다)');

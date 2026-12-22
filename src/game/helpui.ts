@@ -48,6 +48,7 @@ function openPcHelp(): void {
   const list = el('div', { class: 'kb-list' });
   for (const h of KEY_HELP) list.append(el('span', { class: `kb-chip g-${h.g}`, text: h.keys }), el('span', { text: h.text }));
   list.append(el('span', { class: 'kb-chip', text: '마우스 우클릭' }), el('span', { text: '메뉴 (내 캐릭터는 내 메뉴, 다른 사람은 그 사람에게 할 수 있는 일)' }));
+  list.append(el('span', { class: 'kb-chip g-chat', text: '내 글 클릭' }), el('span', { text: '채팅창에서 내가 보낸 글 지우기 (모두의 화면에서 사라져요)' }));
   const more = el('button', { class: 'btn small', text: '자세히 보기 (낚시·채집 방법 · 이모트 목록)' });
   more.onclick = () => { help?.close(); openKeyGuide(); };
   body.append(board, list, el('div', { class: 'kb-more' }, [more]));
@@ -82,7 +83,7 @@ export const COACH_TARGETS: CoachTarget[] = [
   { sel: '#mbtn-bat button', text: '빠따 바꾸기\n꾹: 미끼 설정', sides: ['left'], dy: 6 },
   { sel: '#mbtns button.run', text: '달리기 (누르는 동안)', sides: ['below', 'left'] }, // 왼쪽에는 빠따 버튼이 있다
   { sel: '#joy', text: '이동: 기울인 쪽으로 걸어요', sides: ['above'] },
-  { sel: '#chat-input', text: '채팅', sides: ['above'] },
+  { sel: '#chat-input', text: '채팅 · 내 글을 누르면 지우기', sides: ['above'] },
   { sel: '#chat-hide', text: '채팅창 숨기기', sides: ['above', 'left'] },
   { sel: '#chat-toggle', text: '도움말', sides: ['above', 'left'] },
   { sel: '#chat-show', text: '채팅창 보기', sides: ['above', 'right'] },

@@ -250,6 +250,11 @@ body.mobile #casino.slots .go { padding: 12px; font-size: 16px; }
 #chat-log .msg.dr .n { color: #ffffff; }
 body.in-draw #chat-log .msg.near, body.in-draw #chat-log .msg.sys, body.in-draw #chat-log .msg.notice { opacity: 0.5; }
 #chat-log .msg .n { font-weight: bold; cursor: pointer; }
+/* 지울 수 있는 글 (2026-12-22): 누르면 지우기 메뉴. going: 서버를 다녀오는 중 · gone: 지워진 글 */
+#chat-log .msg.can { cursor: pointer; border-radius: 4px; }
+#chat-log .msg.can:hover { background: rgba(255, 255, 255, 0.12); }
+#chat-log .msg.going { opacity: 0.45; }
+#chat-log .msg.gone .x { opacity: 0.6; }
 #chat-input-row { display: flex; gap: 4px; }
 #chat-input { flex: 1; background: rgba(6, 12, 8, 0.5); color: #ffffff; border: 1px solid rgba(255, 255, 255, 0.18); border-radius: 10px; padding: 9px 12px; font-size: 14px; outline: none; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.8); }
 #chat-input::placeholder { color: #c3d0c7; }
@@ -571,6 +576,8 @@ body.mobile #chat-toggle { display: inline-block; }
 .admin pre { background: #0d1510; padding: 10px; border-radius: 8px; overflow: auto; font-size: 12px; }
 .admin .log { font-family: Consolas, monospace; font-size: 12px; line-height: 1.5; max-height: 70vh; overflow: auto; background: #0d1510; padding: 10px; border-radius: 8px; }
 .admin .log .ts { color: var(--muted); }
+.admin .log .del { background: none; border: none; padding: 0 4px; color: var(--muted); font: inherit; text-decoration: underline; cursor: pointer; }
+.admin .log .del:hover { color: var(--danger); }
 .admin .form { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
 #editor { display: grid; grid-template-columns: 1fr 220px; gap: 12px; height: calc(100vh - 100px); }
 #editor-canvas-wrap { position: relative; overflow: hidden; background: #000; border-radius: 8px; border: 1px solid var(--border); }

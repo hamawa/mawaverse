@@ -89,8 +89,9 @@ export interface PlayerState {
 
 export type Channel = 'near' | 'all' | 'w' | 'sys' | 'notice' | 'g' | 'dr'; // g: 마피아 유령 채팅. dr: 그림방 안의 채팅과 진행 안내 (2026-12-16 건의: 밖의 채팅과 구별되게. 화면에서만 쓰는 값이다). (파티 채팅 'p' 는 2026-11-10 파티 기능과 함께 삭제)
 
-export interface ChatMsg { u: string; n: string; t: string; c: 'near' | 'all'; x: number; y: number; ts: number; m?: string } // m: 보낸 맵 (없으면 기본 맵)
-export interface WhisperMsg { f: string; fn: string; t: string; ts: number; x: number; y: number }
+// del·a: 글이 아니라 "이 열쇠의 글을 지웠다"는 표시 (서버 도우미가 적는다. a 1: 관리자가 지웠다). shared/erase.ts
+export interface ChatMsg { u: string; n: string; t: string; c: 'near' | 'all'; x: number; y: number; ts: number; m?: string; del?: string; a?: number } // m: 보낸 맵 (없으면 기본 맵)
+export interface WhisperMsg { f: string; fn: string; t: string; ts: number; x: number; y: number; del?: string }
 export interface GhostMsg { u: string; n: string; t: string; ts: number } // 마피아 유령 채팅 (mafia/chat)
 
 export interface RoomMember { n: string; ready: boolean; losses: number; at: number } // ready·losses: 옛 커피 내기 칸. 규칙이 요구해서 남겨 둔다 (값은 안 쓴다)
@@ -123,5 +124,5 @@ export interface ServerConfig {
 }
 
 export interface ConnLog { u: string; n: string; type: 'join' | 'leave'; ts: number }
-export interface ChatLog { u: string; n: string; c: Channel; to?: string; toNick?: string; t: string; ts: number; a?: number }
+export interface ChatLog { u: string; n: string; c: Channel; to?: string; toNick?: string; t: string; ts: number; a?: number; x?: number } // x: 지운 글 (1 쓴 사람이 · 2 관리자가. shared/erase.ts)
 export interface AdminLog { action: string; target?: string; detail?: string; ts: number }

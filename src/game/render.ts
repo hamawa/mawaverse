@@ -24,7 +24,7 @@ import { drawFireworks } from './fireworks';
 import { drawHat, hatAbove, hatBehind, nameStyle, titleStyle, isLabelFlow, labelFlow, spawnFx, drawFx, drawFxGlow, drawPet, drawAfterimages, AFTERIMAGE_FX } from './cosmetics';
 
 export type BubbleKind = 'near' | 'all' | 'w';
-export interface Bubble { text: string; kind: BubbleKind; at: number }
+export interface Bubble { text: string; kind: BubbleKind; at: number; id?: string } // id: 그 글의 열쇠 (글을 지우면 떠 있던 말풍선도 내린다)
 
 const FAINT_ALPHA = 0.38; // 마피아 게임 중 참가자 화면의 구경꾼 (Entity.faint)
 export interface Entity {

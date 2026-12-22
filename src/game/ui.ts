@@ -4,7 +4,8 @@ import type { Dir } from '../shared/types';
 import { PRESETS, getThumb, GROUP_NAMES, type Preset } from './sprites';
 import type { LogEntry } from './state';
 import type { BatBtn } from '../shared/shop';
-import { PressCue, pinLearned, LONG_PRESS_MS, PIN_TIP, PICK_TIP, DRAWER_FOOT } from './pressui';
+import { eraseLabel, erasedText } from '../shared/erase';
+import { PressCue, pinLearned, eraseHint, eraseLearned, LONG_PRESS_MS, PIN_TIP, PICK_TIP, DRAWER_FOOT } from './pressui';
 import type { Input } from './input';
 
 // ---------- 토스트 ----------
@@ -147,6 +148,7 @@ export function openKeyGuide(): void {
         <b>Alt+2</b><span>귓속말 열기</span>
         <b>/w 닉네임 메시지</b><span>귓속말</span>
         <b>/r 메시지</b><span>마지막 귓속말에 답장</span>
+        <b>내 글 누르기</b><span>채팅창에서 내가 보낸 글을 지운다. 모두의 화면에서 사라진다 (귓속말은 상대의 화면에서)</span>
         <b>🐾</b><span>펫은 레벨마다 걷기가 2.5% 빨라지고, Lv5 부터 달려도 벌레가 안 도망가며, Lv8 부터 밀치기·말랑이·끌기를 막고 80% 로 되받아친다</span>
         <b>1 ~ 9</b><span>이모트. 꾹 누르면 고정된다 (같은 숫자를 다시 누르거나 움직이면 풀린다)</span>
         <b>B</b><span>쓸 빠따 바꾸기: 빠따 → 어둠의 빠따 → 안 쓰기. 상대의 방어에 막힐 때만 쓰인다</span>
@@ -338,6 +340,8 @@ export function showMessageScreen(root: HTMLElement, title: string, msg: string,
 // ---------- 게임 HUD ----------
 export interface HudHandlers {
   sendChat: (text: string) => void | Promise<void>;
+  canErase: (e: LogEntry) => boolean;           // 채팅창의 이 줄을 지울 수 있는가 (내 글·내 귓속말. 관리자는 모두에게 보이는 글)
+  eraseChat: (e: LogEntry) => Promise<boolean>; // 모두의(귓속말은 상대의) 화면에서 지우기. 서버 도우미를 다녀온다
   chatPrefill?: () => string | null; // 채팅창을 열 때 빈 입력창에 미리 넣을 글 (귓속말을 이어 갈 때 "/w 닉 ")
   openMyMenu: (x: number, y: number) => void;
   openPlayerMenu: (uid: string, x: number, y: number) => void;
@@ -366,6 +370,7 @@ export class Hud {
   chatLog: HTMLElement;
   chatNew: HTMLElement;        // 로그를 위로 올려 둔 동안 온 새 글 알림 (로그 바닥, 누르면 맨 아래로)
   private chatNewCount = 0;
+  private chatNewId = '';      // 그 알림에 보이는 글의 열쇠 (그 글이 지워지면 알림의 글도 바꾼다)
   chatInput: HTMLInputElement;
   chatShow: HTMLElement;       // 채팅을 숨겼을 때 좌측 하단에 남는 💬 (모바일)
   private unread = 0;
@@ -646,8 +651,11 @@ export class Hud {
   private chatAtBottom(): boolean { const l = this.chatLog; return l.scrollHeight - l.scrollTop - l.clientHeight < 10; }
   scrollChatBottom(): void { this.chatLog.scrollTop = this.chatLog.scrollHeight; this.hideChatNew(); }
   private hideChatNew(): void { this.chatNewCount = 0; this.chatNew.classList.remove('on'); }
-  private showChatNew(preview: string): void {
-    this.chatNewCount++;
+  private showChatNew(preview: string, id = ''): void {
+    this.chatNewCount++; this.chatNewId = id;
+    this.drawChatNew(preview);
+  }
+  private drawChatNew(preview: string): void {
     this.chatNew.textContent = `▾ ${this.chatNewCount > 1 ? `새 글 ${this.chatNewCount}개 · ` : ''}${preview}`;
     this.chatNew.classList.add('on');
   }
@@ -674,13 +682,40 @@ export class Hud {
       else if (e.channel === 'w') prefix = e.self ? `[→ ${e.to}] ` : '[귓속말] ';
       d.append(document.createTextNode(prefix));
       const n = el('span', { class: 'n', text: e.from });
-      if (!e.self) n.onclick = () => this.focusChat(`/w ${e.from} `);
-      d.append(n, document.createTextNode(': ' + e.text));
+      if (!e.self) n.onclick = (ev) => { ev.stopPropagation(); this.focusChat(`/w ${e.from} `); };
+      d.append(n, el('span', { class: 'x', text: ': ' + e.text }));
       preview = `${prefix}${e.from}: ${e.text}`;
+      if (e.id && e.uid) { d.dataset.id = e.id; d.dataset.uid = e.uid; }
+      if (this.h.canErase(e)) this.armErase(d, e);
     }
     this.chatLog.append(d);
     while (this.chatLog.children.length > 200) this.chatLog.firstElementChild?.remove();
-    if (stay) this.showChatNew(preview); else this.scrollChatBottom();
+    if (stay) this.showChatNew(preview, e.id); else this.scrollChatBottom();
+    const tip = e.self && d.classList.contains('can') ? eraseHint() : null; // 글을 눌러 지울 수 있다는 것을 처음 몇 번만 알려 준다
+    if (tip) this.appendLog({ channel: 'sys', from: '', text: tip, ts: e.ts });
+  }
+  // 지울 수 있는 줄 (2026-12-22): 누르면 지우기 메뉴가 뜬다 (PC 는 오른쪽 단추로도)
+  private armErase(d: HTMLElement, e: LogEntry): void {
+    d.classList.add('can');
+    const open = (ev: MouseEvent): void => {
+      ev.preventDefault();
+      if (d.classList.contains('gone') || d.classList.contains('going')) return;
+      eraseLearned();
+      const short = e.text.length > 16 ? `${e.text.slice(0, 16)}…` : e.text;
+      contextMenu(ev.clientX, ev.clientY, `“${short}”`, [{ label: eraseLabel(e), danger: true, onClick: () => {
+        d.classList.add('going'); // 서버를 다녀오는 동안 흐리게
+        void this.h.eraseChat(e).finally(() => d.classList.remove('going'));
+      } }]);
+    };
+    d.onclick = open; d.oncontextmenu = open;
+  }
+  // 글이 지워졌다: 그 줄의 글을 바꾼다. 쓴 사람이 다르면 건드리지 않는다 (까닭은 shared/erase.ts)
+  eraseLog(id: string, uid: string, admin: boolean): void {
+    const d = ([...this.chatLog.children] as HTMLElement[]).find((c) => c.dataset.id === id);
+    if (!d || d.dataset.uid !== uid || d.classList.contains('gone')) return;
+    d.classList.remove('can'); d.classList.add('gone');
+    d.querySelector('.x')!.textContent = `: ${erasedText(admin)}`;
+    if (this.chatNewId === id) this.drawChatNew([...d.childNodes].slice(1).map((c) => c.textContent).join('')); // 첫 칸은 시각이다
   }
 
   // 상단 코인 알약: 잔액 (+ 자동 회수 남은 시간)

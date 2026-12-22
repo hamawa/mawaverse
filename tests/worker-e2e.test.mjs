@@ -393,6 +393,20 @@ test('비밀번호 초기화: 관리자가 바꾸면 새 값으로만 로그인�
   await seed(`sessions/${target}`, null);
 });
 
+test('채팅 지우기: 내 글과 귓속말은 보낸 사람이, 남의 글은 관리자만. 표시가 상대의 칸에 남고 기록에는 지운 표시가 붙는다', async () => {
+  const log = (u, c, more = {}) => ({ u, n: '닉', c, t: '글', ts: Date.now(), ...more }), post = (u) => ({ u, n: '닉', t: '글', c: 'near', x: 1, y: 1, ts: Date.now() });
+  await seed('chat', { public: { P1: post(user.uid), P2: post(boss.uid), P3: post(user.uid) } });
+  await seed('logs/chat', { P1: log(user.uid, 'near'), P2: log(boss.uid, 'near'), P3: log(user.uid, 'near'), W1: log(user.uid, 'w', { to: boss.uid, toNick: '상대' }) });
+  const del = (who, k) => api('/api/chatDelete', { token: who.token, body: { k } });
+  const r = await quiet(async () => ({ mine: await del(user, 'P1'), other: await del(user, 'P2'), admin: await del(boss, 'P3'), wrong: await del(boss, 'W1'), whisper: await del(user, 'W1'), again: await del(user, 'W1'), none: await del(user, 'NOPE'), bad: await del(user, 'a/b') }));
+  assert.deepEqual(Object.values(r).map((x) => [x.status, x.body.ok ? 'ok' : x.body.code]), [[200, 'ok'], [403, 'notmine'], [200, 'ok'], [404, 'gone'], [200, 'ok'], [200, 'ok'], [404, 'gone'], [400, 'bad']]);
+  const pub = Object.values(await peek('chat/public')), wh = Object.values(await peek(`chat/whisper/${boss.uid}`)), logs = await peek('logs/chat');
+  assert.deepEqual(pub.map((m) => [m.del ?? '글', m.u === user.uid ? '사용자' : '관리자', m.a ?? 0]).sort(), [['P1', '사용자', 0], ['P3', '사용자', 1], ['글', '관리자', 0]].sort());
+  assert.ok(wh.length === 1 && wh[0].del === 'W1' && wh[0].f === user.uid && Math.abs(wh[0].ts - Date.now()) < 5000, '서버가 채운 시각');
+  assert.deepEqual([logs.P1.x, logs.P2.x, logs.P3.x, logs.W1.x, logs.P1.t], [1, undefined, 2, 1, '글']);
+  await seed('chat', null); await seed('logs/chat', null);
+});
+
 test('이용 시간 차단: 켜져 있어도 관리자는 통과한다 (보통 사람은 지금이 근무시간일 때만 막힌다)', async () => {
   await seed('config/hoursBlock', true);
   try {

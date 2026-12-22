@@ -26,7 +26,7 @@ const put = (p, v) => {
   if (inc === undefined) delete o[last]; else o[last] = inc;
   for (const [po, k] of trail.reverse()) if (po[k] && !Object.keys(po[k]).length) delete po[k];
 };
-const snap = (path, v) => ({ key: parts(path).pop() ?? null, val: () => (v === undefined ? null : structuredClone(v)), exists: () => v !== null && v !== undefined, forEach(fn) { for (const [k, x] of Object.entries(v || {})) fn(snap(`${path}/${k}`, x)); } });
+const snap = (path, v) => ({ key: parts(path).pop() ?? null, ref: { path }, val: () => (v === undefined ? null : structuredClone(v)), exists: () => v !== null && v !== undefined, forEach(fn) { for (const [k, x] of Object.entries(v || {})) fn(snap(`${path}/${k}`, x)); } });
 const fire = (before) => {
   for (const s of [...DB.subs]) {
     const a = at(before, s.path), b = at(DB.data, s.path);

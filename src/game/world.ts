@@ -314,6 +314,8 @@ export class World implements WorldCtx {
     this.hud = new Hud(this.root, {
       sendChat: (t) => this.chat.send(t),
       chatPrefill: () => this.chat.stickyPrefix(),
+      canErase: (e) => this.chat.canErase(e),
+      eraseChat: (e) => this.chat.erase(e),
       openMyMenu: (x, y) => this.openMyMenu(x, y),
       openPlayerMenu: (uid, x, y) => this.openPlayerMenu(uid, x, y),
       onlineList: () => [{ uid: this.uid, nick: this.profile.nick, where: this.whereOf(this.uid, this.mapId) }, ...[...this.players.values()].map((p) => ({ uid: p.uid, nick: p.st.n, where: this.whereOf(p.uid, playerMapId(p.st)) }))],
@@ -439,6 +441,7 @@ export class World implements WorldCtx {
 
   private wireEvents(canvas: HTMLCanvasElement): void {
     this.events.on('log', (e) => this.hud.appendLog(e));
+    this.events.on('erase', (e) => this.onErased(e));
     // 탭이 뒤로 가는 순간 걷던 중이었으면 화면 갱신이 멈춰 걸음이 안 끝난다: 잠시 뒤 마무리
     document.addEventListener('visibilitychange', () => { if (!this.stopped && document.visibilityState !== 'visible') window.setTimeout(() => this.settleIfStalled(), 400); });
     this.events.on('players', () => { const n = this.players.size + 1; this.hud.setOnline(n); this.net.recordPeak(n); });
@@ -451,7 +454,7 @@ export class World implements WorldCtx {
     this.events.on('hook', (fx, fy, tx, ty) => this.toss.hook(fx, fy, tx, ty)); // 갈고리가 나에게 날아오면 ⚓
     this.events.on('ghost', (on) => { this.chat.watchGhostChat(on); if (on) this.toast('👻 유령이 되었습니다. 유령끼리만 보이고, 채팅도 유령끼리만 들립니다. 미션은 계속 할 수 있어요.'); });
     // 마피아 회의 중 채팅은 회의 판의 얼굴 옆 말풍선으로도 (2026-11-10)
-    this.events.on('log', (e) => { if ((e.channel === 'near' || e.channel === 'g') && e.uid) this.mafiaHud.chat(e.uid, e.text); });
+    this.events.on('log', (e) => { if ((e.channel === 'near' || e.channel === 'g') && e.uid) this.mafiaHud.chat(e.uid, e.text, e.id); });
     // 마피아 알림 (2026-11-20 건의): 방이 열리면 화면 가운데에 2초, 사보타지가 걸리면 참가자에게
     this.events.on('mafiaLobby', (e) => banner('🕵 마피아 방이 열렸습니다', `${e.nick} 님이 모집 중 · 내 메뉴 → 🕵 마피아`, 2000));
     this.events.on('mafiaSab', (e) => {
@@ -1552,6 +1555,13 @@ export class World implements WorldCtx {
   // 접속자 목록에 보이는 그 사람의 위치 (맵 이름. 2026-11-20 건의). 모든 맵의 접속 표시를 이미 받고 있어 서버에 따로 묻지 않는다
   private whereOf(uid: string, mapId: string): string {
     return whereLabel(mapId, uid, (owner) => (owner === this.uid ? this.profile.nick : this.players.get(owner)?.st.n || ''), mapId === this.mapId ? this.map.name : '');
+  }
+  // 채팅 글이 지워졌다 (shared/erase.ts): 채팅창의 줄, 떠 있던 말풍선, 마피아 회의 판의 말풍선
+  private onErased(e: { id: string; uid: string; admin: boolean }): void {
+    this.hud.eraseLog(e.id, e.uid, e.admin);
+    const who = e.uid === this.uid ? this.me : this.players.get(e.uid);
+    if (who?.bubble?.id === e.id) who.bubble = null;
+    this.mafiaHud.erase(e.uid, e.id);
   }
   setBubble(uid: string, bubble: Bubble): void {
     if (uid === this.uid) this.me.bubble = bubble;
