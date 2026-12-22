@@ -1,7 +1,7 @@
 import type { Dir } from '../shared/types';
 
 // tv: 유튜브 화면 켜고 끄기 (Y). bat: 쓸 빠따 바꾸기 (B). board: 낚시 대회 점수판 (TAB 을 눌렀다 true / 뗐다 false)
-// emoteUp: 이모트의 숫자 키를 뗐다 (0 이면 창이 뒤로 가서 뗀 것을 못 받는다)
+// emoteUp: 이모트의 숫자 키를 뗐다 (0 이면 창이 뒤로 가서 뗀 것을 못 받는다). 고정될 만큼 오래 눌렀는지는 world.emoteKey 가 본다
 export type Action = 'interact' | 'chat' | 'escape' | 'toss' | 'help' | 'tv' | 'bat' | { emote: number } | { emoteUp: number } | { chatPrefix: string } | { board: boolean };
 
 // 방향키와 WASD. e.code 기준이라 한/영 입력 상태와 무관하게 동작한다
@@ -77,7 +77,7 @@ export class Input {
     // TAB: 낚시 대회 점수판 (2026-11-24). 브라우저의 포커스 옮기기를 막고 가져온다. 채팅 입력 중·창이 떠 있을 때는 여기까지 오지 않는다 (Alt+Tab 은 위에서 걸러진다)
     if (e.code === 'Tab') { e.preventDefault(); if (!e.repeat) this.onAction?.({ board: true }); return; }
     if (e.code in CODE_ACT) { const a = CODE_ACT[e.code]; if (a !== 'bat' || !e.repeat) this.onAction?.(a); return; } // B 는 누르고 있어 반복된 것이면 넘긴다 (빠따가 빙글빙글 바뀐다)
-    if (e.key in KEY_EMOTE && !e.repeat) this.onAction?.({ emote: KEY_EMOTE[e.key] }); // 누르고 있으면 한 번만 보내고 뗄 때까지 이어 간다 (world.emoteKey). 전에는 키 반복마다 서버에 보냈다
+    if (e.key in KEY_EMOTE && !e.repeat) this.onAction?.({ emote: KEY_EMOTE[e.key] }); // 누르고 있으면 한 번만 보내고, 꾹 누르면 고정한다 (world.emoteKey). 전에는 키 반복마다 서버에 보냈다
   }
   private keyup(e: KeyboardEvent): void {
     if (!e.isTrusted) return;

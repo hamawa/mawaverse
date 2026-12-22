@@ -8,7 +8,7 @@ import { serverNow, mergeConfig, syncServerTime } from '../firebase/db';
 import { STEP_MS, HEARTBEAT_MS, STALE_MS, AFK_AFTER_MS, CLIENT_VERSION, HOOK_SLIDE_MS, LEAVE_NOTICE_MS } from '../shared/config';
 import type { Dir, PlayerState, PushEvent, PullEvent, TpEvent } from '../shared/types';
 import { dayKey } from '../shared/util';
-import { kickPushDistance, kickUpdate, kickLanded, kickEmoteMatches, kickDashSlide, kickSlide, inWaveReach, waveDir, waveDistance, KICK_EMOTE, KICK_BIND_MS, KICK_LAND_WAIT_MS, KICK_WAVE_WAIT_MS, type KickCue } from '../shared/flyingkick';
+import { kickFlight, kickUpdate, kickLanded, kickEmoteMatches, kickDashSlide, kickSlide, inWaveReach, waveDir, waveFlight, KICK_EMOTE, KICK_BIND_MS, KICK_LAND_WAIT_MS, KICK_WAVE_WAIT_MS, type KickCue, type Flight, type FlyTile } from '../shared/flyingkick';
 import { poseForEmote } from './render';
 import { inFront, dirVec } from './area';
 import type { WorldCtx, RemotePlayer } from './state';
@@ -564,7 +564,7 @@ export class Net {
     const who = p.b === 2 ? ANON : pusher.st.n; // 어둠의 빠따(b=2): 누가 찼는지 알리지 않는다. 아래 안내에도 이름 대신 이것을 쓴다
     if ((p.b === 1 || p.b === 2) && !this.snowOpen() && (w.profile.eq?.pa || w.petGuard())) w.breakGuard(who, p.b === 2); // 빠따가 실린 날라차기: 닿는 순간에 방어를 깬다 (기다리는 동안에는 깨지 않는다: 못 닿으면 방어는 그대로다)
     if (this.kickGuarded(who, '날라차기')) return;
-    if (this.kickFling(p.dx, p.dy, kickPushDistance(w.me.x, w.me.y, p.dx, p.dy, (x, y) => (w.canStep(x, y, true) ? 'open' : 'blocked')))) w.toast(`🦶 ${who} 의 날라차기에 맞았다.`);
+    if (this.kickFling(p.dx, p.dy, kickFlight(w.me.x, w.me.y, p.dx, p.dy, this.flyProbe))) w.toast(`🦶 ${who} 의 날라차기에 맞았다.`);
   }
   // 충격파: 이 발동의 것일 때만 받는다. 보낸 사람이 이 값을 낸 시각(p.t) 근처에 날라차기 동작(이모트 16)을 했고, 달리기를 마쳤고,
   // 맞은 칸(보낸 사람 앞 칸)에 서 있던 맞은 사람(p.p)이 이벤트를 받은 뒤에 거기서 날라차기 방향으로 날아간 것을 내 화면에서 본 뒤에야, 맞은 칸에서 멀어지는 쪽으로 밀린다.
@@ -581,7 +581,7 @@ export class Net {
     const rx = Math.round(w.me.x - impact[0]), ry = Math.round(w.me.y - impact[1]);
     const d = inWaveReach(rx, ry) ? waveDir(rx, ry, p.dx, p.dy) : null;
     if (!d || this.kickGuarded(pusher.st.n, '날라차기 충격파')) return;
-    if (this.kickFling(d[0], d[1], waveDistance(w.me.x, w.me.y, d[0], d[1], (x, y) => (w.canStep(x, y, true) ? 'open' : 'blocked')))) w.toast(`💥 ${pusher.st.n} 의 날라차기 충격파에 밀렸다.`);
+    if (this.kickFling(d[0], d[1], waveFlight(w.me.x, w.me.y, d[0], d[1], this.flyProbe))) w.toast(`💥 ${pusher.st.n} 의 날라차기 충격파에 밀렸다.`);
   }
   // 남의 화면에서 미끄러뜨릴 이동인가: 날라차기 동작 직후의 달리기, 또는 지금 날라차기를 하고 있는 사람(나 포함)의 맞은 칸에서 날아간 사람 (shared/flyingkick.ts). 그 밖의 여러 칸 이동은 0 (그대로 건너뛴다)
   private kickSlideMs(uid: string, st: PlayerState, fromX: number, fromY: number): number {
@@ -609,14 +609,18 @@ export class Net {
     if (w.petGuard()) { w.me.blockAt = performance.now(); sfx('block'); w.toast(`🛡 펫이 ${who} 의 ${what}를 막았다.`); return true; }
     return false;
   }
-  // (dx,dy) 쪽으로 dist 칸 날려 보낸다 (갈고리처럼 칸당 HOOK_SLIDE_MS). 못 날아가면 false
-  private kickFling(dx: number, dy: number, dist: number): boolean {
+  // 날아가는 길의 한 칸: 빈 의자(거기 앉는다) · 지나갈 수 있는 칸 · 막힘
+  private flyProbe = (x: number, y: number): FlyTile => (this.w.canSeat(x, y) ? 'seat' : this.w.canStep(x, y, true) ? 'open' : 'blocked');
+  // (dx,dy) 쪽으로 날려 보낸다 (갈고리처럼 칸당 HOOK_SLIDE_MS). 길 끝이 빈 의자면 앉는다. 못 날아가면 false
+  private kickFling(dx: number, dy: number, { dist, seat }: Flight): boolean {
     const w = this.w;
     if (!dist) return false;
     const kdir: Dir = dx === 1 ? 2 : dx === -1 ? 1 : dy === 1 ? 0 : 3;
     const kdur = dist > 1 ? HOOK_SLIDE_MS * dist : STEP_MS;
     w.me.pushAt = performance.now(); w.me.pushDir = kdir; w.me.pushMore = null;
-    w.startStep(w.me.x + dx * dist, w.me.y + dy * dist, kdir, { dur: kdur }); sfx('push');
+    const x = w.me.x + dx * dist, y = w.me.y + dy * dist;
+    if (seat) w.seatBy(x, y, kdir, kdur); else w.startStep(x, y, kdir, { dur: kdur });
+    sfx('push');
     w.stunAfter(kdur);
     return true;
   }

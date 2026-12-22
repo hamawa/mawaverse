@@ -495,22 +495,51 @@ body.dj-dock #app, body.dj-dock #casino { top: var(--dj-dock, 0px); }
 #joy { position: absolute; left: 16px; bottom: 176px; width: 120px; height: 120px; border-radius: 50%; background: rgba(20, 30, 25, 0.35); border: 1px solid rgba(255, 255, 255, 0.3); touch-action: none; }
 #joy .knob { position: absolute; left: 50%; top: 50%; width: 52px; height: 52px; margin: -26px 0 0 -26px; border-radius: 50%; background: rgba(255, 255, 255, 0.35); border: 1px solid rgba(255, 255, 255, 0.55); pointer-events: none; }
 #joy.active .knob { background: rgba(95, 211, 160, 0.65); }
-/* 모바일: 오른쪽 버튼 열 (위부터 말랑이 · 끌기 · 밀치기 · F · 달리기). 이모트 버튼은 그 왼쪽, F 높이 */
+/* 모바일: 오른쪽 버튼 열 (위부터 말랑이 · 끌기 · 밀치기 · F · 달리기). 이모트 버튼은 그 왼쪽 F 높이, 빠따 버튼은 이모트 아래 달리기 높이 */
 #mobile { display: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 body.mobile #mobile { display: block; }
 #mbtns { position: absolute; right: 12px; bottom: 176px; display: flex; flex-direction: column; gap: 10px; }
 #mbtn-emote { position: absolute; right: 74px; bottom: 238px; }
-#mbtn-bat { position: absolute; right: 74px; bottom: 300px; } /* 빠따 버튼: 밀치기 왼쪽, 이모트 위 (2026-12-22) */
+#mbtn-bat { position: absolute; right: 74px; bottom: 176px; } /* 빠따 버튼: 이모트 아래, 달리기 왼쪽 (2026-12-22 저장소 주인 결정. 처음에는 밀치기 왼쪽이었다) */
 #mbtns button, #mbtn-emote button, #mbtn-bat button { width: 52px; height: 52px; border-radius: 50%; background: rgba(20, 30, 25, 0.55); border: 1px solid rgba(255, 255, 255, 0.3); color: #fff; font-size: 18px; font-weight: bold; touch-action: none; text-shadow: 0 1px 2px #000; }
 #mbtns button:active, #mbtn-emote button:active, #mbtn-bat button:active, #mbtns button.run.on { background: rgba(95, 211, 160, 0.7); }
-#mbtn-bat button { position: relative; }
 #mbtn-bat button.dark { background: rgba(112, 82, 170, 0.62); border-color: rgba(205, 180, 255, 0.75); }
 #mbtn-bat button.off { opacity: 0.5; }
-#mobile:has(#emote-drawer.open) #mbtn-bat { visibility: hidden; } /* 이모트 고르는 판이 이 자리에 열린다 */
 #mbtn-bat .cnt { position: absolute; top: -5px; right: -5px; min-width: 19px; height: 19px; line-height: 19px; padding: 0 4px; box-sizing: border-box; border-radius: 10px; background: rgba(10, 16, 12, 0.88); color: #ffe9a8; font-size: 11px; text-align: center; font-variant-numeric: tabular-nums; }
 #emote-drawer { position: absolute; right: 74px; bottom: 300px; display: none; grid-template-columns: repeat(5, 44px); gap: 6px; background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 6px; }
 #emote-drawer.open { display: grid; }
 #emote-drawer button { width: 44px; height: 44px; border-radius: 8px; background: #2a3b31; border: none; color: #fff; font-size: 18px; }
+#emote-drawer .foot { grid-column: 1 / -1; text-align: center; color: #cfe0d6; font-size: 12px; line-height: 1.5; }
+/* 길게 누르거나 아래로 끄는 버튼의 표시 (pressui.ts. 2026-12-22, v105): 둘레의 고리 .ring · 왼쪽의 글 .tip · 버튼 아래쪽의 ⌄ .chev.
+   고리는 버튼(52px)보다 크다(84px): 누르는 동안에는 손가락이 버튼을 다 가린다. 고리가 옆 버튼에 살짝 걸치므로 누르는 동안만 맨 앞에 그린다 */
+.cue { position: relative; transition: transform 0.16s ease-out; }
+#mobile .cue.press { z-index: 3; opacity: 1; }
+.cue .ic, .cue .cnt { pointer-events: none; }
+.cue .ring { position: absolute; left: 50%; top: 50%; width: 84px; height: 84px; margin: -42px 0 0 -42px; transform: rotate(-90deg) scale(0.72); opacity: 0; transition: opacity 0.24s, transform 0.12s ease-out; pointer-events: none; }
+.cue .ring svg { display: block; width: 100%; height: 100%; }
+.cue .ring circle { fill: none; stroke-width: 6; }
+.cue .ring .bg { stroke: rgba(8, 14, 10, 0.55); }
+.cue .ring .fg { stroke: #fff; stroke-dasharray: 100px 100px; stroke-dashoffset: 100px; transition: stroke-dashoffset 0.26s ease-out; }
+.cue.fill .ring, .cue.drag .ring { opacity: 1; transform: rotate(-90deg); transition: opacity 0.06s, transform 0.12s ease-out; }
+.cue.fill .ring .fg { stroke-dashoffset: 0px; transition: stroke-dashoffset var(--hold) linear; }
+.cue.drag { transition: none; }
+#mobile .cue.drag { background: #26352c; } /* 끌어 내리는 동안은 비치지 않게: 바로 아래에 다른 버튼이 있다 */
+#mobile .cue.drag.pin { background: #e8c446; }
+.cue.drag .ring .fg { stroke: #ffd84d; stroke-dashoffset: calc(100px - 100px * var(--p)); transition: none; }
+.cue.fired .ring { animation: cue-pop 0.32s ease-out; }
+.cue.fired .ring .fg { stroke-dashoffset: 0px; transition: none; }
+@keyframes cue-pop { from { opacity: 1; transform: rotate(-90deg); } to { opacity: 0; transform: rotate(-90deg) scale(1.18); } }
+.cue .tip { position: absolute; right: calc(100% + 24px); top: 50%; transform: translateY(-50%); padding: 4px 9px; border-radius: 9px; background: rgba(8, 14, 10, 0.74); color: #fff; font-size: 12px; line-height: 1.5; white-space: nowrap; opacity: 0; transition: opacity 0.12s; pointer-events: none; }
+.cue.press .tip { opacity: 1; transition: opacity 0.1s 0.12s; } /* 톡 칠 때는 안 뜬다 */
+.cue.pin .tip { background: rgba(255, 216, 77, 0.94); color: #1c2416; text-shadow: none; }
+.cue.pinnable .ic { position: relative; top: -4px; }
+.cue .chev { position: absolute; left: 50%; bottom: 9px; width: 8px; height: 8px; margin-left: -5px; border: solid rgba(255, 255, 255, 0.9); border-width: 0 2px 2px 0; transform: rotate(45deg); pointer-events: none; }
+.cue.hint { animation: cue-nudge 5s ease-in-out 2s 8; } /* 들어온 뒤 한동안 스스로 아래로 까딱한다 (고정해 본 적이 없는 기기에서만) */
+.cue.hint.press, .cue.hint.held { animation: none; }
+@keyframes cue-nudge { 0%, 78%, 100% { transform: none; } 84% { transform: translateY(8px); } 89% { transform: translateY(1px); } 94% { transform: translateY(6px); } }
+@media (prefers-reduced-motion: reduce) { .cue.hint { animation: none; } }
+#mbtn-emote button.held .chev { display: none; } /* 고정해 둔 동안: ⌄ 대신 📌 */
+#mbtn-emote button.held::after { content: '📌'; position: absolute; top: -7px; left: -5px; font-size: 14px; pointer-events: none; }
 body.mobile #chat { width: calc(100vw - 16px); bottom: 8px; }
 body.mobile #chat-log { height: 110px; }
 body.mobile #chat-toggle { display: inline-block; }
@@ -630,7 +659,7 @@ body.mobile #mafia-meet .cards { grid-template-columns: repeat(2, 1fr); gap: 8px
   body.mobile #mbtns { gap: 6px; }
   body.mobile #mbtns button, body.mobile #mbtn-emote button, body.mobile #mbtn-bat button { width: 46px; height: 46px; font-size: 16px; }
   body.mobile #mbtn-emote { right: 68px; bottom: 228px; }
-  body.mobile #mbtn-bat { right: 68px; bottom: 280px; }
+  body.mobile #mbtn-bat { right: 68px; bottom: 176px; }
 }
 /* 영상을 위에 붙인 동안(폰): 게임 화면이 낮아지므로 채팅 기록과 버튼을 줄이고, 📺 · 🏁 는 말랑이 · 끌기의 왼쪽으로 뺀다.
    기준은 아이폰 17 프로 (사파리에서 402×714 쯤: 영상 줄 257, 게임 화면 457). 숫자를 바꾸면 그 크기에서 위쪽 버튼 줄·조이스틱과 겹치는지 볼 것 */
@@ -639,7 +668,7 @@ body.dj-dock #joy { bottom: 124px; }
 body.dj-dock #mbtns { bottom: 124px; gap: 8px; }
 body.dj-dock #mbtns button, body.dj-dock #mbtn-emote button, body.dj-dock #mbtn-bat button { width: 46px; height: 46px; font-size: 16px; }
 body.dj-dock #mbtn-emote { right: 66px; bottom: 178px; }
-body.dj-dock #mbtn-bat { right: 66px; bottom: 232px; }
+body.dj-dock #mbtn-bat { right: 66px; bottom: 124px; }
 body.dj-dock #mbtns .tv { position: absolute; right: 54px; top: 0; }
 body.dj-dock #mbtns .score { position: absolute; right: 54px; top: 54px; }
 /* 낚시 대회 점수판: TAB · 🏁 버튼. 지도를 가리지 않게 비치는 판에 그림자 글자. 왼쪽 위의 내 소식 한 줄 아래에 둔다 */
@@ -837,5 +866,5 @@ body.mobile .shop .shop-tabs button { font-size: 12px; padding: 8px 0 7px; }
 /* 폰은 버튼만 남기고 나머지를 어둡게 가린 뒤 버튼마다 하는 일을 적는다. 창(40)보다 앞, 밝기 막(60)보다 뒤 */
 #coach { position: fixed; inset: 0; z-index: 45; }
 #coach canvas { position: absolute; left: 0; top: 0; }
-.coach-label { position: absolute; background: #fff; color: #17251c; font-size: 12px; font-weight: 600; padding: 3px 8px; border-radius: 8px; white-space: nowrap; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.5); pointer-events: none; }
+.coach-label { position: absolute; background: #fff; color: #17251c; font-size: 12px; font-weight: 600; padding: 3px 8px; border-radius: 8px; white-space: pre; line-height: 1.4; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.5); pointer-events: none; }
 .coach-mid { position: absolute; left: 14px; top: 150px; display: flex; flex-direction: column; gap: 6px; align-items: flex-start; color: #fff; font-size: 14px; white-space: nowrap; }

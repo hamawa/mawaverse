@@ -1,6 +1,7 @@
 // 날라차기: 보통 밀치기 대신 장비로 고르는 돌진 공격의 순수 계산. 화면·DB 와 무관하다.
 // 발동한 사람이 앞으로 최대 KICK_TRAVEL_MAX 칸 달려 첫 상대 바로 앞에서 멈추고, 상대는 막히지 않은 칸을 따라 최대 KICK_PUSH_MAX 칸 날아간다.
 // 정면으로 맞았을 때만 맞은 자리 둘레(KICK_WAVE_RADIUS 칸 안)의 다른 사람이 충격파로 최대 KICK_WAVE_PUSH 칸 밀린다. 달리기만 하고 빗나가면 아무도 안 밀린다.
+// 날아가는 길에 빈 의자가 있으면 거기 앉아서 멈춘다 (flight).
 // 방어 판정은 이 계산 밖(연결 쪽)의 일이다. 벽·점유·건드릴 수 없는 사람은 모두 'blocked' 로 넘긴다.
 
 export const KICK_TRAVEL_MAX = 3;
@@ -42,11 +43,21 @@ export function kickBlock(s: KickState): KickBlock | null {
   return !s.inputEnabled || s.switching || s.moving || s.locked || s.stunned || s.mafiaFrozen ? 'busy' : null;
 }
 
-// 막히지 않은 칸을 앞으로 몇 칸 갈 수 있나 (max 까지)
-export function clearRun(x: number, y: number, dx: number, dy: number, max: number, probe: KickProbe): number {
-  let n = 0;
-  while (n < max && probe(x + dx * (n + 1), y + dy * (n + 1)) === 'open') n++;
-  return n;
+// 맞거나 밀린 사람이 날아가는 길 (받는 쪽 화면이 자기 맵으로 계산한다). 막히지 않은 칸을 max 칸까지 가고, 가는 길에 빈 의자를 만나면
+// 거기 앉아서 멈춘다 (2026-12-22, v105, 저장소 주인 요청: "7칸 날아가다가 중간에 의자 있으면 딱 앉으면 얼마나 웃기겠니". 장풍과 같다).
+// 차는 쪽의 겨냥(planKick)에서는 의자가 전처럼 벽과 같다: 달리다가 앉지는 않는다
+export type FlyTile = 'open' | 'seat' | 'blocked';
+export type FlyProbe = (x: number, y: number) => FlyTile;
+export interface Flight { dist: number; seat: boolean } // dist: 날아가는 칸 수 (앉으면 의자 칸까지)
+export function flight(x: number, y: number, dx: number, dy: number, max: number, probe: FlyProbe): Flight {
+  let dist = 0;
+  while (dist < max) {
+    const t = probe(x + dx * (dist + 1), y + dy * (dist + 1));
+    if (t === 'blocked') break;
+    dist++;
+    if (t === 'seat') return { dist, seat: true };
+  }
+  return { dist, seat: false };
 }
 
 // 발동 계산. 첫 상대 앞에서 멈춘다. 아무도 못 만나면 3칸(또는 벽 앞)까지 달리고 빗나간다.
@@ -65,9 +76,9 @@ export function planKick(x: number, y: number, dx: number, dy: number, probe: Ki
   return { outcome, travel: path.length, path, target };
 }
 
-// 맞은 사람이 날아가는 칸 수. 받는 쪽 화면이 자기 맵으로 다시 계산한다
-export function kickPushDistance(x: number, y: number, dx: number, dy: number, probe: KickProbe): number {
-  return clearRun(x, y, dx, dy, KICK_PUSH_MAX, probe);
+// 맞은 사람이 날아가는 길
+export function kickFlight(x: number, y: number, dx: number, dy: number, probe: FlyProbe): Flight {
+  return flight(x, y, dx, dy, KICK_PUSH_MAX, probe);
 }
 
 // 맞은 칸 둘레의 충격파 대상 고르기. impact: 맞은 사람이 서 있던 칸, cands: 건드릴 수 있는 다른 사람들(맞은 사람·나 제외). 가까운 사람부터 최대 KICK_WAVE_MAX 명
@@ -82,8 +93,8 @@ export function waveDir(rx: number, ry: number, kdx: number, kdy: number): [numb
   const ax = Math.abs(rx), ay = Math.abs(ry);
   return (ax !== ay ? ax > ay : kdx !== 0) ? [Math.sign(rx), 0] : [0, Math.sign(ry)];
 }
-export function waveDistance(x: number, y: number, dx: number, dy: number, probe: KickProbe): number {
-  return clearRun(x, y, dx, dy, KICK_WAVE_PUSH, probe);
+export function waveFlight(x: number, y: number, dx: number, dy: number, probe: FlyProbe): Flight {
+  return flight(x, y, dx, dy, KICK_WAVE_PUSH, probe);
 }
 // 맞은 사람이 정말 날아갔나: (px,py) 가 맞은 칸 impact 에서 날라차기 방향으로 1~KICK_PUSH_MAX 칸 떨어진 줄 위에 있다.
 // 충격파를 받는 쪽은 이것을 보고서야 밀린다 (갑옷·막힘으로 안 날아갔으면 충격파도 없다)

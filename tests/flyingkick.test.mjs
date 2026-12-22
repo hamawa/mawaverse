@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  planKick, kickPushDistance, clearRun, kickUpdate, kickBlock, inWaveReach, kickWaveTargets, waveDir, waveDistance, kickLanded, kickDashSlide, kickSlide, kickEmoteMatches, kickLean, kickFlames,
+  planKick, kickFlight, flight, kickUpdate, kickBlock, inWaveReach, kickWaveTargets, waveDir, waveFlight, kickLanded, kickDashSlide, kickSlide, kickEmoteMatches, kickLean, kickFlames,
   KICK_EMOTE, KICK_BIND_MS, KICK_NO_TARGET, KICK_SPEND_POINTS, KICK_TRAVEL_MAX, KICK_PUSH_MAX, KICK_WAVE_MAX, KICK_WAVE_PUSH, KICK_FLAME_MS, KICK_LEAN_PX, KICK_FLAME_BLOBS,
 } from '../src/shared/flyingkick.ts';
 
@@ -11,6 +11,8 @@ const row = (s) => (x, y) => {
   const c = s[x];
   return c === '.' ? 'open' : c === 'E' ? 'enemy' : 'blocked';
 };
+// 날아가는 길 (받는 쪽): h 빈 의자, 나머지는 위와 같다 (사람도 막힘)
+const way = (s) => (x, y) => { const t = row(s)(x, y); return t === 'open' ? 'open' : y === 0 && s[x] === 'h' ? 'seat' : 'blocked'; };
 
 test('상대 바로 앞에서 멈추고 달린 칸 수만큼만 움직인다', () => {
   const p = planKick(0, 0, 1, 0, row('@..E......'));
@@ -133,9 +135,11 @@ test('충격파는 맞은 칸에서 멀어지는 쪽으로 최대 2칸, 벽 앞�
   assert.deepEqual(waveDir(2, 2, 1, 0), [1, 0], '같으면 날라차기 방향의 축');
   assert.deepEqual(waveDir(-2, 2, 0, 1), [0, 1]);
   assert.equal(waveDir(0, 0, 1, 0), null);
-  assert.equal(waveDistance(0, 0, 1, 0, row('@.........')), KICK_WAVE_PUSH);
-  assert.equal(waveDistance(0, 0, 1, 0, row('@.#.......')), 1);
-  assert.equal(waveDistance(0, 0, 1, 0, row('@#........')), 0);
+  assert.deepEqual(waveFlight(0, 0, 1, 0, way('@.........')), { dist: KICK_WAVE_PUSH, seat: false });
+  assert.deepEqual(waveFlight(0, 0, 1, 0, way('@.#.......')), { dist: 1, seat: false });
+  assert.deepEqual(waveFlight(0, 0, 1, 0, way('@#........')), { dist: 0, seat: false });
+  assert.deepEqual(waveFlight(0, 0, 1, 0, way('@.h.......')), { dist: 2, seat: true }, '두 칸 안의 빈 의자에 앉는다');
+  assert.deepEqual(waveFlight(0, 0, 1, 0, way('@..h......')), { dist: 2, seat: false }, '두 칸 너머의 의자에는 못 닿는다');
 });
 
 test('맞은 사람이 정말 날아갔을 때만 충격파가 난다', () => {
@@ -195,11 +199,22 @@ test('날라차기 그림: 몸이 앞으로 쏠렸다 돌아오고, 불꽃은 �
 });
 
 test('맞은 사람은 최대 7칸, 벽·점유 앞에서 멈춘다', () => {
-  assert.equal(kickPushDistance(0, 0, 1, 0, row('E' + '.'.repeat(12))), KICK_PUSH_MAX);
-  assert.equal(kickPushDistance(0, 0, 1, 0, row('E..#......')), 2);
-  assert.equal(kickPushDistance(0, 0, 1, 0, row('E#........')), 0);
-  assert.equal(kickPushDistance(0, 0, 1, 0, row('E..E......')), 2);
-  assert.equal(clearRun(0, 0, 1, 0, 3, row('E.........')), 3);
+  assert.deepEqual(kickFlight(0, 0, 1, 0, way('E' + '.'.repeat(12))), { dist: KICK_PUSH_MAX, seat: false });
+  assert.deepEqual(kickFlight(0, 0, 1, 0, way('E..#......')), { dist: 2, seat: false });
+  assert.deepEqual(kickFlight(0, 0, 1, 0, way('E#........')), { dist: 0, seat: false });
+  assert.deepEqual(kickFlight(0, 0, 1, 0, way('E..E......')), { dist: 2, seat: false });
+  assert.deepEqual(flight(0, 0, 1, 0, 3, way('E.........')), { dist: 3, seat: false });
+});
+
+test('날아가는 길에 빈 의자가 있으면 거기 앉아서 멈춘다 (첫 의자). 막힌 칸 너머의 의자에는 못 간다', () => {
+  assert.deepEqual(kickFlight(0, 0, 1, 0, way('E...h.....')), { dist: 4, seat: true });
+  assert.deepEqual(kickFlight(0, 0, 1, 0, way('Eh........')), { dist: 1, seat: true }, '바로 뒤가 의자');
+  assert.deepEqual(kickFlight(0, 0, 1, 0, way('E..hh.....')), { dist: 3, seat: true }, '이어진 벤치는 먼저 닿는 칸');
+  assert.deepEqual(kickFlight(0, 0, 1, 0, way('E......h..')), { dist: 7, seat: true }, '일곱째 칸까지');
+  assert.deepEqual(kickFlight(0, 0, 1, 0, way('E.......h.')), { dist: KICK_PUSH_MAX, seat: false }, '여덟째 칸은 안 닿는다');
+  assert.deepEqual(kickFlight(0, 0, 1, 0, way('E..#h.....')), { dist: 2, seat: false });
+  // 차는 쪽의 겨냥은 그대로다: 의자는 벽과 같다 (달리다가 앉지 않는다)
+  assert.equal(planKick(0, 0, 1, 0, row('@h........')).outcome, 'blocked');
 });
 
 // ---- 저장소 주인이 정한 수정 (2026-12-01. PR #6 을 합치면서) ----

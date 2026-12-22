@@ -27,7 +27,7 @@ export const KEY_HELP: { g: KeyGroup; keys: string; text: string }[] = [
   { g: 'act', keys: 'F', text: '상호작용: 물가에서 낚시 · 벌레 옆에서 채집 · 게시판 · 오락기 · 포탈 · 밭 · 나무 캐기' },
   { g: 'fight', keys: 'E · R · T (G) · B', text: '밀치기 · 끌기 · 말랑이 던지기 (T 와 G 둘 다 돼요) · 쓸 빠따 바꾸기' },
   { g: 'chat', keys: 'Enter · Esc · Alt+2', text: '채팅 열기 · 닫기 · 귓속말' },
-  { g: 'emote', keys: '1 ~ 9', text: '이모트 (누르고 있는 동안 계속 이어져요)' },
+  { g: 'emote', keys: '1 ~ 9', text: '이모트 · 꾹 누르면 고정돼요 (같은 숫자를 다시 누르거나 움직이면 풀려요)' },
   { g: 'view', keys: 'Y · Tab · Space', text: '유튜브 화면 · 낚시 대회 점수판 (대회가 아닐 때는 미끼·빠따 사용 설정) · 이 도움말' },
 ];
 
@@ -63,7 +63,7 @@ export type Side = 'left' | 'right' | 'above' | 'below';
 export interface Box { left: number; top: number; right: number; bottom: number }
 export interface CoachTarget {
   sel: string; text: string; sides: Side[];
-  anchor?: string; // 글을 붙일 기준을 다른 버튼으로 (F 버튼의 왼쪽에는 이모트 버튼이 있어서, 둘의 설명을 이모트 버튼 왼쪽에 위아래로 놓는다. 밀치기와 빠따 버튼도 같다). 그 버튼이 안 보이면 제 버튼 옆에 놓는다
+  anchor?: string; // 글을 붙일 기준을 다른 버튼으로 (F 버튼의 왼쪽에는 이모트 버튼이 있어서, 둘의 설명을 이모트 버튼 왼쪽에 위아래로 놓는다). 그 버튼이 안 보이면 제 버튼 옆에 놓는다
   dy?: number;     // 그때 위아래로 비키는 양
 }
 export const COACH_TARGETS: CoachTarget[] = [
@@ -76,11 +76,11 @@ export const COACH_TARGETS: CoachTarget[] = [
   { sel: '#mbtns button.tv', text: '유튜브 화면', sides: ['left'] },
   { sel: '#mbtns button[title^="말랑이"]', text: '말랑이 던지기', sides: ['left'] },
   { sel: '#mbtns button[title^="끌기"]', text: '끌기', sides: ['left'] },
-  { sel: '#mbtns button[title="밀치기"], #mbtns button.kill', text: '밀치기', sides: ['left'], anchor: '#mbtn-bat button', dy: -13 },
-  { sel: '#mbtn-bat button', text: '빠따 바꾸기 · 길게: 미끼 설정', sides: ['left'], dy: 13 },
+  { sel: '#mbtns button[title="밀치기"], #mbtns button.kill', text: '밀치기', sides: ['left'] },
   { sel: '#mbtns button[title="상호작용"]', text: 'F: 낚시 · 채집', sides: ['left'], anchor: '#mbtn-emote button.emote', dy: -13 },
-  { sel: '#mbtn-emote button.emote', text: '이모트 · 끌면 고정', sides: ['left'], dy: 13 },
-  { sel: '#mbtns button.run', text: '달리기 (누르는 동안)', sides: ['left'] },
+  { sel: '#mbtn-emote button.emote', text: '이모트 · 꾹: 고르기\n아래로 끌면 고정', sides: ['left'], dy: 21 },
+  { sel: '#mbtn-bat button', text: '빠따 바꾸기\n꾹: 미끼 설정', sides: ['left'], dy: 6 },
+  { sel: '#mbtns button.run', text: '달리기 (누르는 동안)', sides: ['below', 'left'] }, // 왼쪽에는 빠따 버튼이 있다
   { sel: '#joy', text: '이동: 기울인 쪽으로 걸어요', sides: ['above'] },
   { sel: '#chat-input', text: '채팅', sides: ['above'] },
   { sel: '#chat-hide', text: '채팅창 숨기기', sides: ['above', 'left'] },

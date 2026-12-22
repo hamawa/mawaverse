@@ -900,7 +900,7 @@ test('대회 점수판: TAB 은 누르는 동안, 고정하면 켜고 끄기. �
   assert.ok(input.includes("if (e.code === 'Tab') this.onAction?.({ board: false });"), '뗌은 언제나 알린다');
   assert.ok(/onBlur = \(\): void => \{[^\n]*this\.onAction\?\.\(\{ board: false \}\);/.test(input) && input.includes("window.addEventListener('blur', this.onBlur);"), '창이 뒤로 가면 닫는다');
   assert.ok(ui.includes('if (this.pinned) this.open = !this.open; else this.held = true;'), '고정이면 토글, 아니면 누르는 동안');
-  assert.ok(ui.includes("if (scPin && e.type === 'pointerup') h.boardPin();") || hud.includes("if (scPin && e.type === 'pointerup') h.boardPin();"), '폰: 누른 채 아래로 내렸다 떼면 고정');
+  assert.ok(hud.includes("scPin = scCue.drag(e.clientY - scY).pin;") && hud.includes("if (scPin && e.type === 'pointerup') { h.boardPin(); pinLearned(); } h.boardHold(false);"), '폰: 누른 채 아래로 내렸다 떼면 고정');
   // 순위는 판이 떠 있는 동안에만, 15초마다 읽는다 (구독하지 않는다)
   const c = await import('../src/shared/contest.ts');
   assert.equal(c.CONTEST_RANK_POLL_MS, 15000);

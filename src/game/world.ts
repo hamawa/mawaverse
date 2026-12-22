@@ -60,6 +60,7 @@ import { StockMgr } from './stock';
 import { DjMgr } from './dj';
 import { DjPanel } from './djui';
 import { ContestBoard } from './contestui';
+import { pinLearned, keyHint } from './pressui';
 import { UsePanel } from './usepanel';
 import { StockMini } from './stockmini';
 import { DJ_MY_MAX, DJ_Q_MAX, DJ_DEAD_CODES } from '../shared/youtube';
@@ -151,7 +152,8 @@ const FX_PREVIEW_MS = 12000;  // 이펙트 미리보기 시간
 const SIT_STEP_MS = 140;      // 앉으러 가구 칸에 오르고 내려서는 걸음의 길이
 const PLAQUE_SHOW_MS = 3000;  // 집 벽의 박제를 눌렀을 때 이름·크기가 보이는 시간
 const CLUB_BPM = 126;        // 클럽의 바닥·춤추는 펫이 맞추는 박자 (곡은 124~128 이라 거의 맞는다)
-const EMOTE_HOLD_MS = 500;   // 숫자 키를 이만큼 누르고 있으면 뗄 때까지 그 이모트가 이어진다 (2026-12-22)
+const EMOTE_HOLD_MS = 500;   // 숫자 키를 이만큼 누르고 있으면 그 이모트가 고정된다 (2026-12-22)
+const HOLD_RING_BACK_MS = 300; // 일찍 뗐을 때 차던 고리가 줄어드는 시간 (다 찬 것 기준). 다 찼을 때 퍼지며 사라지는 시간도 같다
 const CLUB_DANCE_MS = 8000;  // 클럽에서 이모트 한 번에 춤추는 시간
 const SMASH_CONFIRM_MS = 6000; // 눈사람 부수기: 첫 F 뒤 이 시간 안에 두 번째 F 를 눌러야 한다
 export class World implements WorldCtx {
@@ -469,7 +471,7 @@ export class World implements WorldCtx {
       if (typeof a === 'object' && 'board' in a) { this.tabKey(a.board); return; }
       if (a === 'help') { toggleHelp(this.hud.mobile); return; }
       if (typeof a === 'object' && 'chatPrefix' in a) { this.hud.focusChat(a.chatPrefix); return; }
-      if (typeof a === 'object' && 'emoteUp' in a) { if (this.keyEmote && (!a.emoteUp || a.emoteUp === this.keyEmote)) this.freeEmote(); return; }
+      if (typeof a === 'object' && 'emoteUp' in a) { if (!a.emoteUp || a.emoteUp === this.keyEmote) this.emoteKeyUp(); return; }
       if (typeof a === 'object' && 'emote' in a) { if (a.emote <= 9) this.emoteKey(a.emote); else this.userEmote(a.emote); }
     };
     canvas.addEventListener('contextmenu', (e) => { e.preventDefault(); this.onContext(e.clientX, e.clientY); });
@@ -626,7 +628,7 @@ export class World implements WorldCtx {
     const list: Entity[] = [{
       // 이름표: 닉네임과 그 앞뒤의 표시를 따로 넘긴다 (이름표 효과는 닉네임에만 입힌다. render.ts drawLabel 의 side)
       uid: this.uid, nickPre: this.mafiaMark(this.uid, iGhost) + this.nickMarks(this.uid), nick: this.profile.nick, nickPost: (this.mafia.game?.st === 'end' && this.mafia.knowsMafia(this.uid) ? ' 🔪' : '') + (this.home.sleeping ? ' 😴' : '') + (this.home.shield > 0 ? ` 🐟${this.home.shield}` : '') + (this.guardBroken() ? ' 💥' : ''), avatar: this.profile.avatar, x: me.dispX, y: me.dispY, dir: mySeat ? this.seatFace(mySeat) : me.dir, moving: me.moving, sit: !!mySeat && !me.moving,
-      moveT: me.moving ? Math.min(1, (now - me.moveStart) / me.moveDur) : 0, pose: myDance ? 'dance' : me.pose, poseAt: myDance ? now : me.poseAt, emoteId: myDance ? 0 : me.emoteId, hold: this.emoteHeld || undefined, dance: myDance || undefined, bubble: me.bubble,
+      moveT: me.moving ? Math.min(1, (now - me.moveStart) / me.moveDur) : 0, pose: myDance ? 'dance' : me.pose, poseAt: myDance ? now : me.poseAt, emoteId: myDance ? 0 : me.emoteId, hold: this.emoteHeld || undefined, holdP: this.holdRing(now), dance: myDance || undefined, bubble: me.bubble,
       isMe: true, pushAt: me.pushAt, pushDir: me.pushDir, hitAt: me.hitAt, blockAt: me.blockAt,
       fishing: this.fishing.view(), hat: this.profile.eq?.h || null, pin: this.wearing('hp'), wing: this.wearing('wg'), hand: this.wearing('bl'), nameColor: this.profile.eq?.nc || null, fx: this.myFx(now), title: this.profile.eq?.tt && this.profile.own?.[this.profile.eq.tt] ? this.profile.eq.tt : null, titleText: this.profile.eq?.tt === CUSTOM_TITLE_ID ? this.wallet.titleName() || null : null, bubbleSkin: this.profile.eq?.bb && this.profile.own?.[this.profile.eq.bb] ? this.profile.eq.bb : null,
       pet: this.pets.view(this.uid, loose ? null : this.myPet(), { x: me.x, y: me.y, fromX: me.fromX, fromY: me.fromY, moveStart: me.moveStart, moveDur: me.moveDur, moving: me.moving, dir: me.dir }, now, this.petRide.xp()),
@@ -1846,11 +1848,25 @@ export class World implements WorldCtx {
     } finally { this.kicking = false; }
   }
   // ---- 이모트 고정 (2026-12-22, v104, 저장소 주인 요청) ----
-  // PC: 숫자 키를 누르고 있는 동안 이어지고 떼면 끝난다. 폰: 이모트 버튼을 아래로 끌었다 떼면 고정되고, 그 버튼을 톡 치면 풀린다.
+  // PC: 숫자 키를 0.5초 꾹 누르면 고정되고(손을 떼도 이어진다), 같은 숫자를 한 번 더 누르면 풀린다. 폰: 이모트 버튼을 아래로 끌었다 떼면 고정되고, 그 버튼을 톡 치면 풀린다.
+  // (v104 에서 PC 는 누르고 있는 동안만 이어졌다: "안 된다"는 말이 나와 같은 날 저장소 주인이 "완전히 고정"으로 정했다. v105)
   // 움직이거나(걷기·밀림·앉기) 다른 동작을 하면 저절로 풀린다. 서버에는 이모트 칸의 표시 하나(players/{uid}/e/h)를 켜고 끄는 쓰기만 간다
   private emoteHeld = false;
-  private keyEmote = 0;  // 누르고 있는 숫자 키의 이모트 (PC. 없으면 0)
+  private keyEmote = 0;  // 누르고 있고 아직 고정되지 않은 숫자 키의 이모트 (PC. 없으면 0)
   private holdTimer = 0;
+  // 숫자 키를 누르고 있는 동안 내 이모트 둘레에 차오르는 고리 (PC 의 내 화면에만. 2026-12-22, v105, 저장소 주인 요청: 누르고 있으면 뭔가 된다는 것이 보이게).
+  // 0~1: 찬 정도 (일찍 떼면 차던 데서 줄어든다) · 1~2: 다 차서 고정되는 순간 퍼지며 사라지는 중. 그 뒤에는 이모트 옆의 📌 만 남는다 (render.ts)
+  private keyAt = 0;
+  private ringLeft = 0;
+  private ringAt = -1e9;
+  private popAt = -1e9;
+  private holdRing(now: number): number | undefined {
+    if (this.keyEmote) return this.me.emoteId === this.keyEmote ? Math.max(0, Math.min(1, (now - this.keyAt) / EMOTE_HOLD_MS)) : undefined;
+    const pop = (now - this.popAt) / HOLD_RING_BACK_MS;
+    if (pop < 1 && this.emoteHeld) return 1 + Math.max(0, pop);
+    const p = this.ringLeft - (now - this.ringAt) / HOLD_RING_BACK_MS;
+    return p > 0 ? p : undefined;
+  }
   heldEmote(): number { return this.emoteHeld ? this.me.emoteId : 0; }
   private markHeld(on: boolean): void { this.emoteHeld = on; this.hud?.setEmoteHeld(on); } // 이 화면의 상태만
   private freeEmote(): boolean {
@@ -1859,13 +1875,26 @@ export class World implements WorldCtx {
     this.markHeld(false); this.net.holdEmote(false);
     return true;
   }
+  // 숫자 키를 눌렀다. 고정해 둔 것과 같은 숫자면 풀고 만다. 그 밖에는 그 이모트를 하고, 누른 채 0.5초가 지나면 고정한다
   private emoteKey(id: number): void {
+    if (this.emoteHeld && this.me.emoteId === id) { this.freeEmote(); return; }
     this.userEmote(id);
-    clearTimeout(this.holdTimer); this.keyEmote = id;
+    clearTimeout(this.holdTimer); this.keyEmote = id; this.keyAt = performance.now();
     this.holdTimer = window.setTimeout(() => {
       if (this.stopped || this.keyEmote !== id || this.me.emoteId !== id || this.me.moving) return;
-      this.markHeld(true); this.net.holdEmote(true);
+      this.keyEmote = 0; this.popAt = performance.now(); // 고정됐다: 이제 손을 떼도 된다
+      this.markHeld(true); this.net.holdEmote(true); pinLearned();
+      this.note('📌 이모트를 고정했어요. 같은 숫자를 한 번 더 누르거나 움직이면 풀려요.');
     }, EMOTE_HOLD_MS);
+  }
+  // 숫자 키를 뗐다 (창이 뒤로 간 것도). 고정되기 전이면 거기서 그만두고, 고정된 뒤면 아무 일도 없다
+  private emoteKeyUp(): void {
+    if (!this.keyEmote) return;
+    const now = performance.now();
+    this.ringLeft = this.holdRing(now) ?? 0; this.ringAt = now;
+    clearTimeout(this.holdTimer); this.keyEmote = 0;
+    const hint = keyHint();
+    if (hint) this.note(hint);
   }
   private pinEmote(id: number): void {
     if (this.me.moving || this.switching) { this.doEmote(id); return; } // 걷는 중: 한 번만

@@ -1,4 +1,4 @@
-// v104 시험 (2026-12-22): 새로고침 뒤 원래 자리(의자 포함) · 밀거나 당겨서 의자에 앉히기 · 이모트 고정 · 쓸 빠따 바꾸기(폰 버튼 · B 키) ·
+// v104 · v105 시험 (2026-12-22): 새로고침 뒤 원래 자리(의자 포함) · 밀거나 당기거나 차서 의자에 앉히기 · 이모트 고정 · 폰 버튼의 표시(고리 · 끌기) · 쓸 빠따 바꾸기(폰 버튼 · B 키) ·
 // 집 앞마당의 눈·비 · 신화 소식의 채팅 한 줄 · 낚싯대가 부서진 횟수. 진짜 World 를 메모리 데이터베이스에 붙여 돌린다 (tests/world-lib.mjs). 실행: node --test tests/stay.test.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -8,6 +8,7 @@ import { DB, M, field, reset, enter, pres, settle, sleep } from './world-lib.mjs
 const { O, G, isSeatAt, startSpot, homeYardTop, buildHomeMap } = M;
 const read = (p) => readFileSync(new URL(p, import.meta.url), 'utf8').replace(/\r/g, '');
 const S = await import('../src/shared/shop.ts');
+const { KEY_HINT } = await import('../src/game/pressui.ts');
 const spot = (w) => [w.me.x, w.me.y];
 const seated = (w, uid, x, y) => { assert.deepEqual(spot(w), [x, y]); assert.equal(w.sitting(), true); const p = pres(uid); assert.deepEqual([p.x, p.y, p.si], [x, y, true]); };
 
@@ -138,24 +139,77 @@ test('의자 자리를 놓쳤을 때: 그새 남이 앉아 걸음이 거부되�
   assert.deepEqual(spot(c), [6, 3]); assert.equal(c.sitting(), true, '의자에서 의자로 밀리다 막히면 앉아 있던 그대로');
 });
 
-test('이모트 고정(PC): 누르고 있으면 뗄 때까지 이어진다. 이어지는 동안 서버로 되풀이해 보내지 않는다', async () => {
+test('날라차기로 앉히기: 날아가는 길에 빈 의자가 있으면 거기 앉는다. 남이 앉은 의자 앞에서는 멈추고, 갑옷은 막는다', async () => {
+  const kick = async (a) => { a.kickOn = true; a.farm = { points: 100 }; a.userEmote(10); await sleep(220); await settle(); }; // 달려와 닿을 때까지 50ms 마다 다시 본다
+  reset();
+  const m = field([[8, 3, O.BENCH], [9, 3, O.BENCH]]);
+  const a = await enter('a', m, 1, 3, 2), b = await enter('b', m, 3, 3), c = await enter('c', m, 12, 7);
+  await kick(a);
+  assert.deepEqual(spot(a), [2, 3], '찬 사람은 바로 앞까지 달려간다');
+  seated(b, 'b', 8, 3); // 3 → 8: 다섯 칸 날아가다 첫 벤치에
+  assert.ok(b.said.some((t) => t.includes('날라차기에 맞았다')), b.said.join());
+  assert.deepEqual([c.players.get('b').toX, c.players.get('b').st.si], [8, true], '남의 화면에서도 앉아 있다');
+  // 앉아 있는 사람을 차면 옆 벤치로, 그 너머가 비어 있으면 거기서 멈춘다
+  a.me.lastPushAt = -1e9; await a.teleportTo(6, 3); a.me.dir = 2; await settle();
+  await kick(a);
+  seated(b, 'b', 9, 3);
+  // 누가 앉은 의자: 그 앞에서 멈춘다
+  reset();
+  const d = await enter('d', m, 1, 3, 2), e = await enter('e', m, 3, 3), f = await enter('f', m, 8, 3, 0, { sit: true });
+  await kick(d);
+  assert.deepEqual(spot(e), [7, 3]); assert.equal(e.sitting(), false); assert.deepEqual(spot(f), [8, 3]);
+  // 갑옷을 입은 사람은 빠따 없이는 안 날아간다
+  reset();
+  const g = await enter('g', m, 1, 3, 2), h = await enter('h', m, 3, 3, 0, { eq: { pa: true }, own: { pusharmor: true } });
+  await kick(g);
+  assert.deepEqual(spot(h), [3, 3]); assert.equal(h.sitting(), false);
+});
+
+test('날라차기 충격파로 앉히기: 둘레에 있던 사람도 밀리는 두 칸 안에 빈 의자가 있으면 앉는다', async () => {
+  reset();
+  const m = field([[4, 6, O.CHAIR]]); // 맞은 칸 (4,3) 아래쪽 사람 (4,4) 이 (4,5) → (4,6) 으로 밀린다
+  const a = await enter('a', m, 2, 3, 2), b = await enter('b', m, 4, 3), c = await enter('c', m, 4, 4); // 한 칸 달려가서 찬다
+  a.kickOn = true; a.farm = { points: 100 }; a.userEmote(10); await sleep(300); await settle();
+  assert.deepEqual(spot(b), [11, 3], '맞은 사람은 일곱 칸');
+  seated(c, 'c', 4, 6);
+  assert.ok(c.said.some((t) => t.includes('충격파에 밀렸다')), c.said.join());
+});
+
+test('이모트 고정(PC): 숫자 키를 0.5초 넘게 누르면 고정되고 손을 떼도 이어진다. 같은 숫자를 한 번 더 누르면 풀린다', async () => {
   reset();
   const m = field([[5, 3, O.CHAIR]]);
   const a = await enter('a', m, 2, 2), b = await enter('b', m, 6, 6);
   const eWrites = () => DB.writes.filter((f) => Object.keys(f).some((k) => k.startsWith('players/a/e'))).length;
   // 짧게 누르면 전과 같다: 쓰기 하나, 고정 없음
-  a.emoteKey(3); await settle(); a.freeEmote(); await sleep(650); await settle();
+  a.emoteKey(3); await settle(); a.emoteKeyUp(); await sleep(650); await settle();
   assert.equal(pres('a').e.t, 3); assert.equal(pres('a').e.h, undefined); assert.equal(eWrites(), 1); assert.equal(a.heldEmote(), 0);
-  // 길게: 0.5초 뒤 고정 표시 하나, 떼면 그 표시를 지운다
+  assert.ok(a.said.includes(KEY_HINT), '톡 치기만 한 사람에게는 꾹 누르는 법을 알려 준다');
+  // 꾹: 0.5초 뒤 고정 표시 하나
   a.emoteKey(5); await sleep(650); await settle();
   assert.deepEqual([pres('a').e.t, pres('a').e.h], [5, 1]); assert.equal(a.heldEmote(), 5); assert.equal(eWrites(), 3); assert.equal(a.hud.held, true);
   assert.equal(b.players.get('a').st.e.h, 1, '남의 화면에도 이어지는 것으로 온다');
+  assert.ok(a.said.at(-1).includes('같은 숫자를 한 번 더 누르거나 움직이면 풀려요'), a.said.at(-1));
   const at = b.players.get('a').poseAt;
-  await sleep(120); assert.equal(eWrites(), 3, '이어지는 동안 보내는 것이 없다');
-  a.freeEmote(); await settle();
-  assert.equal(pres('a').e.h, undefined); assert.equal(a.heldEmote(), 0); assert.equal(a.hud.held, false); assert.equal(b.players.get('a').poseAt, at, '끝날 때 이모트가 처음부터 다시 나오지 않는다');
+  a.emoteKeyUp(); await sleep(120); await settle();
+  assert.equal(a.heldEmote(), 5, '손을 떼도 이어진다'); assert.equal(eWrites(), 3, '이어지는 동안 보내는 것이 없다');
+  // 같은 숫자를 한 번 더: 풀리기만 한다 (그 이모트를 새로 하지 않고, 계속 누르고 있어도 다시 고정되지 않는다)
+  a.emoteKey(5); await sleep(600); a.emoteKeyUp(); await settle();
+  assert.equal(pres('a').e.h, undefined); assert.equal(a.heldEmote(), 0); assert.equal(a.hud.held, false); assert.equal(eWrites(), 4); assert.equal(b.players.get('a').poseAt, at, '끝날 때 이모트가 처음부터 다시 나오지 않는다');
+  // 다른 숫자: 그 이모트로 바뀌고, 톡 친 것이면 고정은 풀린다. 꾹 눌렀으면 그것이 고정된다
+  a.emoteKey(5); await sleep(560); a.emoteKeyUp(); a.emoteKey(7); a.emoteKeyUp(); await settle();
+  assert.equal(pres('a').e.t, 7); assert.equal(pres('a').e.h, undefined); assert.equal(a.heldEmote(), 0);
+  a.emoteKey(6); await sleep(560); a.emoteKeyUp(); await settle(); assert.deepEqual([pres('a').e.t, pres('a').e.h, a.heldEmote()], [6, 1, 6]);
+  a.startStep(2, 3); await settle(); assert.equal(a.heldEmote(), 0, '걸으면 풀린다'); assert.equal(pres('a').e.h, undefined);
+  a.emoteKey(6); a.startStep(2, 2); await sleep(560); await settle(); assert.equal(a.heldEmote(), 0, '누르는 사이에 움직였으면 고정되지 않는다'); a.emoteKeyUp();
+  // 한 번 고정해 봤으면 안내는 더 뜨지 않는다
+  const hints = () => a.said.filter((t) => t === KEY_HINT).length, n = hints(); a.emoteKey(2); a.emoteKeyUp(); assert.equal(hints(), n);
+  // 누르고 있는 만큼 이모트 둘레에 고리가 찬다 (내 화면에만). 일찍 떼면 차던 데서 줄어들고, 다 차면 퍼지며 사라진다 (그 뒤에는 📌 만 남는다)
+  const ring = () => a.holdRing(performance.now()), near = (v, want, why) => assert.ok(Math.abs(v - want) < 0.2, `${why}: ${v}`);
+  await sleep(350); assert.equal(ring(), undefined, '아무것도 안 누르고 있으면 없다');
+  a.emoteKey(4); await sleep(150); near(ring(), 0.3, '0.15초'); a.emoteKeyUp(); near(ring(), 0.3, '떼는 순간'); await sleep(200); assert.equal(ring(), undefined, '줄어들어 사라진다');
+  a.emoteKey(4); await sleep(540); assert.ok(ring() >= 1 && ring() < 2, `다 찬 직후: ${ring()}`); await sleep(350); assert.equal(ring(), undefined); assert.equal(a.heldEmote(), 4); a.emoteKeyUp(); a.freeEmote(); await settle();
   // 나중에 들어온 사람에게도 보인다
-  a.pinEmote(8); await settle();
+  a.pinEmote(8); await settle(); assert.equal(ring(), undefined, '폰의 고정은 버튼에 보인다');
   const c = await enter('c', m, 9, 6);
   assert.equal(c.players.get('a').emoteId, 8); assert.equal(c.players.get('a').pose, 'heart');
 });
@@ -206,7 +260,7 @@ test('키 입력: 숫자 키는 눌렀을 때 한 번, 뗀 것도 알린다. B �
     key('keydown', 'KeyE', 'e'); assert.deepEqual(got, [{ emote: 10 }]);
   } finally { globalThis.window = prev; }
   const world = read('../src/game/world.ts');
-  assert.ok(world.includes('if (this.keyEmote && (!a.emoteUp || a.emoteUp === this.keyEmote)) this.freeEmote();'), '폰에서 고정해 둔 것은 창이 뒤로 가도 풀리지 않는다 (누르고 있는 키가 없다)');
+  assert.ok(world.includes('if (!a.emoteUp || a.emoteUp === this.keyEmote) this.emoteKeyUp(); return; }') && world.includes('  private emoteKeyUp(): void {\n    if (!this.keyEmote) return;'), '고정해 둔 것은 키를 떼도, 창이 뒤로 가도 풀리지 않는다');
   assert.ok(world.includes('if (a.emote <= 9) this.emoteKey(a.emote); else this.userEmote(a.emote);'));
 });
 
@@ -242,24 +296,79 @@ test('폰의 빠따 버튼: 빠따나 미끼가 있을 때만 보인다. 길게 
   assert.deepEqual(v({ bats: 7, bait: 50 }), { icon: S.BAT.icon, badge: '7', look: 'on' });
   assert.deepEqual(v({ bats: 7, darks: 3 }), { icon: S.DARK_BAT.icon, badge: '3', look: 'dark' });
   const ui = read('../src/game/ui.ts'), world = read('../src/game/world.ts'), css = read('../src/styles.css'), panel = read('../src/game/usepanel.ts');
-  assert.ok(ui.includes('bTimer = window.setTimeout(() => { bDone = true; h.useSettings(); }, LONG_PRESS_MS);') && ui.includes('bDone = true; h.batCycle(); });'));
+  assert.ok(ui.includes('bTimer = window.setTimeout(() => { bDone = true; bCue.fired(); h.useSettings(); }, LONG_PRESS_MS);') && ui.includes('bDone = true; bCue.up(); h.batCycle(); });'));
+  assert.ok(ui.includes("b.classList.remove('on', 'dark', 'off'); b.classList.add(v.look);"), '수가 바뀌어도 누르는 중의 표시는 그대로');
   assert.ok(world.includes('this.wallet.listen(() => this.hud.setBatBtn(this.wallet.batBtn()));'), '가진 수가 바뀌면 바로 따라간다');
   assert.ok(world.includes('if (!this.hud.mobile && this.usePanel?.shown && this.contest.active()) this.usePanel.close();'), '폰에서는 대회 중에도 판을 열어 둘 수 있다 (TAB 을 점수판과 나눠 쓰는 것은 PC 뿐이다)');
   assert.ok(panel.includes('this.h.mobile ? USE_FOOT.mobile : USE_FOOT.pc'), 'TAB 이 없는 폰에 TAB 이라고 적지 않는다');
-  // 이모트 버튼과 같은 크기, 한 칸 위: 세 배치(보통 · 낮은 화면 · 영상을 위에 붙였을 때) 모두 밀치기 버튼과 같은 높이
-  const bottom = (re) => Number(re.exec(css)?.[1]);
-  for (const [name, emote, bat, step] of [['보통', /\n#mbtn-emote \{ [^}]*bottom: (\d+)px/, /\n#mbtn-bat \{ [^}]*bottom: (\d+)px/, 62], ['낮은 화면', /body\.mobile #mbtn-emote \{ [^}]*bottom: (\d+)px/, /body\.mobile #mbtn-bat \{ [^}]*bottom: (\d+)px/, 52], ['영상', /body\.dj-dock #mbtn-emote \{ [^}]*bottom: (\d+)px/, /body\.dj-dock #mbtn-bat \{ [^}]*bottom: (\d+)px/, 54]]) assert.equal(bottom(bat) - bottom(emote), step, name);
+  // 자리 (저장소 주인 결정): 이모트 버튼 한 칸 아래, 달리기 버튼 왼쪽. 세 배치(보통 · 낮은 화면 · 영상을 위에 붙였을 때) 모두 달리기(오른쪽 열의 맨 아래)와 같은 높이이고 이모트와 같은 줄
+  const at = (pre, id, side) => Number(new RegExp(`${pre}#${id} \\{ [^}]*${side}: (\\d+)px`).exec(css)?.[1]);
+  for (const [name, pre, col, step] of [['보통', '\\n', '\\n', 62], ['낮은 화면', 'body\\.mobile ', '\\n', 52], ['영상', 'body\\.dj-dock ', 'body\\.dj-dock ', 54]]) {
+    assert.equal(at(pre, 'mbtn-bat', 'bottom'), at(col, 'mbtns', 'bottom'), `${name}: 달리기와 같은 높이`);
+    assert.equal(at(pre, 'mbtn-emote', 'bottom') - at(pre, 'mbtn-bat', 'bottom'), step, `${name}: 이모트 바로 아래`);
+    assert.equal(at(pre, 'mbtn-bat', 'right'), at(pre, 'mbtn-emote', 'right'), `${name}: 이모트와 같은 줄`);
+  }
+  assert.equal(css.includes(':has(#emote-drawer.open)'), false, '이모트 고르는 판과 겹치지 않아 숨길 까닭이 없다');
+});
+
+test('폰 버튼의 표시: 누르고 있는 시간만큼 고리가 차고, 아래로 끈 만큼 노랗게 차며 버튼이 따라 내려온다', async () => {
+  const node = () => {
+    const set = new Set();
+    return {
+      kids: [], textContent: '', innerHTML: '', style: { setProperty(k, v) { this[k] = v; } }, append(...n) { this.kids.push(...n); }, setAttribute() {}, set className(v) { set.clear(); for (const c of v.split(' ')) if (c) set.add(c); },
+      classList: { add: (...c) => c.forEach((x) => set.add(x)), remove: (...c) => c.forEach((x) => set.delete(x)), toggle: (c, on) => (on ? set.add(c) : set.delete(c)), contains: (c) => set.has(c) },
+      has: (...c) => c.every((x) => set.has(x)), kid(c) { return this.kids.find((k) => k.has(c)); },
+    };
+  };
+  const prev = globalThis.document;
+  globalThis.document = { ...prev, createElement: node };
+  try {
+    localStorage.removeItem('mv-pin-used');
+    const { PressCue, pinLearned, keyHint, dragState, LONG_PRESS_MS, PIN_DRAG_PX, DRAG_START_PX, PIN_TIP, PICK_TIP } = await import('../src/game/pressui.ts');
+    // 끌기 계산: 10px 까지는 끌기가 아니고(길게 누르기가 이어진다), 36px 를 넘으면 고정. 버튼은 손가락을 따라오다 44px 에서 멈춘다
+    assert.deepEqual(dragState(DRAG_START_PX, false), { dragging: false, p: 0, y: 0, pin: false });
+    assert.deepEqual(dragState(18, false), { dragging: true, p: 0.5, y: 18, pin: false });
+    assert.deepEqual(dragState(PIN_DRAG_PX, true), { dragging: true, p: 1, y: 36, pin: false }); assert.equal(dragState(PIN_DRAG_PX + 1, true).pin, true);
+    assert.deepEqual(dragState(90, true), { dragging: true, p: 1, y: 44, pin: true });
+    assert.deepEqual(dragState(-20, true), { dragging: true, p: 0, y: 0, pin: false }, '끌다가 도로 올리면 풀린다');
+    // 길게 누르기 (빠따): 누르는 동안 고리가 차고, 다 차면 퍼지며 사라진다. 끌기 표시(⌄ · 글)는 없다
+    const bat = node(), b = new PressCue(bat, { hold: true });
+    assert.equal(bat.style['--hold'], `${LONG_PRESS_MS}ms`, '고리가 차는 시간 = 길게 눌렀다고 보는 시간');
+    assert.ok(bat.kid('ring') && !bat.kid('chev') && !bat.kid('tip') && !bat.has('hint'));
+    b.down(); assert.ok(bat.has('press', 'fill')); b.up(); assert.ok(!bat.has('press') && !bat.has('fill'));
+    b.down(); b.fired(); assert.ok(bat.has('fired') && !bat.has('fill')); await sleep(360); assert.ok(!bat.has('fired'));
+    // 아래로 끌기 (이모트 · 🏁): 고정해 본 적이 없으면 스스로 까딱하고, 누르면 "아래로 내리면 고정", 다 끌면 "떼면 고정"
+    const emo = node(), e = new PressCue(emo, { hold: true, pin: true }), flag = node(), f = new PressCue(flag, { pin: true });
+    assert.ok(emo.has('pinnable', 'hint') && emo.kid('chev') && flag.has('hint'));
+    e.down(); assert.equal(emo.kid('tip').textContent, PIN_TIP.pull);
+    assert.equal(e.drag(6).dragging, false); assert.ok(emo.has('fill') && !emo.style.transform, '조금 흔들린 것은 길게 누르기로 둔다');
+    assert.deepEqual([e.drag(18).pin, emo.style['--p'], emo.style.transform], [false, '0.500', 'translateY(18px)']); assert.ok(emo.has('drag') && !emo.has('fill'));
+    assert.equal(e.drag(40).pin, true); assert.ok(emo.has('pin')); assert.equal(emo.kid('tip').textContent, PIN_TIP.drop);
+    assert.equal(e.drag(20).pin, false); assert.ok(!emo.has('pin')); assert.equal(emo.kid('tip').textContent, PIN_TIP.pull);
+    e.up(); assert.ok(!emo.has('drag') && !emo.has('press')); assert.equal(emo.style.transform, '');
+    e.down(PICK_TIP); e.drag(40); assert.equal(emo.kid('tip').textContent, PICK_TIP.drop, '아직 쓴 이모트가 없으면 떼서 고른다'); e.up();
+    f.down(); assert.ok(flag.has('press') && !flag.has('fill'), '🏁 는 누르는 즉시 점수판이 뜬다: 차오르는 고리가 없다'); f.up();
+    // 한 번 고정해 보면 그 기기에서는 더 까딱거리지 않는다
+    localStorage.removeItem('mv-pin-hint'); assert.deepEqual([keyHint(), keyHint(), keyHint(), keyHint()], [KEY_HINT, KEY_HINT, KEY_HINT, null], 'PC 의 한 줄 안내는 세 번까지'); localStorage.removeItem('mv-pin-hint');
+    pinLearned(); assert.ok(!emo.has('hint') && !flag.has('hint')); assert.equal(keyHint(), null);
+    const later = node(); new PressCue(later, { pin: true }); assert.equal(later.has('hint'), false);
+  } finally { globalThis.document = prev; localStorage.removeItem('mv-pin-used'); }
+  const ui = read('../src/game/ui.ts'), css = read('../src/styles.css');
+  assert.ok(ui.includes('eTimer = window.setTimeout(() => { eDone = true; eCue.fired(); openDrawer(); }, LONG_PRESS_MS);') && ui.includes('if (d.dragging) clearTimeout(eTimer);'));
+  assert.ok(ui.includes('!eB.contains(e.target as Node)) closeDrawer();'), '이모트 버튼 안의 그림을 눌러도 바깥을 누른 것이 아니다');
+  assert.ok(css.includes('transition: stroke-dashoffset var(--hold) linear;') && css.includes('stroke-dashoffset: calc(100px - 100px * var(--p));'));
+  for (const c of ['.cue .ring', '.cue .tip', '.cue .chev']) assert.ok(new RegExp(`${c.replace(/\./g, '\\.')} \\{[^}]*pointer-events: none`).test(css), `${c} 는 누르는 것을 가리지 않는다`);
 });
 
 test('도움말: B 키와 빠따 버튼, 이모트 고정이 적혀 있다', async () => {
   const { KEY_ROWS, KEY_HELP, COACH_TARGETS } = await import('../src/game/helpui.ts');
   assert.equal(KEY_ROWS.flat().find((c) => c.k === 'B')?.cap, '빠따');
   const help = Object.fromEntries(KEY_HELP.map((h) => [h.g, `${h.keys} ${h.text}`]));
-  assert.ok(help.fight.includes('· B') && help.fight.includes('쓸 빠따 바꾸기')); assert.ok(help.emote.includes('누르고 있는 동안'));
+  assert.ok(help.fight.includes('· B') && help.fight.includes('쓸 빠따 바꾸기')); assert.ok(help.emote.includes('꾹 누르면 고정') && help.emote.includes('같은 숫자를 다시'));
   const t = (sel) => COACH_TARGETS.find((c) => c.sel.includes(sel));
-  assert.ok(t('#mbtn-bat').text.includes('미끼')); assert.ok(t('#mbtn-emote').text.includes('고정'));
-  assert.equal(t('title="밀치기"').anchor, '#mbtn-bat button', '밀치기의 설명은 빠따 버튼 너머에 놓는다');
-  assert.ok(read('../src/game/helpui.ts').includes('t.anchor && !anchor ? 0 : t.dy ?? 0'), '빠따 버튼이 안 보이는 사람은 밀치기 바로 옆');
+  assert.ok(t('#mbtn-bat').text.includes('꾹: 미끼')); assert.ok(t('#mbtn-emote').text.includes('꾹: 고르기') && t('#mbtn-emote').text.includes('아래로 끌면 고정'));
+  assert.equal(t('title="밀치기"').anchor, undefined, '밀치기 왼쪽은 비었다'); assert.equal(t('button.run').sides[0], 'below', '달리기 왼쪽에는 빠따 버튼이 있다');
+  assert.ok(read('../src/styles.css').includes('white-space: pre; line-height: 1.4;'), '설명 글은 두 줄일 수 있다');
 });
 
 test('집 앞마당의 눈·비: 방 앞벽 아래부터만 내린다. 눈·비 한정 곤충은 전처럼 앞마당에 없다', async () => {
@@ -282,7 +391,7 @@ test('집 앞마당의 눈·비: 방 앞벽 아래부터만 내린다. 눈·비 
   try {
     const { ServerClock } = await import('../src/shared/clock.ts'); assert.ok(ServerClock);
     for (const wet of [true, false]) {
-      const d = find(wet); Date.now = () => real() + d;
+      const d = find(wet); Date.now = () => base + d; // 시계를 세워 둔다: 비가 세지거나 그치는 중이면 재는 사이에도 값이 바뀐다
       const want = W.weatherLevel(serverNow());
       const v = a.rainView();
       if (want > 0) { assert.deepEqual(v.yard, { x: 0, y: top, w: m.w, h: m.h - top }); assert.equal(v.level, want); a.me.y = top; assert.equal(a.homeRainSound(), want); a.me.y = 3; assert.equal(a.homeRainSound(), want / 2, '방 안에서는 절반 크기로 들린다'); }

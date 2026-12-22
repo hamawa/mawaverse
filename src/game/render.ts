@@ -41,6 +41,7 @@ export interface Entity {
   pose: Pose;
   poseAt: number;     // 포즈 시작 시각 (performance.now 기준)
   hold?: boolean;     // 이어지는 이모트 (2026-12-22): 끝낼 때까지 되풀이하고 아이콘도 머리 위에 남는다
+  holdP?: number;     // 숫자 키를 꾹 누르는 동안의 고리 (PC 의 내 화면에만): 0~1 찬 정도 · 1~2 다 차서 고정되며 퍼지는 중 (world.holdRing)
   emoteId: number;
   bubble: Bubble | null;
   isMe: boolean;
@@ -582,6 +583,9 @@ export function render(eng: Engine, st: RenderState): void {
       ctx.globalAlpha = !e.hold && poseT > EMOTE_MS * 0.7 ? 1 - (poseT - EMOTE_MS * 0.7) / (EMOTE_MS * 0.3) : 1;
       ctx.fillText(EMOTE_ICON[e.emoteId], sx + 14 * s, top - 2 + float);
       ctx.globalAlpha = 1;
+      const fs = 16 + 4 * (s - 1), ix = sx + 14 * s, iy = top - 2 + float - fs * 0.6;
+      if (e.holdP) drawHoldRing(ctx, ix, iy, fs * 0.92, e.holdP);
+      if (e.isMe && e.hold) { ctx.font = `${Math.round(fs * 0.62)}px sans-serif`; ctx.fillText('📌', ix + fs * 0.72, iy + fs * 0.8); } // 고정해 둔 동안 (내 화면에만)
     }
     // 말풍선
     const box = e.bubble && st.now - e.bubble.at < BUBBLE_MS ? drawBubble(ctx, e.bubble, sx, top - 2, s, e.bubbleSkin, st.now) : null;
@@ -991,6 +995,15 @@ function drawEdgeArrow(eng: Engine, wx: number, wy: number, label: string, now: 
 }
 
 // color 가 'rainbow' 면 흐르는 무지개 그라데이션. border 가 있으면 테두리를 두른다 (금테)
+// 숫자 키를 누르고 있는 시간만큼 이모트 둘레에 차오르는 고리 (2026-12-22, v105. 폰 버튼의 고리와 같은 뜻: pressui.ts). 다 차면 노랗게 퍼지며 사라진다 (p 1~2)
+function drawHoldRing(ctx: CanvasRenderingContext2D, cx: number, cy: number, r: number, p: number): void {
+  const pop = Math.max(0, p - 1);
+  if (pop) { ctx.globalAlpha = Math.max(0, 1 - pop); r *= 1 + pop * 0.35; }
+  else { ctx.lineWidth = 5; ctx.strokeStyle = 'rgba(8,14,10,0.55)'; ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.stroke(); }
+  ctx.lineWidth = 3; ctx.strokeStyle = pop ? '#ffd84d' : '#ffffff';
+  ctx.beginPath(); ctx.arc(cx, cy, r, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.min(1, p)); ctx.stroke();
+  ctx.globalAlpha = 1;
+}
 // 머리 위 진행 막대: 어두운 바탕에 왼쪽부터 차오르고, parts 칸마다 눈금을 긋는다 (bottom = 막대의 아래쪽 y)
 function drawProgress(ctx: CanvasRenderingContext2D, cx: number, bottom: number, p: number, parts: number, s: number): void {
   const w = Math.round(34 * s), h = Math.round(5 * s), x = Math.round(cx - w / 2), y = Math.round(bottom - h);
