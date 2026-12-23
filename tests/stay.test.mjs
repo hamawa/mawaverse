@@ -53,6 +53,46 @@ test('앉은 채로 들어오기: 접속 표시에 앉은 표시가 실리고, �
   assert.equal(a.sitting(), false); assert.equal(pres('a').si, undefined); assert.ok(!isSeatAt(m, ...spot(a)));
 });
 
+test('입장 알림: 자리를 비운 채(💤) 붙은 사람은 알리지 않고, 정말 돌아오면 그때 한 번 알린다. 그 전에 다시 끊겨도 조용하다', async (t) => {
+  reset();
+  const map = field(), a = await enter('a', map, 2, 2), b = await enter('b', map, 6, 2);
+  a.net.quiet = () => false; a.lines.length = 0; // 보고 있는 화면
+  const said = () => a.lines.filter((l) => l.channel === 'notice').map((l) => l.text);
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const pass = async (ms) => { t.mock.timers.tick(ms); await settle(); };
+  const cut = async () => { b.net.reclaimTimer = 1; await globalThis.__rtdb.remove({ path: 'players/b' }); await settle(); }; // 끊겨서 서버가 지웠다 (아직 다시 붙지 못한다)
+  const back = async () => { b.net.reclaimTimer = 0; b.net.reclaim(); await pass(1500); };
+  const look = async (on) => { document.visibilityState = on ? 'visible' : 'hidden'; b.net.onVisibility(); await settle(); };
+  try {
+    await cut(); await pass(10_000); await back(); await pass(180_000);
+    assert.deepEqual(said(), [], '3분 안에 돌아오면 전처럼 둘 다 알리지 않는다');
+    await look(false); await pass(60_000);
+    assert.equal(pres('b').z, true);
+    await cut(); await pass(180_000);
+    assert.deepEqual(said(), ['b 님이 퇴장했습니다.']);
+    for (let i = 0; i < 2; i++) { // 절전 중에 잠깐 깨어나 붙었다 끊겼다 한다
+      await back();
+      assert.deepEqual([a.players.has('b'), pres('b').z], [true, true], '캐릭터와 💤 는 그대로 보인다');
+      await cut(); await pass(180_000);
+    }
+    assert.equal(said().length, 1, '입장도 퇴장도 되풀이해 알리지 않는다');
+    await back(); await look(true);
+    assert.deepEqual([pres('b').z, said().slice(1)], [undefined, ['b 님이 입장했습니다.']], '정말 돌아왔을 때');
+    await look(false); await look(true); await b.net.setStars(3); await settle();
+    assert.equal(said().length, 2, '한 번만');
+    // 창을 안 본 지 1분이 안 됐어도, 안 보는 채로 다시 붙으면 처음부터 💤 다
+    await cut(); await pass(180_000); await look(false); await back();
+    assert.deepEqual([pres('b').z, said().length], [true, 3]);
+    // 뒤에 있던 창이 스스로 새로고침해 들어온 것도 같다. 보고 있는 사람의 입장은 전처럼 바로 알린다
+    const c = await enter('c', map, 9, 5);
+    assert.deepEqual([pres('c').z, said().length], [true, 3]);
+    document.visibilityState = 'visible'; c.net.onVisibility(); await settle();
+    assert.deepEqual([pres('c').z, said().at(-1)], [undefined, 'c 님이 입장했습니다.']);
+    await enter('d', map, 4, 5);
+    assert.deepEqual([pres('d').z, said().at(-1)], [undefined, 'd 님이 입장했습니다.']);
+  } finally { document.visibilityState = 'visible'; }
+});
+
 test('밀어서 앉히기: 밀리는 쪽 옆 칸이 빈 의자면 앉는다. 누가 앉아 있거나 의자가 아닌 가구면 전처럼 안 밀린다', async () => {
   reset();
   const m = field([[5, 3, O.CHAIR, 2], [8, 3, O.TABLE]]);

@@ -799,7 +799,7 @@ test('입퇴장 알림: 잠깐 끊겼다 돌아온 사람은 알리지 않는다
   assert.ok(LEAVE_NOTICE_MS > STALE_MS, '유령 정리(2분)보다 길어야 정리됐다 바로 돌아온 사람도 묶인다');
   const src = readFileSync(new URL('../src/game/net.ts', import.meta.url), 'utf8');
   assert.equal((src.match(/this\.noteLeft\(/g) || []).length, 2, '서버가 지운 사람 · 유령 정리로 지운 사람');
-  assert.equal((src.match(/this\.noteJoined\(/g) || []).length, 1);
+  assert.equal((src.match(/this\.noteJoined\(/g) || []).length, 2, '새로 붙은 사람 · 자리를 비운 채 붙어 있다가 돌아온 사람 (tests/stay.test.mjs)');
   assert.ok(!/this\.notice\(`\$\{rp\.st\.n\} 님이 퇴장했습니다\.`\)/.test(src), '퇴장 알림을 바로 띄우는 곳이 남아 있지 않다');
 });
 

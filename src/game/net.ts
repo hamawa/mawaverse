@@ -115,9 +115,11 @@ export class Net {
   // 월드 입장: 현재 접속자 스냅샷을 읽고 빈 타일을 잡은 뒤 presence 등록
   async join(spawnX: number, spawnY: number, dir: Dir = 0): Promise<void> {
     const w = this.w;
+    this.markAway();
     if (!this.snowAt) this.snowAt = w.profile.snowBrokenAt || 0; // 입장 직전에 읽은 프로필의 저장 시각 (구독이 아직 안 왔어도 규칙이 요구하는 sn 을 싣는다)
     const st: PlayerState = {
       n: w.profile.nick, a: w.profile.avatar, x: spawnX, y: spawnY, d: dir, s: w.sessionId, e: null, r: null, j: serverNow(), ...cosmetics(w.profile, (id) => w.wallet.petXp(id)), v: CLIENT_VERSION, ...this.mapField(), ...this.guardField(), ...this.snowField(), ...this.duelField(), ...this.cardField(),
+      ...(this.afk ? { z: true } : {}),
       ...(w.sitting() ? { si: true } : {}), // 앉아 있던 사람은 앉은 채로 들어온다 (world.start 가 마지막 자리의 의자에 앉혀 둔다)
     };
     await onDisconnect(this.playerRef()).remove();
@@ -171,6 +173,14 @@ export class Net {
     }
   };
 
+  // 접속 표시를 통째로 쓰기 직전 (입장·재등록): 창을 안 보는 채로 붙는 것이면 1분을 기다리지 않고 처음부터 💤 로 싣는다 (2026-12-23).
+  // PC 절전·폰 화면 끔으로 끊겼다가 잠깐 깨어나 저절로 다시 붙을 때, 뒤에 있던 창이 스스로 새로고침했을 때가 그렇다. 남의 화면은 이것을 보고 입장을 알리지 않는다 (noteJoined)
+  private markAway(): void {
+    if (document.visibilityState === 'visible') return;
+    clearTimeout(this.afkTimer); this.afkTimer = 0;
+    this.afk = true;
+  }
+
   private heartbeat(): void {
     if (this.leaving) return;
     this.writeSnow({ hb: serverTimestamp() });
@@ -218,14 +228,18 @@ export class Net {
   // 잠깐 끊겼다 돌아온 사람의 입퇴장 알림은 숨긴다 (2026-11-20 건의). 폰은 다른 앱에 갔다 올 때마다, PC 도 절전·연결 끊김 때마다 접속 표시가 지워졌다 다시 써져서
   // 그때마다 "퇴장/입장"이 채팅에 떴다. 퇴장 알림은 LEAVE_NOTICE_MS 뒤에 띄우고, 그 안에 돌아오면 퇴장도 입장도 알리지 않는다. 접속 수와 목록은 바로 바뀐다
   private gone = new Map<string, number>(); // 나간 사람 uid → 퇴장 알림 타이머
+  // 자리를 비운 채(💤) 붙은 사람은 본인이 없는 것이라 입장을 알리지 않고 여기 적어 둔다 (2026-12-23, 저장소 주인 요청). 정말 돌아와 💤 가 꺼지는 순간에 알린다.
+  // 그 전에 다시 끊기면 퇴장도 알리지 않는다 (안 그러면 절전 중에 붙었다 끊길 때마다 퇴장만 되풀이된다)
+  private unseen = new Set<string>();
   private noteLeft(uid: string, nick: string): void {
     clearTimeout(this.gone.get(uid));
-    if (this.quiet()) { this.gone.delete(uid); return; }
+    if (this.unseen.delete(uid) || this.quiet()) { this.gone.delete(uid); return; }
     this.gone.set(uid, window.setTimeout(() => { this.gone.delete(uid); this.notice(`${nick} 님이 퇴장했습니다.`); }, LEAVE_NOTICE_MS));
   }
-  private noteJoined(uid: string, nick: string): void {
+  private noteJoined(uid: string, nick: string, away: boolean): void {
     const t = this.gone.get(uid);
     if (t !== undefined) { clearTimeout(t); this.gone.delete(uid); return; } // 방금 나갔던 사람이 돌아왔다: 둘 다 알리지 않는다
+    if (away) { this.unseen.add(uid); return; }
     this.notice(`${nick} 님이 입장했습니다.`);
   }
 
@@ -240,6 +254,7 @@ export class Net {
       try {
         await onDisconnect(this.playerRef()).remove();
         if (this.changing) { this.reclaim(); return; }
+        this.markAway();
         const cur = this.currentState();
         const node = { ...cur, hb: serverTimestamp() };
         try { await update(ref(db), { [`occ/${this.occKey(w.me.x, w.me.y)}`]: w.uid, [`players/${w.uid}`]: node }); this.ownsOcc = true; this.snowSent = cur.sn || 0; }
@@ -296,9 +311,13 @@ export class Net {
       const st = s.val() as PlayerState;
       apply(s.key!, st);
       // 내가 들어온 뒤에 입장한 사람만 알림 (초기 스냅샷 제외)
-      if (s.key !== w.uid && st.j && st.j > this.joinTs - 1000) this.noteJoined(s.key!, st.n);
+      if (s.key !== w.uid && st.j && st.j > this.joinTs - 1000) this.noteJoined(s.key!, st.n, !!st.z);
     }));
-    this.unsubs.push(onChildChanged(playersRef, (s) => apply(s.key!, s.val() as PlayerState)));
+    this.unsubs.push(onChildChanged(playersRef, (s) => {
+      const st = s.val() as PlayerState;
+      apply(s.key!, st);
+      if (!st.z && this.unseen.delete(s.key!)) this.noteJoined(s.key!, st.n, false); // 자리를 비운 채 붙어 있던 사람이 정말 돌아왔다
+    }));
     this.unsubs.push(onChildRemoved(playersRef, (s) => {
       const uid = s.key!;
       if (uid === w.uid) { this.myF = undefined; this.reclaim(); return; }
