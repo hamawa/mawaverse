@@ -394,10 +394,10 @@ export class World implements WorldCtx {
     this.bugs.start();
     this.dig.start();
     this.stock.start();
-    this.djPanel = new DjPanel({ isAdmin: this.isAdmin, myUid: this.uid, onError: (msg, mine, code) => { if (mine) this.toast(`🎧 ${msg}`, true); if (this.phone.mode === 'own') this.phone.quit(); else if (this.phone.mode === 'club' && DJ_DEAD_CODES.includes(code) && this.dj.state) this.dj.ended(this.dj.state, 6000); }, // 재생이 막혔거나 없는 영상: 안내를 읽을 시간을 두고 다음 곡으로 (따로 보기면 창을 닫는다)
+    this.djPanel = new DjPanel({ isAdmin: this.isAdmin, myUid: this.uid, onError: (msg, mine, code) => { if (mine) this.toast(`🎧 ${msg}`, true); if (this.phone.mode === 'own') this.phone.failed(DJ_DEAD_CODES.includes(code)); else if (this.phone.mode === 'club' && DJ_DEAD_CODES.includes(code) && this.dj.state) this.dj.ended(this.dj.state, 6000); }, // 재생이 막혔거나 없는 영상: 안내를 읽을 시간을 두고 다음 곡으로 (따로 보기는 예약이 없으면 창을 닫는다)
       // 영상이 끝났다: 다음 예약으로 넘긴다. 클럽에 있는 아무 화면이나 할 수 있다 (2026-11-20 밤. 전에는 끌 수 있는 사람의 화면이 지우기만 했다)
       onEnded: (song) => { if (song.kind === 'club') this.dj.ended(song); else this.phone.quit('📺 영상이 끝났어요.'); },
-      onProgress: (playing, sec, rate) => this.phone.progress(playing, sec, rate), onSwitched: (v, title) => this.phone.switched(v, title), phone: () => this.wallet.owns(MAWAPHONE_ID), alone: () => this.phone.alone,
+      onNext: () => this.phone.next(), onProgress: (playing, sec, rate) => this.phone.progress(playing, sec, rate), onSwitched: (v, title) => this.phone.switched(v, title), phone: () => this.wallet.owns(MAWAPHONE_ID), alone: () => this.phone.alone,
       onClose: () => this.closeTv(), onReserve: () => { this.input.releaseAll(); this.openDj(); }, canReserve: () => this.dj.canReserve() });
     this.dj.listen(() => this.syncTv());
     this.syncTv(); // 클럽에서 시작했으면 구독이 먼저 걸려 있다: 이미 받은 상태를 한 번 그린다
@@ -2266,6 +2266,7 @@ export class World implements WorldCtx {
     const key = this.hud.mobile ? '📺 버튼으로' : 'Y 키로';
     this.toast(this.phone.mode === 'own' ? `📺 영상을 멈추고 화면을 껐어요. ${key} 켜면 보던 데부터 이어져요.` : `📺 유튜브 화면을 껐어요. ${key} 다시 켤 수 있어요.`);
   }
+  get tvShown(): boolean { return !!this.djPanel?.shown; } // 유튜브 화면이 떠 있나
   // 지금 유튜브 화면을 띄울 수 없는 까닭 (띄울 수 있으면 null)
   tvDenied(): string | null { return this.tvBlocked() ? '🕵 마피아 게임 중에는 유튜브 화면을 켤 수 없어요.' : stealthOn() ? '몰컴 모드에서는 유튜브 화면을 띄우지 않아요.' : null; }
   // 다른 사람이 마와폰으로 보는 영상을 같이 본다 (캐릭터 메뉴. 마와폰 창의 "다른 사람 영상"과 같다)

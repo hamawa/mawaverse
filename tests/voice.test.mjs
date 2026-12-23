@@ -165,11 +165,11 @@ test('조각의 자리: 기기마다 앞에 붙는 빈 자리가 달라도 신�
 });
 
 // ───────────── 품목 ─────────────
-test('품목: 목소리 팩 둘은 30만와이고 한 번에 하나만 쓴다. 확성기는 한 번에 3만와이고 보관함에 남지 않는다', () => {
+test('품목: 목소리 팩 둘은 30만와이고 한 번에 하나만 쓴다. 확성기는 한 번에 1만와이고 보관함에 남지 않는다', () => {
   assert.deepEqual(S.VOICES.map((i) => [i.id, i.kind, i.price]), [['vo-cute', 'voice', 300000], ['vo-game', 'voice', 300000]]);
   assert.equal(S.EQUIP_KEY.voice, 'vo');
   for (const i of S.VOICES) { assert.ok(S.isOwnItem(i.id) && S.canSell(i) && S.itemById(i.id) === i); assert.ok(V.voiceTones(i.id).length); }
-  assert.deepEqual([S.MEGAPHONE.id, S.MEGAPHONE.price, S.isOwnItem('megaphone'), S.canSell(S.MEGAPHONE)], [M.MEGA_ID, 30000, false, false]);
+  assert.deepEqual([S.MEGAPHONE.id, S.MEGAPHONE.price, S.isOwnItem('megaphone'), S.canSell(S.MEGAPHONE)], [M.MEGA_ID, 10000, false, false]);
   assert.ok(S.itemById('megaphone'), '관리자 가격표에서 값을 바꿀 수 있다');
   // 소리를 켠 사람에게만 들린다는 것과 AI 목소리라는 것을 파는 자리에 적는다
   const ui = read('../src/game/shopui.ts');

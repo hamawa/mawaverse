@@ -53,6 +53,26 @@ export function tvShare(raw: unknown): TvShare | null {
   const t = djCleanTitle(o.t).slice(0, TV_TITLE_MAX);
   return { v: o.v, at: o.at!, ...(Number.isFinite(o.p) && o.p! >= 0 ? { p: o.p } : {}), ...(Number.isFinite(o.r) && o.r! >= 0.25 && o.r! <= 2 && o.r !== 1 ? { r: o.r } : {}), ...(t ? { t } : {}) };
 }
+// 따로 보기의 예약 (2026-12-23, v108, 저장소 주인 요청: 다 같이 보기처럼). 나만 쓰는 목록이라 서버에 적지 않고 이 브라우저에 둔다
+export interface TvEntry { v: string; t?: string; p?: 1 }
+export const TV_Q_MAX = 20;
+// 저장해 둔 목록을 읽는다 (모양이 이상한 것은 버린다)
+export function tvQueue(text: string | null): TvEntry[] {
+  let raw: unknown;
+  try { raw = JSON.parse(text || '[]'); } catch { return []; }
+  const out: TvEntry[] = [];
+  for (const e of Array.isArray(raw) ? (raw as (Partial<TvEntry> | null)[]) : []) {
+    if (!e || typeof e.v !== 'string' || !ID.test(e.v)) continue;
+    const t = djCleanTitle(e.t);
+    out.push({ v: e.v, ...(t ? { t } : {}), ...(e.p ? { p: 1 as const } : {}) });
+  }
+  return out.slice(0, TV_Q_MAX);
+}
+// 줄에 세운다: 우선 예약은 먼저 건 우선 예약의 바로 뒤에, 보통 예약은 맨 뒤에 (다 같이 보기의 djOrder 와 같은 순서)
+export function tvAdd(q: readonly TvEntry[], e: TvEntry): TvEntry[] {
+  const i = e.p ? q.filter((x) => x.p).length : q.length;
+  return [...q.slice(0, i), e, ...q.slice(i)];
+}
 // 지금 나와야 하는 지점(초)
 export function tvAt(s: { at: number; p?: number; r?: number }, now: number): number { return s.p !== undefined ? s.p : Math.max(0, ((now - s.at) / 1000) * (s.r || 1)); }
 

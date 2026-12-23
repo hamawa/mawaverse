@@ -432,7 +432,10 @@ body.dj-dock #app, body.dj-dock #casino { top: var(--dj-dock, 0px); }
 .dj-book .dj-who { color: var(--muted); font-size: 12px; white-space: nowrap; }
 .dj-book .dj-sub { font-weight: bold; font-size: 13px; margin: 12px 0 2px; }
 .dj-book .dj-list { max-height: 34vh; overflow: auto; margin-bottom: 12px; }
-.dj-book .phone-pane { min-height: 290px; } /* 마와폰: 탭을 바꿔도 탭 줄이 위아래로 움직이지 않게 */
+.dj-book .dj-list.own { max-height: max(111px, calc(90vh - 500px)); } /* 따로 보기: 목록 아래에 줄이 더 많다. 꽉 차도 창이 통째로 스크롤되지 않게 */
+.dj-book .row .btn { padding: 8px 4px; white-space: nowrap; } /* 폰에서 단추 셋이 한 줄에 들게 */
+.dj-book .phone-pane { min-height: 330px; } /* 마와폰: 탭을 바꿔도 탭 줄이 위아래로 움직이지 않게 */
+body.mobile .dj-book .phone-pane { min-height: 348px; }
 #dj-panel .dj-note { font-size: 11px; color: var(--muted); margin-top: 4px; line-height: 1.4; }
 /* 좁은 화면(폰): 위 가운데에, 약관이 허락하는 가장 작은 크기(플레이어 200×200)로. 이 너비면 오른쪽 버튼 열과 겹치지 않는다 */
 @media (max-width: 700px) {

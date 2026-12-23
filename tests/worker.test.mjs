@@ -2075,10 +2075,10 @@ test('강태공: 예약 실행이 부르고, 기록에는 uid 도 마릿수도 �
 
 // ───────────── 확성기 (worker/src/mega.ts) ─────────────
 const MG = await import('../src/shared/mega.ts');
-const megaWorld = (over = {}) => world({ approved: { u1: true, u2: true }, users: { u1: { nick: '하마와' }, u2: { nick: '둘째' } }, wallet: { u1: { c: 100000, e: 9000, sp: 100, b: 'rod2' }, u2: { c: 30000, e: 1 } }, ...over });
+const megaWorld = (over = {}) => world({ approved: { u1: true, u2: true }, users: { u1: { nick: '하마와' }, u2: { nick: '둘째' } }, wallet: { u1: { c: 100000, e: 9000, sp: 100, b: 'rod2' }, u2: { c: MG.MEGA_PRICE, e: 1 } }, ...over });
 const shout = async (W, body, sub = 'u1') => call(W, 'megaShout', { token: await mint({ sub, user_id: sub }, { now: W.serverNow }), body });
 
-test('확성기: 3만와를 빼고 접속한 모두가 보는 자리에 대사·목소리·닉네임을 적는다', async () => {
+test('확성기: 값을 빼고 접속한 모두가 보는 자리에 대사·목소리·닉네임을 적는다', async () => {
   fresh();
   const W = megaWorld();
   await quiet(async () => {
@@ -2087,7 +2087,7 @@ test('확성기: 3만와를 빼고 접속한 모두가 보는 자리에 대사·
   });
   assert.deepEqual(W.get(MG.MEGA_PATH), { at: W.serverNow, u: 'u1', n: '하마와', l: 6, v: 3, q: { u1: W.serverNow } });
   assert.deepEqual(MG.megaOf(W.get(MG.MEGA_PATH)), { at: W.serverNow, u: 'u1', n: '하마와', l: 6, v: 3 }, '화면이 읽는 모양과 같다');
-  assert.deepEqual(W.root.wallet.u1, { c: 70000, e: 9000, sp: 30100, b: 'rod2' }, '누적 획득과 다른 칸은 그대로');
+  assert.deepEqual(W.root.wallet.u1, { c: 100000 - MG.MEGA_PRICE, e: 9000, sp: 100 + MG.MEGA_PRICE, b: 'rod2' }, '누적 획득과 다른 칸은 그대로');
 });
 
 test('확성기: 한 사람이 10분에 한 번. 기다리는 동안에는 돈이 나가지 않고, 다른 사람은 바로 쓸 수 있다', async () => {
@@ -2098,16 +2098,16 @@ test('확성기: 한 사람이 10분에 한 번. 기다리는 동안에는 돈�
     W.serverNow += MG.MEGA_GAP_MS - 1000;
     const again = await shout(W, { l: 1, v: 0 });
     assert.deepEqual([again.status, again.body], [429, { ok: false, code: 'wait' }]);
-    assert.equal(W.root.wallet.u1.c, 70000);
+    assert.equal(W.root.wallet.u1.c, 100000 - MG.MEGA_PRICE);
     const other = await shout(W, { l: 2, v: 1 }, 'u2');
     assert.equal(other.body.ok, true);
     assert.deepEqual(Object.keys(W.get(MG.MEGA_PATH).q), ['u1', 'u2']);
     W.serverNow += 1000;
     assert.equal((await shout(W, { l: 3, v: 2 })).body.ok, true, '10분이 지나면 다시 된다');
   });
-  assert.deepEqual([W.get(MG.MEGA_PATH).l, W.root.wallet.u1.c, W.root.wallet.u2.c], [3, 40000, 0]);
+  assert.deepEqual([W.get(MG.MEGA_PATH).l, W.root.wallet.u1.c, W.root.wallet.u2.c], [3, 100000 - 2 * MG.MEGA_PRICE, 0]);
   W.serverNow += MG.MEGA_GAP_MS;
-  W.root.wallet.u2.c = 30000;
+  W.root.wallet.u2.c = MG.MEGA_PRICE;
   await quiet(() => shout(W, { l: 4, v: 0 }, 'u2'));
   assert.deepEqual(Object.keys(W.get(MG.MEGA_PATH).q), ['u2'], '지난 기록은 걷어 낸다');
 });
@@ -2117,10 +2117,10 @@ test('확성기: 번호가 이상하거나 돈이 모자라면 거절하고 아�
   const W = megaWorld();
   await quiet(async () => {
     for (const body of [{}, { l: 0 }, { l: 20, v: 0 }, { l: -1, v: 0 }, { l: 0.5, v: 0 }, { l: '0', v: 0 }, { l: 0, v: 4 }, { l: 0, v: null }]) assert.deepEqual((await shout(W, body)).body, { ok: false, code: 'bad' }, JSON.stringify(body));
-    W.root.wallet.u1.c = 29999;
+    W.root.wallet.u1.c = MG.MEGA_PRICE - 1;
     assert.deepEqual((await shout(W, { l: 0, v: 0 })).body, { ok: false, code: 'coins' });
   });
-  assert.deepEqual([W.get(MG.MEGA_PATH), W.root.wallet.u1], [null, { c: 29999, e: 9000, sp: 100, b: 'rod2' }]);
+  assert.deepEqual([W.get(MG.MEGA_PATH), W.root.wallet.u1], [null, { c: MG.MEGA_PRICE - 1, e: 9000, sp: 100, b: 'rod2' }]);
   fresh();
   const P = megaWorld({ config: { prices: { megaphone: 500 } } });
   await quiet(() => shout(P, { l: 0, v: 0 }));
@@ -2134,7 +2134,7 @@ test('확성기: 같은 사람이 한꺼번에 여러 번 눌러도 한 번만 �
   const { value: rs } = await quiet(() => Promise.all(Array.from({ length: 3 }, (_, i) => call(W, 'megaShout', { token, body: { l: i, v: 0 } }))));
   assert.equal(rs.filter((r) => r.body.ok).length, 1);
   assert.ok(rs.filter((r) => !r.body.ok).every((r) => r.body.code === 'wait'), JSON.stringify(rs.map((r) => r.body)));
-  assert.deepEqual([W.root.wallet.u1.c, W.root.wallet.u1.e], [70000, 9000], '한 번 값만 나갔고 누적 획득은 그대로다');
+  assert.deepEqual([W.root.wallet.u1.c, W.root.wallet.u1.e], [100000 - MG.MEGA_PRICE, 9000], '한 번 값만 나갔고 누적 획득은 그대로다');
 });
 
 test('확성기: 방송 자리에 끝내 못 적으면 뺀 돈을 도로 넣는다', async () => {
@@ -2154,5 +2154,5 @@ test('확성기: 두 사람이 한꺼번에 외치면 둘 다 나가고 둘 다 
   const { value: rs } = await quiet(() => Promise.all([shout(W, { l: 0, v: 0 }), shout(W, { l: 1, v: 1 }, 'u2')]));
   assert.deepEqual(rs.map((r) => r.body.ok), [true, true]);
   assert.deepEqual(Object.keys(W.get(MG.MEGA_PATH).q).sort(), ['u1', 'u2']);
-  assert.deepEqual([W.root.wallet.u1.c, W.root.wallet.u2.c], [70000, 0]);
+  assert.deepEqual([W.root.wallet.u1.c, W.root.wallet.u2.c], [100000 - MG.MEGA_PRICE, 0]);
 });

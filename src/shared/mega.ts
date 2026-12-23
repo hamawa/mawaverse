@@ -33,7 +33,7 @@ export const MEGA_VOICES: readonly { name: string; file: string }[] = voiceTones
 export const megaFile = (l: number, v: number): string => `${VOICE_DIR}/mega/${String(l + 1).padStart(2, '0')}-${MEGA_VOICES[v].file}.mp3`;
 
 export const MEGA_ID = 'megaphone';        // 가격표의 칸 (shop.ts MEGAPHONE)
-export const MEGA_PRICE = 30000;           // 한 번에. 관리자 설정의 가격표에서 바꿀 수 있다
+export const MEGA_PRICE = 10000;           // 한 번에 (2026-12-23 에 3만으로 냈다가 같은 날 저장소 주인이 내렸다). 관리자 설정의 가격표에서 바꿀 수 있다
 export const MEGA_GAP_MS = 10 * 60 * 1000; // 한 사람이 다시 쓰기까지
 export const MEGA_FRESH_MS = 8000;         // 접속했을 때 이보다 오래된 방송은 다시 틀지 않는다
 export const MEGA_PATH = 'srv/pub/mega';

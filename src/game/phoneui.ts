@@ -2,7 +2,7 @@
 // 마와폰이 없는 사람은 클럽의 DJ 기계 옆에서 연다: 그때는 탭이 없고 노래 예약만 있는 전과 같은 창이다 (클럽 노래 예약 창은 2026-11-20 부터 world.ts 에 있던 것을 옮겼다)
 import { el } from '../shared/util';
 import { MAWAPHONE_ID } from '../shared/shop';
-import { DJ_MY_MAX, DJ_Q_MAX } from '../shared/youtube';
+import { DJ_MY_MAX, DJ_Q_MAX, TV_Q_MAX } from '../shared/youtube';
 import type { DjResult } from './dj';
 import type { TvMode } from './phone';
 import { modal } from './ui';
@@ -25,6 +25,14 @@ const linkInput = (go: () => void): HTMLInputElement => {
   input.addEventListener('keydown', (e) => { if (e.key === 'Enter') go(); e.stopPropagation(); });
   return input;
 };
+const nameOf = (e: { v: string; t?: string }): string => e.t || `유튜브 영상 (${e.v})`;
+// 예약 목록 (다 같이 보기와 따로 보기가 같은 모양으로 쓴다)
+function drawQueue<E extends { v: string; t?: string; p?: 1 }>(sub: HTMLElement, list: HTMLElement, q: readonly E[], max: number, empty: string, who: (e: E) => string, btns: (e: E) => HTMLElement[]): void {
+  sub.textContent = `예약 목록 (${q.length}/${max})`;
+  list.innerHTML = '';
+  if (!q.length) list.append(muted(empty, 'padding:6px 0'));
+  q.forEach((e, i) => list.append(row(`${i + 1}. ${e.p ? '⚡ ' : ''}${nameOf(e)}`, who(e), btns(e))));
+}
 
 // first: 처음 보일 탭
 export function openPhone(w: World, first: TvMode, onClose: () => void): void {
@@ -56,7 +64,6 @@ function clubPane(w: World): Pane {
     el('div', { class: 'row', style: 'gap:6px;justify-content:flex-end' }, [prioBtn, addBtn]),
     muted(`한 사람이 ${DJ_MY_MAX}곡까지, 모두 합쳐 ${DJ_Q_MAX}곡까지 예약할 수 있어요. 우선 예약은 다른 예약보다 먼저 나오고 한 번에 한 곡만 걸 수 있어요. 다른 사이트에서 재생이 막힌 영상은 예약되지 않아요. 누가 무엇을 예약했는지는 관리자가 볼 수 있습니다.`, 'margin-top:8px'),
   ]);
-  const name = (e: { v: string; t?: string }): string => e.t || `유튜브 영상 (${e.v})`;
   let busy = false;
   const act = (label: string, run: () => Promise<boolean>, okMsg: string, failMsg: string): HTMLButtonElement => {
     const b = small(label, async () => { b.disabled = true; const ok = await run(); w.toast(ok ? okMsg : failMsg, !ok); if (!ok) b.disabled = false; });
@@ -67,11 +74,8 @@ function clubPane(w: World): Pane {
     backEl.innerHTML = '';
     if (w.phone.mode !== 'club') backEl.append(row(w.phone.mode === 'own' ? '지금은 따로 보는 중이에요.' : `지금은 ${w.phone.hostNick} 님의 영상을 보는 중이에요.`, '', [small('클럽 방송 보기', () => { w.phone.quit(); w.setTvOff(false); draw(); })]));
     nowEl.innerHTML = '';
-    nowEl.append(row(cur ? `▶ ${name(cur)}` : dj.loaded ? '지금 나오는 노래가 없어요.' : '불러오는 중…', cur ? cur.n : '', cur && dj.canSkip() ? [act('넘기기', () => dj.skip(), '🎧 다음 곡으로 넘겼습니다.', '넘기지 못했습니다.')] : []));
-    subEl.textContent = `예약 목록 (${dj.queue.length}/${DJ_Q_MAX})`;
-    listEl.innerHTML = '';
-    if (!dj.queue.length) listEl.append(muted('예약된 노래가 없어요.', 'padding:6px 0'));
-    dj.queue.forEach((e, i) => listEl.append(row(`${i + 1}. ${e.p ? '⚡ ' : ''}${name(e)}`, e.n, dj.canCancel(e) ? [act('취소', () => dj.cancel(e.k), '🎧 예약을 취소했습니다.', '취소하지 못했습니다.')] : [])));
+    nowEl.append(row(cur ? `▶ ${nameOf(cur)}` : dj.loaded ? '지금 나오는 노래가 없어요.' : '불러오는 중…', cur ? cur.n : '', cur && dj.canSkip() ? [act('넘기기', () => dj.skip(), '🎧 다음 곡으로 넘겼습니다.', '넘기지 못했습니다.')] : []));
+    drawQueue(subEl, listEl, dj.queue, DJ_Q_MAX, '예약된 노래가 없어요.', (e) => e.n, (e) => (dj.canCancel(e) ? [act('취소', () => dj.cancel(e.k), '🎧 예약을 취소했습니다.', '취소하지 못했습니다.')] : []));
     addBtn.disabled = busy || mine.length >= DJ_MY_MAX || dj.queue.length >= DJ_Q_MAX;
     prioBtn.disabled = addBtn.disabled || mine.some((e) => !!e.p);
   };
@@ -90,34 +94,56 @@ function clubPane(w: World): Pane {
   return { root, off: dj.listen(draw), focus: () => input.focus() };
 }
 
-// 따로 보기: 링크를 넣으면 내 화면에만 나온다. 남이 같이 볼 수 있게 할지, 나만 볼지 고른다
+// 따로 보기: 링크를 넣으면 내 화면에만 나온다. 남이 같이 볼 수 있게 할지, 나만 볼지 고른다.
+// 예약(2026-12-23, v108)은 다 같이 보기와 같은 모양이고 나만 쓰는 목록이다. "바로 보기"는 보던 것을 바꾸고 이 창을 닫는다. "예약"은 줄만 세우고 이 창을 그대로 둔다 (이어서 더 넣게).
+// 눈에 띄는 단추(링크 칸의 Enter)는 따로 보는 중이면 예약, 아니면 바로 보기다
 function ownPane(w: World, close: () => void): Pane {
   const p = w.phone;
-  const nowEl = el('div', { class: 'dj-now' }), share = el('div', { class: 'subtabs', style: 'margin:12px 0 6px' }), note = muted('');
-  const input = linkInput(() => void go()), btn = el('button', { class: 'btn primary', text: '보기' });
+  const nowEl = el('div', { class: 'dj-now' }), subEl = el('div', { class: 'dj-sub' }), listEl = el('div', { class: 'dj-list own' });
+  const share = el('div', { class: 'subtabs', style: 'margin:12px 0 6px' }), note = muted('');
+  const input = linkInput(() => void (p.mode === 'own' ? book(false) : go()));
+  const goBtn = el('button', { text: '바로 보기' }), prioBtn = el('button', { class: 'btn', text: '⚡ 우선 예약' }), addBtn = el('button', { text: '예약' });
   let busy = false;
-  const go = async (): Promise<void> => {
-    if (busy) return;
-    const no = w.tvDenied();
-    if (no) { w.toast(no, true); return; }
-    busy = true; btn.disabled = true;
-    const r = await p.watch(input.value);
-    busy = false; btn.disabled = false;
-    if (r === 'ok') close(); else w.toast(FAIL[r], true);
+  const denied = (): boolean => { const no = w.tvDenied(); if (no) w.toast(no, true); return !!no; };
+  const run = async (f: () => Promise<DjResult>): Promise<boolean> => {
+    if (busy) return false;
+    busy = true; draw();
+    const r = await f();
+    busy = false; draw();
+    if (r !== 'ok') w.toast(r === 'qfull' ? `예약이 ${TV_Q_MAX}개로 꽉 찼어요. 보던 영상이 끝나거나 하나를 취소하면 다시 걸 수 있어요.` : FAIL[r], true);
+    return r === 'ok';
   };
-  btn.onclick = () => void go();
+  const go = async (): Promise<void> => { if (!denied() && await run(() => p.watch(input.value))) close(); };
+  const book = async (prio: boolean): Promise<void> => {
+    const was = p.mode === 'own';
+    if (!await run(() => p.book(input.value, prio))) return;
+    input.value = '';
+    w.toast(!was && p.mode === 'own' ? '📺 예약했습니다. 보고 있는 영상이 없어서 맨 앞부터 바로 나와요.' : `${prio ? '⚡ 우선 예약했습니다.' : '📺 예약했습니다.'}${was ? '' : ' "예약한 영상 보기"를 누르면 나와요.'}`);
+  };
+  goBtn.onclick = () => void go();
+  addBtn.onclick = () => void book(false);
+  prioBtn.onclick = () => void book(true);
   const draw = (): void => {
-    const o = p.mode === 'own' ? p.own : null;
+    const o = p.mode === 'own' ? p.own : null, q = p.queue;
     nowEl.innerHTML = '';
-    nowEl.append(row(!o ? '보고 있는 영상이 없어요.' : `${o.p === undefined ? '▶' : '⏸'} ${o.t || `유튜브 영상 (${o.v})`}`, '', !o ? [] : [
-      ...(p.hidden ? [small('이어 보기', () => { const no = w.tvDenied(); if (no) w.toast(no, true); else { w.setTvOff(false); close(); } })] : []), small('그만 보기', () => p.quit()),
-    ]));
+    nowEl.append(o ? row(`${o.p === undefined ? '▶' : '⏸'} ${nameOf(o)}`, '', [
+      ...(p.hidden ? [small('이어 보기', () => { if (!denied()) { w.setTvOff(false); close(); } })] : q.length ? [small('넘기기', () => { if (p.next()) w.toast('📺 다음 영상으로 넘겼습니다.'); })] : []), small('그만 보기', () => p.quit()),
+    ]) : row('따로 보고 있는 영상이 없어요.', '', q.length ? [small('예약한 영상 보기', () => { if (!denied() && p.next()) close(); })] : []));
+    drawQueue(subEl, listEl, q, TV_Q_MAX, '예약된 영상이 없어요.', () => '', (e) => [small('취소', () => { p.cancel(e); w.toast('📺 예약을 취소했습니다.'); })]);
+    goBtn.className = o ? 'btn' : 'btn primary'; addBtn.className = o ? 'btn primary' : 'btn';
+    goBtn.disabled = busy; addBtn.disabled = prioBtn.disabled = busy || q.length >= TV_Q_MAX;
     share.innerHTML = '';
     for (const [label, alone] of [['남도 같이 볼 수 있게', false], ['나만 보기', true]] as const) { const b = el('button', { class: p.alone === alone ? 'active' : '', text: label }); b.onclick = () => p.setAlone(alone); share.append(b); }
     note.textContent = p.alone ? '무엇을 보는지 아무에게도 보이지 않아요.' : '마와폰이 있는 사람은 내가 보는 영상을 같이 볼 수 있어요. 내가 멈추거나 넘기면 그 화면도 같이 움직여요.';
   };
   draw();
-  const root = el('div', {}, [nowEl, el('div', { class: 'field', style: 'margin-top:12px' }, [el('label', { text: '유튜브 링크를 붙여 넣으세요. 내 화면에만 나옵니다.' }), input]), el('div', { class: 'row', style: 'justify-content:flex-end' }, [btn]), share, note]);
+  const root = el('div', {}, [
+    nowEl, subEl, listEl,
+    el('div', { class: 'field' }, [el('label', { text: '유튜브 링크를 붙여 넣으세요. 내 화면에만 나옵니다.' }), input]),
+    el('div', { class: 'row', style: 'gap:6px' }, [goBtn, prioBtn, addBtn]),
+    muted('보던 영상이 끝나면 예약한 순서대로 이어서 나와요. 우선 예약은 다른 예약보다 먼저 나와요. 예약 목록은 이 기기에만 저장되고 나만 볼 수 있어요.', 'margin-top:8px'),
+    share, note,
+  ]);
   return { root, off: p.listen(draw), focus: () => input.focus() };
 }
 

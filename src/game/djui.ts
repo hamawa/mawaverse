@@ -15,7 +15,7 @@
 // - 전체 화면: 창 전체(제목 줄 포함)를 화면에 채운다. 제목 줄의 단추·Esc·Y 로 돌아온다. 아이폰은 브라우저가 전체 화면을 주지 않아 페이지 안에서만 채운다
 // - 모양(보통·최소화)은 이 브라우저에 기억한다. 자리와 크기는 전처럼 기억하지 않는다
 // 2026-12-23 (저장소 주인 요청. game/phone.ts): 창 하나로 셋을 본다. 클럽 방송과 다른 사람 영상은 조작 줄이 없고 정해진 지점에 맞춘다. 따로 보기는 유튜브의 조작 줄이 보이고
-//   지점을 맞추지 않는다: 내가 멈추고 넘긴 지점을 알리기만 한다 (onProgress). 소리가 꺼진 영상은 창이 안 보이는 동안 브라우저가 멈췄다가 돌아오면 잇는다: 그동안은 같이 보는 화면도 멈춰 있다. 조작 줄은 플레이어를 만들 때만 정할 수 있어 둘 사이를 오가면 플레이어를 새로 만든다
+//   지점을 맞추지 않는다: 내가 멈추고 넘긴 지점을 알리기만 한다 (onProgress). 예약해 둔 다음 영상은 창을 닫지 않고 같은 플레이어에 싣는다 (onNext, v108: 전체 화면이 풀리지 않고 폰에서 영상을 또 누르지 않아도 된다). 소리가 꺼진 영상은 창이 안 보이는 동안 브라우저가 멈췄다가 돌아오면 잇는다: 그동안은 같이 보는 화면도 멈춰 있다. 조작 줄은 플레이어를 만들 때만 정할 수 있어 둘 사이를 오가면 플레이어를 새로 만든다
 // 이 환경에서는 소리를 들어 볼 수 없다: 상태가 맞게 바뀌는지와 플레이어가 만들어지는지만 확인했다
 import { el } from '../shared/util';
 import { serverNow } from '../firebase/db';
@@ -26,7 +26,8 @@ import { DJ_MIN_EDGE, DJ_PAD, sameSong, djFrameHeight, djClampWidth, djClampY, d
 // 창에 띄울 영상. club 클럽 방송(모두 같은 지점) · own 내가 따로 보는 것 · with 남이 따로 보는 것을 같이 보기. p: 멈춰 있는 지점(초. 있으면 멈춘 채다) · r: 배속
 export interface TvState extends DjState { kind: 'club' | 'own' | 'with'; p?: number; r?: number }
 // 같은 영상을 이어 보는 중인가 (지점만 달라졌으면 다시 싣지 않는다)
-const sameVideo = (a: TvState | null, b: TvState | null): boolean => !!a && !!b && a.kind === b.kind && (a.kind === 'club' ? sameSong(a, b) : a.v === b.v && a.u === b.u);
+// 따로 보기의 k 는 몇 번째로 튼 것인지다: 같은 영상을 또 예약했으면 처음부터 다시 싣는다
+const sameVideo = (a: TvState | null, b: TvState | null): boolean => !!a && !!b && a.kind === b.kind && (a.kind === 'club' ? sameSong(a, b) : a.v === b.v && a.u === b.u && a.k === b.k);
 
 interface YTPlayer {
   playVideo(): void; pauseVideo(): void; stopVideo(): void; mute(): void; unMute(): void; setVolume(v: number): void;
@@ -65,6 +66,7 @@ export interface DjPanelHost {
   isAdmin: boolean; myUid: string;
   onError(msg: string, mine: boolean, code: number): void; // code: 유튜브 플레이어의 오류 번호 (없는 영상·막힌 영상이면 world 가 다음 곡으로 넘긴다)
   onEnded?(song: TvState): void; // 영상이 끝났다: 클럽 방송이면 다음 예약으로 넘긴다 (world → DjMgr.ended)
+  onNext?(): boolean;            // 따로 보기: 예약해 둔 다음 영상을 튼다 (없으면 false: 창을 닫는다)
   onProgress?(playing: boolean, sec: number, rate: number): void; // 따로 보기: 지금 지점 · 재생 중인지 · 배속
   onSwitched?(v: string, title: string): void;      // 따로 보기: 창 안에서 다른 영상으로 넘어갔다
   phone?(): boolean;             // 마와폰이 있나: 예약 단추가 마와폰 단추(📱)가 된다
@@ -96,6 +98,7 @@ export class DjPanel {
   private sentVol = -1;      // 플레이어에 마지막으로 넣은 음량 (따로 볼 때 유튜브의 소리 단추로 바꾼 것을 덮지 않으려고)
   private settleTimer = 0;   // 멈추거나 넘긴 것이 가라앉기를 기다리는 중 (따로 보기)
   private loadedAt = 0;      // 영상을 실은 때 (막 실었을 때는 플레이어가 앞 영상의 값을 돌려준다)
+  private fresh = false;     // 실은 영상이 아직 움직이지 않았다 (이때 오는 "끝났다"는 앞 영상의 것이다)
   private heldAt = -1;       // 같이 보는 영상을 멈춰 세운 지점 (한 번만 감는다)
   // 끌어 옮긴 자리·바꾼 크기: 이 접속 동안만 기억한다 (다시 접속하면 처음 자리). 최소화한 창의 자리는 따로 둔다
   private pos: { x: number; y: number } | null = null;
@@ -141,7 +144,7 @@ export class DjPanel {
   // 영상이 끝났다: 창을 닫고(같은 노래로는 다시 안 뜬다) 끌 수 있는 사람이면 서버에서도 지운다
   private finish(): void {
     const song = this.state;
-    if (!song) return;
+    if (!song || (song.kind === 'own' && this.host.onNext?.())) return; // 다음 예약이 이 창에 실렸다
     this.done = song.kind === 'club' ? song : null;
     this.close();
     this.host.onEnded?.(song);
@@ -256,7 +259,7 @@ export class DjPanel {
   private load(): void {
     const st = this.state;
     if (!st || !this.frame) return;
-    this.loadedAt = performance.now(); this.heldAt = -1;
+    this.loadedAt = performance.now(); this.heldAt = -1; this.fresh = true;
     if (this.player && this.ready) { try { this.loadedId = st.v; this.player.loadVideoById({ videoId: st.v, startSeconds: this.offset() }); } catch { /* ignore */ } return; }
     if (this.player || this.creating) return; // 만드는 중: 준비되면 그때의 상태로 맞춘다 (onReady)
     this.creating = true;
@@ -278,7 +281,7 @@ export class DjPanel {
             else if (this.state) this.sync(true);
             this.paint();
           },
-          onStateChange: (e: { data: number }) => { if (this.player !== pl) return; if (e.data === 0) this.ended(); else { if (e.data === 1) this.captionsOff(); if (this.state?.kind === 'with' && this.state.p !== undefined) this.sync(); this.settle(); this.paint(); } },
+          onStateChange: (e: { data: number }) => { if (this.player !== pl) return; if (e.data === 0) this.ended(); else { this.fresh = false; if (e.data === 1) this.captionsOff(); if (this.state?.kind === 'with' && this.state.p !== undefined) this.sync(); this.settle(); this.paint(); } },
           onApiChange: () => this.captionsOff(), // 자막 모듈이 실렸다 (영상이 바뀔 때마다 다시 온다)
           onError: (e: { data: number }) => { if (this.player !== pl) return; this.error = ERR[e.data] || '재생하지 못했어요.'; this.host.onError(this.error, this.state?.u === this.host.myUid, e.data); this.paint(); },
         },
@@ -305,10 +308,9 @@ export class DjPanel {
   }
   // 플레이어가 "끝났다"(상태 0)고 알렸다: 재생 지점이 정말 끝 근처면 끈다. 아니면(영상 앞 광고가 끝난 경우 등) 다음 맞추기에 맡긴다
   private ended(): void {
-    const p = this.player;
-    if (!p || !this.ready) return;
+    const p = this.player, kind = this.state?.kind;
+    if (!p || !this.ready || (kind === 'own' && this.fresh)) return;
     // 같이 보는 영상은 튼 사람의 화면이 끝을 알릴 때까지 그대로 둔다 (처음부터 다시 틀 수도 있다). 따로 보는 영상은 재생 지점만 본다
-    const kind = this.state?.kind;
     try { if (kind !== 'with' && djEnded(kind === 'own' ? 0 : this.offset(), p.getDuration(), p.getCurrentTime(), true)) { this.finish(); return; } } catch { /* ignore */ }
     this.paint();
   }
@@ -360,7 +362,7 @@ export class DjPanel {
       const d = p.getVideoData?.();
       if (d?.video_id && d.video_id !== this.loadedId) { this.loadedId = d.video_id; this.state = { ...cur, v: d.video_id }; this.host.onSwitched?.(d.video_id, d.title || ''); }
       const st = p.getPlayerState();
-      if (st === 1 || st === 2) this.host.onProgress?.(st === 1, p.getCurrentTime(), p.getPlaybackRate?.() || 1); // 그 밖(불러오는 중·광고)은 지나가는 상태다
+      if (st === 1 || st === 2) { this.fresh = false; this.host.onProgress?.(st === 1, p.getCurrentTime(), p.getPlaybackRate?.() || 1); } // 그 밖(불러오는 중·광고)은 지나가는 상태다
     } catch { /* ignore */ }
   }
   // 영상이 나오는 동안(오류가 없으면) 그 맵의 배경음악은 멈춘다

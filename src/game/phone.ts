@@ -3,12 +3,15 @@
 //  - own  따로 보기: 내가 고른 영상. 유튜브의 조작 줄이 보이고(멈추기·넘기기·배속) 나만 움직인다.
 //         보는 동안 접속 표시의 yt 에 "어떤 영상을 어느 지점에서"를 싣는다: 남이 같이 볼 수 있다. "나만 보기"면 싣지 않는다 (남에게 아무것도 안 보인다)
 //  - with 다른 사람 영상: 남의 yt 를 읽어 같은 영상을 같은 지점에서 튼다. 그 사람이 멈추거나 넘기거나 다른 영상을 틀면 1~2초 안에 따라간다
+// 따로 보기의 예약 (2026-12-23, v108, 저장소 주인 요청: 다 같이 보기와 똑같이): 보던 영상이 끝나면 예약한 순서대로 이어서 튼다. 우선 예약 · 취소 · 넘기기도 같다.
+//  나만 쓰는 목록이라 서버로 가지 않는다: 이 브라우저에 계정마다 저장한다 (새로고침해도 남는다). 같이 보는 사람에게는 지금 나오는 영상만 보이고, 다음 영상으로 넘어가면 그 화면도 따라온다.
+//  예약은 화면에 아무것도 안 나오고 있으면 바로 튼다. 클럽 방송이나 다른 사람 영상을 보는 중이면 줄만 서고 화면은 그대로 둔다 ("예약한 영상 보기"로 시작한다)
 // 영상과 소리는 각자의 브라우저가 유튜브에서 직접 받는다. 서버로 가는 것은 영상을 켜고 끄고 멈추고 넘길 때의 한 줄뿐이다 (200B 안팎이 접속자마다).
 // 규칙은 고치지 않았다: 접속 표시는 모르는 칸을 막지 않는다. 표시용이라 받는 쪽이 모양을 거른다 (shared/youtube.ts tvShare).
 // 멈추기·넘기기를 튼 사람만 하는 것은 창이 지킨다 (같이 보는 창에는 조작 줄이 없고, 멈춰도 다시 맞춘다: djui.ts).
 // 유튜브 약관은 그대로다 (djui.ts 머리말): 창을 닫으면 재생도 멈추고, 보이지 않는 채로 트는 길이 없다
 import { serverNow } from '../firebase/db';
-import { TV_TITLE_MAX, djCleanTitle, tvAt, tvShare, youtubeId, type TvShare } from '../shared/youtube';
+import { TV_Q_MAX, TV_TITLE_MAX, djCleanTitle, tvAdd, tvAt, tvQueue, tvShare, youtubeId, type TvEntry, type TvShare } from '../shared/youtube';
 import { videoInfo, type DjResult } from './dj';
 import type { TvState } from './djui';
 import type { World } from './world';
@@ -16,6 +19,7 @@ import type { World } from './world';
 const TICK_MS = 1000;    // 같이 보는 동안 그 사람의 영상이 바뀌었는지 보는 간격 (접속 표시는 이미 받고 있다: 서버에 묻지 않는다)
 const OFF_MS = 2500;     // 그 사람이 접속해 있는데 영상을 내렸으면 이만큼 뒤에 끝낸다
 const LOST_MS = 15000;   // 접속 표시가 통째로 사라졌으면 이만큼 기다린다 (끊겼다 다시 붙는 동안 영상이 꺼지지 않게)
+const DEAD_MS = 6000;    // 재생이 막힌 영상이면 안내를 읽을 시간을 두고 다음 예약으로 넘어간다 (클럽 방송과 같다)
 const ALONE_KEY = 'mv-phone-alone'; // '1' 이면 나만 보기 (이 브라우저에 기억한다)
 const HINT_KEY = 'mv-phone-hint';   // 다른 보기가 있다고 알려 준 횟수 (골라 보면 더 알리지 않는다)
 const HINTS = 3;
@@ -31,6 +35,8 @@ export class PhoneTv {
   host = '';                           // 같이 보고 있는 영상을 튼 사람의 uid
   hostNick = '';
   alone = false;                       // 나만 보기
+  private q: TvEntry[] | null = null;  // 따로 보기의 예약 (queue 로 읽는다)
+  private plays = 0;                   // 따로 보기로 영상을 튼 횟수 (같은 영상을 이어서 또 예약해도 창이 처음부터 다시 틀게: djui.ts sameVideo)
   private cast: TvShare | null = null; // 그 사람이 마지막으로 싣던 영상
   private on = false;                  // 지금 창에 보이는 중인가 (닫기·마피아·몰컴 모드로 가려지면 false)
   private back = false;                // 클럽 방송에서 넘어오기 전에 유튜브 화면을 꺼 두었었나 (끝나면 그대로 돌아간다)
@@ -49,7 +55,7 @@ export class PhoneTv {
 
   /** 창에 띄울 것 (클럽 방송이면 null: 그건 dj.ts 의 상태를 쓴다) */
   state(): TvState | null {
-    if (this.mode === 'own' && this.own) return { kind: 'own', ...this.own, u: this.w.uid, n: this.w.profile.nick };
+    if (this.mode === 'own' && this.own) return { kind: 'own', ...this.own, k: String(this.plays), u: this.w.uid, n: this.w.profile.nick };
     if (this.mode === 'with' && this.cast) return { kind: 'with', ...this.cast, u: this.host, n: this.hostNick };
     return null;
   }
@@ -76,8 +82,49 @@ export class PhoneTv {
     const info = await videoInfo(id);
     if (info === 'blocked' || info === 'missing') return info;
     if (this.w.gone()) return 'fail';
-    this.enter('own', () => { this.own = clip(id, short(info ? info.title : ''), serverNow()); });
+    this.play(id, info ? info.title : '');
     return 'ok';
+  }
+  private play(v: string, title: string): void {
+    this.plays++;
+    this.enter('own', () => { this.own = clip(v, short(title), serverNow()); });
+  }
+  /** 따로 보기의 예약 (나올 순서대로) */
+  get queue(): TvEntry[] {
+    if (!this.q) try { this.q = tvQueue(localStorage.getItem(this.qKey)); } catch { this.q = []; }
+    return this.q!;
+  }
+  private get qKey(): string { return `mv-phone-q-${this.w.uid}`; }
+  private keep(q: TvEntry[]): void {
+    this.q = q;
+    try { if (q.length) localStorage.setItem(this.qKey, JSON.stringify(q)); else localStorage.removeItem(this.qKey); } catch { /* ignore */ }
+  }
+  /** 예약: 보던 영상이 끝나면 차례로 나온다. 화면에 아무것도 안 나오고 있으면 바로 튼다 */
+  async book(text: string, prio: boolean): Promise<DjResult> {
+    const id = youtubeId(text);
+    if (!id) return 'bad';
+    if (this.queue.length >= TV_Q_MAX) return 'qfull';
+    const info = await videoInfo(id);
+    if (info === 'blocked' || info === 'missing') return info;
+    if (this.w.gone()) return 'fail';
+    this.keep(tvAdd(this.queue, { v: id, ...(info && info.title ? { t: info.title } : {}), ...(prio ? { p: 1 as const } : {}) }));
+    if (this.mode === 'own' || this.w.tvShown || this.w.tvDenied()) this.emit(); else this.next();
+    return 'ok';
+  }
+  cancel(e: TvEntry): void { this.keep(this.queue.filter((x) => x !== e)); this.emit(); }
+  /** 다음 예약을 튼다 (영상이 끝났을 때 · 넘기기 · 예약한 영상 보기). 예약이 없으면 false */
+  next(): boolean {
+    const [e, ...rest] = this.queue;
+    if (!e) return false;
+    this.keep(rest);
+    this.play(e.v, e.t || '');
+    return true;
+  }
+  /** 따로 보던 영상이 재생되지 않는다. dead: 누구에게나 안 나오는 영상(없거나 막힌 것)이면 다음 예약으로 넘어간다. 그 밖(이 기기 탓일 수 있다)이거나 예약이 없으면 끝낸다: 예약은 남는다 */
+  failed(dead: boolean): void {
+    if (!dead || !this.queue.length) { this.quit(); return; }
+    const n = this.plays;
+    window.setTimeout(() => { if (this.mode === 'own' && this.on && this.plays === n && !this.next()) this.quit(); }, DEAD_MS);
   }
   setAlone(on: boolean): void {
     this.alone = on;

@@ -7,8 +7,9 @@ import { DB, enter, field, pres, reset, settle } from './world-lib.mjs';
 
 const Y = await import('../src/shared/youtube.ts');
 const { DjPanel } = await import('../src/game/djui.ts');
+const { openPhone } = await import('../src/game/phoneui.ts');
 const read = (p) => readFileSync(new URL(p, import.meta.url), 'utf8');
-const A = 'AAAAAAAAAAA', B = 'BBBBBBBBBBB', GONE = 'GONE0000000', SHUT = 'SHUT0000000';
+const A = 'AAAAAAAAAAA', B = 'BBBBBBBBBBB', C = 'CCCCCCCCCCC', D = 'DDDDDDDDDDD', GONE = 'GONE0000000', SHUT = 'SHUT0000000';
 const TITLE = { [A]: '첫 번째 영상', [B]: '두 번째 영상' };
 globalThis.fetch = async (u) => { // 유튜브의 제목 주소 (oEmbed)
   const id = /v%3D([\w-]{11})/.exec(String(u))?.[1];
@@ -203,6 +204,100 @@ test('다른 보기가 있다는 안내: 세 번까지. 골라 보면 그만', a
   assert.equal(b.said.length, 0);
 });
 
+// ---------- 따로 보기의 예약 (2026-12-23, v108) ----------
+const ids = (w) => w.phone.queue.map((e) => e.v);
+
+test('예약 목록의 모양과 순서: 다 같이 보기와 같다 (우선 예약이 먼저, 그 안에서는 먼저 건 것부터)', () => {
+  for (const bad of [null, '', '{', '3', '{"v":1}', '[1,null,{"v":"short"},{"t":"제목만"}]']) assert.deepEqual(Y.tvQueue(bad), [], String(bad));
+  assert.deepEqual(Y.tvQueue(JSON.stringify([{ v: A, t: ' 제목\n줄 ', p: 5, x: 1 }, { v: '<img src=x>' }, { v: B, t: 7 }])), [{ v: A, t: '제목 줄', p: 1 }, { v: B }], '틀린 것만 버린다');
+  assert.equal(Y.tvQueue(JSON.stringify(Array(50).fill({ v: A }))).length, Y.TV_Q_MAX);
+  const booked = [['1'], ['2'], ['3', 1], ['4'], ['5', 1], ['6']], raw = {};
+  let mine = [];
+  booked.forEach(([v, p], i) => { mine = Y.tvAdd(mine, { v, ...(p ? { p } : {}) }); raw[`u_${i}`] = { v, u: 'u', n: '나', at: 1000 + i, ...(p ? { p } : {}) }; });
+  assert.deepEqual(mine.map((e) => e.v), ['3', '5', '1', '2', '4', '6']);
+  assert.deepEqual(mine.map((e) => e.v), Y.djOrder(raw, 2000).map((e) => e.v));
+});
+
+test('따로 보기의 예약: 첫 영상은 바로 나오고, 끝나면 차례로 이어지고, 같이 보는 사람도 따라온다', async () => {
+  reset();
+  const map = field();
+  const a = await person('a', map, 2, 2), b = await person('b', map, 6, 2);
+  assert.deepEqual([await a.phone.book('유튜브 아님', false), await a.phone.book(GONE, false), await a.phone.book(SHUT, true)], ['bad', 'missing', 'blocked']);
+  assert.deepEqual([a.phone.mode, ids(a)], ['club', []], '틀 수 없는 것은 줄에 서지 않는다');
+  assert.equal(await a.phone.book(`https://youtu.be/${A}`, false), 'ok'); await settle();
+  assert.deepEqual([a.phone.mode, a.phone.own.v, a.phone.own.t, ids(a), pres('a').yt.v], ['own', A, TITLE[A], [], A], '아무것도 안 나오고 있으면 바로 튼다');
+  b.phone.follow('a');
+  DB.writes.length = 0;
+  for (const [v, p] of [[B], [C], [A], [D, true], [C, true]]) assert.equal(await a.phone.book(v, !!p), 'ok');
+  await settle();
+  assert.deepEqual([a.phone.own.v, ids(a)], [A, [D, C, B, C, A]], '보던 것은 그대로, 우선 예약은 앞줄에');
+  assert.equal(DB.writes.length, 0, '목록은 서버로 가지 않는다');
+  a.phone.cancel(a.phone.queue[3]); // 같은 영상이 둘이어도 누른 줄만 지운다
+  assert.deepEqual(ids(a), [D, C, B, A]);
+
+  assert.equal(a.phone.next(), true); await settle(); b.phone.tick(); // 영상이 끝났다 (넘기기도 같은 길이다)
+  assert.deepEqual([a.phone.own.v, pres('a').yt.v, b.phone.mode, b.phone.state().v, ids(a)], [D, D, 'with', D, [C, B, A]]);
+  near(nowAt(a.phone.own), 0, 0.3);
+  assert.equal(DB.writes.length, 1, '다음 영상으로 넘어갈 때 한 줄');
+  a.phone.next(); a.phone.next(); a.phone.next(); await settle();
+  assert.deepEqual([a.phone.own.v, ids(a), localStorage.getItem('mv-phone-q-a')], [A, [], null]);
+  assert.equal(a.phone.next(), false, '더 없으면 창이 닫히고 "영상이 끝났어요"');
+  assert.equal(a.phone.own.v, A);
+  // 같은 영상을 이어서 예약해도 창은 다른 것으로 안다 (처음부터 다시 튼다)
+  const k = a.phone.state().k;
+  await a.phone.book(A, false); a.phone.next();
+  assert.notEqual(a.phone.state().k, k);
+  a.phone.progress(true, 50); a.phone.switched(B, '추천 영상');
+  assert.equal(a.phone.state().k, String(a.phone.plays), '지점이 바뀌거나 창 안에서 다른 영상을 누른 것은 이어 보는 것이다');
+});
+
+test('따로 보기의 예약: 다른 것을 보는 중이면 줄만 서고, 그만 보거나 다시 들어와도 목록은 남는다', async () => {
+  reset();
+  const map = field();
+  const a = await person('a', map, 2, 2);
+  a.djPanel = { shown: true, set() {} }; // 클럽 방송이 나오는 중
+  await a.phone.book(A, false); await a.phone.book(B, false);
+  assert.deepEqual([a.phone.mode, ids(a)], ['club', [A, B]], '보던 방송을 끊지 않는다');
+  assert.equal(a.phone.next(), true); // "예약한 영상 보기"
+  assert.deepEqual([a.phone.mode, a.phone.own.v, ids(a)], ['own', A, [B]]);
+  a.djPanel = null;
+  a.closeTv(); await a.phone.book(C, false);
+  assert.deepEqual([a.phone.hidden, a.phone.own.v, ids(a)], [true, A, [B, C]], '화면을 꺼 두었어도 보던 영상이 먼저다');
+  a.phone.quit();
+  assert.deepEqual([a.phone.mode, ids(a)], ['club', [B, C]]);
+  DB.subs.clear(); // 앞 화면은 닫혔다
+  const again = await person('a', map, 2, 2), other = await person('x', map, 5, 5);
+  assert.deepEqual([again.phone.mode, again.phone.queue, ids(other)], ['club', [{ v: B, t: TITLE[B] }, { v: C }], []], '새로고침해도 남는다. 계정마다 따로다');
+  again.tvBlocked = () => true; // 마피아 게임 중
+  await again.phone.book(D, true);
+  assert.deepEqual([again.phone.mode, ids(again)], ['club', [D, B, C]], '틀 수 없을 때는 줄만 선다');
+  while (ids(again).length < Y.TV_Q_MAX) assert.equal(await again.phone.book(A, false), 'ok');
+  assert.deepEqual([await again.phone.book(A, true), ids(again).length], ['qfull', Y.TV_Q_MAX]);
+});
+
+test('따로 보던 영상이 재생되지 않으면: 예약이 있으면 6초 뒤 다음 영상, 없으면 끝. 기기 탓이면 예약을 건드리지 않는다', async () => {
+  reset();
+  const a = await person('a', field(), 2, 2), real = window.setTimeout, waits = [];
+  window.setTimeout = (f, ms) => { waits.push([f, ms]); return 0; };
+  try {
+    await a.phone.watch(A); await a.phone.book(B, false); await a.phone.book(C, false);
+    a.phone.failed(true);
+    assert.deepEqual([a.phone.own.v, waits.map((x) => x[1])], [A, [6000]], '안내를 읽을 시간');
+    waits[0][0]();
+    assert.deepEqual([a.phone.own.v, ids(a)], [B, [C]]);
+    waits[0][0]();
+    assert.equal(a.phone.own.v, B, '그새 다른 영상으로 넘어갔으면 또 넘기지 않는다');
+    a.phone.failed(true); a.closeTv(); waits[1][0]();
+    assert.deepEqual([a.phone.own.v, ids(a)], [B, [C]], '창을 닫아 두었으면 그대로');
+    a.phone.failed(false);
+    assert.deepEqual([a.phone.mode, ids(a)], ['club', [C]], '이 기기에서만 안 되는 것일 수 있다: 목록을 지키고 끝낸다');
+    a.phone.next(); a.phone.failed(true);
+    assert.equal(a.phone.mode, 'club', '예약이 없으면 바로 끝낸다');
+  } finally { window.setTimeout = real; }
+  const world = read('../src/game/world.ts');
+  assert.ok(world.includes("if (this.phone.mode === 'own') this.phone.failed(DJ_DEAD_CODES.includes(code));") && world.includes('onNext: () => this.phone.next(),'));
+});
+
 // ---------- 유튜브 창 (가짜 플레이어) ----------
 class El {
   constructor(tag) {
@@ -217,7 +312,7 @@ class El {
   setAttribute() {} addEventListener(k, f) { (this.on[k] ||= []).push(f); } removeEventListener() {}
   contains(x) { return x === this || this.children.some((k) => k instanceof El && k.contains(x)); }
   getBoundingClientRect() { return { left: 0, top: 0, right: 300, bottom: 200, width: 300, height: 200 }; }
-  blur() { document.activeElement = document.body; }
+  blur() { document.activeElement = document.body; } focus() {}
 }
 const made = [];
 class Player {
@@ -272,6 +367,29 @@ test('유튜브 창, 따로 보기: 조작 줄이 있고 지점을 맞추지 않
   assert.equal(got.ended.length, 0);
   pl.cur = 199; pl.fire('onStateChange', 0);
   assert.deepEqual([got.ended, panel.shown, pl.dead], [['own'], false, true]);
+});
+
+test('유튜브 창, 따로 보기의 예약: 창도 플레이어도 그대로 두고 다음 영상을 싣는다. "끝났다"가 두 번 와도 하나만 넘어간다', async () => {
+  const { panel, got } = open();
+  const list = [B, B, C];
+  let k = 0;
+  const own = (v) => ({ kind: 'own', v, at: Date.now(), k: String(++k), u: 'me', n: '나', t: v });
+  panel.host.onNext = () => { const v = list.shift(); if (v) panel.set(own(v)); return !!v; };
+  const pl = await show(panel, own(A)), root = panel.root;
+  ready(panel, pl);
+  panel.setMode('max');
+  const end = () => { pl.cur = 199; pl.st = 0; pl.fire('onStateChange', 0); };
+  const play = () => { pl.fire('onStateChange', -1); pl.st = 1; pl.fire('onStateChange', 1); };
+  play(); pl.calls.length = 0; end();
+  assert.deepEqual([pl.calls, pl.id, list], [[`load ${B}`], B, [B, C]]);
+  assert.deepEqual([panel.root === root, pl.dead, panel.mode, got.ended, made.length], [true, undefined, 'max', [], 1], '전체 화면이 풀리지 않고, 폰에서 새 영상을 또 누르지 않아도 된다');
+  assert.equal(panel.title.textContent, `📺 ${B}`);
+  end();
+  assert.equal(list.length, 2, '앞 영상의 "끝났다"가 또 와도 예약을 건너뛰지 않는다');
+  play(); end();
+  assert.deepEqual([pl.calls, list], [[`load ${B}`, `load ${B}`], [C]], '같은 영상을 이어서 예약했으면 처음부터 다시 튼다');
+  play(); end(); play(); end();
+  assert.deepEqual([pl.calls.at(-1), list, got.ended, panel.shown, pl.dead], [`load ${C}`, [], ['own'], false, true], '예약이 없으면 전처럼 창을 닫는다');
 });
 
 test('유튜브 창, 같이 보기: 튼 사람의 지점·멈춤·배속을 따라가고, 끝나도 스스로 닫지 않는다', async () => {
@@ -360,6 +478,42 @@ test('유튜브 창: 마우스가 영상을 벗어나면 키 입력을 게임으
   document.activeElement = chat;
   for (const f of panel.frame.on.pointerleave) f();
   assert.equal(document.activeElement, chat, '채팅을 치는 중이면 건드리지 않는다');
+});
+
+// ---------- 마와폰 창의 따로 보기 탭 ----------
+const all = (x) => (x instanceof El ? [x, ...x.children.flatMap(all)] : []);
+test('마와폰 창, 따로 보기: 예약 목록 · 우선 예약 · 취소 · 넘기기가 다 같이 보기와 같은 모양이다', async () => {
+  reset();
+  open();
+  const w = await person('a', field(), 2, 2);
+  let closed = 0;
+  openPhone(w, 'own', () => { closed++; });
+  const texts = () => all(document.body).map((x) => x.text).filter(Boolean);
+  const btn = (label, n = 0) => all(document.body).filter((x) => x.tag === 'button' && x.text === label)[n];
+  const press = async (label, n) => { btn(label, n).onclick(); await settle(); };
+  const input = all(document.body).find((x) => x.tag === 'input');
+  const put = async (v, label) => { input.value = v; await press(label); };
+  const main = () => ['바로 보기', '⚡ 우선 예약', '예약'].filter((t) => btn(t).className.includes('primary'));
+  assert.ok(texts().includes('예약 목록 (0/20)') && texts().includes('예약된 영상이 없어요.') && texts().includes('따로 보고 있는 영상이 없어요.'));
+  assert.deepEqual(main(), ['바로 보기'], '따로 보는 것이 없으면 바로 보기가 눈에 띈다');
+  await put('유튜브 아님', '예약');
+  assert.deepEqual([w.said.at(-1), input.value], ['유튜브 링크가 아니에요. 영상 주소를 붙여 넣어 주세요.', '유튜브 아님'], '틀린 링크는 지우지 않는다');
+  await put(A, '예약');
+  assert.deepEqual([w.said.at(-1), input.value, closed, main()], ['📺 예약했습니다. 보고 있는 영상이 없어서 맨 앞부터 바로 나와요.', '', 0, ['예약']], '창은 그대로 두고 이어서 더 넣는다');
+  assert.ok(texts().includes(`▶ ${TITLE[A]}`) && !btn('넘기기'), '예약이 없으면 넘길 것도 없다');
+  input.value = B; for (const f of input.on.keydown) f({ key: 'Enter', stopPropagation() {} }); await settle(); // 보는 중의 Enter 는 예약이다
+  assert.deepEqual([w.said.at(-1), w.phone.own.v, ids(w)], ['📺 예약했습니다.', A, [B]]);
+  await put(C, '⚡ 우선 예약');
+  assert.deepEqual(texts().filter((t) => /^\d\. /.test(t)), [`1. ⚡ 유튜브 영상 (${C})`, `2. ${TITLE[B]}`]);
+  assert.ok(texts().includes('예약 목록 (2/20)'));
+  await press('취소', 0);
+  assert.deepEqual([w.said.at(-1), ids(w)], ['📺 예약을 취소했습니다.', [B]]);
+  await press('넘기기');
+  assert.deepEqual([w.said.at(-1), w.phone.own.v, ids(w), closed], ['📺 다음 영상으로 넘겼습니다.', B, [], 0]);
+  await put(C, '예약'); await press('그만 보기');
+  assert.deepEqual([w.phone.mode, ids(w), main()], ['club', [C], ['바로 보기']]);
+  await press('예약한 영상 보기');
+  assert.deepEqual([w.phone.own.v, ids(w), closed], [C, [], 1], '보기 시작하면 창을 닫는다');
 });
 
 test('마와폰: 새로 넣은 규칙이 없다 (접속 표시의 표시용 칸)', () => {
