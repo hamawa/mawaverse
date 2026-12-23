@@ -109,8 +109,8 @@ export function field(seats = [], w = 14, h = 9) {
 }
 export function reset() { DB.data = {}; DB.writes.length = 0; DB.reads.length = 0; DB.deny.clear(); DB.subs.clear(); store.clear(); }
 // 한 사람이 (x, y) 에 dir 을 보고 들어온다. 화면 갱신은 없다: 걸음은 "뒤쪽 탭"의 길로 바로 끝난다 (world.finishMove)
-export async function enter(uid, map, x, y, dir = 0, { own = {}, eq = {}, wallet = {}, sit = false } = {}) {
-  const w = new World(null, uid, { nick: uid, avatar: 'm01', id: uid, own, eq }, false);
+export async function enter(uid, map, x, y, dir = 0, { own = {}, eq = {}, wallet = {}, sit = false, more = {} } = {}) { // more: 프로필의 그 밖의 칸
+  const w = new World(null, uid, { nick: uid, avatar: 'm01', id: uid, own, eq, ...more }, false);
   w.said = []; w.lines = [];
   w.toast = (t) => { w.said.push(t); }; w.note = (t) => { w.said.push(t); }; w.banner = (t, s) => { w.said.push(`${t} / ${s}`); };
   w.events.on('log', (e) => w.lines.push(e));

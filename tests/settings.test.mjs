@@ -46,7 +46,9 @@ test('화면 설정: 이상한 값은 처음 값으로 돌리고 범위를 넘�
   assert.equal(parsePrefs('{"chatClear":180}').chatClear, 100);
   assert.equal(parsePrefs('{"stealth":1}').stealth, false, '참(true)일 때만 켠다');
   const p = parsePrefs('{"bright":70,"chatColor":"navy","chatClear":100,"stealth":true}');
-  assert.deepEqual(p, { bright: 70, chatColor: 'navy', chatClear: 100, stealth: true });
+  assert.deepEqual(p, { bright: 70, chatColor: 'navy', chatClear: 100, stealth: true, voice: true, mega: true });
+  // 채팅 목소리와 확성기 소리: 끈 것만 기억한다 (전에 저장해 둔 설정에는 이 칸이 없다: 켜진 것으로 본다)
+  assert.deepEqual([parsePrefs('{"voice":false}').voice, parsePrefs('{"voice":false}').mega, parsePrefs('{"mega":false}').mega, parsePrefs('{"voice":0}').voice], [false, true, false, true]);
   assert.deepEqual(prefStyle(p), { dim: 0.3, chatRgb: '12, 20, 46', chatAlpha: 0 });
   assert.equal(prefStyle(parsePrefs(`{"bright":${BRIGHT_MIN}}`)).dim, (100 - BRIGHT_MIN) / 100);
 });
@@ -92,6 +94,50 @@ test('몰컴 모드: 판의 글과 가리는 범위', async () => {
   assert.ok(prefs.includes("!document.body.classList.contains('mobile')"), '폰에서는 켜지지 않는다');
   assert.ok(world.includes('&& !this.tvBlocked() && !stealthOn();'), '가려진 채로 유튜브 영상을 틀지 않는다');
   assert.ok(/this\.stealthPanel\?\.dispose\(\); this\.stealthPanel = null; document\.body\.classList\.remove\('stealth'\);/.test(world), '게임에서 나가면 판을 치운다');
+});
+
+test('몰컴 모드의 거래소 시세: 마와폰이 있으면 보이고 가격·보유·남은 시간이 바뀌면 따라 바뀐다. 마피아 중이거나 마와폰이 없으면 없다', async () => {
+  class El { // 글자만 보는 가짜 화면
+    constructor() { this.kids = []; this.className = ''; this.parent = null; }
+    get textContent() { return this.kids.map((k) => (k instanceof El ? k.textContent : k)).join(''); }
+    set textContent(t) { this.kids = t === '' ? [] : [String(t)]; }
+    set innerHTML(_v) { this.kids = []; }
+    append(...k) { for (const x of k) { if (x instanceof El) x.parent = this; this.kids.push(x); } }
+    prepend(x) { x.parent = this; this.kids.unshift(x); }
+    remove() { this.parent.kids = this.parent.kids.filter((k) => k !== this); }
+    setAttribute() {}
+    find(c) { return this.className === c ? this : this.kids.reduce((r, k) => r || (k instanceof El ? k.find(c) : null), null); }
+  }
+  const keep = { document: globalThis.document, window: globalThis.window };
+  globalThis.document = { createElement: () => new El() }; globalThis.window = globalThis;
+  try {
+    const { StealthPanel } = await import('../src/game/stealth.ts');
+    const fns = new Set(), at = (v) => ({ v, at: 5, sa: 5 });
+    let left = 201_000, asked = 0, ok = false;
+    const stock = { prices: { a: at(1023), b: at(980), c: at(1500) }, prev: { a: 1000 }, holds: {}, price(s) { return this.prices[s]?.v ?? 0; }, untilNext: () => left, loadPrev: async () => { asked++; }, listen: (f) => { fns.add(f); return () => fns.delete(f); } };
+    const w = { stock, wallet: { autoReelActive: () => false, autoReelLeftText: () => '0:00' }, fishing: { active: false, targetTile: () => null }, config: { prices: {} } };
+    const box = new El(), panel = new StealthPanel(w, box, () => {}, () => ok);
+    const text = () => [box.find('st-quotes').textContent, box.find('st-note').textContent];
+    const say = () => { for (const f of fns) f(); };
+    say();
+    assert.deepEqual([text(), asked], [['', ''], 0], '마와폰이 없으면 아무것도 안 보이고 서버에서 읽지도 않는다');
+    ok = true; panel.paint();
+    assert.deepEqual(text(), ['마와전자 1,023 ▲2.3%연못수산 980두더지코인 1,500', '📈 3:21 뒤 바뀜'], '마와폰을 사면 바로 보인다. 든 것이 없으면 내 주식 줄은 없다');
+    assert.equal(asked, 1, '등락을 모르면 바로 앞 가격을 읽어 달라고 한다');
+    left = 0; stock.prices.b = at(500); stock.prev.b = 1000; stock.holds = { b: { q: 10, a: 10200 } }; say();
+    assert.deepEqual(text(), ['마와전자 1,023 ▲2.3%연못수산 500 ▼50.0%두더지코인 1,500', '📈 곧 바뀜내 주식 · 지금 다 팔면 -5,300']);
+    left = 59_000; panel.paint();
+    assert.ok(text()[1].startsWith('📈 0:59 뒤 바뀜'), '남은 시간은 저절로 줄어든다');
+    stock.prices = {}; say();
+    assert.deepEqual(text(), ['📈 거래소가 아직 열리지 않았어요.', '']);
+    ok = false; panel.paint();
+    assert.deepEqual(text(), ['', ''], '마피아 게임이 시작되면 숨긴다');
+    panel.dispose();
+    assert.deepEqual([fns.size, box.kids.length], [0, 0], '몰컴 모드를 끄면 판과 구독을 걷는다');
+  } finally { Object.assign(globalThis, keep); }
+  const world = read('../src/game/world.ts'), src = read('../src/game/stealth.ts');
+  assert.ok(world.includes('() => this.setStealth(false), () => !!this.stockMini?.usable)'), '시세 창과 같은 기준을 쓴다 (마와폰 · 마피아)');
+  assert.ok(!src.includes('firebase') && !src.includes('onValue'), '이 판 때문에 구독을 더 걸지 않는다');
 });
 
 test('채팅창 숨기기: PC 에서도 된다 (폰처럼 기억한다). 몰컴 모드에서 숨겨도 작은 판은 남는다', () => {

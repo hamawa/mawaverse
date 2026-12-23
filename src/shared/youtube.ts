@@ -42,6 +42,20 @@ export function djSlotKey(uid: string, used: readonly string[]): string | null {
 // 제목 다듬기: 줄바꿈·겹친 빈칸을 하나로, 길면 자른다
 export function djCleanTitle(t: unknown): string { return typeof t === 'string' ? t.replace(/\s+/g, ' ').trim().slice(0, DJ_TITLE_MAX) : ''; }
 
+// ---- 마와폰의 따로 보기 · 다른 사람 영상 같이 보기 (2026-12-23, v107. 진행은 game/phone.ts) ----
+// 따로 보는 영상을 남이 같이 볼 수 있게 접속 표시 players/{uid}/yt 에 싣는다. at: 0초였던 서버 시각 · p: 멈춰 있는 지점(초. 있으면 멈춘 채다) · r: 배속(1이면 없다) · t: 제목
+export interface TvShare { v: string; at: number; p?: number; r?: number; t?: string }
+export const TV_TITLE_MAX = 40; // 접속 표시는 모든 접속자에게 간다: 짧게
+// 남의 접속 표시에서 읽은 값의 모양을 거른다 (규칙이 보지 않는 칸이다: 이상하면 없는 것으로 본다)
+export function tvShare(raw: unknown): TvShare | null {
+  const o = raw && typeof raw === 'object' ? (raw as Partial<TvShare>) : null;
+  if (!o || typeof o.v !== 'string' || !ID.test(o.v) || !Number.isFinite(o.at)) return null;
+  const t = djCleanTitle(o.t).slice(0, TV_TITLE_MAX);
+  return { v: o.v, at: o.at!, ...(Number.isFinite(o.p) && o.p! >= 0 ? { p: o.p } : {}), ...(Number.isFinite(o.r) && o.r! >= 0.25 && o.r! <= 2 && o.r !== 1 ? { r: o.r } : {}), ...(t ? { t } : {}) };
+}
+// 지금 나와야 하는 지점(초)
+export function tvAt(s: { at: number; p?: number; r?: number }, now: number): number { return s.p !== undefined ? s.p : Math.max(0, ((now - s.at) / 1000) * (s.r || 1)); }
+
 // ---- 클럽 DJ 창의 계산 (2026-11-20. 화면은 game/djui.ts) ----
 export const DJ_MIN_EDGE = 200; // 플레이어의 가장 작은 크기 (유튜브 약관: 200×200 이상)
 export const DJ_PAD = 14;       // 패널 테두리·안쪽 여백 (플레이어 너비 + 이만큼 = 패널 너비)

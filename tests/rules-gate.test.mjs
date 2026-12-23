@@ -869,6 +869,21 @@ await root.ref().update({ 'board/comments': null, 'board/posts/p-junk/cc': 0 });
   await expect('풍선: 가진 것 (프로필과 접속 표시를 한 번에)', 'allow', () => ok.ref().update({ 'users/OK/eq/bl': 'balloon', 'players/OK/bl': 'balloon' }));
   await expect('착용 칸: 모르는 칸', 'deny', () => ok.ref('users/OK/eq/zz').set('balloon'));
   // 작명 칭호의 글자 (2026-11-27): 작명 칭호를 가진 사람만, 8자까지, 닉네임과 같은 범위의 글자 + 낱말 사이 빈칸
+  // 낚시 칭호와 강태공 (2026-12-23): 1등을 적는 자리는 서버 도우미만 쓴다. 규칙은 새로 넣지 않았다 (fish 의 규칙과 "가진 것만 단다"가 그대로 지킨다)
+  await expect('강태공: 1등을 적는 자리에 화면이 쓰기', 'deny', () => ok.ref('fish/king').set({ u: 'OK', c: 1, d: 1 }));
+  await expect('강태공: 누가 1등인지 읽기', 'allow', () => ok.ref('fish/king').get());
+  await expect('강태공: 1등이 아닌 사람의 착용 (프로필)', 'deny', () => ok.ref('users/OK/eq/tt').set('tt-fisher'));
+  await expect('강태공: 1등이 아닌 사람의 착용 (접속 표시)', 'deny', () => ok.ref('players/OK/tt').set('tt-fisher'));
+  await expect('강태공: 스스로 보관함에 넣기', 'deny', () => ok.ref('users/OK/own/tt-fisher').set(true));
+  await root.ref('users/OK/own/tt-fisher').set(true);
+  await expect('강태공: 1등의 착용', 'allow', () => ok.ref().update({ 'users/OK/eq/tt': 'tt-fisher', 'players/OK/tt': 'tt-fisher' }));
+  await root.ref('users/OK/own/tt-fisher').set(false); // 1등이 바뀌었다 (서버 도우미가 내린다)
+  await expect('강태공: 내려간 사람이 다시 달기', 'deny', () => ok.ref('players/OK/tt').set('tt-fisher'));
+  await root.ref().update({ 'users/OK/own/tt-fish': true, 'users/OK/own/tt-fisher': null, 'users/OK/eq/tt': null, 'players/OK/tt': null });
+  await expect('낚시 칭호: 달면서 단계를 같이 싣기', 'allow', () => ok.ref().update({ 'users/OK/eq/tt': 'tt-fish', 'players/OK/tt': 'tt-fish', 'players/OK/tl': 2 }));
+  await expect('낚시 칭호: 고른 이름 적기 (프로필)', 'allow', () => ok.ref('users/OK/ftt').set({ s: 1, k: 1 }));
+  await expect('낚시 칭호: 남의 것 바꾸기', 'deny', () => other.ref('users/OK/ftt').set({ s: 7 }));
+  await root.ref().update({ 'users/OK/own/tt-fish': null, 'users/OK/ftt': null, 'users/OK/eq/tt': null, 'players/OK/tt': null, 'players/OK/tl': null });
   await expect('작명 칭호: 갖지 않은 사람의 글자 (프로필)', 'deny', () => ok.ref('users/OK/eq/ttn').set('마와버스 주인'));
   await expect('작명 칭호: 갖지 않은 사람의 글자 (접속 표시)', 'deny', () => ok.ref('players/OK/ttn').set('마와버스 주인'));
   await root.ref('users/OK/own/tt-custom').set(true);
@@ -895,6 +910,24 @@ await root.ref().update({ 'board/comments': null, 'board/posts/p-junk/cc': 0 });
   await expect('bubble skin: profile slot', 'allow', () => ok.ref('users/OK/eq/bb').set('bb-ink'));
   await expect('bubble skin: profile slot, not owned', 'deny', () => ok.ref('users/OK/eq/bb').set('bb-flame'));
   await expect('bubble skin: take off', 'allow', () => ok.ref().update({ 'users/OK/eq/bb': null, 'players/OK/bb': null }));
+  // 목소리 팩 (2026-12-23): 말풍선과 같은 길이다. 팩 안에서 고른 번호는 표시용이라 규칙이 보지 않는다
+  await expect('목소리 팩: 안 산 팩', 'deny', () => ok.ref('players/OK/vo').set('vo-cute'));
+  await root.ref('users/OK/own/vo-cute').set(true);
+  await expect('목소리 팩: 산 팩과 고른 목소리', 'allow', () => ok.ref().update({ 'users/OK/eq/vo': 'vo-cute', 'players/OK/vo': 'vo-cute', 'players/OK/vt': 2 }));
+  await expect('목소리 팩: 고른 목소리를 프로필에', 'allow', () => ok.ref('users/OK/vt/vo-cute').set(2));
+  await expect('목소리 팩: 남이 내 목소리를 바꾸기', 'deny', () => other.ref('users/OK/vt/vo-cute').set(0));
+  await expect('목소리 팩: 프로필 칸에 안 산 팩', 'deny', () => ok.ref('users/OK/eq/vo').set('vo-game'));
+  await expect('목소리 팩: 벗기', 'allow', () => ok.ref().update({ 'users/OK/eq/vo': null, 'players/OK/vo': null, 'players/OK/vt': null }));
+  await root.ref().update({ 'users/OK/own/vo-cute': null, 'users/OK/vt': null });
+  // 확성기 자리 (2026-12-23. 서버 도우미만 쓴다)
+  await root.ref('srv/pub/mega').set({ at: 1, u: 'OTHER', n: '남', l: 0, v: 0, q: { OTHER: 1 } });
+  await expect('확성기: 승인된 사람이 읽기', 'allow', () => ok.ref('srv/pub/mega').get());
+  await expect('확성기: 승인 안 된 사람이 읽기', 'deny', () => as('NEWOFF').ref('srv/pub/mega').get());
+  await expect('확성기: 화면이 바로 쓰기', 'deny', () => ok.ref('srv/pub/mega').set({ at: 2, u: 'OK', n: '나', l: 0, v: 0 }));
+  await expect('확성기: 관리자 화면이 바로 쓰기', 'deny', () => admin.ref('srv/pub/mega').set({ at: 2, u: 'ADM', n: '나', l: 0, v: 0 }));
+  await expect('확성기: 기다리는 시간 지우기', 'deny', () => ok.ref('srv/pub/mega/q/OTHER').remove());
+  await expect('서버 도우미 자리 통째로 읽기', 'deny', () => ok.ref('srv').get());
+  await root.ref('srv').remove();
   await expect('앉기 표시', 'allow', () => ok.ref('players/OK/si').set(true));
   await expect('앉기 표시에 다른 값', 'deny', () => ok.ref('players/OK/si').set(3));
   await expect('클럽 맵으로', 'allow', () => ok.ref('players/OK').set({ ...presence, m: 'club' }));
@@ -1033,6 +1066,12 @@ await root.ref().update({ 'board/comments': null, 'board/posts/p-junk/cc': 0 });
   await root.ref('club/dj/at').set(Date.now() - 20000);
   await expect('마와폰: 없는 사람이 광장에서 끝난 곡 치우기', 'deny', () => other.ref('club/dj').remove());
   await expect('마와폰: 가진 사람이 광장에서 끝난 곡 치우기', 'allow', () => ok.ref('club/dj').remove());
+  // 따로 보는 영상 (2026-12-23): 접속 표시의 표시용 칸. 새로 넣은 규칙이 없다
+  await expect('따로 보기: 내 접속 표시에 싣기', 'allow', () => ok.ref('players/OK/yt').set({ v: ID, at: Date.now(), t: '제목' }));
+  await expect('따로 보기: 멈춘 지점과 배속만 고치기', 'allow', () => ok.ref().update({ 'players/OK/yt/at': Date.now(), 'players/OK/yt/p': 12.5, 'players/OK/yt/r': 1.5 }));
+  await expect('따로 보기: 남이 보는 영상을 바꾸기', 'deny', () => other.ref('players/OK/yt').set({ v: ID, at: 1 }));
+  await expect('따로 보기: 남이 보는 영상을 읽기', 'allow', () => other.ref('players/OK/yt').get());
+  await expect('따로 보기: 내리기', 'allow', () => ok.ref('players/OK/yt').remove());
   await root.ref().update({ club: null, players: null, 'logs/chat/djtest1': null, 'approved/OTHER': null, 'users/OK/own': null });
 }
 

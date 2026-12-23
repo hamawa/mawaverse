@@ -2,8 +2,11 @@
 // 가격은 config/prices/{id} 로 관리자가 덮어쓸 수 있다 (priceOf)
 import { snowActive, SNOW_PENALTY_TITLE } from './snowpenalty';
 import { nickCharOk } from './util';
+import { FISH_TITLE_ID, KING_TITLE_ID, FISH_STAGES, stageName } from './fishtitle';
+import { VOICE_CUTE_ID, VOICE_GAME_ID } from './voice';
+import { MEGA_ID, MEGA_PRICE } from './mega';
 
-export type ItemKind = 'hat' | 'pin' | 'wing' | 'hand' | 'name' | 'fx' | 'title' | 'bubble' | 'pet' | 'pethat' | 'petglass' | 'fish' | 'use' | 'push' | 'gear' | 'rod' | 'net' | 'home' | 'ticket' | 'card'; // use: 소모품 (펫 먹이·강화 주문서. 지갑에만 기록, 2026-11-10)
+export type ItemKind = 'hat' | 'pin' | 'wing' | 'hand' | 'name' | 'fx' | 'title' | 'bubble' | 'voice' | 'pet' | 'pethat' | 'petglass' | 'fish' | 'use' | 'push' | 'gear' | 'rod' | 'net' | 'home' | 'ticket' | 'card'; // use: 소모품 (펫 먹이·강화 주문서. 지갑에만 기록, 2026-11-10)
 export type CosmeticKind = Exclude<ItemKind, 'fish' | 'use' | 'push' | 'gear' | 'rod' | 'net' | 'home' | 'ticket' | 'card'>; // 착용하는 것들 (펫도 "착용": 한 번에 한 마리)
 export interface ShopItem { id: string; kind: ItemKind; name: string; price: number; icon: string; desc: string; color?: string }
 
@@ -217,7 +220,7 @@ export const GEAR_GOODS: ShopItem[] = [
   { id: 'tossbag', kind: 'gear', name: '말랑이 보따리', price: 10000, icon: '🎁', desc: '말랑이를 앞 4칸 × 옆 4칸 안의 모두에게 한꺼번에 던진다. 영구.' },
   { id: 'pusharmor', kind: 'gear', name: '철벽 갑옷', price: 10000, icon: '🛡', desc: '입고 있으면 밀치기가 안 먹힌다. 입고 벗을 수 있음. 영구.' },
   { id: 'tossarmor', kind: 'gear', name: '푹신 갑옷', price: 10000, icon: '🧥', desc: '입고 있으면 말랑이를 맞아도 멀쩡하다. 입고 벗을 수 있음. 영구.' },
-  { id: 'mawaphone', kind: 'gear', name: '마와폰', price: 30000, icon: '📱', desc: '어느 맵에서나 클럽 방송(유튜브)을 보고 노래를 예약한다. Y 키(폰은 📺 버튼)로 켜고 끈다. 마피아 게임 중에는 쓸 수 없다. 영구.' },
+  { id: 'mawaphone', kind: 'gear', name: '마와폰', price: 30000, icon: '📱', desc: '어느 맵에서나 유튜브를 본다. 클럽 방송을 다 같이 보며 노래를 예약하거나, 보고 싶은 영상을 따로 보거나, 다른 사람이 보는 영상을 같이 본다. Y 키(폰은 📺 버튼)로 켜고 끈다. 마피아 게임 중에는 쓸 수 없다. 영구.' },
   { id: 'hook', kind: 'gear', name: '갈고리', price: 20000, icon: '⚓', desc: '끌기(R)를 할 때 바로 앞에 아무도 없으면 앞 4칸 × 옆 4칸 안의 한 명을 무작위로 내 앞까지 끌어온다. 철벽 갑옷은 못 끈다. 영구.' },
 ];
 // 마와폰 (2026-11-24, 사용자 요청): 가지고 있으면 어느 맵에서나 클럽 방송(유튜브 창)을 보고 예약한다. 규칙의 club 블록이 이 품목의 보유를 본다 (글자로 들어 있다)
@@ -439,7 +442,9 @@ export const TITLES: ShopItem[] = [
   { id: 'tt-boyhead', kind: 'title', name: '소년가장', price: 30000, icon: '👦', desc: '어깨가 무거운 사람.' },
   { id: 'tt-hamawa', kind: 'title', name: '하마와', price: 30000, icon: '🦛', desc: '하마와와 한패인 사람.' }, // 2026-11-27 (저장소 주인 요청. 누구나 산다)
   // 달성 칭호 (같은 날, 건의 반영): 조건(TITLE_NEEDS)을 채운 사람만 산다. 조건은 상점 화면이 지킨다 (크리스마스 한정과 같다: 규칙은 보통 구매로 본다). 선물할 수 없다
-  { id: 'tt-fisher', kind: 'title', name: '강태공', price: 1000, icon: '🎣', desc: '낚시 30만 마리를 채운 사람만 달 수 있다.' },
+  // 낚시로 받는 칭호 둘 (2026-12-23, v107. shared/fishtitle.ts): 강태공은 누적 1등 한 명만 달고 사고팔지 않는다(PRIZE_IDS). 낚시 칭호는 마릿수가 늘면 이름이 저절로 바뀐다
+  { id: KING_TITLE_ID, kind: 'title', name: '강태공', price: 0, icon: '🎣', desc: '낚시 누적 1등 한 명만 달 수 있다. 매일 밤 12시에 다시 센다.' },
+  { id: FISH_TITLE_ID, kind: 'title', name: '낚시 칭호', price: 1000, icon: '🐟', desc: '낚은 마릿수가 늘면 이름이 저절로 바뀐다. 낚시 10만 마리를 채운 사람만 달 수 있다.' },
   { id: 'tt-netter', kind: 'title', name: '잠자리채', price: 1000, icon: '🥅', desc: '채집 10만 마리를 채운 사람만 달 수 있다.' },
   // 나무를 많이 캔 사람의 칭호 둘 (2026-12-16, 건의 반영). 세는 것은 프로필의 wc (shared/home.ts woodPast · home.ts writeWood)
   { id: 'tt-logger', kind: 'title', name: '나무꾼', price: 1000, icon: '🌲', desc: '나무 5,000개를 캔 사람만 달 수 있다.' },
@@ -468,6 +473,12 @@ export const TITLES: ShopItem[] = [
 export const CUSTOM_TITLE_ID = 'tt-custom';
 export const TITLE_NAME_MAX = 8;
 export const TITLE_NAME_FEE: ShopItem = { id: 'ttnamefee', kind: 'use', name: '작명 칭호 글자 바꾸기', price: 50000, icon: '✏', desc: '작명 칭호의 글자를 바꿀 때마다 낸다.' };
+// 사고팔 수 없는 품목 (2026-12-23): 서버 도우미가 보관함에 넣고 뺀다. 상점에 구매·선물·판매 단추가 없고 관리자 가격표에도 없다 (가격표에 값이 있으면 고친 화면이 살 수 있다)
+export const PRIZE_IDS: ReadonlySet<string> = new Set([KING_TITLE_ID]);
+// 칭호와 같이 넘기는 글자: 작명 칭호는 지은 글자, 낚시 칭호는 단계의 이름. 그 밖의 칭호는 null (이름이 품목에 적혀 있다). p 는 접속 표시거나 그 모양의 것
+export function titleWords(p: { tt?: string | null; ttn?: unknown; tl?: unknown } | null | undefined): string | null {
+  return p?.tt === CUSTOM_TITLE_ID ? cleanTitleName(p.ttn) || null : p?.tt === FISH_TITLE_ID ? stageName(p.tl) : null;
+}
 const titleSpaces = (v: string): string => v.normalize('NFC').replace(/\s+/g, ' ').trim();
 // 프로필·남의 접속 표시에서 읽은 글자를 그릴 수 있는 모양으로 (범위 밖 글자는 버린다)
 export function cleanTitleName(v: unknown): string {
@@ -482,7 +493,7 @@ export function titleNameError(v: string): string | null {
   if ([...t].length > TITLE_NAME_MAX) return `칭호는 ${TITLE_NAME_MAX}자까지 지을 수 있어요.`;
   for (const ch of t) if (ch !== ' ' && !nickCharOk(ch.codePointAt(0)!)) return '칭호에 이모지나 그림 기호(★ ♥ 등)는 쓸 수 없습니다.';
   const key = t.replace(/ /g, '');
-  if ([SNOW_PENALTY_TITLE, ...TITLES.filter((x) => x.id !== CUSTOM_TITLE_ID).map((x) => x.name)].some((n) => n.replace(/ /g, '') === key)) return '이미 있는 칭호의 이름은 쓸 수 없습니다.';
+  if ([SNOW_PENALTY_TITLE, ...TITLES.filter((x) => x.id !== CUSTOM_TITLE_ID).map((x) => x.name), ...FISH_STAGES.map((x) => x.name)].some((n) => n.replace(/ /g, '') === key)) return '이미 있는 칭호의 이름은 쓸 수 없습니다.';
   return null;
 }
 // 말풍선 꾸미기 (2026-11-20, 사용자 요청): 내 일반 채팅 말풍선의 모양·빛깔을 바꾼다 (착용 칸 bb. 그리기는 game/bubbles.ts). 글꼴은 바꾸지 않는다 (2026-11-21 건의 반영). 귓속말 말풍선은 그대로다. 자랑용이라 효과는 없다.
@@ -500,6 +511,14 @@ export const BUBBLES: ShopItem[] = [
   { id: 'bb-newyear', kind: 'bubble', name: '새해', price: 20000, icon: '🎊', desc: '밤하늘빛 말풍선에 금 테두리와 작은 불꽃. 새해 한정.' }, // 2026-12-07 (NEWYEAR_IDS)
   { id: 'bb-xmas', kind: 'bubble', name: '크리스마스', price: 20000, icon: '🎄', desc: '빨강·초록 줄무늬 테두리. 크리스마스 한정.' }, // 2026-11-21 (XMAS_IDS)
 ];
+// 목소리 팩 (2026-12-23, 저장소 주인 요청: "채팅 칠 때마다 그 소리도 같이 들리는 것. 꽤 비싼 가격"). 착용 칸 vo. 팩 안의 목소리와 소리 만드는 법은 shared/voice.ts · game/voice.ts.
+// 값 30만의 근거 (그날 라이브, 지갑 40개. 합계만): 가진 돈의 가운데 5만 · 30만 넘게 가진 사람 12명. 20만짜리 꾸미기 셋을 산 사람이 모두 9명, 30만짜리 둘은 2명이었다
+export const VOICES: ShopItem[] = [
+  { id: VOICE_CUTE_ID, kind: 'voice', name: '귀여운 목소리 팩', price: 300000, icon: '🐣', desc: '채팅을 칠 때마다 귀엽게 웅얼거린다. AI로 만든 목소리.' },
+  { id: VOICE_GAME_ID, kind: 'voice', name: '게임기 소리 팩', price: 300000, icon: '🎮', desc: '채팅을 칠 때마다 옛날 게임기처럼 뾰로롱거린다.' },
+];
+// 확성기 (2026-12-23. shared/mega.ts): 한 번 외치는 값이다. 사는 순간 바로 나가서 보관함에도 지갑에도 남지 않는다. 서버 도우미가 이 칸의 값을 받는다
+export const MEGAPHONE: ShopItem = { id: MEGA_ID, kind: 'use', name: '확성기', price: MEGA_PRICE, icon: '📢', desc: '고른 대사를 접속한 모두에게 목소리로 외친다. 한 번 외치는 값.' };
 // 금덩이로 만드는 것 (2026-11-18, 금광 살리기: 킹 낚싯대를 만든 뒤에는 금덩이 쓸 곳이 없어 채광이 하루 2,400번에서 200번 아래로 줄었다). id 는 gg 로 시작한다: 지갑 규칙이 그 접두사로 가른다.
 // 코인 값(가격표)과 함께 금덩이가 정확히 이만큼 줄어야 한다 (gen-rules.cjs 의 GOLD_GOODS 와 같아야 한다). 선물할 수 없다
 export const GOLD_COST: Readonly<Record<string, number>> = { gg40: 200, gg41: 500, ggname: 1000, ggrose: 3000, ggwhite: 3000, ggchamp: 3000, gggreen: 3000, ggblack: 3000, gghouse4: 1000 };
@@ -575,7 +594,7 @@ export const onSale = (id: string, xmas: boolean): boolean => xmas || !XMAS_IDS.
 // 나무 칭호의 문턱 (2026-12-16): 그날 라이브에서 "적어도 이만큼은 캤다"의 최고가 4,223개였다 (25명. 1,000개를 넘은 사람 10명).
 // 나무꾼 5,000 = 곡괭이 10단계로 40분, 강화가 없으면 세 시간 남짓. 환경파괴범 30,000 = 하루 판매 한도(1,500개)를 스무 날 채우는 양
 export const TITLE_NEEDS: Record<string, { what: 'fish' | 'bug' | 'ach' | 'wood'; n: number; label: string; unit: string }> = {
-  'tt-fisher': { what: 'fish', n: 300000, label: '낚시', unit: '마리' },
+  [FISH_TITLE_ID]: { what: 'fish', n: FISH_STAGES[0].n, label: '낚시', unit: '마리' }, // 2026-12-23. 전에는 강태공(30만 마리)의 자리였다
   'tt-netter': { what: 'bug', n: 100000, label: '채집', unit: '마리' },
   'tt-logger': { what: 'wood', n: 5000, label: '캔 나무', unit: '개' },
   'tt-ecocide': { what: 'wood', n: 30000, label: '캔 나무', unit: '개' },
@@ -586,20 +605,20 @@ export const TITLE_NEEDS: Record<string, { what: 'fish' | 'bug' | 'ach' | 'wood'
 // 상점 칭호 탭의 하위 탭 (2026-12-22, v103): 조건이 있는 것은 달성 칭호('ach'), 아래 목록은 고급 칭호('top'),
 // 나머지(재미 칭호 · 한정 칭호 · 앞으로 더하는 칭호)는 재미 칭호('fun'). 보여 주는 자리만 가른다 (값·착용과 무관)
 export const TOP_TITLES: ReadonlySet<string> = new Set(['tt-angler', 'tt-bug', 'tt-miner', 'tt-rich', 'tt-boss', 'tt-mayor', 'tt-legend', CUSTOM_TITLE_ID]);
-export const titleSub = (id: string): 'fun' | 'ach' | 'top' => (TITLE_NEEDS[id] ? 'ach' : TOP_TITLES.has(id) ? 'top' : 'fun');
+export const titleSub = (id: string): 'fun' | 'ach' | 'top' => (TITLE_NEEDS[id] || id === KING_TITLE_ID ? 'ach' : TOP_TITLES.has(id) ? 'top' : 'fun');
 // 치장템 판매 (2026-11-26, 저장소 주인 요청): 보관함의 치장템을 지금 가격표 값의 SELL_PCT % 에 판다 (wallet.ts sellItem).
 //  - 30% 는 낮게 시작한 값이다(저장소 주인 결정): 샀다 팔면 70% 가 사라져야 치장템이 코인을 쓰게 하는 구실이 남는다. 50% 면 "잠깐 쓰고 반값에 돌려받기"가 된다
 //  - 선물로 받은 것도 판다(저장소 주인 결정). 펫·장비·낚싯대·집 품목은 팔 수 없고, 금덩이가 든 품목도 팔 수 없다(금덩이를 돌려줄 길이 없다)
 //  - 판 품목은 보관함에서 지우지 않고 false 로 둔다: 지갑의 마지막 구매 표시(b)가 그 품목인 채로 칸이 비어 있으면, 다음 접속 때
 //    "값은 냈는데 등록이 안 된 구매"로 보고 공짜로 다시 등록해 주기 때문이다 (선물이면 준 사람의 화면이 다시 준다). false 는 "가졌다가 판 것"이다
 export const SELL_PCT = 30;
-const SELL_KINDS: readonly ItemKind[] = ['hat', 'pin', 'wing', 'hand', 'name', 'fx', 'title', 'bubble', 'pethat', 'petglass'];
-export function canSell(item: ShopItem | undefined): item is ShopItem { return !!item && SELL_KINDS.includes(item.kind) && !GOLD_COST[item.id]; }
+const SELL_KINDS: readonly ItemKind[] = ['hat', 'pin', 'wing', 'hand', 'name', 'fx', 'title', 'bubble', 'voice', 'pethat', 'petglass'];
+export function canSell(item: ShopItem | undefined): item is ShopItem { return !!item && SELL_KINDS.includes(item.kind) && !GOLD_COST[item.id] && !PRIZE_IDS.has(item.id); }
 export function sellPrice(item: ShopItem | undefined, prices?: Record<string, number> | null): number { return canSell(item) ? Math.floor((priceOf(item, prices) * SELL_PCT) / 100) : 0; }
 // 값을 냈는데 보유 등록이 안 된 구매를 마저 등록할지. own: 그 품목의 보관함 값(true 가짐 · false 가졌다가 팖 · 없음).
 // 판 것은 다시 주지 않는다. 다만 이 기기에서 방금 값을 내고 아직 등록을 못 끝낸 것(pendingHere)이면 준다: 판 품목을 다시 사다가 끊긴 경우
 export function shouldDeliver(own: unknown, pendingHere: boolean): boolean { return own === true ? false : own === false ? pendingHere : true; }
-export const ALL_ITEMS: ShopItem[] = [...HATS, ...PINS, ...WINGS, ...HANDS, ...NAME_COLORS, ...FX, ...TITLES, ...BUBBLES, ...PET_GOODS, ...PET_HATS, ...PET_GLASSES, PET_NAME_FEE, TITLE_NAME_FEE, PET_FOOD, ...FISH_GOODS, SCROLL, BAT, ...PUSH_GOODS, ...GEAR_GOODS, ...ROD_GOODS, ...AWAKEN_GOODS, ICE_ROD, SKI_GLOVES, ...NET_GOODS, ...HOME_GOODS, ...CARD_GOODS, SELL_GOLD, SELL_WOOD, AVATAR_FEE, NICK_FEE, DARK_BAT, AVATAR_TICKET, NICK_TICKET];
+export const ALL_ITEMS: ShopItem[] = [...HATS, ...PINS, ...WINGS, ...HANDS, ...NAME_COLORS, ...FX, ...TITLES, ...BUBBLES, ...VOICES, ...PET_GOODS, ...PET_HATS, ...PET_GLASSES, PET_NAME_FEE, TITLE_NAME_FEE, PET_FOOD, ...FISH_GOODS, SCROLL, BAT, ...PUSH_GOODS, ...GEAR_GOODS, ...ROD_GOODS, ...AWAKEN_GOODS, ICE_ROD, SKI_GLOVES, ...NET_GOODS, ...HOME_GOODS, ...CARD_GOODS, MEGAPHONE, SELL_GOLD, SELL_WOOD, AVATAR_FEE, NICK_FEE, DARK_BAT, AVATAR_TICKET, NICK_TICKET];
 const byId = new Map(ALL_ITEMS.map((i) => [i.id, i]));
 export function itemById(id: string): ShopItem | undefined { return byId.get(id); }
 // 보관함(users/{uid}/own)에 들어가는 품목인가 (소모품인 자동 낚시·미끼·자동 채집·펫 먹이·강화 주문서는 지갑에만 기록된다)
@@ -630,12 +649,13 @@ export interface Wallet { c: number; e: number; sp?: number; bait?: number; ar?:
 export interface GiftMark { f: string; fn: string; i: string; m?: string; at: number }
 export const GIFT_MSG_MAX = 40;
 // users/{uid}/eq: 착용 중인 모자(h), 이름표 색(nc), 이동 이펙트(fx), 펫(pt), 철벽 갑옷(pa), 푹신 갑옷(ta). players/{uid} 에도 같은 키로 실린다
-export interface Equip { h?: string | null; hp?: string | null; wg?: string | null; bl?: string | null; nc?: string | null; fx?: string | null; tt?: string | null; ttn?: string | null; bb?: string | null; pt?: string | null; pa?: boolean | null; ta?: boolean | null; sg?: boolean | null; ph?: string | null; pg?: string | null; pns?: Record<string, string> | null }
+export interface Equip { h?: string | null; hp?: string | null; wg?: string | null; bl?: string | null; nc?: string | null; fx?: string | null; tt?: string | null; ttn?: string | null; bb?: string | null; vo?: string | null; pt?: string | null; pa?: boolean | null; ta?: boolean | null; sg?: boolean | null; ph?: string | null; pg?: string | null; pns?: Record<string, string> | null }
 // ttn: 작명 칭호의 글자 (2026-11-27. 8자까지. presence 에는 작명 칭호를 달고 있을 때만 싣는다)
 // ph·pg: 펫 모자·안경 (2026-11-20). pns: 펫 이름 (펫 id → 이름. presence 에는 데리고 있는 펫의 이름만 pn 으로 싣는다)
 // sg: 스키 장갑을 낀 상태 (프로필에만. presence 에는 안 싣는다. 규칙: 보유해야 켤 수 있다)
 // (nr: 만렙 펫을 타지 않고 데리고 다닌다는 칸이었다. 탑승을 없애면서 2026-12-01 에 뺐다. 옛 값은 접속할 때 지운다: wallet.ts fixSlots)
 // hp 머리핀 · wg 날개 · bl 손에 드는 것(풍선): 2026-11-26. 모자(h)와 따로 쓴다
-export const EQUIP_KEY: Record<CosmeticKind, 'h' | 'hp' | 'wg' | 'bl' | 'nc' | 'fx' | 'tt' | 'bb' | 'pt' | 'ph' | 'pg'> = { hat: 'h', pin: 'hp', wing: 'wg', hand: 'bl', name: 'nc', fx: 'fx', title: 'tt', bubble: 'bb', pet: 'pt', pethat: 'ph', petglass: 'pg' }; // tt: 칭호 (2026-11-18)
+// vo 목소리 팩: 2026-12-23. 팩 안에서 고른 목소리는 착용 칸이 아니라 프로필의 vt 에 적는다 (shared/voice.ts)
+export const EQUIP_KEY: Record<CosmeticKind, 'h' | 'hp' | 'wg' | 'bl' | 'nc' | 'fx' | 'tt' | 'bb' | 'vo' | 'pt' | 'ph' | 'pg'> = { hat: 'h', pin: 'hp', wing: 'wg', hand: 'bl', name: 'nc', fx: 'fx', title: 'tt', bubble: 'bb', voice: 'vo', pet: 'pt', pethat: 'ph', petglass: 'pg' }; // tt: 칭호 (2026-11-18)
 
 export const fmtCoins = (n: number): string => `💰 ${Math.floor(n).toLocaleString('ko-KR')}`;

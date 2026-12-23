@@ -52,13 +52,13 @@ Date.now = () => T;
 function setup() {
   FB.updates.length = 0;
   T += 60_000; // 앞 시험의 "방금 보냄"이 남지 않게
-  const toasts = [], events = [], bubbles = [];
+  const toasts = [], events = [], bubbles = [], said = []; // said: 목소리로 읽은 글
   const w = {
     uid: 'me', isAdmin: false, profile: { nick: '나' }, me: { x: 3, y: 4 }, mapId: 'main', switching: false,
     players: new Map([['u2', {}]]), nickOf: () => '상대',
-    toast: (m) => toasts.push(m), setBubble: (uid, b) => bubbles.push([uid, b]), events: { emit: (k, e) => events.push([k, e]) }, onMyMap: () => true, isTileVisible: () => true,
+    toast: (m) => toasts.push(m), setBubble: (uid, b) => bubbles.push([uid, b]), speak: (uid, t) => said.push([uid, t]), events: { emit: (k, e) => events.push([k, e]) }, onMyMap: () => true, isTileVisible: () => true,
   };
-  return { chat: new Chat(w), toasts, w, events, bubbles };
+  return { chat: new Chat(w), toasts, w, events, bubbles, said };
 }
 const paths = () => FB.updates.flatMap((u) => Object.keys(u));
 const publicWrites = () => paths().filter((p) => p.startsWith('chat/public/'));

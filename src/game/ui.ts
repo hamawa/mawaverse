@@ -141,7 +141,7 @@ export function openKeyGuide(): void {
         <b>낚시</b><span>찌가 흔들리면(!) 바로 F. 이동하면 취소</span>
         <b>채집</b><span>풀밭·꽃밭의 벌레가 옆 8칸(대각선 포함)에 있으면 F. 지나가면서도 되고 연타 가능. 달려가면 날아감</span>
         <b>T · G</b><span>말랑이 던지기: 앞 3칸 안의 사람에게(말랑이 보따리가 있으면 앞 4×4칸 모두). 맞으면 1초 비틀, 0.4초 안에 옆으로 피하면 빗나감. 푹신 갑옷은 안 맞음</span>
-        <b>Y</b><span>유튜브 화면 켜기 · 끄기. 클럽 안에서, 마와폰이 있으면 어디서나 (모바일은 📺 버튼)</span>
+        <b>Y</b><span>유튜브 화면 켜기 · 끄기. 클럽 안에서, 마와폰이 있으면 어디서나 (모바일은 📺 버튼). 영상 위의 📱 단추에서 다 같이 보기 · 따로 보기 · 다른 사람 영상을 고른다</span>
         <b>Tab</b><span>낚시 대회 점수판. 누르는 동안 보이고, 판의 📌 로 고정하면 누를 때마다 켜고 끈다 (모바일은 🏁 버튼). 대회 중이 아닐 때는 미끼·빠따·날라차기 설정 판을 켜고 끈다 (PC)</span>
         <b>우클릭</b><span>메뉴 (모바일은 캐릭터를 톡 치기)</span>
         <b>💤</b><span>이름 옆에 뜨면 창을 다른 데 두고 자리를 비운 사람. 밀치기·말랑이는 그대로 통한다</span>
@@ -679,6 +679,7 @@ export class Hud {
       if (e.channel === 'all') prefix = '[전체] ';
       else if (e.channel === 'g') prefix = '[👻 유령] ';
       else if (e.channel === 'dr') prefix = '🎨 '; // 그림방 안의 채팅 (2026-12-16 건의)
+      else if (e.channel === 'mg') prefix = '📢 '; // 확성기 (2026-12-23)
       else if (e.channel === 'w') prefix = e.self ? `[→ ${e.to}] ` : '[귓속말] ';
       d.append(document.createTextNode(prefix));
       const n = el('span', { class: 'n', text: e.from });
@@ -729,6 +730,26 @@ export class Hud {
     if (text) this.hintPill.textContent = text;
   }
 
+  // 확성기 (2026-12-23. game/mega.ts): 화면 위쪽의 띠. 누르는 것을 막지 않는다. nick 이 null 이면 거둔다
+  private megaEl: HTMLElement | null = null;
+  showMega(nick: string | null, text = ''): void {
+    if (nick === null) { this.megaEl?.classList.remove('on'); return; }
+    if (!this.megaEl) { this.megaEl = el('div', { id: 'mega' }); this.root.append(this.megaEl); }
+    this.megaEl.replaceChildren(el('span', { class: 'who', text: `📢 ${nick}` }), el('span', { class: 'say', text }));
+    this.placeMega(this.megaEl);
+    this.megaEl.classList.add('on');
+  }
+  // 위쪽에 먼저 떠 있는 것(공지 · 마피아 바 · 시세 창 · 점수판 · 알림)과 겹치면 그 아래로 내린다: 비치는 글자끼리 겹치면 둘 다 안 읽힌다
+  private placeMega(e: HTMLElement): void {
+    e.style.top = '';
+    const box = e.offsetParent?.getBoundingClientRect();
+    if (!box) return;
+    const w = e.offsetWidth, h = e.offsetHeight, left = box.left + (box.width - w) / 2;
+    let top = box.top + e.offsetTop;
+    const others = [...document.querySelectorAll('#announce, #duel-bar, #mafia-bar, #mafia-invite, #stock-mini, #contest-board, #toasts')].map((o) => o.getBoundingClientRect()).filter((r) => r.height > 0 && r.right > left && r.left < left + w);
+    for (const r of others.sort((a, b) => a.top - b.top)) if (r.bottom > top && r.top < top + h) top = r.bottom + 6;
+    e.style.top = `${Math.round(Math.min(top - box.top, box.height * 0.45))}px`;
+  }
   setAnnouncement(text: string | null, ts: number): void {
     const dismissed = localStorage.getItem('mv-ann-dismissed');
     if (!text || dismissed === String(ts)) { this.announce.style.display = 'none'; return; }

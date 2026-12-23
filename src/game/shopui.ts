@@ -4,7 +4,7 @@ import { getSprite, FRAME_W, FRAME_H } from './sprites';
 import { spriteTop, drawLabel, drawBubble } from './render';
 import { drawHat, hatBehind, hatPadX, nameStyle, titleStyle, petCanvas, petLookCanvas } from './cosmetics';
 import {
-  HATS, PINS, WINGS, HANDS, NAME_COLORS, FX, TITLES, BUBBLES, GOLD_COST, PET_GOODS, PET_HATS, PET_GLASSES, FISH_GOODS, PUSH_GOODS, GEAR_GOODS, ROD_GOODS, NET_GOODS, TOGGLE_KEY, SKI_GLOVES, SKI_GLOVES_EQ, GIFT_MSG_MAX, priceOf, fmtCoins, autoItemMs, autoKindOf, type ShopItem, type CosmeticKind,
+  HATS, PINS, WINGS, HANDS, NAME_COLORS, FX, TITLES, BUBBLES, VOICES, MEGAPHONE, GOLD_COST, PET_GOODS, PET_HATS, PET_GLASSES, FISH_GOODS, PUSH_GOODS, GEAR_GOODS, ROD_GOODS, NET_GOODS, TOGGLE_KEY, SKI_GLOVES, SKI_GLOVES_EQ, GIFT_MSG_MAX, priceOf, fmtCoins, autoItemMs, autoKindOf, type ShopItem, type CosmeticKind,
   PET_FOOD, PET_RANGE_LEVEL, PET_GUARD_LEVEL, PET_SPEED_PER_LEVEL, PET_LEVEL_XP, petLevel, petNextXp, petScale, petGuard, foodPrice, foodCost, SCROLL, ROD_MAX_STARS, enhanceChance, starFactor,
   itemById, BAT, DARK_BAT, KICK_GEAR, kickCostText, AVATAR_TICKET, NICK_TICKET, ICE_ROD, KING_ROD_ID, KING_CRAFT_GOLD, KING_ENHANCE_GOLD, KING_NEED_STARS, KING_BASE_STARS, KING_MAX_STARS, kingChance, AWAKEN_MAX, AWAKEN_ICON, awakenItem, awakenEffectText, isXmasItem, isNewYearItem, TITLE_NEEDS, SELL_PCT, sellPrice, CUSTOM_TITLE_ID, TITLE_NAME_FEE, titleSub,
 } from '../shared/shop';
@@ -16,9 +16,15 @@ import { fmtGold, PICK_MAX, PICK_TOTAL_COST, pickAttempts, pickBonus } from '../
 import { woodBonus } from '../shared/home';
 import type { WalletMgr } from './wallet';
 import type { SellMgr } from './sell';
+import type { FishTitleMgr } from './fishtitle';
+import { FISH_STAGES, FISH_TITLE_ID, KING_TITLE_ID, fishStage, stageName, stageText } from '../shared/fishtitle';
 import { SELLS, SELL_KINDS, sellChoices, sellGainText, type SellKind } from '../shared/sell';
 import type { UserProfile, ServerConfig } from '../shared/types';
 import { sfx } from './audio';
+import { stopTry, tryMega, tryVoice } from './voice';
+import { voiceTones } from '../shared/voice';
+import { MEGA_LINES, MEGA_VOICES } from '../shared/mega';
+import type { MegaMgr } from './mega';
 
 export interface ShopHost {
   uid: string; profile: UserProfile; wallet: WalletMgr; config: ServerConfig; toast(msg: string, err?: boolean): void;
@@ -28,10 +34,37 @@ export interface ShopHost {
   petTending?: (id: string) => boolean;                                // 앞마당 밭을 맡은 펫인가 (2026-12-07): 맡은 동안은 데리고 다닐 수 없다
   nameTitle?: () => void;                                              // 작명 칭호의 글자 짓기 (2026-11-27)
   sell?: SellMgr;                                                      // 캔 것 팔기: 금덩이·나무를 코인으로 (2026-12-14. shared/sell.ts)
-  watch?: (f: () => void) => () => void;                              // 지갑 밖의 값(집의 나무)이 바뀌면 알린다: 상점을 다시 그린다 (2026-12-21)
+  watch?: (f: () => void) => () => void;                              // 지갑 밖의 값(집의 나무 · 낚시 칭호의 이름 · 강태공)이 바뀌면 알린다: 상점을 다시 그린다 (2026-12-21)
+  mega?: Pick<MegaMgr, 'leftMs' | 'shout'>;                            // 확성기 (2026-12-23. shared/mega.ts)
+  fishTitle?: FishTitleMgr;                                            // 낚시 칭호의 단계와 강태공 (2026-12-23. shared/fishtitle.ts)
+  kingNick?: () => Promise<string | null>;                             // 지금 강태공(누적 1등)의 닉네임
   kick?: { on: () => boolean; set: (on: boolean) => void; points?: () => number };             // 날라차기 장착 (배우는 값 없음. 쓸 때마다 드는 값만 보여 준다)
   previewFx?: (id: string) => void;                                  // 이펙트를 잠깐 입혀 본다 (2026-11-19 건의. 내 화면에만)
   catchTotals?: () => Promise<{ fish: number; bug: number; ach: number; wood: number }>; // 내 누적 낚시·채집 마릿수와 캔 나무 (달성 칭호의 조건. 2026-11-25)
+}
+
+// 낚시 칭호의 이름 고르기 (2026-12-23): 일곱 이름과 문턱을 전부 보여 주고, 연 이름 가운데 하나를 고른다. 사기 전에는 구경만 된다
+function openFishTitles(h: ShopHost, ft: FishTitleMgr, count: number): void {
+  const list = el('div', { class: 'ft-list' }), top = fishStage(count);
+  const draw = () => {
+    list.innerHTML = '';
+    FISH_STAGES.forEach((st, i) => {
+      const s = i + 1, open = s <= top;
+      let right: HTMLElement;
+      if (!open) right = el('small', { class: 'muted', text: `🔒 ${(st.n - count).toLocaleString('ko-KR')}마리 남음` });
+      else if (ft.owned && s === ft.shown) right = el('small', { class: 'on', text: '✅ 지금 이름' });
+      else {
+        const b = el('button', { class: 'btn small', text: '이 이름으로' });
+        b.disabled = !ft.owned;
+        b.onclick = async () => { b.disabled = true; if (!(await ft.pick(s, count))) h.toast('바꾸지 못했습니다. 잠시 후 다시 시도하세요.', true); draw(); };
+        right = b;
+      }
+      list.append(el('div', { class: `ft-row${open ? '' : ' lock'}` }, [titlePreview(FISH_TITLE_ID, st.name), el('div', { class: 'tx' }, [el('b', { text: stageText(st) }), el('small', { text: st.desc })]), right]));
+    });
+  };
+  draw();
+  const how = ft.owned ? '가장 높은 이름을 달고 있으면 다음 단계에서 저절로 바뀌어요. 지나온 이름을 고르면 그 이름 그대로 있어요.' : '한 번만 사면 돼요. 그 뒤로는 마릿수를 채울 때마다 이름이 저절로 바뀌어요.';
+  modal('🐟 낚시 칭호', el('div', {}, [el('div', { class: 'muted', style: 'font-size:12px;line-height:1.5;margin-bottom:8px', text: `지금까지 ${count.toLocaleString('ko-KR')}마리를 낚았어요. ${how}` }), list]), [{ label: '닫기', onClick: () => {} }]);
 }
 
 // 선물 받을 사람 고르기 (2026-11-09): 접속 중인 사람 목록 + 아이디 입력, 메시지(선택)
@@ -72,13 +105,15 @@ function giftPicker(h: ShopHost, item: ShopItem, price: number): Promise<{ to: {
 }
 
 type Tab = 'hat' | 'name' | 'fx' | 'title' | 'bubble' | 'pet' | 'fish' | 'gear';
-const TABS: { id: Tab; icon: string; label: string }[] = [{ id: 'hat', icon: '🎩', label: '모자' }, { id: 'name', icon: '🏷', label: '이름표' }, { id: 'fx', icon: '✨', label: '이펙트' }, { id: 'title', icon: '🎖', label: '칭호' }, { id: 'bubble', icon: '💬', label: '말풍선' }, { id: 'pet', icon: '🐾', label: '펫' }, { id: 'fish', icon: '🎒', label: '용품' }, { id: 'gear', icon: '⚔', label: '장비' }];
-// 하위 탭 (2026-12-22, v103, 저장소 주인 요청): 품목이 많은 탭은 안에서 한 번 더 나눈다. 하위 탭이 없는 탭(이름표·이펙트·말풍선)은 전처럼 한 목록이다.
+const TABS: { id: Tab; icon: string; label: string }[] = [{ id: 'hat', icon: '🎩', label: '모자' }, { id: 'name', icon: '🏷', label: '이름표' }, { id: 'fx', icon: '✨', label: '이펙트' }, { id: 'title', icon: '🎖', label: '칭호' }, { id: 'bubble', icon: '💬', label: '채팅' }, { id: 'pet', icon: '🐾', label: '펫' }, { id: 'fish', icon: '🎒', label: '용품' }, { id: 'gear', icon: '⚔', label: '장비' }];
+// 하위 탭 (2026-12-22, v103, 저장소 주인 요청): 품목이 많은 탭은 안에서 한 번 더 나눈다. 하위 탭이 없는 탭(이름표·이펙트)은 전처럼 한 목록이다.
+// 말풍선 탭은 목소리 팩과 확성기가 생기면서 채팅 탭이 됐다 (2026-12-23).
 // 모자 탭의 하위 탭 id 는 품목 종류(CosmeticKind)와 같다. note 는 그 하위 탭의 맨 위에 적는 한 줄이다
 export interface ShopSub { id: string; label: string; note?: string }
 export const SHOP_SUBS: Partial<Record<Tab, ShopSub[]>> = {
   hat: [{ id: 'hat', label: '모자' }, { id: 'pin', label: '머리핀', note: '모자와 같이 쓸 수 있어요.' }, { id: 'wing', label: '날개', note: '모자와 같이 쓸 수 있어요.' }, { id: 'hand', label: '손에 드는 것', note: '모자와 같이 쓸 수 있어요.' }],
   title: [{ id: 'fun', label: '재미 칭호' }, { id: 'ach', label: '달성 칭호' }, { id: 'top', label: '고급 칭호' }],
+  bubble: [{ id: 'bubble', label: '말풍선' }, { id: 'voice', label: '목소리 팩', note: '채팅을 칠 때마다 소리가 같이 나요. 내 말풍선이 보이는 사람 가운데 게임 소리를 켠 사람에게 들려요. ▶ 를 누르면 미리 들을 수 있어요.' }, { id: 'mega', label: '확성기', note: '고른 대사가 접속한 모두에게 나가요. 목소리는 게임 소리를 켠 사람에게 들리고, 글은 모두에게 보여요. (AI로 만든 목소리)' }],
   pet: [{ id: 'pet', label: '펫' }, { id: 'look', label: '펫 꾸미기', note: '데리고 다니는 펫이 써요.' }],
   fish: [{ id: 'fish', label: '낚시·채집' }, { id: 'bat', label: '빠따' }, { id: 'ticket', label: '교환권' }],
   gear: [{ id: 'fish', label: '낚시·채집' }, { id: 'mine', label: '금광' }, { id: 'fight', label: '밀치기·고급 장비' }],
@@ -152,8 +187,8 @@ export function openShop(h: ShopHost): void {
   const tabs = el('div', { class: 'tabs shop-tabs' });
   const subs = el('div', { class: 'subtabs' }); // 하위 탭 줄 (하위 탭이 없는 탭에서는 감춘다)
   const pane = el('div', { class: 'shop-pane' });
-  const XMAS_NOTE = '🎄 크리스마스 한정 품목은 12월 25일까지 팔아요: 모자(손에 드는 것) · 이름표 · 이펙트 · 칭호 · 말풍선 · 펫 · 펫 꾸미기 (꼬마 트리는 집 창의 꾸미기에서)';
-  const NEWYEAR_NOTE = '🎉 새해 한정 품목은 1월 3일까지 팔아요: 이름표 · 이펙트 · 칭호 · 말풍선';
+  const XMAS_NOTE = '🎄 크리스마스 한정 품목은 12월 25일까지 팔아요: 모자(손에 드는 것) · 이름표 · 이펙트 · 칭호 · 채팅(말풍선) · 펫 · 펫 꾸미기 (꼬마 트리는 집 창의 꾸미기에서)';
+  const NEWYEAR_NOTE = '🎉 새해 한정 품목은 1월 3일까지 팔아요: 이름표 · 이펙트 · 칭호 · 채팅(말풍선)';
   const xnote = el('div', { class: 'muted', style: 'font-size:12px;margin:0 0 6px' });
   body.append(head, xnote, tabs, subs, pane);
   // 크리스마스 한정 (2026-11-21): 그 철(12/1~12/25)에만 판다. 철에는 맨 앞에 놓고, 철이 지나면 가진 사람에게만 보인다 (착용·해제는 계속 할 수 있어야 한다)
@@ -180,6 +215,7 @@ export function openShop(h: ShopHost): void {
   const prices = h.config.prices;
   // 달성 칭호 (2026-11-25): 조건은 내 누적 마릿수다. 칭호 탭을 처음 열 때 한 번 읽는다 (못 읽으면 잠긴 채로 둔다)
   let totals: { fish: number; bug: number; ach: number; wood: number } | null = null, totalsAsked = false;
+  let kingNick = '', kingFor = ''; // 강태공의 닉네임과 그것을 물어본 uid (칭호 탭을 열 때, 그리고 1등이 바뀌었을 때 한 번씩 찾는다)
 
   // 🎁 선물 버튼: 보관함 품목(모자·이름표·이펙트·장비·낚싯대·잠자리채)은 남에게 사 줄 수 있다 (2026-11-09)
   const giftBtn = (item: ShopItem, price: number) => {
@@ -201,6 +237,83 @@ export function openShop(h: ShopHost): void {
     return b;
   };
 
+  // 들어보기: 게임 소리를 꺼 두었어도 들린다. 나는 동안 단추를 밝힌다
+  const listen = async (b: HTMLElement, play: Promise<number>): Promise<void> => {
+    for (const x of Array.from(body.querySelectorAll('.playing'))) x.classList.remove('playing');
+    b.classList.add('playing');
+    const ms = await play;
+    if (!ms) { b.classList.remove('playing'); h.toast('소리를 내지 못했어요. 잠시 후 다시 눌러 주세요.', true); return; }
+    window.setTimeout(() => b.classList.remove('playing'), ms);
+  };
+  // 목소리 팩 안의 목소리들 (2026-12-23): 누르면 들린다(사기 전에도). 산 뒤에는 누른 목소리로 바뀐다
+  const tonePicker = (item: ShopItem): HTMLElement => {
+    const owned = h.wallet.owns(item.id), now = h.wallet.voiceTone(item.id), box = el('div', { class: 'tones' });
+    voiceTones(item.id).forEach((t, i) => {
+      const b = el('button', { class: 'btn small' + (owned && i === now ? ' primary' : ''), text: `▶ ${t.name}`, title: owned ? '누르면 이 목소리로 바뀌어요' : '들어보기' });
+      b.dataset.tone = `${item.id}-${i}`;
+      b.onclick = async () => {
+        const play = tryVoice({ pack: item.id, tone: i }, `안녕하세요! ${h.profile.nick}입니다!`);
+        if (owned && i !== now) {
+          if (!(await h.wallet.setVoiceTone(item.id, i))) h.toast('바꾸지 못했습니다. 잠시 후 다시 시도하세요.', true);
+          render(`[data-tone="${item.id}-${i}"]`);
+        }
+        void listen(pane.querySelector<HTMLElement>(`[data-tone="${item.id}-${i}"]`) ?? b, play);
+      };
+      box.append(b);
+    });
+    return box;
+  };
+  // 확성기 (2026-12-23. shared/mega.ts): 목소리를 고르고 대사마다 들어본 다음, 외치기를 누르면 묻고 바로 나간다
+  let megaVoice = 0, megaTimer = 0;
+  const megaPane = (): HTMLElement => {
+    const price = priceOf(MEGAPHONE, prices), left = h.mega?.leftMs() ?? 0, poor = h.wallet.balance < price;
+    const box = el('div', { class: 'mega-shop' }), top = el('div', { class: 'mega-top' }, [el('span', { class: 'muted', text: '목소리' })]);
+    MEGA_VOICES.forEach((v, i) => {
+      const b = el('button', { class: 'btn small' + (i === megaVoice ? ' primary' : ''), text: v.name });
+      b.dataset.mv = String(i);
+      b.onclick = () => { megaVoice = i; stopTry(); render(`[data-mv="${i}"]`); };
+      top.append(b);
+    });
+    const wait = left > 0 ? `⏳ ${Math.ceil(left / 60000)}분 뒤에 다시 외칠 수 있어요` : poor ? '와가 모자라요' : '한 사람이 10분에 한 번';
+    box.append(top, el('div', { class: 'muted', style: 'font-size:12px;margin:0 0 8px', text: `한 번 외치는 데 ${fmtCoins(price)} · ${wait}` }));
+    const list = el('div', { class: 'mega-list' });
+    MEGA_LINES.forEach((line, l) => {
+      const play = el('button', { class: 'btn small', text: '▶', title: '들어보기' }), go = el('button', { class: 'btn small primary', text: '외치기' });
+      play.dataset.ml = String(l);
+      play.onclick = () => { void listen(play, tryMega(l, megaVoice)); };
+      go.disabled = left > 0 || poor || !h.mega;
+      go.onclick = async () => {
+        go.disabled = true;
+        const voice = megaVoice;
+        if (!(await confirmModal(`“${line}” ${MEGA_VOICES[voice].name} 목소리로 모두에게 외칠까요? (${fmtCoins(price)})`))) { go.disabled = false; return; }
+        stopTry();
+        const r = (await h.mega?.shout(l, voice)) ?? 'nourl';
+        if (r === 'ok') h.toast('📢 모두에게 외쳤어요!');
+        else h.toast(r === 'coins' ? '와가 모자랍니다.' : r === 'wait' ? '확성기는 10분에 한 번만 쓸 수 있어요.' : r === 'mafia' ? '🕵 마피아 게임 중에는 확성기를 쓸 수 없어요.'
+          : r === 'offline' ? '응답을 받지 못했어요. 와가 줄었는지 확인한 뒤 다시 해 주세요.' : '외치지 못했습니다. 잠시 후 다시 시도하세요.', true);
+        render();
+      };
+      list.append(el('div', { class: 'mega-line' }, [el('div', { class: 'say', text: line }), play, go]));
+    });
+    box.append(list);
+    clearTimeout(megaTimer);
+    if (left > 0) megaTimer = window.setTimeout(() => { if (box.isConnected) render(); }, Math.min(left, (left % 60000) + 500)); // 남은 분이 바뀔 때 다시 그린다
+    return box;
+  };
+  offs.push(() => { clearTimeout(megaTimer); stopTry(); });
+  // 강태공 (2026-12-23): 낚시 누적 1등 한 명만 단다. 사고팔지 않으므로 값·선물·판매가 없다 (보관함에 넣고 빼는 것은 서버 도우미: worker/src/king.ts)
+  const kingCard = (item: ShopItem) => {
+    const owned = h.wallet.owns(item.id), on = owned && h.wallet.equipped('title') === item.id, k = h.fishTitle?.king;
+    const card = el('div', { class: 'shop-card' + (on ? ' eq' : '') }, [titlePreview(item.id), el('div', { class: 'nm', text: item.name }), el('div', { class: 'ds', text: item.desc })]);
+    card.append(el('div', { class: 'ds', text: !k ? '오늘 밤 12시에 처음 정해져요' : owned ? `지금 1등이에요! (${k.c.toLocaleString('ko-KR')}마리)` : `지금 1등: ${kingNick || '…'} (${k.c.toLocaleString('ko-KR')}마리)` }));
+    if (k && !owned && totals) card.append(el('div', { class: 'ds', text: `내 기록 ${totals.fish.toLocaleString('ko-KR')}마리` }));
+    card.append(el('div', { class: 'pr', text: on ? '착용 중' : owned ? '보유' : '1등만' }));
+    const btn = el('button', { class: 'btn small', text: on ? '해제' : '착용' });
+    if (!owned) { btn.disabled = true; btn.title = '낚시 누적 1등만 달 수 있어요'; }
+    btn.onclick = async () => { btn.disabled = true; await h.wallet.equip('title', on ? null : item.id); render(); };
+    card.append(el('div', { class: 'row', style: 'gap:4px;justify-content:center' }, [btn]));
+    return card;
+  };
   const cosmeticCard = (item: ShopItem, kind: CosmeticKind) => {
     const price = priceOf(item, prices);
     const owned = h.wallet.owns(item.id);
@@ -209,8 +322,10 @@ export function openShop(h: ShopHost): void {
     const xp = kind === 'pet' ? h.wallet.petXp(item.id) : 0;
     if (kind === 'hat' || kind === 'pin' || kind === 'wing' || kind === 'hand') card.append(hatPreview(h.profile.avatar, item.id));
     else if (kind === 'name') card.append(namePreview(h.profile.nick, item.id));
-    else if (kind === 'title') card.append(titlePreview(item.id, item.id === CUSTOM_TITLE_ID ? h.wallet.titleName() || '내가 짓는 칭호' : undefined)); // 작명 칭호: 지은 글자(없으면 보기 글자)
+    else if (kind === 'title') card.append(titlePreview(item.id, item.id === CUSTOM_TITLE_ID ? h.wallet.titleName() || '내가 짓는 칭호' // 작명 칭호: 지은 글자(없으면 보기 글자)
+      : item.id === FISH_TITLE_ID ? stageName(owned && h.fishTitle ? h.fishTitle.shown : Math.max(1, fishStage(totals?.fish ?? 0))) ?? undefined : undefined)); // 낚시 칭호: 지금 보이는(사면 보일) 단계의 이름
     else if (kind === 'bubble') card.append(bubblePreview(item.id));
+    else if (kind === 'voice') card.append(el('div', { class: 'ic', text: item.icon }), tonePicker(item));
     else if (kind === 'pet') card.append(petPreview(item.id, petScale(xp)));
     else if (kind === 'pethat' || kind === 'petglass') card.append(petLookCanvas(h.wallet.equipped('pet') || 'petdog', kind === 'pethat' ? { hat: item.id } : { glass: item.id })); // 데리고 있는 펫(없으면 강아지)에게 입혀 본 모습
     else card.append(el('div', { class: 'ic', text: item.icon }));
@@ -264,6 +379,10 @@ export function openShop(h: ShopHost): void {
     const done = need && totals ? totals[need.what] : null;
     const locked = !!need && !owned && (done === null || done < need.n);
     if (need && !owned) card.append(el('div', { class: 'ds', text: done === null ? '기록을 읽는 중…' : `${locked ? '🔒' : '✅'} ${need.label} ${done.toLocaleString('ko-KR')} / ${need.n.toLocaleString('ko-KR')}${need.unit}` }));
+    if (item.id === FISH_TITLE_ID && owned && totals) { // 낚시 칭호: 다음 이름까지 남은 마릿수
+      const next = FISH_STAGES[fishStage(totals.fish)];
+      card.append(el('div', { class: 'ds', text: next ? `낚시 ${totals.fish.toLocaleString('ko-KR')}마리 · 다음 이름까지 ${(next.n - totals.fish).toLocaleString('ko-KR')}마리` : `낚시 ${totals.fish.toLocaleString('ko-KR')}마리 · 마지막 이름이에요` }));
+    }
     const tending = pet && owned && !eq && !!h.petTending?.(item.id); // 밭을 맡은 펫: 데리고 다닐 수 없다 (규칙은 맡길 때만 본다. 그 뒤는 여기서 막는다)
     card.append(el('div', { class: 'pr', text: owned ? (eq ? (pet ? '데리고 있음' : '착용 중') : tending ? '🌱 밭을 맡는 중' : '보유') : gold ? `${fmtCoins(price)} + ${fmtGold(gold)}` : fmtCoins(price) }));
     const btn = el('button', { class: 'btn small' + (owned ? '' : ' primary'), text: owned ? (eq ? (pet ? '집에 두기' : '해제') : (pet ? '데리고 다니기' : '착용')) : '구매' });
@@ -278,6 +397,7 @@ export function openShop(h: ShopHost): void {
           if (!(await confirmModal(gold ? `${item.name}을(를) ${fmtCoins(price)} + ${fmtGold(gold)}에 만들까요?` : `${item.name}을(를) ${fmtCoins(price)}에 살까요?`))) { btn.disabled = false; return; }
           if (!(gold ? await h.wallet.buyGold(item.id, price, gold) : await h.wallet.buyCosmetic(item.id, price))) { h.toast(gold ? '와나 금덩이가 모자랍니다.' : '와가 모자랍니다.', true); btn.disabled = false; return; }
           sfx('coin');
+          if (item.id === FISH_TITLE_ID) await h.fishTitle?.bought(totals?.fish ?? 0); // 달기 전에 지금 마릿수의 이름으로 맞춘다
           await h.wallet.equip(kind, item.id);
           h.toast(pet ? `${item.icon} ${item.name} 입양! 바로 따라옵니다.` : `${item.icon} ${item.name} 구매! 바로 착용했습니다.`);
           if (item.id === CUSTOM_TITLE_ID && h.nameTitle) { m.close(); h.nameTitle(); return; } // 작명 칭호: 산 김에 바로 글자를 짓는다 (나중에 카드의 단추로도 된다)
@@ -305,6 +425,13 @@ export function openShop(h: ShopHost): void {
     if (pet && owned && h.namePet) {
       const nb = el('button', { class: 'btn small', text: petNm ? '✏ 이름 바꾸기' : '✏ 이름 짓기', style: 'margin-top:4px' });
       nb.onclick = () => { m.close(); h.namePet!(item.id); };
+      card.append(nb);
+    }
+    // 낚시 칭호 (2026-12-23): 일곱 이름을 보고, 가진 사람은 연 이름 가운데서 고른다
+    if (item.id === FISH_TITLE_ID && h.fishTitle && totals) {
+      const nb = el('button', { class: 'btn small', text: owned ? '📜 이름 고르기' : '📜 이름 전부 보기', style: 'margin-top:4px' }), ft = h.fishTitle, count = totals.fish;
+      nb.dataset.fishtitle = '1';
+      nb.onclick = () => openFishTitles(h, ft, count);
       card.append(nb);
     }
     // 작명 칭호 (2026-11-27): 가진 사람은 글자를 짓고 바꾼다 (처음은 무료, 다시 바꿀 때마다 요금)
@@ -677,7 +804,7 @@ export function openShop(h: ShopHost): void {
   // 다시 그릴 때 스크롤(격자·모달 본문)을 그대로 두고, focusSel 이 있으면 그 버튼에 포커스를 준다 (먹이 연타: 2026-11-10 전에는 살 때마다 맨 위로 튀었다)
   let lastTab: string | null = null; // 마지막으로 그린 탭/하위 탭
   const render = (focusSel?: string) => {
-    const oldGrid = pane.querySelector<HTMLElement>('.shop-grid');
+    const oldGrid = pane.querySelector<HTMLElement>('.shop-grid, .mega-list');
     const scrollers = [oldGrid, pane, body, m.root].filter((x): x is HTMLElement => !!x && x.scrollTop > 0).map((x) => [x === oldGrid ? 'grid' : x, x.scrollTop] as const);
     head.innerHTML = '';
     const seasonNote = xmasNow() ? XMAS_NOTE : newYearNow() ? NEWYEAR_NOTE : '';
@@ -687,6 +814,11 @@ export function openShop(h: ShopHost): void {
     if (tab === 'title' && !totalsAsked && h.catchTotals) {
       totalsAsked = true;
       void h.catchTotals().then((t) => { totals = t; if (tab === 'title') render(); }).catch(() => {});
+    }
+    const king = h.fishTitle?.king?.u ?? '';
+    if (tab === 'title' && king && king !== kingFor && h.kingNick) {
+      kingFor = king; kingNick = '';
+      void h.kingNick().then((n) => { kingNick = n || '(알 수 없음)'; if (tab === 'title') render(); }).catch(() => {});
     }
     // 하위 탭 줄
     const subList = SHOP_SUBS[tab], sub = subNow();
@@ -701,6 +833,7 @@ export function openShop(h: ShopHost): void {
     if (note) pane.append(el('div', { class: 'muted', style: 'font-size:12px;margin:0 0 6px', text: note }));
     if (tab === 'fish') pane.append(fishPane(sub));
     else if (tab === 'gear') pane.append(gearPane(sub));
+    else if (tab === 'bubble' && sub === 'mega') pane.append(megaPane());
     else if (tab === 'pet' && sub === 'look') {
       // 펫 꾸미기 (2026-11-20 건의): 모자·안경. 데리고 다니는 펫이 쓴다
       const grid = el('div', { class: 'shop-grid' });
@@ -711,13 +844,13 @@ export function openShop(h: ShopHost): void {
       const grid = el('div', { class: 'shop-grid' + (tab === 'pet' ? ' pets' : '') });
       // 모자 탭의 머리핀·날개·손에 드는 것 (2026-11-26): 칸이 달라서 모자와 같이, 서로도 같이 쓴다
       const list = tab === 'hat' ? (sub === 'pin' ? PINS : sub === 'wing' ? WINGS : sub === 'hand' ? HANDS : HATS) : tab === 'name' ? NAME_COLORS : tab === 'pet' ? PET_GOODS
-        : tab === 'title' ? TITLES.filter((i) => titleSub(i.id) === sub) : tab === 'bubble' ? BUBBLES : FX;
-      const kind: CosmeticKind = tab === 'hat' ? (sub as CosmeticKind) : tab;
-      for (const item of onShelf(list)) grid.append(cosmeticCard(item, kind));
+        : tab === 'title' ? TITLES.filter((i) => titleSub(i.id) === sub) : tab === 'bubble' ? (sub === 'voice' ? VOICES : BUBBLES) : FX;
+      const kind: CosmeticKind = tab === 'hat' || tab === 'bubble' ? (sub as CosmeticKind) : tab;
+      for (const item of onShelf(list)) grid.append(item.id === KING_TITLE_ID ? kingCard(item) : cosmeticCard(item, kind));
       pane.append(grid);
     }
     const at = tab + '/' + sub; // 같은 탭·같은 하위 탭을 다시 그릴 때만 스크롤을 되살린다
-    if (lastTab === at) for (const [k, top] of scrollers) { const t = k === 'grid' ? pane.querySelector<HTMLElement>('.shop-grid') : k; if (t) t.scrollTop = top; }
+    if (lastTab === at) for (const [k, top] of scrollers) { const t = k === 'grid' ? pane.querySelector<HTMLElement>('.shop-grid, .mega-list') : k; if (t) t.scrollTop = top; }
     lastTab = at;
     if (focusSel) pane.querySelector<HTMLElement>(focusSel)?.focus({ preventScroll: true });
   };

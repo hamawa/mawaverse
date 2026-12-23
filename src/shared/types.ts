@@ -3,6 +3,8 @@ import type { Equip, GiftMark } from './shop';
 import type { CardPick } from './card';
 import type { SoldMark } from './sell';
 import type { GiveMark } from './give';
+import type { FishTitlePick } from './fishtitle';
+import type { TvShare } from './youtube';
 
 export type Dir = 0 | 1 | 2 | 3; // 0 아래, 1 왼쪽, 2 오른쪽, 3 위
 
@@ -26,6 +28,8 @@ export interface UserProfile {
   sold?: SoldMark | null;          // 캔 것 팔기의 오늘 판 수 (2026-12-14. d 한국 날짜의 0시 · g 금덩이 · w 나무. shared/sell.ts)
   gv?: GiveMark | null;            // 코인 주기의 오늘 준 합계 (2026-12-17. d 한국 날짜의 0시 · s 합계 · k 마지막 열쇠. shared/give.ts. 하루 한도는 규칙도 본다)
   wc?: number;                     // 지금까지 캔 나무 (2026-12-16. 나무꾼·환경파괴범 칭호의 조건. home.ts 가 나무를 받는 쓰기에 같이 올린다. 처음 값은 shared/home.ts woodPast)
+  vt?: Record<string, number> | null; // 목소리 팩마다 고른 목소리의 번호 (2026-12-23. 팩 id → 번호. shared/voice.ts)
+  ftt?: FishTitlePick | null;      // 낚시 칭호가 보일 단계 (2026-12-23. s 단계 1~7 · k 지나온 이름을 골라 두었다. shared/fishtitle.ts)
   brk?: Record<string, number>;    // 강화하다 낚싯대가 부서진 횟수 (2026-12-22. 칸 이름은 shared/shop.ts breakKey: rod2 명품 · rod3-{각성 단계} 킹)
   snowBrokenAt?: number;           // 눈사람을 마지막으로 부순 서버 시각 (벌칙 SNOW_PENALTY_MS. 쓰기는 규칙이 now 와 같을 때만 받는다)
 }
@@ -63,14 +67,18 @@ export interface PlayerState {
   nc?: string | null;   // 이름표 색
   fx?: string | null;   // 이동 이펙트
   bb?: string | null;   // 말풍선 꾸미기 (2026-11-20. 일반 채팅 말풍선의 모양·글꼴. game/bubbles.ts)
+  vo?: string | null;   // 목소리 팩 (2026-12-23. 채팅을 칠 때 나는 소리. shared/voice.ts)
+  vt?: number | null;   // 그 팩에서 고른 목소리의 번호 (없으면 첫 목소리. 표시용이라 규칙이 보지 않는다)
   tt?: string | null;   // 칭호 (2026-11-18. 닉네임 바로 위에 뜬다)
   ttn?: string | null;  // 작명 칭호의 글자 (2026-11-27. 작명 칭호 tt-custom 을 달고 있을 때만. 8자까지)
+  tl?: number | null;   // 낚시 칭호의 단계 1~7 (2026-12-23. 낚시 칭호 tt-fish 를 달고 있을 때만. 표시용이라 규칙이 보지 않는다. shared/fishtitle.ts)
   si?: boolean | null;  // 앉아 있다 (2026-11-18): 바라보는 쪽 옆 칸의 벤치·의자·소파 위에 그린다. 실제 자리(x, y)는 그대로
   pt?: string | null;   // 데리고 다니는 펫 (품목 id)
   ph?: string | null;   // 펫 모자 (2026-11-20)
   pg?: string | null;   // 펫 안경
   pn?: string | null;   // 데리고 다니는 펫의 이름 (8자까지)
   cd?: string | null;   // 프로필 카드 (2026-12-14): "배경.테두리.표정.뱃지,뱃지,뱃지.업적 달성 수". 표시용이라 규칙이 보지 않는다 (shared/card.ts decodeCard 가 모양을 거른다)
+  yt?: TvShare | null;  // 마와폰으로 따로 보는 영상 (2026-12-23. 남이 같이 볼 수 있게. 나만 보기면 없다. 표시용이라 규칙이 보지 않는다: shared/youtube.ts tvShare 가 모양을 거른다)
   rs?: number | null;   // 낚싯대 강화 성 (보이는 성: 킹이면 킹 성. 2026-11-20 프로필 표시용. 규칙이 지갑과 대조하지는 않는다)
   pl?: number | null;   // 그 펫의 누적 먹이(경험치). 남들이 크기·방어(Lv8 이상이면 밀치기 무효)를 보는 데 쓴다 (규칙: 지갑 px 이하)
   pa?: boolean | null;  // 철벽 갑옷 입는 중 (밀치기 무효)
@@ -87,7 +95,7 @@ export interface PlayerState {
   gb?: number | null;   // 빠따에 맞아 방어(갑옷·펫)가 깨진 상태: 풀리는 서버 시각. 이 시각까지는 누구의 밀치기·말랑이·끌기도 통한다
 }
 
-export type Channel = 'near' | 'all' | 'w' | 'sys' | 'notice' | 'g' | 'dr'; // g: 마피아 유령 채팅. dr: 그림방 안의 채팅과 진행 안내 (2026-12-16 건의: 밖의 채팅과 구별되게. 화면에서만 쓰는 값이다). (파티 채팅 'p' 는 2026-11-10 파티 기능과 함께 삭제)
+export type Channel = 'near' | 'all' | 'w' | 'sys' | 'notice' | 'g' | 'dr' | 'mg'; // mg: 확성기 (2026-12-23. 화면에서만 쓴다). g: 마피아 유령 채팅. dr: 그림방 안의 채팅과 진행 안내 (2026-12-16 건의: 밖의 채팅과 구별되게. 화면에서만 쓰는 값이다). (파티 채팅 'p' 는 2026-11-10 파티 기능과 함께 삭제)
 
 // del·a: 글이 아니라 "이 열쇠의 글을 지웠다"는 표시 (서버 도우미가 적는다. a 1: 관리자가 지웠다). shared/erase.ts
 export interface ChatMsg { u: string; n: string; t: string; c: 'near' | 'all'; x: number; y: number; ts: number; m?: string; del?: string; a?: number } // m: 보낸 맵 (없으면 기본 맵)

@@ -16,6 +16,9 @@ import { MAIN_MAP_ID, occupancyKey, playerMapId } from '../shared/maps';
 import { lastPosOf, mapSwitchUpdate } from './portal';
 import { snowActive } from '../shared/snowpenalty';
 import { batGuardField, ANON, type BatKind, cleanPetName, CUSTOM_TITLE_ID, cleanTitleName } from '../shared/shop';
+import { FISH_TITLE_ID, shownStage } from '../shared/fishtitle';
+import { toneIndex } from '../shared/voice';
+import type { TvShare } from '../shared/youtube';
 
 import { sfx, sfxAt, type Sfx } from './audio';
 // 남의 동작(이모트)에 붙는 소리: 밀치기·잠자리채·말랑이·삽질(도끼질)·끌기
@@ -23,12 +26,17 @@ const EMOTE_SFX: Record<number, Sfx> = { 10: 'push', 11: 'swing', 12: 'toss', 13
 
 // 착용 중인 꾸미기를 presence 에 싣는다 (짧은 키). 규칙이 "가진 것만" 허용하므로 보유 목록에 없는 건 뺀다 (어긋난 데이터로 입장이 막히지 않게)
 // pl: 데리고 있는 펫의 누적 먹이 (지갑 px 값. 규칙이 지갑과 대조). 펫이 없으면 싣지 않는다
-function cosmetics(p: _UP, petXp: (id: string) => number): Pick<PlayerState, 'h' | 'hp' | 'wg' | 'bl' | 'nc' | 'fx' | 'tt' | 'ttn' | 'bb' | 'pt' | 'pl' | 'pa' | 'ta' | 'ph' | 'pg' | 'pn'> {
+function cosmetics(p: _UP, petXp: (id: string) => number): Pick<PlayerState, 'h' | 'hp' | 'wg' | 'bl' | 'nc' | 'fx' | 'tt' | 'ttn' | 'tl' | 'bb' | 'vo' | 'vt' | 'pt' | 'pl' | 'pa' | 'ta' | 'ph' | 'pg' | 'pn'> {
   const own = p.own || {};
   const has = (id?: string | null) => (id && own[id] ? id : null);
   const pt = has(p.eq?.pt);
-  return { h: has(p.eq?.h), hp: has(p.eq?.hp), wg: has(p.eq?.wg), bl: has(p.eq?.bl), nc: has(p.eq?.nc), fx: has(p.eq?.fx), tt: has(p.eq?.tt), ttn: (has(p.eq?.tt) === CUSTOM_TITLE_ID && cleanTitleName(p.eq?.ttn)) || null, bb: has(p.eq?.bb), pt, ...(pt && petXp(pt) > 0 ? { pl: petXp(pt) } : {}), pa: p.eq?.pa && own.pusharmor ? true : null, ta: p.eq?.ta && own.tossarmor ? true : null,
+  return { h: has(p.eq?.h), hp: has(p.eq?.hp), wg: has(p.eq?.wg), bl: has(p.eq?.bl), nc: has(p.eq?.nc), fx: has(p.eq?.fx), tt: has(p.eq?.tt), ttn: (has(p.eq?.tt) === CUSTOM_TITLE_ID && cleanTitleName(p.eq?.ttn)) || null, tl: has(p.eq?.tt) === FISH_TITLE_ID ? shownStage(p.ftt) : null, bb: has(p.eq?.bb), ...voiceMarks(has(p.eq?.vo), p.vt), pt, ...(pt && petXp(pt) > 0 ? { pl: petXp(pt) } : {}), pa: p.eq?.pa && own.pusharmor ? true : null, ta: p.eq?.ta && own.tossarmor ? true : null,
     ph: pt ? has(p.eq?.ph) : null, pg: pt ? has(p.eq?.pg) : null, pn: (pt && cleanPetName(p.eq?.pns?.[pt])) || null }; // 펫 모자·안경·이름 (2026-11-20): 펫을 데리고 있을 때만
+}
+
+// 목소리 팩과 그 안에서 고른 목소리 (2026-12-23). 첫 목소리(0번)면 번호를 싣지 않는다
+function voiceMarks(pack: string | null, picked?: Record<string, number> | null): { vo: string | null; vt: number | null } {
+  return { vo: pack, vt: (pack && toneIndex(pack, picked?.[pack])) || null };
 }
 
 // 쓰기가 받아들여졌나 (거부·끊김이면 false)
@@ -101,7 +109,7 @@ export class Net {
 
   private currentState(): PlayerState {
     const w = this.w;
-    return { n: w.profile.nick, a: w.profile.avatar, x: w.me.x, y: w.me.y, d: w.me.dir, s: w.sessionId, e: w.heldEmote() ? { t: w.heldEmote(), at: serverNow(), h: 1 } : null, r: w.me.roomId, j: serverNow(), ...cosmetics(w.profile, (id) => w.wallet.petXp(id)), ...(w.wallet.shownStars > 0 ? { rs: w.wallet.shownStars } : {}), z: this.afk ? true : null, v: CLIENT_VERSION, ...this.mapField(), ...this.guardField(), ...this.snowField(), ...this.duelField(), ...this.cardField(), ...w.homeMarks(), ...(w.sitting() ? { si: true } : {}) };
+    return { n: w.profile.nick, a: w.profile.avatar, x: w.me.x, y: w.me.y, d: w.me.dir, s: w.sessionId, e: w.heldEmote() ? { t: w.heldEmote(), at: serverNow(), h: 1 } : null, r: w.me.roomId, j: serverNow(), ...cosmetics(w.profile, (id) => w.wallet.petXp(id)), ...(w.wallet.shownStars > 0 ? { rs: w.wallet.shownStars } : {}), z: this.afk ? true : null, v: CLIENT_VERSION, ...this.mapField(), ...this.guardField(), ...this.snowField(), ...this.duelField(), ...this.cardField(), ...(this.tv ? { yt: this.tv } : {}), ...w.homeMarks(), ...(w.sitting() ? { si: true } : {}) };
   }
 
   // 월드 입장: 현재 접속자 스냅샷을 읽고 빈 타일을 잡은 뒤 presence 등록
@@ -488,8 +496,16 @@ export class Net {
     this.cardSent = cd;
     update(this.playerRef(), { cd: cd || null }).catch(() => {});
   }
+  // 마와폰으로 따로 보는 영상 (2026-12-23. phone.ts): 같은 영상에서 멈추거나 넘기거나 배속을 바꾼 것이면 그 값만 고쳐 보낸다 (제목까지 다시 보내지 않게)
+  private tv: TvShare | null = null;
+  setTv(s: TvShare | null): void {
+    const old = this.tv, at = `players/${this.w.uid}/yt`;
+    this.tv = s;
+    const fields = s && old && s.v === old.v && s.t === old.t ? { [`${at}/at`]: s.at, [`${at}/p`]: s.p ?? null, [`${at}/r`]: s.r ?? null } : { [at]: s };
+    update(ref(db), fields).catch(() => {});
+  }
   // 내 프로필 창에 그릴 지금의 내 겉모습 (남의 것은 접속 표시로 그린다. 내 접속 표시는 내가 받지 않는다)
-  selfLook(): Pick<PlayerState, 'n' | 'a' | 'h' | 'hp' | 'wg' | 'bl' | 'nc' | 'fx' | 'tt' | 'ttn' | 'bb' | 'pt' | 'pl' | 'pa' | 'ta' | 'ph' | 'pg' | 'pn' | 'rs'> {
+  selfLook(): Pick<PlayerState, 'n' | 'a' | 'h' | 'hp' | 'wg' | 'bl' | 'nc' | 'fx' | 'tt' | 'ttn' | 'tl' | 'bb' | 'vo' | 'vt' | 'pt' | 'pl' | 'pa' | 'ta' | 'ph' | 'pg' | 'pn' | 'rs'> {
     const w = this.w;
     return { n: w.profile.nick, a: w.profile.avatar, ...cosmetics(w.profile, (id) => w.wallet.petXp(id)), rs: w.wallet.shownStars > 0 ? w.wallet.shownStars : null };
   }

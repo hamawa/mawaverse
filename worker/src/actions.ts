@@ -4,6 +4,7 @@
 import { SERVER_TIME } from './rtdb';
 import { chatDelete } from './chat';
 import { duelAnswer, duelEnd, duelFish, duelOpen } from './duel';
+import { megaShout } from './mega';
 import { derbyBuy, derbyDraw, derbySettle } from './derby';
 import { pokerAct, pokerJoin, pokerOpen } from './poker';
 import { slotPlay } from './slots';
@@ -73,4 +74,6 @@ export const ACTIONS: Record<string, Action> = {
   derbySettle,
   // 채팅 지우기: 내가 보낸 글·귓속말 (관리자는 모두에게 보이는 남의 글도). 설명은 chat.ts
   chatDelete,
+  // 확성기: 정해 둔 대사를 접속한 모두에게. 설명은 mega.ts
+  megaShout,
 };

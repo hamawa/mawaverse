@@ -234,6 +234,7 @@ function ownEqLines(pre, ind) {
     `${ind}  "tt": { ".validate": ${q(ownsStr(pre))} },`, // 칭호 (2026-11-18)
     `${ind}  "ttn": { ".validate": "${titleNameRule(pre)}" },`, // 작명 칭호의 글자 (2026-11-27)
     `${ind}  "bb": { ".validate": ${q(ownsStr(pre))} },`, // 말풍선 꾸미기 (2026-11-20)
+    `${ind}  "vo": { ".validate": ${q(ownsStr(pre))} },`, // 목소리 팩 (2026-12-23)
     `${ind}  "pt": { ".validate": ${q(ownsStr(pre))} },`,
     `${ind}  "pa": { ".validate": ${q(armorEq(pre, 'pusharmor'))} },`,
     `${ind}  "ta": { ".validate": ${q(armorEq(pre, 'tossarmor'))} },`,

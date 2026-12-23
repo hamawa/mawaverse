@@ -158,7 +158,7 @@ body.mobile #casino.draw.mine .dscores, body.mobile #casino.draw.mine .dhint { d
 /* 폰에서 정답을 치는 동안 (2026-12-16 건의: 키보드를 열면 그림이 안 보인다. drawui.ts syncTyping). 게임 화면을 키보드 위에 보이는 자리(--ty-top · --ty-h)에 맞추고
    제시어 줄 · 그림판 · 채팅 두 줄 · 입력칸만 남긴다. 그림판은 남는 높이에 맞춰 4:3 그대로 줄어든다. 채팅 두 줄에는 방 채팅과 귓속말만 보인다 (키보드를 닫으면 전부 돌아온다) */
 body.mobile.draw-typing #app { top: var(--ty-top); bottom: auto; height: var(--ty-h); }
-body.mobile.draw-typing #topbar, body.mobile.draw-typing #announce, body.mobile.draw-typing #duel-bar, body.mobile.draw-typing #stock-mini, body.mobile.draw-typing #contest-board { display: none !important; }
+body.mobile.draw-typing #topbar, body.mobile.draw-typing #mega, body.mobile.draw-typing #announce, body.mobile.draw-typing #duel-bar, body.mobile.draw-typing #stock-mini, body.mobile.draw-typing #contest-board { display: none !important; }
 body.mobile.draw-typing #casino.draw { top: var(--ty-top); bottom: auto; height: var(--ty-h); box-sizing: border-box; padding: 6px 12px 104px; display: flex; flex-direction: column; overflow: hidden; }
 body.mobile.draw-typing #casino.draw .ch { position: absolute; top: 7px; right: 12px; }
 body.mobile.draw-typing #casino.draw .ch > :not(.time) { display: none; }
@@ -230,6 +230,11 @@ body.mobile #casino.slots .go { padding: 12px; font-size: 16px; }
 /* 채팅 */
 #chat { position: absolute; left: 8px; bottom: 8px; width: min(420px, calc(100vw - 16px)); display: flex; flex-direction: column; gap: 4px; }
 /* 채팅 로그는 배경이 비치도록 투명하게. 대신 글자에 그림자를 넣어 밝은 잔디 위에서도 읽히게 */
+/* 확성기 (2026-12-23): 접속한 모두에게 뜨는 띠. 비치는 바탕에 그림자 진 글자라 뒤의 게임이 보인다 */
+#mega { position: absolute; top: 92px; left: 50%; transform: translate(-50%, -8px); width: max-content; max-width: min(90vw, 620px); display: flex; flex-wrap: wrap; justify-content: center; gap: 0 10px; padding: 8px 18px; border-radius: 14px; text-align: center; background: rgba(24, 14, 4, 0.45); border: 1px solid rgba(255, 216, 77, 0.7); color: #ffffff; font-size: 17px; line-height: 1.45; font-weight: 700; text-shadow: 0 1px 3px #000000, 0 0 6px rgba(0, 0, 0, 0.9); word-break: keep-all; pointer-events: none; opacity: 0; transition: opacity 0.25s, transform 0.25s; }
+#mega.on { opacity: 1; transform: translate(-50%, 0); }
+#mega .who { color: #ffd84d; }
+body.mobile #mega { font-size: 15px; padding: 6px 14px; }
 #chat-log { background: rgba(var(--chat-rgb, 6, 12, 8), var(--chat-alpha, 0.38)); border: 1px solid rgba(255, 255, 255, 0.18); border-radius: 10px; padding: 6px 10px; height: 150px; overflow-y: auto; font-size: 13px; line-height: 1.45; scrollbar-width: thin; color: #ffffff; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.95), 0 0 4px rgba(0, 0, 0, 0.85); }
 #chat-log-wrap { position: relative; }
 /* 로그를 위로 올려 둔 동안 새 글이 오면 로그 바닥에 띄우는 알림(최근 글 한 줄). 누르면 맨 아래로 */
@@ -247,6 +252,8 @@ body.mobile #casino.slots .go { padding: 12px; font-size: 16px; }
 #chat-log .msg.notice { color: #ffd27f; }
 /* 그림방 안의 채팅과 진행 안내 (2026-12-16 건의): 분홍 글자 + 🎨. 그림방에 있는 동안 밖의 채팅은 흐리게 */
 #chat-log .msg.dr { color: #ffc4ea; }
+#chat-log .msg.mg { color: #ffd84d; font-weight: bold; }
+#chat-log .msg.mg .n { color: #ffffff; }
 #chat-log .msg.dr .n { color: #ffffff; }
 body.in-draw #chat-log .msg.near, body.in-draw #chat-log .msg.sys, body.in-draw #chat-log .msg.notice { opacity: 0.5; }
 #chat-log .msg .n { font-weight: bold; cursor: pointer; }
@@ -402,6 +409,14 @@ table tr.off td { opacity: 0.5; }
 #dj-panel.max { top: 0; right: 0; bottom: 0; left: 0; width: auto; transform: none; z-index: 39; border: 0; border-radius: 0; padding: 6px 8px 8px; background: #05070b; display: flex; flex-direction: column; }
 #dj-panel.max .dj-head { cursor: default; font-size: 13px; }
 #dj-panel.max .dj-frame { flex: 1; min-height: 0; height: auto; border-radius: 0; }
+/* 낚시 칭호의 이름 고르기 (2026-12-23) */
+.ft-row { display: grid; grid-template-columns: 88px 1fr auto; align-items: center; gap: 8px; padding: 7px 0; border-top: 1px solid var(--border); }
+.ft-row canvas { width: 88px; height: 26px; object-fit: none; } /* 가운데만 원래 크기로 (줄이면 글자가 흐려진다) */
+.ft-row .tx { min-width: 0; display: flex; flex-direction: column; font-size: 13px; }
+.ft-row .tx small { color: var(--muted); font-size: 11px; line-height: 1.35; word-break: keep-all; }
+.ft-row > small { font-size: 11px; white-space: nowrap; }
+.ft-row .on { color: #ffe9a8; }
+.ft-row.lock canvas { opacity: 0.45; }
 /* 폰에서 최소화 = 화면 위에 붙이기 (2026-11-24): 게임 화면(#app)이 창의 높이만큼 내려간다. 영상이 게임을 덮지 않는다. 높이는 djui.ts 가 --dj-dock 에 적는다 */
 #dj-panel.dock { top: 0; right: 0; left: 0; width: auto; transform: none; border-width: 0 0 1px; border-radius: 0; padding: 4px 8px 6px; background: #0a0e16; box-shadow: none; }
 #dj-panel.dock .dj-head { cursor: default; }
@@ -417,6 +432,7 @@ body.dj-dock #app, body.dj-dock #casino { top: var(--dj-dock, 0px); }
 .dj-book .dj-who { color: var(--muted); font-size: 12px; white-space: nowrap; }
 .dj-book .dj-sub { font-weight: bold; font-size: 13px; margin: 12px 0 2px; }
 .dj-book .dj-list { max-height: 34vh; overflow: auto; margin-bottom: 12px; }
+.dj-book .phone-pane { min-height: 290px; } /* 마와폰: 탭을 바꿔도 탭 줄이 위아래로 움직이지 않게 */
 #dj-panel .dj-note { font-size: 11px; color: var(--muted); margin-top: 4px; line-height: 1.4; }
 /* 좁은 화면(폰): 위 가운데에, 약관이 허락하는 가장 작은 크기(플레이어 200×200)로. 이 너비면 오른쪽 버튼 열과 겹치지 않는다 */
 @media (max-width: 700px) {
@@ -721,7 +737,7 @@ body.mobile #use-panel .up-head .btn { min-width: 34px; padding: 6px 8px; }
 #stock-mini .sm-name { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #stock-mini .sm-val { flex: none; font-variant-numeric: tabular-nums; }
 #stock-mini .sm-diff { flex: none; width: 50px; text-align: right; font-size: 12px; font-variant-numeric: tabular-nums; }
-#stock-mini .up { color: #ff8a8a; } #stock-mini .down { color: #7dbbff; } #stock-mini .flat { color: #cfd8d2; }
+#stock-mini .up, #stealth .up { color: #ff8a8a; } #stock-mini .down, #stealth .down { color: #7dbbff; } #stock-mini .flat, #stealth .flat { color: #cfd8d2; }
 #stock-mini .sm-mine { margin-top: 3px; padding-top: 3px; border-top: 1px solid rgba(255, 255, 255, 0.15); color: #cfd8d2; font-size: 12px; white-space: nowrap; }
 /* 폰: 한 줄짜리 띠 (아이콘·가격·등락 셋 + 남은 시간 + 닫기). 내가 든 것이 있으면 그 아래 한 줄 */
 body.mobile #stock-mini { display: grid; grid-template-columns: auto auto; align-items: center; gap: 1px 8px; left: 8px; width: auto; max-width: calc(100vw - 16px); font-size: 12px; padding: 3px 4px 3px 7px; }
@@ -804,7 +820,9 @@ body.dj-dock #big-banner { top: calc(var(--dj-dock, 0px) + 22%); }
 #dim { position: fixed; inset: 0; background: #000; pointer-events: none; z-index: 60; }
 .settings .set-sec { margin-bottom: 8px; }
 .settings h4 { margin: 0 0 2px; padding-bottom: 4px; font-size: 13px; color: var(--accent2); border-bottom: 1px solid var(--border); }
-.set-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 4px 0; min-height: 34px; }
+.set-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 3px 0; min-height: 32px; }
+body.mobile .set-row { padding: 2px 0; min-height: 30px; } /* 폰(402×714)에서 스크롤 없이 들어가게 줄 사이를 조금 좁힌다 (2026-12-23: 목소리 줄 둘이 늘었다) */
+body.mobile .settings .set-sec { margin-bottom: 5px; }
 .set-label { flex: 1; min-width: 0; font-size: 13px; }
 .set-label .muted { font-size: 11px; margin-top: 1px; line-height: 1.3; }
 .set-slider { display: flex; align-items: center; gap: 6px; flex: 0 0 170px; }
@@ -820,7 +838,7 @@ body.dj-dock #big-banner { top: calc(var(--dj-dock, 0px) + 22%); }
 /* ── 몰컴 모드 (stealth.ts. PC 만): 채팅창과 그 위의 작은 판만 남긴다. 게임은 그대로 돈다 ── */
 body.stealth #app { background: #14161a; }
 body.stealth #game { visibility: hidden; }
-body.stealth #topbar, body.stealth #hint, body.stealth #announce, body.stealth #toasts, body.stealth #big-banner, body.stealth #contest-board, body.stealth #stock-mini, body.stealth #dj-panel, body.stealth #duel-bar, body.stealth #mafia-invite { display: none !important; }
+body.stealth #topbar, body.stealth #hint, body.stealth #announce, body.stealth #toasts, body.stealth #big-banner, body.stealth #contest-board, body.stealth #mega, body.stealth #stock-mini, body.stealth #dj-panel, body.stealth #duel-bar, body.stealth #mafia-invite { display: none !important; }
 /* 몰컴 모드에서 채팅창을 숨기면 채팅 기록과 입력칸만 감추고 위의 작은 판은 남긴다 (💬 단추 위로 올린다) */
 body.stealth #chat.hidden { display: flex; bottom: 60px; }
 body.stealth #chat.hidden #chat-log-wrap, body.stealth #chat.hidden #chat-input-row { display: none; }
@@ -829,7 +847,10 @@ body.stealth #chat.hidden #chat-log-wrap, body.stealth #chat.hidden #chat-input-
 #stealth .st-auto { text-align: left; background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.25); border-radius: 8px; color: #fff; padding: 5px 8px; font-size: 12px; }
 #stealth .st-auto:hover { background: rgba(255, 255, 255, 0.18); }
 #stealth .st-auto:disabled { opacity: 0.6; }
-#stealth .st-msg:empty { display: none; }
+#stealth .st-quotes { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 8px; font-size: 11px; font-variant-numeric: tabular-nums; } /* 11px: 가격이 전부 네 자리이고 등락이 두 자리(%)여도 세 종목이 한 줄에 든다 */
+#stealth .st-quote { white-space: nowrap; }
+#stealth .st-note { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 10px; color: #cfd8d2; font-variant-numeric: tabular-nums; }
+#stealth .st-msg:empty, #stealth .st-quotes:empty, #stealth .st-note:empty { display: none; }
 
 /* ── 내 집 창의 탭 (homeui.ts) ──
    단추처럼 보여서 헷갈린다는 말이 있어(2026-12-21 밤, 저장소 주인) 탭 모양으로 바꿨다: 아래에 줄을 긋고, 고른 탭만 테두리를 두르고 그 줄을 끊어 아래 내용과 이어진다.
@@ -847,6 +868,16 @@ body.stealth #chat.hidden #chat-log-wrap, body.stealth #chat.hidden #chat-input-
 body.mobile .shop .shop-tabs { padding: 0; }
 body.mobile .shop .shop-tabs .tab-ic { display: none; }
 body.mobile .shop .shop-tabs button { font-size: 12px; padding: 8px 0 7px; }
+/* 목소리 팩과 확성기 (2026-12-23): 들어보기 단추 */
+.shop-card .tones { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; width: 100%; margin: 2px 0; }
+.shop-card .tones .btn { margin-top: 0; padding-left: 2px; padding-right: 2px; }
+.mega-top { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 8px; }
+.mega-list { display: flex; flex-direction: column; gap: 4px; max-height: 52vh; overflow: auto; padding: 2px; }
+body.mobile .mega-list { max-height: 40vh; } /* 폰(402×714)에서 창과 목록이 둘 다 스크롤되지 않게 */
+.mega-line { display: flex; align-items: center; gap: 6px; background: #0d1510; border: 1px solid var(--border); border-radius: 8px; padding: 5px 6px 5px 10px; font-size: 13px; }
+.mega-line .say { flex: 1 1 auto; min-width: 0; word-break: keep-all; }
+.mega-line .btn { flex: none; white-space: nowrap; }
+.btn.playing { outline: 2px solid var(--accent2); outline-offset: 1px; } /* 들려주는 중: 글자 빛깔은 그대로 둔다 (고른 단추는 바탕이 노랗다) */
 .subtabs { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 10px; }
 .subtabs button { background: transparent; color: var(--muted); border: 1px solid var(--border); border-radius: 999px; padding: 4px 12px; font-size: 12px; white-space: nowrap; }
 .subtabs button:hover { color: var(--text); }

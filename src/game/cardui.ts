@@ -16,13 +16,14 @@ import { groundTile } from './tiles';
 import { G, G_SNOW } from './map';
 import { ACHS, ACH_TOTAL, achOf } from '../shared/achieve';
 import { CARD_BGS, CARD_FRAMES, CARD_POSES, CARD_BADGE_MAX, cardBg, cardFrame, cardPose, cardOf, decodeCard, cardAllowed, pickedBadges, topMark, badgeTier, bgUsable, frameUsable, poseUsable, BADGE_TIER_NAMES, type CardPick, type CardView } from '../shared/card';
-import { itemById, priceOf, fmtCoins, rodTierOf, ROD_GOODS, awakenLevelOf, AWAKEN_ICON, petLevel, petGuard, petScale, cleanPetName, cleanTitleName, CUSTOM_TITLE_ID } from '../shared/shop';
+import { itemById, priceOf, fmtCoins, rodTierOf, ROD_GOODS, awakenLevelOf, AWAKEN_ICON, petLevel, petGuard, petScale, cleanPetName, titleWords, CUSTOM_TITLE_ID } from '../shared/shop';
+import { FISH_TITLE_ID } from '../shared/fishtitle';
 import { homeTier } from '../shared/home';
 import { fishSummaryOf } from './fishui';
 import type { World } from './world';
 
 // 무대에 그릴 사람의 겉모습 (접속 표시의 칸 이름 그대로)
-export type CardLook = Pick<PlayerState, 'n' | 'a' | 'h' | 'hp' | 'wg' | 'bl' | 'nc' | 'tt' | 'ttn' | 'pt' | 'pl' | 'ph' | 'pg'>;
+export type CardLook = Pick<PlayerState, 'n' | 'a' | 'h' | 'hp' | 'wg' | 'bl' | 'nc' | 'tt' | 'ttn' | 'tl' | 'pt' | 'pl' | 'ph' | 'pg'>;
 
 const STAGE_H = 190;      // 프로필 창의 무대 높이
 const EDIT_STAGE_H = 150; // 꾸미기 창의 미리보기 (폰에서 아래 목록이 더 보이게 낮다. 이름표·칭호는 그리지 않는다)
@@ -67,7 +68,7 @@ export function drawStage(cv: HTMLCanvasElement, w: number, h: number, bg: strin
   }
   if (!labels) return;
   // 머리 위의 칭호·이름표 (게임 안에서 뜨는 모습 그대로). 높은 모자·풍선 위로 올리되 무대 밖으로 나가지 않게 가둔다
-  const ts = titleStyle(look.tt ?? null, look.ttn ?? null);
+  const ts = titleStyle(look.tt ?? null, titleWords(look));
   const nb = Math.max(labelY - 6, ts ? 40 : 20);
   const ns = nameStyle(look.nc ?? null);
   drawLabel(ctx, look.n, cx, nb, ns ? ns.color : '#ffe9a8', ns ? ns.bg : 'rgba(0,0,0,0.55)', 13, ns?.border);
@@ -117,7 +118,7 @@ export async function openProfile(w: World, uid: string): Promise<void> {
   const pet = st?.pt ? itemById(st.pt) : null, pn = cleanPetName(st?.pn);
   if (pet) rows.push(['펫', `${pet.icon} ${pet.name}${pn ? ` “${pn}”` : ''} Lv.${petLevel(st?.pl || 0)}${petGuard(st?.pl || 0) ? ' (방어)' : ''}`]);
   // 칭호는 무대의 머리 위에 보인다. 무대를 못 그리는 경우(접속 표시가 없음)에만 글자로 적는다
-  const title = st?.tt ? itemById(st.tt) : null, titleName = !title ? '' : title.id === CUSTOM_TITLE_ID ? cleanTitleName(st?.ttn) : title.name;
+  const title = st?.tt ? itemById(st.tt) : null, titleName = !title ? '' : title.id === CUSTOM_TITLE_ID || title.id === FISH_TITLE_ID ? titleWords(st) || '' : title.name;
   const home = homeTier(ht);
   if (home) rows.push(['집', `${home.icon} ${home.name}`]);
   if (st?.pa || st?.ta) rows.push(['갑옷', [st?.pa ? '🛡 철벽' : '', st?.ta ? '🧥 푹신' : ''].filter(Boolean).join(' · ')]);

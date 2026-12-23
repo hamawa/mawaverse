@@ -56,7 +56,7 @@ export class Chat {
     const self = m.u === w.uid;
     w.events.emit('log', { channel: 'near', uid: m.u, from: m.n, text: m.t, ts: m.ts, self, id });
     const at = this.senderTile(m.u, m.x, m.y, m);
-    if (!self && at && w.isTileVisible(at[0], at[1])) w.setBubble(m.u, { text: m.t, kind: 'near', at: performance.now(), id });
+    if (!self && at && w.isTileVisible(at[0], at[1])) { w.setBubble(m.u, { text: m.t, kind: 'near', at: performance.now(), id }); w.speak(m.u, m.t); } // 목소리도 말풍선이 보이는 사람의 것만
   }
 
   private onWhisper(id: string, m: WhisperMsg): void {
@@ -146,6 +146,7 @@ export class Chat {
       this.whisperTo = null; // 일반 채팅을 보냈다: 다음에 채팅창을 열 때 귓속말 상대를 미리 넣지 않는다
       // 내 말풍선은 즉시 표시
       w.setBubble(w.uid, { text, kind: channel, at: performance.now(), id: logKey });
+      w.speak(w.uid, text);
     } else {
       const toUid = await uidByNick(targetNick);
       if (!toUid) { w.toast(`'${targetNick}' 닉네임을 찾을 수 없습니다.`, true); return; }

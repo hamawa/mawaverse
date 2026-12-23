@@ -6,6 +6,7 @@ import { el } from '../shared/util';
 import { modal, withCloseX } from './ui';
 import { prefs, setPrefs, BRIGHT_MIN, BRIGHT_MAX, CHAT_COLORS } from './prefs';
 import { sfx, soundOn, soundPrefs, setVolume } from './audio';
+import { hushMega, hushVoices } from './voice';
 import { wakeLockSupported, wakeLockOn, setWakeLock } from './wakelock';
 
 export interface SettingsHost {
@@ -56,7 +57,7 @@ export function openSettings(h: SettingsHost): void {
   if (h.setStealth) {
     const b = el('button', { class: 'btn small', text: '켜기' });
     b.onclick = () => { opened?.close(); h.setStealth?.(true); };
-    screen.append(row('몰컴 모드', b, '채팅창과 낚시 상태만 남기고 화면을 가려요.'));
+    screen.append(row('몰컴 모드', b, '채팅창과 낚시 상태만 남겨요. 마와폰이 있으면 시세도 보여요.'));
   }
 
   // ── 소리 (2026-11-18 의 소리 설정 창을 옮겨 왔다)
@@ -65,6 +66,9 @@ export function openSettings(h: SettingsHost): void {
   const sp = soundPrefs();
   sound.append(row('배경음악', slider(0, 100, Math.round(sp.music * 100), '', (v) => setVolume('music', v / 100))));
   sound.append(row('효과음', slider(0, 100, Math.round(sp.sfx * 100), '', (v) => setVolume('sfx', v / 100), () => sfx('catch', { k: 2 }))));
+  // 목소리 (2026-12-23): 목소리 팩의 채팅 소리와 확성기. 게임 소리가 켜져 있을 때 듣지 않을 것을 고른다
+  sound.append(row('채팅 목소리', toggle(() => prefs().voice, (on) => { setPrefs({ voice: on }); if (!on) hushVoices(); }), '목소리 팩을 쓰는 사람의 채팅 소리예요.'));
+  sound.append(row('확성기 소리', toggle(() => prefs().mega, (on) => { setPrefs({ mega: on }); if (!on) hushMega(); }), '꺼도 글은 보여요.'));
 
   // ── 채팅창
   const chat = section('채팅창');

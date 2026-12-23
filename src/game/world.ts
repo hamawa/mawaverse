@@ -59,11 +59,13 @@ import { openChristmasPanel } from './christmasui';
 import { StockMgr } from './stock';
 import { DjMgr } from './dj';
 import { DjPanel } from './djui';
+import { PhoneTv, type TvMode } from './phone';
+import { openPhone } from './phoneui';
 import { ContestBoard } from './contestui';
 import { pinLearned, keyHint } from './pressui';
 import { UsePanel } from './usepanel';
 import { StockMini } from './stockmini';
-import { DJ_MY_MAX, DJ_Q_MAX, DJ_DEAD_CODES } from '../shared/youtube';
+import { DJ_DEAD_CODES, tvShare } from '../shared/youtube';
 import { openStock } from './stockui';
 import { TreeMgr } from './trees';
 import { type HomeData, homeTier, furnitureOf, canTurn, CHOP_SWINGS, SLEEP_MS } from '../shared/home';
@@ -86,6 +88,11 @@ import { Fishing } from './fishing';
 import { sfx, setScene, setRain, stopSound, soundOn, setSoundOn, type Scene } from './audio';
 import { shootPhoto, showPhoto, photoFlash } from './photo';
 import { AchMgr } from './achieve';
+import { FishTitleMgr } from './fishtitle';
+import { MegaMgr } from './mega';
+import { hushVoices, sayChat, warmVoice } from './voice';
+import { voiceOf, type Voice } from '../shared/voice';
+import { FISH_TITLE_ID, stageName } from '../shared/fishtitle';
 import { openAchievements } from './achieveui';
 import { openProfile } from './cardui';
 import { SellMgr } from './sell';
@@ -102,7 +109,7 @@ import { HomePets, ownedPets, type RoamPet } from './homepets';
 import { startWakeLock } from './wakelock';
 import { openHelp, toggleHelp } from './helpui';
 import { openSettings } from './settingsui';
-import { applyPrefs, setPrefs, stealthOn } from './prefs';
+import { applyPrefs, prefs, setPrefs, stealthOn } from './prefs';
 import { StealthPanel } from './stealth';
 import type { WorldCtx, WorldEvents, RemotePlayer, LocalPlayer } from './state';
 
@@ -180,6 +187,7 @@ export class World implements WorldCtx {
   contest = new ContestMgr(this);
   weekTop = new WeekTopMgr(this); // 지난 주 랭킹 1위 표시 (2026-11-21)
   ach = new AchMgr(this);         // 업적 수첩 (2026-12-07. shared/achieve.ts)
+  fishTitle = new FishTitleMgr(this); // 낚시 칭호 7단계 · 강태공 (2026-12-23. shared/fishtitle.ts)
   sell = new SellMgr(this);       // 캔 것 팔기 (2026-12-14. shared/sell.ts)
   give = new GiveMgr(this);       // 코인 주기 (2026-12-17. shared/give.ts)
   bugs = new BugHunt(this, this.net, { swing: () => this.doEmote(11), petHop: () => this.pets.hop(this.uid, performance.now()), calm: () => this.petRide.calm(), petXp: () => this.petRide.xp() });
@@ -197,6 +205,8 @@ export class World implements WorldCtx {
   dig = new DigMgr(this, this.net);
   stock = new StockMgr(this); // 거래소: 가격 굴리기·사고팔기 (shared/stock.ts)
   dj = new DjMgr(this);       // 클럽 DJ: 유튜브 링크로 노래 틀기 (game/dj.ts)
+  mega = new MegaMgr(this);   // 확성기 (2026-12-23. shared/mega.ts)
+  phone = new PhoneTv(this);  // 마와폰의 따로 보기 · 다른 사람 영상 (2026-12-23. phone.ts)
   private djPanel: DjPanel | null = null;
   mine = new MineMgr(this, this.net);
   private sentStars = 0; // presence 에 실은 낚싯대 성 (입장할 때 실은 값과 같으면 한 번 더 쓸 뿐이다)
@@ -215,7 +225,7 @@ export class World implements WorldCtx {
   private usePanel: UsePanel | null = null; // 사용 설정 판: 미끼·빠따 자동 사용 · 날라차기 장착 (대회 중이 아닐 때의 TAB. usepanel.ts)
   private stockMini: StockMini | null = null; // 거래소 시세 창 (마와폰. 거래소 판의 단추로 켠다)
   // 유튜브 화면을 꺼 두었나 (Y 키 · 📺 버튼 · 창의 닫기. 이 브라우저에 기억한다). 켜 두면 클럽에서, 마와폰이 있으면 어디서나 노래가 나올 때 창이 뜬다
-  private tvOff = ((): boolean => { try { return localStorage.getItem('mv-tv-off') === '1'; } catch { return false; } })();
+  tvOff = ((): boolean => { try { return localStorage.getItem('mv-tv-off') === '1'; } catch { return false; } })();
   private tvAsk = false; // 방금 켰다: 나오는 노래가 없으면 한 번 알려 준다 (구독한 뒤 첫 값을 받아야 알 수 있다)
   private rouletteUnsub: (() => void) | null = null;
   private lastCoinText = '';
@@ -246,7 +256,8 @@ export class World implements WorldCtx {
   catchLog: CatchLog;
   get nick(): string { return this.profile.nick; }
   catchNote(kind: 'fish' | 'bug' | 'etc', text: string): void { catchNote(text); this.catchLog.add(kind, text); }
-  fishCaught(size: number): void { this.duel.onCatch(size); this.home.onCatch(); this.ach.onFish(); this.petCheerAt = performance.now(); }
+  fishCaught(size: number): void { this.duel.onCatch(size); this.home.onCatch(); this.petCheerAt = performance.now(); }
+  fishBooked(): void { this.ach.onFish(); this.fishTitle.onFish(); }
   // 펫 꾸미기·고유 동작 (2026-11-20, cosmetics.ts PetLook). 고유 동작은 보는 재미뿐이고 서버로 가는 것이 없다: 남의 펫은 이 화면에서 알 수 있는 것(멈춰 있음·맞음)에만 반응하고,
   // 낚았을 때의 반응(강아지 멍!·햄스터 볼 빵빵)은 내 펫만 내 화면에서 한다 (남이 낚은 것은 전송되지 않는다)
   private petIdle = new Map<string, number>();
@@ -375,14 +386,18 @@ export class World implements WorldCtx {
     this.contest.start();
     this.weekTop.start();
     this.ach.start();
+    this.fishTitle.start();
+    this.mega.start();
+    warmVoice(this.myVoice());
     this.ach.listen(() => this.net.syncCard()); // 업적이 늘면 프로필 카드의 달성 수·뱃지 단계도 따라간다
     this.snowPenalty.start();
     this.bugs.start();
     this.dig.start();
     this.stock.start();
-    this.djPanel = new DjPanel({ isAdmin: this.isAdmin, myUid: this.uid, onError: (msg, mine, code) => { if (mine) this.toast(`🎧 ${msg}`, true); if (DJ_DEAD_CODES.includes(code) && this.dj.state) this.dj.ended(this.dj.state, 6000); }, // 재생이 막혔거나 없는 영상: 안내를 읽을 시간을 두고 다음 곡으로
+    this.djPanel = new DjPanel({ isAdmin: this.isAdmin, myUid: this.uid, onError: (msg, mine, code) => { if (mine) this.toast(`🎧 ${msg}`, true); if (this.phone.mode === 'own') this.phone.quit(); else if (this.phone.mode === 'club' && DJ_DEAD_CODES.includes(code) && this.dj.state) this.dj.ended(this.dj.state, 6000); }, // 재생이 막혔거나 없는 영상: 안내를 읽을 시간을 두고 다음 곡으로 (따로 보기면 창을 닫는다)
       // 영상이 끝났다: 다음 예약으로 넘긴다. 클럽에 있는 아무 화면이나 할 수 있다 (2026-11-20 밤. 전에는 끌 수 있는 사람의 화면이 지우기만 했다)
-      onEnded: (song) => this.dj.ended(song),
+      onEnded: (song) => { if (song.kind === 'club') this.dj.ended(song); else this.phone.quit('📺 영상이 끝났어요.'); },
+      onProgress: (playing, sec, rate) => this.phone.progress(playing, sec, rate), onSwitched: (v, title) => this.phone.switched(v, title), phone: () => this.wallet.owns(MAWAPHONE_ID), alone: () => this.phone.alone,
       onClose: () => this.closeTv(), onReserve: () => { this.input.releaseAll(); this.openDj(); }, canReserve: () => this.dj.canReserve() });
     this.dj.listen(() => this.syncTv());
     this.syncTv(); // 클럽에서 시작했으면 구독이 먼저 걸려 있다: 이미 받은 상태를 한 번 그린다
@@ -636,7 +651,7 @@ export class World implements WorldCtx {
       uid: this.uid, nickPre: this.mafiaMark(this.uid, iGhost) + this.nickMarks(this.uid), nick: this.profile.nick, nickPost: (this.mafia.game?.st === 'end' && this.mafia.knowsMafia(this.uid) ? ' 🔪' : '') + (this.home.sleeping ? ' 😴' : '') + (this.home.shield > 0 ? ` 🐟${this.home.shield}` : '') + (this.guardBroken() ? ' 💥' : ''), avatar: this.profile.avatar, x: me.dispX, y: me.dispY, dir: mySeat ? this.seatFace(mySeat) : me.dir, moving: me.moving, sit: !!mySeat && !me.moving,
       moveT: me.moving ? Math.min(1, (now - me.moveStart) / me.moveDur) : 0, pose: myDance ? 'dance' : me.pose, poseAt: myDance ? now : me.poseAt, emoteId: myDance ? 0 : me.emoteId, hold: this.emoteHeld || undefined, holdP: this.holdRing(now), dance: myDance || undefined, bubble: me.bubble,
       isMe: true, pushAt: me.pushAt, pushDir: me.pushDir, hitAt: me.hitAt, blockAt: me.blockAt,
-      fishing: this.fishing.view(), hat: this.profile.eq?.h || null, pin: this.wearing('hp'), wing: this.wearing('wg'), hand: this.wearing('bl'), nameColor: this.profile.eq?.nc || null, fx: this.myFx(now), title: this.profile.eq?.tt && this.profile.own?.[this.profile.eq.tt] ? this.profile.eq.tt : null, titleText: this.profile.eq?.tt === CUSTOM_TITLE_ID ? this.wallet.titleName() || null : null, bubbleSkin: this.profile.eq?.bb && this.profile.own?.[this.profile.eq.bb] ? this.profile.eq.bb : null,
+      fishing: this.fishing.view(), hat: this.profile.eq?.h || null, pin: this.wearing('hp'), wing: this.wearing('wg'), hand: this.wearing('bl'), nameColor: this.profile.eq?.nc || null, fx: this.myFx(now), title: this.profile.eq?.tt && this.profile.own?.[this.profile.eq.tt] ? this.profile.eq.tt : null, titleText: this.profile.eq?.tt === CUSTOM_TITLE_ID ? this.wallet.titleName() || null : this.profile.eq?.tt === FISH_TITLE_ID ? stageName(this.fishTitle.shown) : null, bubbleSkin: this.profile.eq?.bb && this.profile.own?.[this.profile.eq.bb] ? this.profile.eq.bb : null,
       pet: this.pets.view(this.uid, loose ? null : this.myPet(), { x: me.x, y: me.y, fromX: me.fromX, fromY: me.fromY, moveStart: me.moveStart, moveDur: me.moveDur, moving: me.moving, dir: me.dir }, now, this.petRide.xp()),
       ghost: iGhost, mining: this.mine.active, snowBrokenAt: this.snowBrokenAt, snowReady: this.snowfight.packed,
       progress: this.home.chopProgress(now) ?? this.mine.progress(now) ?? this.farm.progress(), // 나무·금을 캐는 중, 밭을 갈거나 물을 주는 중: 머리 위 진행 막대 (2026-11-18 · 2026-12-01)
@@ -656,7 +671,7 @@ export class World implements WorldCtx {
         pose: dance ? 'dance' : rp.pose, poseAt: dance ? now : rp.poseAt, emoteId: dance ? 0 : rp.emoteId, hold: hold || undefined, dance: dance || undefined, bubble: rp.bubble, isMe: false,
         pushAt: rp.pushAt, pushDir: rp.pushDir, hitAt: rp.hitAt, blockAt: rp.blockAt,
         fishing: rp.st.f && bobberNear(rp.toX, rp.toY, rp.st.f.x, rp.st.f.y) ? { x: rp.st.f.x, y: rp.st.f.y, bite: false, since: rp.fishAt, auto: !!rp.st.f.a, rod: rp.st.f.r || 0, stars: rp.st.f.s || 0, aw: rp.st.f.w || 0 } : null,
-        hat: rp.st.h || null, pin: rp.st.hp || null, wing: rp.st.wg || null, hand: rp.st.bl || null, nameColor: rp.st.nc || null, fx: rp.st.fx || null, title: rp.st.tt || null, titleText: rp.st.tt === CUSTOM_TITLE_ID ? this.titleTextOf(rp.st.ttn) : null, bubbleSkin: rp.st.bb || null,
+        hat: rp.st.h || null, pin: rp.st.hp || null, wing: rp.st.wg || null, hand: rp.st.bl || null, nameColor: rp.st.nc || null, fx: rp.st.fx || null, title: rp.st.tt || null, titleText: rp.st.tt === CUSTOM_TITLE_ID ? this.titleTextOf(rp.st.ttn) : rp.st.tt === FISH_TITLE_ID ? stageName(rp.st.tl) : null, bubbleSkin: rp.st.bb || null,
         pet: this.pets.view(rp.uid, loose ? null : rp.st.pt, { x: rp.toX, y: rp.toY, fromX: rp.prevX, fromY: rp.prevY, moveStart: rp.moveStart, moveDur: rp.moveDur, moving: rp.moveStart > 0, dir: rp.st.d ?? 0 }, now, rp.st.pl || 0),
         ghost, mining: !!rp.st.mn, snowBrokenAt: rp.st.sn || 0,
         faint: watching && !this.mafia.isParticipant(rp.uid), // 내가 마피아 게임에 끼어 있는 동안 구경꾼은 흐리게 그린다 (2026-11-28 건의)
@@ -1356,7 +1371,7 @@ export class World implements WorldCtx {
   setStealth(on: boolean): void { setPrefs({ stealth: on }); this.syncStealth(); }
   private syncStealth(): void {
     const on = !this.stopped && stealthOn();
-    if (on && !this.stealthPanel) this.stealthPanel = new StealthPanel(this, this.hud.chatBox, () => this.setStealth(false));
+    if (on && !this.stealthPanel) this.stealthPanel = new StealthPanel(this, this.hud.chatBox, () => this.setStealth(false), () => !!this.stockMini?.usable);
     else if (!on && this.stealthPanel) { this.stealthPanel.dispose(); this.stealthPanel = null; }
     this.syncTv(); // 가려진 채로 영상을 틀지 않는다 (유튜브 약관: 보이지 않는 플레이어로 재생하지 않는다)
   }
@@ -1567,6 +1582,16 @@ export class World implements WorldCtx {
     if (uid === this.uid) this.me.bubble = bubble;
     else { const rp = this.players.get(uid); if (rp) rp.bubble = bubble; }
   }
+  // 채팅 목소리 (2026-12-23. shared/voice.ts): 말풍선과 함께 소리가 난다. 남의 것은 말풍선이 보일 때만 부르고(chat.ts), 멀수록 작다. 몰컴 모드에서는 말풍선이 없으니 소리도 없다
+  speak(uid: string, text: string): void {
+    if (!prefs().voice || stealthOn()) return;
+    const self = uid === this.uid, rp = self ? undefined : this.players.get(uid), v = self ? this.myVoice() : voiceOf(rp?.st);
+    if (!v) return;
+    const far = rp ? Math.hypot(rp.toX - this.me.x, rp.toY - this.me.y) : 0, fog = this.fogView();
+    if (fog && far > fog.r) return; // 마피아의 안개: 안 보이는 사람이 가까이 있다는 것이 소리로 새지 않게
+    void sayChat(uid, v, text, 0.6 * Math.max(0.25, 1 - far / 16));
+  }
+  private myVoice(): Voice | null { const id = this.wallet.equipped('voice'); return id && this.wallet.owns(id) ? voiceOf({ vo: id, vt: this.wallet.voiceTone(id) }) : null; }
 
   // ---------- 상호작용 ----------
   // F 로 할 수 있는 것과 그 안내 위치. 우선순위: 게시판 → 낚시 중 → 물가(낚시 시작) → 낚시 표지판
@@ -1719,7 +1744,7 @@ export class World implements WorldCtx {
     else if (ch.kind === 'bed') this.home.beginSleep();
     else if (ch.kind === 'xmastree') { this.input.releaseAll(); this.christmas.interact(this.me.x, this.me.y); }
     else if (ch.kind === 'farm') { const fm = this.farm.facing(); if (fm && !this.input.interactRepeat) { this.input.releaseAll(); farmInteract(this, fm.i); } } // 밭의 상태에 맞는 일을 바로 한다 (farmui.ts). 누르고 있어 반복된 F 로는 하지 않는다
-    else if (ch.kind === 'dj') { this.input.releaseAll(); this.openDj(); }
+    else if (ch.kind === 'dj') { this.input.releaseAll(); this.openDj('club'); }
     else if (ch.kind === 'sit') this.sit();
     else if (ch.kind === 'sitting') this.leaveSeat();
     else if (ch.kind === 'chest') { this.input.releaseAll(); openHome(this, 'store'); }
@@ -2055,6 +2080,7 @@ export class World implements WorldCtx {
     items.push({ label: '🎣 낚시 내기 신청', onClick: () => this.duel.openChallenge(uid, 'fish') });
     items.push({ label: '💰 와 주기', onClick: () => { void this.giveFlow(uid); } });
     items.push({ label: '🏡 집 구경 가기', onClick: () => void this.goHome(uid) });
+    if (tvShare(this.players.get(uid)?.st.yt)) items.push({ label: '📱 보고 있는 영상 같이 보기', onClick: () => this.followTv(uid) }); // 마와폰으로 따로 보는 중인 사람 (2026-12-23)
     items.push({ label: 'ℹ 프로필 보기', onClick: () => this.showProfile(uid) });
     // 관리자: 구석에 숨어 자리 비운 사람을 광장(시작 지점)으로 보낸다. 상대 클라이언트가 players/{uid}/tp 를 보고 순간이동한다
     // 지금은 같은 맵에 있는 사람만 (좌표가 내 맵 기준이고, 규칙도 같은 맵만 허용)
@@ -2212,111 +2238,70 @@ export class World implements WorldCtx {
     this.input.releaseAll();
     openRoulette({ uid: this.uid, nick: this.profile.nick, wallet: this.wallet, toast: (m, e) => this.toast(m, e), log: (t) => this.chat.systemMessage(t), stat: (k) => this.net.stat(k) });
   }
-  // 클럽 노래 예약 (2026-11-20 밤, 사용자 요청: 노래방처럼. 전에는 DJ 자리에서 한 곡씩 덮어썼다): DJ 기계 옆에서 F → 지금 곡과 예약 목록을 보고, 링크로 예약·우선 예약, 내 예약 취소.
-  // 목록은 열어 둔 동안 저절로 바뀐다 (dj.listen). 예약·취소·넘기기의 판정은 game/dj.ts 와 규칙이 한다
   // ---- 유튜브 화면 켜고 끄기 (2026-11-24, 사용자 요청): Y 키 · 폰의 📺 버튼 · 창의 닫기 단추 ----
   // 클럽 안에서는 누구나, 밖에서는 마와폰을 가진 사람만 본다. 켜 둔 동안에는 노래가 나오면 창이 뜨고, 끄면 다시 켤 때까지 뜨지 않는다
   private tvUsable(): boolean { return this.mapId === CLUB_MAP_ID || this.wallet.owns(MAWAPHONE_ID); }
   private tvBlocked(): boolean { return this.mafia.active && this.mafia.isParticipant(this.uid); } // 마피아 게임에 낀 동안에는 못 본다 (같이 보는 화면이 딴짓과 단서가 된다)
-  private syncTv(): void {
+  syncTv(): void {
     if (this.stopped) return; // 나간 게임은 창을 다시 띄우지도, 구독을 다시 걸지도 않는다 (나가는 중에 DJ·마피아 쪽이 "바뀌었다"고 알려 온다)
     const usable = this.tvUsable(), want = !this.tvOff && usable && !this.tvBlocked() && !stealthOn();
-    this.dj.setActive(this.mapId === CLUB_MAP_ID || want); // 클럽 안에서는 창을 꺼 두어도 구독한다 (DJ 기계의 예약 창, 다음 곡 넘기기)
-    this.djPanel?.set(want ? this.dj.state : null);
+    const club = this.phone.mode === 'club'; // 아니면 마와폰으로 따로 보거나 다른 사람 영상을 같이 보는 중이다
+    this.phone.setOn(want && !club);
+    this.dj.setActive(this.mapId === CLUB_MAP_ID || (want && club) || this.phoneOpen); // 클럽 안에서는 창을 꺼 두어도 구독한다 (DJ 기계의 예약 창, 다음 곡 넘기기)
+    this.djPanel?.set(!want ? null : club ? this.dj.state && { kind: 'club', ...this.dj.state } : this.phone.state());
     this.hud?.setTvBtn(usable);
-    if (this.tvAsk && this.dj.loaded) {
+    if (this.tvAsk && (!club || this.dj.loaded)) {
       this.tvAsk = false;
-      if (want && !this.dj.state) { this.toast('📺 지금 나오는 노래가 없어요.'); if (this.dj.canReserve()) { this.input.releaseAll(); this.openDj(); } }
+      if (want && club && !this.dj.state) { this.toast('📺 지금 나오는 노래가 없어요.'); if (this.dj.canReserve()) { this.input.releaseAll(); this.openDj(); } }
+      else if (want && club && this.wallet.owns(MAWAPHONE_ID)) this.phone.hint();
     }
   }
-  private setTvOff(off: boolean): void {
+  setTvOff(off: boolean): void {
     this.tvOff = off;
-    try { localStorage.setItem('mv-tv-off', off ? '1' : '0'); } catch { /* ignore */ }
+    if (this.phone.mode === 'club') try { localStorage.setItem('mv-tv-off', off ? '1' : '0'); } catch { /* ignore */ } // 기억하는 것은 클럽 방송을 켜고 끈 것뿐이다 (따로 보기는 다시 접속하면 없다)
     this.syncTv();
   }
-  private closeTv(): void { this.setTvOff(true); this.toast(`📺 유튜브 화면을 껐어요. ${this.hud.mobile ? '📺 버튼으로' : 'Y 키로'} 다시 켤 수 있어요.`); }
+  private closeTv(): void {
+    this.setTvOff(true);
+    const key = this.hud.mobile ? '📺 버튼으로' : 'Y 키로';
+    this.toast(this.phone.mode === 'own' ? `📺 영상을 멈추고 화면을 껐어요. ${key} 켜면 보던 데부터 이어져요.` : `📺 유튜브 화면을 껐어요. ${key} 다시 켤 수 있어요.`);
+  }
+  // 지금 유튜브 화면을 띄울 수 없는 까닭 (띄울 수 있으면 null)
+  tvDenied(): string | null { return this.tvBlocked() ? '🕵 마피아 게임 중에는 유튜브 화면을 켤 수 없어요.' : stealthOn() ? '몰컴 모드에서는 유튜브 화면을 띄우지 않아요.' : null; }
+  // 다른 사람이 마와폰으로 보는 영상을 같이 본다 (캐릭터 메뉴. 마와폰 창의 "다른 사람 영상"과 같다)
+  private followTv(uid: string): void {
+    const no = this.wallet.owns(MAWAPHONE_ID) ? this.tvDenied() : '📱 마와폰이 있으면 같이 볼 수 있어요. 상점의 장비 탭에 있어요.';
+    if (no) this.toast(no, true); else this.phone.follow(uid);
+  }
   toggleTv(): void {
-    if (!this.tvUsable()) { this.toast('📱 마와폰이 있으면 어디서나 클럽 방송(유튜브)을 볼 수 있어요. 상점의 장비 탭에 있어요.', true); return; }
+    if (!this.tvUsable()) { this.toast('📱 마와폰이 있으면 어디서나 유튜브를 볼 수 있어요. 상점의 장비 탭에 있어요.', true); return; }
     if (this.tvBlocked()) { this.toast('🕵 마피아 게임 중에는 유튜브 화면을 켤 수 없어요.', true); return; }
     if (this.djPanel?.shown) { this.closeTv(); return; }
     this.tvAsk = true;
     this.setTvOff(false);
   }
-  private openDj(): void {
+  // 마와폰 창 (2026-12-23): 다 같이 보기(지금 곡과 예약) · 따로 보기 · 다른 사람 영상. 마와폰이 없으면 노래 예약만 있다 (phoneui.ts). 열어 둔 동안에는 클럽 방송을 구독한다 (예약 목록이 보여야 한다)
+  // first: 처음 보일 탭 (안 주면 지금 보고 있는 것. DJ 기계 앞의 F 는 늘 예약이다)
+  private phoneOpen = false;
+  private openDj(first: TvMode = this.phone.mode): void {
     if (modalOpen()) return; // 다른 창 위에 또 열지 않는다 (예약 창을 띄워 둔 채 Y 를 누르면 하나 더 떴다)
-    const dj = this.dj;
-    const nowEl = el('div', { class: 'dj-now' }), listEl = el('div', { class: 'dj-list' }), subEl = el('div', { class: 'dj-sub', text: '예약 목록' });
-    const input = el('input', { type: 'text', maxlength: '200', placeholder: 'https://youtu.be/…' });
-    const addBtn = el('button', { class: 'btn primary', text: '예약' }), prioBtn = el('button', { class: 'btn', text: '⚡ 우선 예약' });
-    const body = el('div', { class: 'dj-book' }, [
-      nowEl,
-      subEl, listEl,
-      el('div', { class: 'field' }, [el('label', { text: '유튜브 링크를 붙여 넣으세요. 클럽 방송을 보는 모두에게 같은 지점부터 나옵니다.' }), input]),
-      el('div', { class: 'row', style: 'gap:6px;justify-content:flex-end' }, [prioBtn, addBtn]),
-      el('div', { class: 'muted', style: 'font-size:12px;line-height:1.5;margin-top:8px', text: `한 사람이 ${DJ_MY_MAX}곡까지, 모두 합쳐 ${DJ_Q_MAX}곡까지 예약할 수 있어요. 우선 예약은 다른 예약보다 먼저 나오고 한 번에 한 곡만 걸 수 있어요. 다른 사이트에서 재생이 막힌 영상은 예약되지 않아요. 누가 무엇을 예약했는지는 관리자가 볼 수 있습니다.` }),
-    ]);
-    const FAIL: Record<string, string> = {
-      bad: '유튜브 링크가 아니에요. 영상 주소를 붙여 넣어 주세요.', spot: 'DJ 기계 옆에 서 있어야 예약할 수 있어요. (마와폰이 있으면 어디서나 돼요)',
-      full: `한 사람이 ${DJ_MY_MAX}곡까지 예약할 수 있어요. 내 예약이 나오거나 취소하면 다시 걸 수 있어요.`, prio: '우선 예약은 한 번에 한 곡만 걸 수 있어요.',
-      qfull: `예약이 ${DJ_Q_MAX}곡으로 꽉 찼어요. 한 곡이 나오면 다시 걸 수 있어요.`,
-      blocked: '다른 사이트에서 재생이 막힌 영상이에요. 다른 영상을 골라 주세요.', missing: '없는 영상이거나 비공개예요.', fail: '예약하지 못했습니다. 잠시 뒤에 다시 해 보세요.',
-    };
-    const name = (e: { v: string; t?: string }): string => e.t || `유튜브 영상 (${e.v})`;
-    let busy = false;
-    const small = (label: string, run: () => Promise<boolean>, okMsg: string, failMsg: string): HTMLButtonElement => {
-      const b = el('button', { class: 'btn small', text: label });
-      b.onclick = async () => { b.disabled = true; if (await run()) this.toast(okMsg); else { this.toast(failMsg, true); b.disabled = false; } };
-      return b;
-    };
-    const draw = (): void => {
-      const cur = dj.state, mine = dj.mine();
-      nowEl.innerHTML = '';
-      nowEl.append(el('div', { class: 'dj-row' }, [
-        el('div', { class: 'dj-song', text: cur ? `▶ ${name(cur)}` : '지금 나오는 노래가 없어요.' }),
-        ...(cur ? [el('div', { class: 'dj-who', text: cur.n })] : []),
-        ...(cur && dj.canSkip() ? [small('넘기기', () => dj.skip(), '🎧 다음 곡으로 넘겼습니다.', '넘기지 못했습니다.')] : []),
-      ]));
-      subEl.textContent = `예약 목록 (${dj.queue.length}/${DJ_Q_MAX})`;
-      listEl.innerHTML = '';
-      if (!dj.queue.length) listEl.append(el('div', { class: 'muted', style: 'font-size:12px;padding:6px 0', text: '예약된 노래가 없어요.' }));
-      dj.queue.forEach((e, i) => listEl.append(el('div', { class: 'dj-row' }, [
-        el('div', { class: 'dj-song', text: `${i + 1}. ${e.p ? '⚡ ' : ''}${name(e)}` }),
-        el('div', { class: 'dj-who', text: e.n }),
-        ...(dj.canCancel(e) ? [small('취소', () => dj.cancel(e.k), '🎧 예약을 취소했습니다.', '취소하지 못했습니다.')] : []),
-      ])));
-      addBtn.disabled = busy || mine.length >= DJ_MY_MAX || dj.queue.length >= DJ_Q_MAX;
-      prioBtn.disabled = addBtn.disabled || mine.some((e) => !!e.p);
-    };
-    const book = async (prio: boolean): Promise<void> => {
-      if (busy) return;
-      busy = true; draw();
-      const r = await dj.reserve(input.value, prio);
-      busy = false;
-      if (r === 'ok') { this.toast(prio ? '⚡ 우선 예약했습니다.' : '🎧 예약했습니다.'); input.value = ''; }
-      else this.toast(FAIL[r] || FAIL.fail, true);
-      draw();
-    };
-    addBtn.onclick = () => void book(false);
-    prioBtn.onclick = () => void book(true);
-    const off = dj.listen(draw);
-    modal('🎧 노래 예약', body, [{ label: '닫기', onClick: () => {} }], false, off);
-    draw();
-    input.addEventListener('keydown', (e) => { if (e.key === 'Enter') void book(false); e.stopPropagation(); });
-    window.setTimeout(() => input.focus(), 50);
+    this.phoneOpen = true;
+    this.syncTv();
+    openPhone(this, first, () => { this.phoneOpen = false; this.syncTv(); });
+  }
+  // 지금 접속해 있지 않을 수도 있는 사람의 닉네임: 나·접속해 있는 사람은 가진 값으로, 그 밖은 프로필에서 한 번 읽는다 (없는 사람이면 null)
+  async nickNow(uid: string): Promise<string | null> {
+    const on = uid === this.uid ? this.profile.nick : this.players.get(uid)?.st.n;
+    if (on) return on;
+    const n = (await get(ref(db, `users/${uid}/nick`))).val();
+    return typeof n === 'string' ? n : null;
   }
   // 거래소 (2026-11-19, 건의 반영): 내 메뉴에서 연다
   openStock(): void {
     this.input.releaseAll();
     openStock({
       stock: this.stock, uid: this.uid, balance: () => this.wallet.balance, toast: (m, e) => this.toast(m, e), onWallet: (fn) => this.wallet.listen(fn),
-      // 손익 순위의 닉네임: 나·접속해 있는 사람은 가진 값으로, 그 밖은 프로필에서 한 번 읽는다 (판이 닉네임을 기억해 둔다)
-      nickOf: async (uid) => {
-        if (uid === this.uid) return this.profile.nick;
-        const on = this.players.get(uid)?.st.n;
-        if (on) return on;
-        const n = (await get(ref(db, `users/${uid}/nick`))).val();
-        return typeof n === 'string' ? n : null;
-      },
+      nickOf: (uid) => this.nickNow(uid), // 손익 순위의 닉네임 (판이 닉네임을 기억해 둔다)
       // 시세 창 (2026-11-30): 마와폰이 있으면 거래소 판 아래의 단추로 켜고 끈다
       mini: { owns: () => this.wallet.owns(MAWAPHONE_ID), on: () => !!this.stockMini?.wanted, toggle: () => { this.stockMini?.toggle(); if (this.stockMini?.wanted && this.tvBlocked()) this.toast('🕵 마피아 게임이 끝나면 시세 창이 떠요.'); } },
     });
@@ -2329,7 +2314,9 @@ export class World implements WorldCtx {
       previewFx: (id) => this.previewFx(id),
       kick: { on: () => this.kickOn, set: (on) => this.setKick(on), points: () => this.farm.points },
       sell: this.sell,
-      watch: (f) => this.home.listen(f),
+      watch: (f) => { const a = this.home.listen(f), b = this.fishTitle.listen(f), c = this.mega.listen(f); return () => { a(); b(); c(); }; },
+      mega: this.mega,
+      fishTitle: this.fishTitle, kingNick: async () => (this.fishTitle.king ? this.nickNow(this.fishTitle.king.u) : null),
       namePet: (id) => { void this.petNameFlow(id); },
       petTending: (id) => this.farm.tending().has(id),
       nameTitle: () => { void this.titleNameFlow(); },
@@ -2462,7 +2449,7 @@ export class World implements WorldCtx {
     clearInterval(this.hoursTimer); this.hoursUnsub?.(); this.hoursUnsub = null;
     this.derbyLeave();
     this.engine.stop();
-    this.ach.stop(); this.chat.stop(); this.roomMgr.stop(); this.fishing.stop(); this.home.stop(); this.farm.stop(); this.christmas?.stop(); this.trees.stop(); this.campfire?.stop(); this.snowmen?.stop(); this.wallet.stop(); this.give.stop(); this.stock.stop(); this.dj.stop(); this.djPanel?.close(); this.board?.dispose(); this.usePanel?.close(); this.stockMini?.dispose(); this.contest.stop(); this.weekTop.stop(); this.snowPenalty.stop(); this.bugs.stop(); this.dig.stop(); this.duel.stop(); this.slotPanel.hide(); this.pokerPanel.hide(); this.drawPanel.hide(); this.mafia.stop(); this.mafiaHud.clear(); this.rouletteUnsub?.();
+    this.ach.stop(); this.fishTitle.stop(); this.mega.stop(); hushVoices(); this.phone.stop(); this.chat.stop(); this.roomMgr.stop(); this.fishing.stop(); this.home.stop(); this.farm.stop(); this.christmas?.stop(); this.trees.stop(); this.campfire?.stop(); this.snowmen?.stop(); this.wallet.stop(); this.give.stop(); this.stock.stop(); this.dj.stop(); this.djPanel?.close(); this.board?.dispose(); this.usePanel?.close(); this.stockMini?.dispose(); this.contest.stop(); this.weekTop.stop(); this.snowPenalty.stop(); this.bugs.stop(); this.dig.stop(); this.duel.stop(); this.slotPanel.hide(); this.pokerPanel.hide(); this.drawPanel.hide(); this.mafia.stop(); this.mafiaHud.clear(); this.rouletteUnsub?.();
     if (this.me.roomId && !replaced) await this.roomMgr.leave(this.me.roomId).catch(() => {});
     await this.net.leave(replaced);
     document.body.classList.remove('mobile');

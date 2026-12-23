@@ -48,12 +48,17 @@ export class AchMgr {
 
   // 그 일이 일어난 순간에만 알 수 있는 업적 (마피아 승리·그림 퀴즈 1등·경마 적중): 바로 적는다
   unlock(flag: AchFlag): void { this.flags[flag] = 1; void this.check(false); }
-  // 한 마리 낚았다: 읽어 둔 마릿수를 같이 올려, 문턱을 넘는 순간에 알린다 (도감을 다시 읽지 않는다)
+  // 도감에 한 마리 적었다 (꽝 포함: 도감의 합계와 같은 셈이다): 읽어 둔 마릿수를 같이 올려, 문턱을 넘는 순간에 알린다 (도감을 다시 읽지 않는다)
   onFish(): void {
     if (this.books.fish === undefined) return;
     this.books.fish++;
     if (FISH_STEPS.includes(this.books.fish)) void this.check(false);
   }
+
+  /** 내 도감의 낚시 마릿수 합계 (이번 접속에서 아직 안 읽었으면 undefined). 낚시 칭호(fishtitle.ts)가 같이 쓴다 */
+  fishTotal(): number | undefined { return this.books.fish; }
+  /** 합계가 필요한 쪽이 부른다: 아직 안 읽었으면 도감을 읽는다 (못 읽으면 undefined) */
+  async needFish(): Promise<number | undefined> { if (this.books.fish === undefined) { try { await this.loadBooks(); } catch { /* 다음 접속에 */ } } return this.books.fish; }
 
   // 오늘 도감을 아직 안 읽었거나, 수첩에 적힌 것이 하나도 없으면(처음) 도감까지 읽는다
   private dayStamp(): string { return `mv-ach-day-${this.w.uid}`; }

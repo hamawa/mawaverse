@@ -204,3 +204,13 @@ test('시세 창: 든 것을 지금 다 팔면 남는 돈은 거래소 판의 "�
   assert.ok(!mini.includes('onValue') && !mini.includes('firebase/database'));
   assert.ok(mgr.includes('`stock/hist/${sym}/${((i % HIST_SLOTS) + HIST_SLOTS) % HIST_SLOTS}`'));
 });
+
+test('시세에 적을 것: 가격과 바로 앞 가격에서 바뀐 정도, 다음 변동까지 남은 시간 (시세 창과 몰컴 모드의 판이 같이 쓴다)', async () => {
+  const { quotesOf, leftText } = await import('../src/game/stockmini.ts');
+  const at = (v, sa = 5) => ({ v, at: 5, sa });
+  const show = (st) => quotesOf(st).map((q) => [q.def.name, q.val, q.diff, q.tone]);
+  assert.deepEqual(show({ prices: { a: at(1023), b: at(980), c: at(1500) }, prev: { a: 1000, b: 1000, c: 1500 } }), [['마와전자', '1,023', '▲2.3%', 'up'], ['연못수산', '980', '▼2.0%', 'down'], ['두더지코인', '1,500', '–', 'flat']]);
+  assert.deepEqual(show({ prices: { a: at(1023), c: at(700, 4) }, prev: { c: 650 } }), [['마와전자', '1,023', '', 'none'], ['두더지코인', '700', '', 'none']], '바로 앞 가격을 모르거나 아직 반영 전이면 등락을 비워 두고, 가격이 없는 종목은 뺀다');
+  assert.deepEqual(show({ prices: {}, prev: {} }), []);
+  assert.deepEqual([leftText(201_000), leftText(60_500), leftText(900), leftText(0), leftText(-5)], ['3:21', '1:01', '0:01', '곧 바뀜', '곧 바뀜']);
+});

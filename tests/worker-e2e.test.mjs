@@ -29,6 +29,7 @@ const { makeDb, SERVER_TIME, increment } = await import('../worker/src/rtdb.ts')
 const { DEPS } = await import('../worker/src/wire.ts');
 const { SELFTEST_PATH } = await import('../worker/src/actions.ts');
 const { STATE_PATH } = await import('../worker/src/signup.ts');
+const { crownKing } = await import('../worker/src/king.ts');
 const { resetGate } = await import('../worker/src/gate.ts');
 const SL = await import('../src/shared/slots.ts');
 
@@ -457,6 +458,26 @@ test('DB(REST): 여러 경로를 한 번에 고치고, 서버가 채우는 값(�
   assert.ok(Math.abs(v.at - Date.now()) < 5000);
   assert.deepEqual(await db.get('ops/worker/t', { shallow: true }), { at: true, c: true, deep: true });
   await seed('ops/worker/t', null);
+});
+
+// 강태공 (2026-12-23, v107. worker/src/king.ts): 밤 12시에 도는 일을 진짜 데이터베이스에 붙여 본다 (시각은 force 로 건너뛴다)
+test('강태공: 누적 1등을 세어 칭호를 주고, 1등이 바뀌면 옮긴다', async () => {
+  const db = makeDb(confOf(ENV), async () => 'owner', DEPS.fetch), run = () => crownKing(db, Date.now, true);
+  await seed('fish/king', null);
+  await seed('fish/book', { kingA: { crucian: { c: 120000, b: 30 }, junk: { c: 5 } }, kingB: { carp: { c: 90000 } }, kingX: { carp: { c: 999999 } } }); // X 는 승인되지 않은 사람
+  for (const u of ['kingA', 'kingB']) { await seed(`approved/${u}`, true); await seed(`users/${u}`, { id: u, nick: u, avatar: 'm-1', losses: 0, createdAt: 1 }); }
+  assert.equal(await run(), 'new');
+  const first = await peek('fish/king');
+  assert.deepEqual([first.u, first.c, await peek('users/kingA/own/tt-fisher'), await peek('users/kingB/own')], ['kingA', 120005, true, null]);
+  assert.ok(Math.abs(first.at - Date.now()) < 5000);
+  await seed('users/kingA/eq/tt', 'tt-fisher');
+  await seed('players/kingA', { n: 'kingA', a: 'm-1', x: 1, y: 1, d: 0, s: 's', tt: 'tt-fisher' });
+  assert.equal(await run(), 'same');
+  await seed('fish/book/kingB/carp/c', 130000);
+  assert.equal(await run(), 'new');
+  assert.deepEqual([(await peek('fish/king')).u, await peek('users/kingB/own/tt-fisher'), await peek('users/kingA/own/tt-fisher'), await peek('users/kingA/eq/tt'), await peek('players/kingA/tt')], ['kingB', true, false, null, null]);
+  assert.equal(await peek('players/kingA/n'), 'kingA', '접속 표시의 다른 칸은 그대로');
+  await db.update({ 'fish/king': null, 'fish/book': null, 'players/kingA': null, ...Object.fromEntries(['kingA', 'kingB'].flatMap((u) => [[`approved/${u}`, null], [`users/${u}`, null]])) });
 });
 
 test('예약 실행: 새 가입 신청을 가짜 디스코드로 한 번 알리고, 돌았다는 표시를 적는다', async () => {

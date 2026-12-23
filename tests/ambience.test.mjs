@@ -342,7 +342,7 @@ test('노래 예약: 규칙의 숫자가 화면의 숫자와 같고, 넘기는 �
   assert.ok(dj.includes("await update(ref(db), { 'club/dj': { v: head.v, at: serverTimestamp(), u: head.u, n: head.n, k: head.k, ...(head.t ? { t: head.t } : {}) }, [`club/q/${head.k}`]: null });"), '올리기와 예약 지우기를 한 번에');
   assert.ok(dj.includes("onValue(ref(db, 'club'), (s) => {"), '지금 곡과 예약을 같이 받는다 (따로 받으면 예약만 먼저 와서 잘못 넘긴다)');
   const world = read('../src/game/world.ts');
-  assert.ok(world.includes('onEnded: (song) => this.dj.ended(song)'), '끝난 곡은 누구 화면이든 넘긴다');
+  assert.ok(world.includes("onEnded: (song) => { if (song.kind === 'club') this.dj.ended(song); else this.phone.quit("), '끝난 곡은 누구 화면이든 넘긴다 (따로 보던 영상이면 창만 닫는다)');
   assert.deepEqual([...Y.DJ_DEAD_CODES], [100, 101, 150], '없는 영상·막힌 영상만 스스로 넘긴다 (기기 탓인 오류로 남의 곡을 넘기지 않는다)');
 });
 
@@ -886,7 +886,7 @@ test('마와폰: 장비 품목이고, 가지면 어디서나 유튜브 화면을
   const world = read('../src/game/world.ts'), dj = read('../src/game/dj.ts'), input = read('../src/game/input.ts'), hud = read('../src/game/ui.ts');
   assert.ok(world.includes('private tvUsable(): boolean { return this.mapId === CLUB_MAP_ID || this.wallet.owns(MAWAPHONE_ID); }'), '클럽 안이거나 마와폰 보유');
   assert.ok(world.includes('private tvBlocked(): boolean { return this.mafia.active && this.mafia.isParticipant(this.uid); }'), '마피아 게임 중에는 못 켠다');
-  assert.ok(world.includes('this.dj.setActive(this.mapId === CLUB_MAP_ID || want);'), '켜 둔 동안에만 클럽 밖에서 구독한다');
+  assert.ok(world.includes('this.dj.setActive(this.mapId === CLUB_MAP_ID || (want && club) || this.phoneOpen);'), '켜 둔 동안과 마와폰 창을 열어 둔 동안에만 클럽 밖에서 구독한다');
   assert.ok(dj.includes('canReserve(): boolean { return this.w.wallet.owns(MAWAPHONE_ID) || this.atBooth(); }'));
   assert.equal((dj.match(/if \(!this\.canReserve\(\)\) return 'spot';/g) || []).length, 2, '제목을 읽기 전과 읽은 뒤 둘 다');
   assert.ok(input.includes("KeyY: 'tv'") && world.includes("if (a === 'tv') { this.toggleTv(); return; }"), 'Y 키');
@@ -941,7 +941,7 @@ test('입력: 게임에서 나가면 키 리스너를 뗀다 (나간 게임은 F
   } finally { if (had) globalThis.window = prev; else delete globalThis.window; }
   const world = readFileSync(new URL('../src/game/world.ts', import.meta.url), 'utf8');
   assert.ok(/private async stop\(replaced = false\): Promise<void> \{\r?\n    if \(this\.stopped\) return;\r?\n    this\.stopped = true;\r?\n    this\.input\.dispose\(\);/.test(world), '나갈 때 맨 먼저 입력을 끊는다');
-  assert.ok(/private syncTv\(\): void \{\r?\n    if \(this\.stopped\) return;/.test(world), '나간 게임은 유튜브 창을 다시 띄우지도, 방송을 다시 구독하지도 않는다');
+  assert.ok(/\n  syncTv\(\): void \{\r?\n    if \(this\.stopped\) return;/.test(world), '나간 게임은 유튜브 창을 다시 띄우지도, 방송을 다시 구독하지도 않는다');
 });
 
 // 2026-12-03 제보: 집의 사진 창을 띄워 둔 채 F 를 계속 누르면 같은 창이 겹겹이 떴다 (창이 떠 있어도 키 입력은 살아 있다)
@@ -958,7 +958,7 @@ test('F 로 여는 창: 다른 창이 떠 있으면 그 위에 또 열지 않는
   assert.deepEqual(opens, listed, 'F 로 창을 여는 갈래를 더하면 목록에도 넣는다');
   assert.ok(listed.includes('photo') && listed.includes('board') && listed.includes('sign') && listed.includes('link'), '제보의 사진 창과, 같은 길로 겹치던 게시판·도감·오락기 창');
   assert.ok(/a\.kind === 'button'\) \{ if \(modalOpen\(\)\) return; if \(await confirmModal\(/.test(world), '긴급 소집 확인 창도 겹치지 않는다');
-  assert.ok(/private openDj\(\): void \{\r?\n    if \(modalOpen\(\)\) return;/.test(world), '노래 예약 창은 Y 로도 열린다: 여는 쪽에서 본다');
+  assert.ok(/private openDj\([^)]*\): void \{\r?\n    if \(modalOpen\(\)\) return;/.test(world), '노래 예약 창(마와폰 창)은 Y 로도 열린다: 여는 쪽에서 본다');
   const ui = readFileSync(new URL('../src/game/ui.ts', import.meta.url), 'utf8');
   assert.ok(ui.includes('export function modalOpen(): boolean { return modalStack.length > 0; }'));
 });
@@ -1249,10 +1249,10 @@ test('칭호: 재미 칭호 22개는 3만, 달성 칭호 2개는 조건이 있�
   // 달성 칭호: 조건이 있는 것은 칭호 목록에 있고, 낚시·채집 하나씩
   // 업적 수첩의 달성 수로 여는 칭호 셋이 더 있다 (2026-12-07. 개수 대조는 tests/achieve.test.mjs)
   // 나무를 많이 캔 사람의 칭호 둘 (2026-12-16)
-  assert.deepEqual(Object.keys(TITLE_NEEDS).sort(), ['tt-ach1', 'tt-ach2', 'tt-ach3', 'tt-ecocide', 'tt-fisher', 'tt-logger', 'tt-netter']);
+  assert.deepEqual(Object.keys(TITLE_NEEDS).sort(), ['tt-ach1', 'tt-ach2', 'tt-ach3', 'tt-ecocide', 'tt-fish', 'tt-logger', 'tt-netter']); // tt-fish: 낚시 칭호 (2026-12-23. 단계와 강태공은 tests/fishtitle.test.mjs)
   for (const [id, name, n] of [['tt-logger', '나무꾼', 5000], ['tt-ecocide', '환경파괴범', 30000]]) { const t = itemById(id); assert.deepEqual([t.name, t.price, TITLE_NEEDS[id].what, TITLE_NEEDS[id].n], [name, 1000, 'wood', n]); assert.ok(t.desc.includes(`${n.toLocaleString('ko-KR')}개`), '설명의 숫자가 조건과 같다'); }
   for (const [id, need] of Object.entries(TITLE_NEEDS)) { assert.ok(ids.includes(id), id); assert.ok(need.unit, id); assert.ok(need.what === 'ach' ? need.n >= 1 : need.what === 'wood' ? need.n >= 5000 : need.n >= 100000 && ['fish', 'bug'].includes(need.what), id); }
-  assert.deepEqual([TITLE_NEEDS['tt-fisher'].what, TITLE_NEEDS['tt-netter'].what], ['fish', 'bug']);
+  assert.deepEqual([TITLE_NEEDS['tt-fish'].what, TITLE_NEEDS['tt-netter'].what], ['fish', 'bug']);
   const cos = readFileSync(new URL('../src/game/cosmetics.ts', import.meta.url), 'utf8');
   for (const s of ["it.id === 'tt-pink'", 'TITLE_NEEDS[it.id]']) assert.ok(cos.includes(s), s);
   // 상점: 조건을 못 채우면 살 수 없고 선물 단추가 없다
@@ -1261,11 +1261,11 @@ test('칭호: 재미 칭호 22개는 3만, 달성 칭호 2개는 조건이 있�
 });
 
 test('치장템 판매: 치장템만, 지금 값의 30% (내림), 금덩이 품목과 펫·장비는 팔 수 없다', async () => {
-  const { SELL_PCT, canSell, sellPrice, itemById, ALL_ITEMS, GOLD_COST, TITLES, HATS, FX, BUBBLES, NAME_COLORS, PET_HATS, PET_GLASSES, PET_GOODS, ROD_GOODS } = await import('../src/shared/shop.ts');
+  const { SELL_PCT, canSell, sellPrice, itemById, ALL_ITEMS, GOLD_COST, PRIZE_IDS, TITLES, HATS, FX, BUBBLES, NAME_COLORS, PET_HATS, PET_GLASSES, PET_GOODS, ROD_GOODS } = await import('../src/shared/shop.ts');
   assert.equal(SELL_PCT, 30);
-  for (const list of [TITLES, HATS, FX, BUBBLES, NAME_COLORS, PET_HATS, PET_GLASSES]) for (const it of list) assert.equal(canSell(it), !GOLD_COST[it.id], it.id);
+  for (const list of [TITLES, HATS, FX, BUBBLES, NAME_COLORS, PET_HATS, PET_GLASSES]) for (const it of list) assert.equal(canSell(it), !GOLD_COST[it.id] && !PRIZE_IDS.has(it.id), it.id); // 강태공은 사고팔지 않는다 (2026-12-23)
   for (const it of [...PET_GOODS, ...ROD_GOODS]) assert.equal(canSell(it), false, it.id);
-  for (const it of ALL_ITEMS) if (!['hat', 'pin', 'wing', 'hand', 'name', 'fx', 'title', 'bubble', 'pethat', 'petglass'].includes(it.kind)) assert.equal(sellPrice(it, null), 0, it.id);
+  for (const it of ALL_ITEMS) if (!['hat', 'pin', 'wing', 'hand', 'name', 'fx', 'title', 'bubble', 'voice', 'pethat', 'petglass'].includes(it.kind)) assert.equal(sellPrice(it, null), 0, it.id);
   for (const id of Object.keys(GOLD_COST)) assert.equal(sellPrice(itemById(id), null), 0, id);
   assert.equal(canSell(undefined), false);
   assert.equal(sellPrice(undefined, null), 0);
@@ -1274,7 +1274,8 @@ test('치장템 판매: 치장템만, 지금 값의 30% (내림), 금덩이 품�
   assert.equal(sellPrice(pink, null), 9000);
   assert.equal(sellPrice(pink, { 'tt-pink': 50000 }), 15000);
   assert.equal(sellPrice(pink, { 'tt-pink': 33333 }), 9999);
-  assert.equal(sellPrice(itemById('tt-fisher'), null), 300);
+  assert.equal(sellPrice(itemById('tt-netter'), null), 300);
+  assert.equal(sellPrice(itemById('tt-fisher'), { 'tt-fisher': 1000 }), 0, '강태공은 가격표에 값이 남아 있어도 팔 수 없다');
   // 샀다 팔기를 되풀이해도 남지 않는다
   for (const it of ALL_ITEMS) assert.ok(sellPrice(it, null) * 2 < Math.max(1, it.price), it.id);
 });
@@ -1393,10 +1394,10 @@ test('작명 칭호: 150만 칭호 품목 하나와 글자 바꾸기 요금, 글
   // 접속 표시: 작명 칭호를 달고 있을 때만 글자를 싣는다. 남의 것은 다듬어서 그린다
   assert.ok(read('../src/game/net.ts').includes('ttn: (has(p.eq?.tt) === CUSTOM_TITLE_ID && cleanTitleName(p.eq?.ttn)) || null'));
   const world = read('../src/game/world.ts');
-  assert.ok(world.includes('titleText: rp.st.tt === CUSTOM_TITLE_ID ? this.titleTextOf(rp.st.ttn) : null'));
+  assert.ok(world.includes('titleText: rp.st.tt === CUSTOM_TITLE_ID ? this.titleTextOf(rp.st.ttn) : rp.st.tt === FISH_TITLE_ID ? stageName(rp.st.tl) : null'), '낚시 칭호도 같은 자리로 단계의 이름을 넘긴다 (2026-12-23)');
   // 칭호를 바꾸거나 벗으면 접속 표시의 글자도 같은 쓰기에서 내린다. 팔면 지은 글자도 지운다
   const wallet = read('../src/game/wallet.ts');
-  assert.ok(wallet.includes("kind === 'title' ? { [`players/${this.w.uid}/ttn`]: (itemId === CUSTOM_TITLE_ID && cleanTitleName(eq.ttn)) || null }"));
+  assert.ok(wallet.includes("kind === 'title' ? { [`players/${this.w.uid}/ttn`]: (itemId === CUSTOM_TITLE_ID && cleanTitleName(eq.ttn)) || null, [`players/${this.w.uid}/tl`]: itemId === FISH_TITLE_ID ? shownStage(p.ftt) : null }"));
   assert.ok(wallet.includes('if (item.id === CUSTOM_TITLE_ID) upd[`users/${uid}/eq/ttn`] = null;'));
   // 요금: 처음 짓는 것은 무료, 바꿀 때만. 바뀐 뒤에 낸다
   const flow = world.slice(world.indexOf('private async titleNameFlow'), world.indexOf('private async showProfile'));

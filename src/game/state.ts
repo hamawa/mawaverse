@@ -108,6 +108,7 @@ export interface WorldCtx {
   catchLog: CatchLog;
   note(text: string): void;              // 한 줄 알림만 (기록 없음)
   fishCaught(size: number): void;        // 물고기를 잡았다 (꽝 제외): 진행 중인 낚시 내기에 내 최고 크기를 적는다
+  fishBooked(): void;                    // 도감에 한 마리 적었다 (꽝 포함. 저장이 끝난 뒤): 업적 수첩과 낚시 칭호가 마릿수를 센다 (2026-12-23)
   batReport(ok: Promise<boolean>, hits: { rp: RemotePlayer; kind: 0 | 1 | 2 }[], wait?: number): void; // 빠따를 쓴 결과를 상대의 반응을 보고 한 줄로 알린다 (world.ts batReport)
   banner(title: string, sub?: string): void; // 화면 가운데 큰 배너 (신화 등급 소식)
   raining(): boolean;                        // 지금 내가 있는 곳에 비가 오나 (바깥 맵만. shared/weather.ts)
@@ -121,6 +122,7 @@ export interface WorldCtx {
   passThrough(uid: string): boolean;     // 마피아 유령과 산 사람은 서로 지나칠 수 있다
   nickOf(uid: string): string;
   setBubble(uid: string, bubble: Bubble): void;
+  speak(uid: string, text: string): void;   // 채팅 목소리: 그 사람이 목소리 팩을 쓰면 글의 길이만큼 소리가 난다 (2026-12-23. shared/voice.ts)
   teleportTo(x: number, y: number): Promise<void>;
   // 한 칸(또는 갈고리처럼 여러 칸) 이동 시작. pushedDir: 밀려서 움직이는 방향(애니메이션용). dur: 이동 시간(ms), onDone: 점유 결과
   startStep(nx: number, ny: number, pushedDir?: Dir, opts?: { dur?: number; onDone?: (ok: boolean) => void }): void;

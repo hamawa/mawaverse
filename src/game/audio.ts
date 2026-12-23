@@ -16,7 +16,7 @@ export type Scene = 'main' | 'home' | 'mine' | 'winter' | 'race' | 'slots' | 'po
 export interface SoundPrefs { on: boolean; music: number; sfx: number }
 const KEY = 'mv-sound';
 const DEFAULTS: SoundPrefs = { on: false, music: 0.6, sfx: 0.7 };
-const MUSIC_GAIN = 1.5, SFX_GAIN = 1, CLUB_GAIN = 0.5; // 음량 설정에 곱하는 값 (오프라인으로 그려 잰 크기에 맞췄다: 기본 설정에서 배경음악은 작게 깔리고 효과음은 그보다 또렷하게)
+const MUSIC_GAIN = 1.5, SFX_GAIN = 1, CLUB_GAIN = 0.5, VOICE_GAIN = 0.55; // 음량 설정에 곱하는 값 (오프라인으로 그려 잰 크기에 맞췄다: 기본 설정에서 배경음악은 작게 깔리고 효과음은 그보다 또렷하게)
 
 const midi = (n: number): number => 440 * 2 ** ((n - 69) / 12);
 
@@ -409,7 +409,7 @@ function load(): SoundPrefs {
 }
 function save(): void { try { localStorage.setItem(KEY, JSON.stringify(load())); } catch { /* ignore */ } }
 
-interface Live { ac: AudioContext; synth: Synth; sfxBus: GainNode; musicBus: GainNode; clubBus: GainNode; wetIn: GainNode }
+interface Live { ac: AudioContext; synth: Synth; sfxBus: GainNode; musicBus: GainNode; clubBus: GainNode; wetIn: GainNode; voiceBus: GainNode; tryBus: GainNode }
 let live: Live | null = null;
 let unlockArmed = false;
 function impulse(ac: BaseAudioContext, seconds: number): AudioBuffer {
@@ -419,7 +419,7 @@ function impulse(ac: BaseAudioContext, seconds: number): AudioBuffer {
 }
 // 소리가 나가는 길: (효과음 | 배경음악 + 울림) → 누르개(갑자기 큰 소리 방지) → 스피커
 // 클럽 곡은 따로 나간다 (clubBus): 위의 누르개는 조용한 곡에 맞춰 낮게 걸려 있어서 킥이 뭉개진다. 클럽 길은 넘치는 것만 막는다
-export function buildGraph(ac: BaseAudioContext, p: SoundPrefs): { sfxBus: GainNode; musicBus: GainNode; clubBus: GainNode; wetIn: GainNode } {
+export function buildGraph(ac: BaseAudioContext, p: SoundPrefs): { sfxBus: GainNode; musicBus: GainNode; clubBus: GainNode; wetIn: GainNode; voiceBus: GainNode; tryBus: GainNode } {
   const comp = ac.createDynamicsCompressor(); comp.threshold.value = -14; comp.ratio.value = 6; comp.connect(ac.destination);
   const sfxBus = ac.createGain(); sfxBus.gain.value = p.sfx * SFX_GAIN; sfxBus.connect(comp);
   const musicBus = ac.createGain(); musicBus.gain.value = p.music * MUSIC_GAIN; musicBus.connect(comp);
@@ -427,7 +427,10 @@ export function buildGraph(ac: BaseAudioContext, p: SoundPrefs): { sfxBus: GainN
   const wetIn = ac.createGain(); wetIn.gain.value = 0.55; wetIn.connect(rev); rev.connect(musicBus);
   const lim = ac.createDynamicsCompressor(); lim.threshold.value = -4; lim.knee.value = 2; lim.ratio.value = 14; lim.attack.value = 0.002; lim.release.value = 0.12; lim.connect(ac.destination);
   const clubBus = ac.createGain(); clubBus.gain.value = p.music * CLUB_GAIN; clubBus.connect(lim);
-  return { sfxBus, musicBus, clubBus, wetIn };
+  // 목소리 (채팅 목소리 · 확성기): 효과음 음량을 따른다. tryBus 는 상점의 들어보기: 사람이 듣겠다고 누른 것이라 효과음을 아주 작게 해 두었어도 들리는 크기로 낸다
+  const voiceBus = ac.createGain(); voiceBus.gain.value = p.sfx * VOICE_GAIN; voiceBus.connect(comp);
+  const tryBus = ac.createGain(); tryBus.gain.value = Math.max(0.5, p.sfx) * VOICE_GAIN; tryBus.connect(comp);
+  return { sfxBus, musicBus, clubBus, wetIn, voiceBus, tryBus };
 }
 // ---- 아이폰 (2026-11-18 제보: 아이폰에서는 소리가 나지 않는다. 실제 기기로는 확인하지 못하고 넣었다) ----
 // 아이폰은 옆의 무음 스위치가 켜져 있으면 Web Audio 소리를 내지 않는다(동영상·음악은 나는데 웹의 효과음 취급이라 꺼진다). 재생 종류를 playback 으로 바꾸면 무음 스위치와 상관없이 난다.
@@ -461,8 +464,8 @@ function wake(l: Live): void {
   try { const s = l.ac.createBufferSource(); s.buffer = l.ac.createBuffer(1, 1, l.ac.sampleRate); s.connect(l.ac.destination); s.start(0); } catch { /* ignore */ }
 }
 const UNLOCK_EVENTS = ['touchend', 'click', 'pointerup', 'keydown'];
-function ensure(): Live | null {
-  if (!load().on || typeof window === 'undefined') return null;
+function ensure(force = false): Live | null {
+  if ((!load().on && !force) || typeof window === 'undefined') return null;
   if (!live) {
     const AC = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
     if (!AC) return null;
@@ -503,6 +506,7 @@ export function setVolume(kind: 'music' | 'sfx', v: number): void {
   const g = kind === 'music' ? live.musicBus : live.sfxBus;
   g.gain.setTargetAtTime(p[kind] * (kind === 'music' ? MUSIC_GAIN : SFX_GAIN), live.ac.currentTime, 0.05);
   if (kind === 'music') live.clubBus.gain.setTargetAtTime(p.music * CLUB_GAIN, live.ac.currentTime, 0.05);
+  else { live.voiceBus.gain.setTargetAtTime(p.sfx * VOICE_GAIN, live.ac.currentTime, 0.05); live.tryBus.gain.setTargetAtTime(Math.max(0.5, p.sfx) * VOICE_GAIN, live.ac.currentTime, 0.05); }
 }
 
 // 효과음. vol: 0~1 (멀리서 난 남의 소리는 작게), k: 세기·등급. 같은 소리가 한순간(60ms)에 또 오면 한 번만 낸다 (장풍이 여러 명을 치는 경우 등)
@@ -521,6 +525,22 @@ export function sfx(name: Sfx, opt: { vol?: number; k?: number } = {}): void {
 }
 // 남이 낸 소리: 나와의 거리(칸)로 크기를 줄인다. 열두 칸 밖은 안 들린다
 export function sfxAt(name: Sfx, dist: number, k = 0): void { sfx(name, { vol: Math.max(0, 1 - dist / 12) * 0.5, k }); }
+
+// ---------- 목소리가 나가는 길 (2026-12-23. 소리를 만들고 트는 것은 game/voice.ts) ----------
+/**
+ * 지금 목소리를 낼 수 있으면 그 길을 돌려준다. 게임 소리가 꺼져 있거나 화면이 뒤에 있으면 null 이다 (효과음과 같다).
+ * force: 상점의 들어보기. 사람이 누른 그 순간에 부르는 것이라 게임 소리를 꺼 두었어도 낸다. 다 들려준 뒤에는 voiceDone 을 부를 것
+ */
+export function voiceOut(force = false): { ac: AudioContext; bus: AudioNode } | null {
+  if ((!force && (!load().on || load().sfx <= 0)) || !audible()) return null;
+  const l = ensure(force);
+  if (!l) return null;
+  if (force) wake(l);
+  else if (l.ac.state !== 'running') return null;
+  return { ac: l.ac, bus: force ? l.tryBus : l.voiceBus };
+}
+/** 들어보기가 끝났다: 게임 소리를 꺼 둔 사람이면 소리 장치를 다시 재운다 */
+export function voiceDone(): void { if (!load().on && live) { void live.ac.suspend().catch(() => {}); iosPlayback(false); } }
 
 // ---------- 빗소리 (2026-11-18): 비가 오는 동안 잔잔한 잡음을 깔아 둔다. 세기(0~1)에 따라 커지고, 0 이면 멈춘다. 효과음 음량을 따른다 ----------
 let rain: { src: AudioBufferSourceNode; gain: GainNode } | null = null;

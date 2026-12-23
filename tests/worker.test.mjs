@@ -1943,3 +1943,216 @@ test('채팅 지우기: 승인되지 않은 사람은 못 하고, 쓰기가 실�
     assert.ok(W.get('chat/public/K1') && W.get('logs/chat/K1/x') === null && !marks(W, 'chat/public').length);
   });
 });
+
+// ───────────── 강태공: 낚시 누적 1등 한 명 (2026-12-23) ─────────────
+const { crownKing, KING_WINDOW_MIN } = await import('../worker/src/king.ts');
+const MID = at('2026-12-26T00:02:00');                                            // 밤 12시가 막 지났다
+const DAY = 86400000, DAYNO = Math.floor((MID + 9 * 3600000) / DAY);
+const book = (n) => ({ carp: { c: n - 5, m: 10, f: 1 }, boot: { c: 5, m: 0, f: 1 } }); // 꽝 다섯 마리도 센다
+const kingWorld = (over = {}) => {
+  const W = world({
+    approved: { u1: true, u2: true, u3: true },
+    users: { u1: { nick: '가', own: { straw: true } }, u2: { nick: '나' }, u3: { nick: '다' } },
+    players: { u1: { n: '가', x: 1, tt: 'tt-pink' } },
+    fish: { book: { u1: book(300), u2: book(200), u3: book(100) }, defs: { a: 1 } },
+    ...over,
+  });
+  W.serverNow = MID;
+  return W;
+};
+const dbW = (W) => makeDb(confOf(ENV), async () => 'tok1', W.fetch);
+const crown = (W, force) => crownKing(dbW(W), W.deps.now, force);
+const paths = (W) => W.calls.db.map((c) => c.path);
+
+test('강태공: 밤 12시가 지나면 도감을 세어 1등의 보관함에 넣는다', async () => {
+  const W = kingWorld();
+  assert.equal(await crown(W), 'new');
+  assert.deepEqual(W.get('fish/king'), { u: 'u1', c: 300, d: DAYNO, at: MID });
+  assert.deepEqual(W.get('users/u1/own'), { straw: true, 'tt-fisher': true }, '다른 품목은 그대로');
+  assert.equal(W.get('users/u2/own'), null);
+  assert.equal(W.get('players/u1/tt'), 'tt-pink', '달고 있던 칭호는 바꾸지 않는다 (다는 것은 본인 마음이다)');
+  assert.equal(JSON.stringify(W.get('fish/king')).includes('가'), false, '닉네임은 적지 않는다');
+});
+
+test('강태공: 0시대가 아니면 DB 를 읽지 않고, 하루에 한 번만 센다', async () => {
+  const W = kingWorld();
+  for (const t of ['01:00:00', '10:00:00', '23:59:59']) {
+    W.serverNow = at(`2026-12-26T${t}`);
+    assert.equal(await crown(W), 'skip', t);
+  }
+  assert.equal(W.calls.db.length, 0);
+  assert.equal(KING_WINDOW_MIN, 60);
+  W.serverNow = MID;
+  await crown(W);
+  W.calls.db.length = 0;
+  W.root.fish.book.u2 = book(9999);
+  W.serverNow = MID + 5 * 60000;
+  assert.equal(await crown(W), 'skip', '5분 뒤');
+  assert.deepEqual(paths(W), ['fish/king'], '오늘 셌으면 도감을 또 받지 않는다');
+  W.serverNow = MID + DAY;
+  assert.equal(await crown(W), 'new', '다음 날');
+  assert.equal(W.get('fish/king').u, 'u2');
+  W.serverNow = at('2026-12-27T15:00:00');
+  assert.equal(await crown(W, true), 'same', '시각을 보지 않고 세기 (배포하고 처음 한 번)');
+});
+
+test('강태공: 1등이 바뀌면 전 사람 것은 내리고, 달고 있었으면 벗긴다. 다른 칭호는 건드리지 않는다', async () => {
+  for (const worn of ['tt-fisher', 'tt-pink']) {
+    const W = kingWorld();
+    await crown(W);
+    W.root.users.u1.eq = { tt: worn, h: 'straw' };
+    W.root.players = { u1: { n: '가', x: 1, tt: worn } };
+    W.root.fish.book.u2 = book(301);
+    W.serverNow = MID + DAY;
+    assert.equal(await crown(W), 'new');
+    assert.deepEqual(W.get('users/u1/own'), { straw: true, 'tt-fisher': false }, '지우지 않고 false 로 내린다');
+    assert.equal(W.get('users/u2/own/tt-fisher'), true);
+    assert.equal(W.get('users/u1/eq/tt'), worn === 'tt-fisher' ? null : worn);
+    assert.equal(W.get('players/u1/tt'), worn === 'tt-fisher' ? null : worn);
+    assert.equal(W.get('users/u1/eq/h'), 'straw');
+    assert.equal(W.get('players/u1/x'), 1);
+    // 다시 뒤집으면 돌아온다
+    W.root.fish.book.u1 = book(500);
+    W.serverNow = MID + 2 * DAY;
+    await crown(W);
+    assert.deepEqual([W.get('users/u1/own/tt-fisher'), W.get('users/u2/own/tt-fisher')], [true, false]);
+  }
+});
+
+test('강태공: 마릿수가 같으면 지금 1등이 지킨다', async () => {
+  const W = kingWorld({ fish: { book: { u1: book(200), u2: book(200) }, king: { u: 'u2', c: 150, d: DAYNO - 1 } } });
+  assert.equal(await crown(W), 'same');
+  assert.deepEqual([W.get('fish/king').u, W.get('fish/king').c, W.get('fish/king').d], ['u2', 200, DAYNO]);
+});
+
+test('강태공: 승인되지 않았거나 차단된 사람은 건너뛴다. 관리자는 승인 표시가 없어도 된다', async () => {
+  const W = kingWorld({ approved: { u2: true, u3: true }, bans: { u2: { at: 1, reason: 'x' } } });
+  assert.equal(await crown(W), 'new');
+  assert.equal(W.get('fish/king').u, 'u3');
+  assert.equal(W.get('users/u1/own/tt-fisher'), null);
+  const A = kingWorld({ approved: { u2: true }, admins: { u1: true } });
+  await crown(A);
+  assert.equal(A.get('fish/king').u, 'u1');
+  const N = kingWorld({ approved: {} });
+  assert.equal(await crown(N), 'none');
+  assert.equal(N.get('fish/king'), null);
+  assert.equal(await crown(kingWorld({ fish: {} })), 'none', '아무도 낚지 않았다');
+});
+
+test('강태공: 전 1등이 탈퇴했으면 지워진 프로필을 되살리지 않는다', async () => {
+  const W = kingWorld({ fish: { book: { u2: book(200) }, king: { u: 'gone', c: 900, d: DAYNO - 1 } } });
+  assert.equal(await crown(W), 'new');
+  assert.equal(W.get('users/gone'), null);
+  assert.equal(W.get('players/gone'), null);
+  assert.equal(W.get('fish/king').u, 'u2');
+});
+
+test('강태공: 쓰기가 실패하면 아무것도 바뀌지 않고, 다음 5분에 다시 한다', async () => {
+  const W = kingWorld({ fish: { book: { u1: book(300), u2: book(400) }, king: { u: 'u1', c: 100, d: DAYNO - 1 } } });
+  W.root.users.u1.own['tt-fisher'] = true;
+  W.patchFails = 1;
+  await assert.rejects(crown(W));
+  assert.deepEqual([W.get('fish/king').u, W.get('users/u1/own/tt-fisher'), W.get('users/u2/own/tt-fisher')], ['u1', true, null]);
+  W.serverNow += 5 * 60000;
+  assert.equal(await crown(W), 'new');
+  assert.deepEqual([W.get('fish/king').u, W.get('users/u1/own/tt-fisher'), W.get('users/u2/own/tt-fisher')], ['u2', false, true]);
+});
+
+test('강태공: 예약 실행이 부르고, 기록에는 uid 도 마릿수도 남지 않는다', async () => {
+  fresh();
+  const W = kingWorld();
+  const { value, out } = await quiet(() => cron(ENV, W.deps));
+  assert.deepEqual(value, { signup: 'off', sweep: 'ok' });
+  assert.equal(W.get('fish/king').u, 'u1');
+  assert.equal(W.get('users/u1/own/tt-fisher'), true);
+  assert.equal(W.get(CRON_PATH).w, 'ok');
+  assert.deepEqual(out, []);
+  W.calls.db.length = 0;
+  W.serverNow = at('2026-12-26T12:00:00');
+  await quiet(() => cron(ENV, W.deps));
+  assert.ok(!paths(W).some((p) => p.startsWith('fish')), '낮에는 낚시 기록을 읽지 않는다');
+});
+
+// ───────────── 확성기 (worker/src/mega.ts) ─────────────
+const MG = await import('../src/shared/mega.ts');
+const megaWorld = (over = {}) => world({ approved: { u1: true, u2: true }, users: { u1: { nick: '하마와' }, u2: { nick: '둘째' } }, wallet: { u1: { c: 100000, e: 9000, sp: 100, b: 'rod2' }, u2: { c: 30000, e: 1 } }, ...over });
+const shout = async (W, body, sub = 'u1') => call(W, 'megaShout', { token: await mint({ sub, user_id: sub }, { now: W.serverNow }), body });
+
+test('확성기: 3만와를 빼고 접속한 모두가 보는 자리에 대사·목소리·닉네임을 적는다', async () => {
+  fresh();
+  const W = megaWorld();
+  await quiet(async () => {
+    const r = await shout(W, { l: 6, v: 3 });
+    assert.deepEqual([r.status, r.body.ok, r.body.at], [200, true, W.serverNow]);
+  });
+  assert.deepEqual(W.get(MG.MEGA_PATH), { at: W.serverNow, u: 'u1', n: '하마와', l: 6, v: 3, q: { u1: W.serverNow } });
+  assert.deepEqual(MG.megaOf(W.get(MG.MEGA_PATH)), { at: W.serverNow, u: 'u1', n: '하마와', l: 6, v: 3 }, '화면이 읽는 모양과 같다');
+  assert.deepEqual(W.root.wallet.u1, { c: 70000, e: 9000, sp: 30100, b: 'rod2' }, '누적 획득과 다른 칸은 그대로');
+});
+
+test('확성기: 한 사람이 10분에 한 번. 기다리는 동안에는 돈이 나가지 않고, 다른 사람은 바로 쓸 수 있다', async () => {
+  fresh();
+  const W = megaWorld();
+  await quiet(async () => {
+    await shout(W, { l: 0, v: 0 });
+    W.serverNow += MG.MEGA_GAP_MS - 1000;
+    const again = await shout(W, { l: 1, v: 0 });
+    assert.deepEqual([again.status, again.body], [429, { ok: false, code: 'wait' }]);
+    assert.equal(W.root.wallet.u1.c, 70000);
+    const other = await shout(W, { l: 2, v: 1 }, 'u2');
+    assert.equal(other.body.ok, true);
+    assert.deepEqual(Object.keys(W.get(MG.MEGA_PATH).q), ['u1', 'u2']);
+    W.serverNow += 1000;
+    assert.equal((await shout(W, { l: 3, v: 2 })).body.ok, true, '10분이 지나면 다시 된다');
+  });
+  assert.deepEqual([W.get(MG.MEGA_PATH).l, W.root.wallet.u1.c, W.root.wallet.u2.c], [3, 40000, 0]);
+  W.serverNow += MG.MEGA_GAP_MS;
+  W.root.wallet.u2.c = 30000;
+  await quiet(() => shout(W, { l: 4, v: 0 }, 'u2'));
+  assert.deepEqual(Object.keys(W.get(MG.MEGA_PATH).q), ['u2'], '지난 기록은 걷어 낸다');
+});
+
+test('확성기: 번호가 이상하거나 돈이 모자라면 거절하고 아무것도 바뀌지 않는다. 값은 가격표를 따른다', async () => {
+  fresh();
+  const W = megaWorld();
+  await quiet(async () => {
+    for (const body of [{}, { l: 0 }, { l: 20, v: 0 }, { l: -1, v: 0 }, { l: 0.5, v: 0 }, { l: '0', v: 0 }, { l: 0, v: 4 }, { l: 0, v: null }]) assert.deepEqual((await shout(W, body)).body, { ok: false, code: 'bad' }, JSON.stringify(body));
+    W.root.wallet.u1.c = 29999;
+    assert.deepEqual((await shout(W, { l: 0, v: 0 })).body, { ok: false, code: 'coins' });
+  });
+  assert.deepEqual([W.get(MG.MEGA_PATH), W.root.wallet.u1], [null, { c: 29999, e: 9000, sp: 100, b: 'rod2' }]);
+  fresh();
+  const P = megaWorld({ config: { prices: { megaphone: 500 } } });
+  await quiet(() => shout(P, { l: 0, v: 0 }));
+  assert.equal(P.root.wallet.u1.c, 99500);
+});
+
+test('확성기: 같은 사람이 한꺼번에 여러 번 눌러도 한 번만 나가고, 나머지는 돈을 돌려받는다', async () => {
+  fresh();
+  const W = megaWorld();
+  const token = await mint({}, { now: W.serverNow });
+  const { value: rs } = await quiet(() => Promise.all(Array.from({ length: 3 }, (_, i) => call(W, 'megaShout', { token, body: { l: i, v: 0 } }))));
+  assert.equal(rs.filter((r) => r.body.ok).length, 1);
+  assert.ok(rs.filter((r) => !r.body.ok).every((r) => r.body.code === 'wait'), JSON.stringify(rs.map((r) => r.body)));
+  assert.deepEqual([W.root.wallet.u1.c, W.root.wallet.u1.e], [70000, 9000], '한 번 값만 나갔고 누적 획득은 그대로다');
+});
+
+test('확성기: 방송 자리에 끝내 못 적으면 뺀 돈을 도로 넣는다', async () => {
+  fresh();
+  const W = megaWorld();
+  let n = 0;
+  W.beforeWrite = (p) => { if (p === MG.MEGA_PATH) W.root.srv = { pub: { mega: { n: ++n } } }; }; // 쓸 때마다 누가 먼저 고친다
+  const { value: r } = await quiet(() => shout(W, { l: 0, v: 0 }));
+  assert.equal(r.body.ok, false);
+  assert.ok(n >= 5, `${n}번 다시 해 봤다`);
+  assert.deepEqual([W.root.wallet.u1.c, W.root.wallet.u1.sp], [100000, 100]);
+});
+
+test('확성기: 두 사람이 한꺼번에 외치면 둘 다 나가고 둘 다 기록에 남는다', async () => {
+  fresh();
+  const W = megaWorld();
+  const { value: rs } = await quiet(() => Promise.all([shout(W, { l: 0, v: 0 }), shout(W, { l: 1, v: 1 }, 'u2')]));
+  assert.deepEqual(rs.map((r) => r.body.ok), [true, true]);
+  assert.deepEqual(Object.keys(W.get(MG.MEGA_PATH).q).sort(), ['u1', 'u2']);
+  assert.deepEqual([W.root.wallet.u1.c, W.root.wallet.u2.c], [70000, 0]);
+});

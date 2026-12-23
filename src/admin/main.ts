@@ -14,7 +14,7 @@ import { MAP_INFO } from '../game/portal';
 import { groundTile, objectSprite } from '../game/tiles';
 import { catLabel } from '../game/board';
 import { eraseFailText, ERASED_BY_ADMIN } from '../shared/erase';
-import { ALL_ITEMS, priceOf, itemById, petLevel, type Wallet } from '../shared/shop';
+import { ALL_ITEMS, PRIZE_IDS, priceOf, itemById, petLevel, type Wallet } from '../shared/shop';
 import { BET_MAX_DEFAULT } from '../shared/casino';
 import { christmasUserPaths } from '../shared/christmas';
 import { DUEL_FEE_DEFAULT } from '../shared/duel';
@@ -839,7 +839,8 @@ function tabConfig(main: HTMLElement): void {
   const conMin = el('input', { type: 'number', min: '5', max: '720' });
   const priceInputs = new Map<string, HTMLInputElement>();
   const priceBox = el('div', { class: 'price-grid' });
-  for (const it of ALL_ITEMS) { const inp = el('input', { type: 'number', min: '0' }); priceInputs.set(it.id, inp); priceBox.append(el('label', { text: `${it.icon} ${it.name}` }), inp); }
+  const priced = ALL_ITEMS.filter((it) => !PRIZE_IDS.has(it.id)); // 사고팔 수 없는 품목(강태공)은 가격표에 넣지 않는다: 값이 있으면 살 수 있게 된다
+  for (const it of priced) { const inp = el('input', { type: 'number', min: '0' }); priceInputs.set(it.id, inp); priceBox.append(el('label', { text: `${it.icon} ${it.name}` }), inp); }
   // ---- 🏇 경마공원 운영 시간·마권 한도 (config/raceHours·raceMax. 발행·판정·지급은 건드리지 않는다) ----
   type RaceDayRange = { s: number; e: number };
   type RaceHoursCfg = { on: boolean; d: Record<string, RaceDayRange> };
@@ -909,7 +910,7 @@ function tabConfig(main: HTMLElement): void {
     const maps = (await get(ref(db, 'maps'))).val() as Record<string, { name?: string }> | null;
     activeMap.innerHTML = '<option value="default">기본 맵 (내장)</option>' + Object.entries(maps || {}).map(([id, m]) => `<option value="${id}">${escapeHtml(m.name || id)} (${id})</option>`).join('');
     activeMap.value = cfg.activeMap;
-    for (const it of ALL_ITEMS) priceInputs.get(it.id)!.value = String(priceOf(it, cfg.prices));
+    for (const it of priced) priceInputs.get(it.id)!.value = String(priceOf(it, cfg.prices));
     const cc = cfg.contest || DEFAULT_CONTEST; conOn.value = cc.on ? '1' : '0'; conDay.value = String(cc.weekday); conHour.value = String(cc.hour); conMin.value = String(cc.minutes);
     // 경마공원: 값이 없으면 휴장 + 전부 닫힘으로 보인다
     const rh = (cfg as unknown as { raceHours?: RaceHoursCfg }).raceHours;
@@ -962,7 +963,7 @@ function tabConfig(main: HTMLElement): void {
       casinoMax: Math.max(100, Math.floor((Number(casinoMax.value) || BET_MAX_DEFAULT) / 100) * 100),
       duelFee: Math.min(50, Math.max(0, Math.round(Number(duelFeeIn.value)) || 0)), // 0~50 의 정수만 (규칙이 이 값으로 정산 금액을 계산한다)
       minVersion: Math.max(0, Math.floor(Number(minVer.value) || 0)),
-      prices: Object.fromEntries(ALL_ITEMS.map((it) => [it.id, Math.max(0, Math.floor(Number(priceInputs.get(it.id)!.value) || it.price))])),
+      prices: Object.fromEntries(priced.map((it) => [it.id, Math.max(0, Math.floor(Number(priceInputs.get(it.id)!.value) || it.price))])),
       contest: { on: conOn.value === '1', weekday: Number(conDay.value) || 0, hour: Math.min(23, Math.max(0, Number(conHour.value) || 0)), minutes: Math.max(5, Number(conMin.value) || 60) },
       raceHours,
       raceMax,

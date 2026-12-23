@@ -79,17 +79,18 @@ test('화폐 이름: 금액이 앞, 단위가 뒤 ("+400와"). 금액 입력은 
   assert.ok(STOCKS.some((s) => s.name === '두더지코인'));
 });
 
-test('상점 하위 탭: 모자·칭호·펫·용품·장비만 나누고, 칭호는 셋 가운데 한 곳에 든다', async () => {
+test('상점 하위 탭: 모자·칭호·채팅·펫·용품·장비만 나누고, 칭호는 셋 가운데 한 곳에 든다', async () => {
   const S = await import('../src/shared/shop.ts');
   const ui = read('../src/game/shopui.ts'), css = read('../src/styles.css');
   // 하위 탭이 있는 탭과 없는 탭
   const block = ui.slice(ui.indexOf('export const SHOP_SUBS'), ui.indexOf('};', ui.indexOf('export const SHOP_SUBS')));
   const tabsWithSubs = [...block.matchAll(/^ {2}(\w+): \[/gm)].map((m) => m[1]);
-  assert.deepEqual(tabsWithSubs, ['hat', 'title', 'pet', 'fish', 'gear'], '이름표·이펙트·말풍선에는 하위 탭이 없다');
+  assert.deepEqual(tabsWithSubs, ['hat', 'title', 'bubble', 'pet', 'fish', 'gear'], '이름표·이펙트에는 하위 탭이 없다');
   const ids = (tab) => [...block.slice(block.indexOf(`  ${tab}: [`)).split('\n')[0].matchAll(/id: '(\w+)'/g)].map((m) => m[1]);
   // 모자 탭의 하위 탭 id 는 품목 종류와 같다 (그 값으로 카드의 종류를 정한다)
   assert.deepEqual(ids('hat'), [S.HATS[0].kind, S.PINS[0].kind, S.WINGS[0].kind, S.HANDS[0].kind]);
   assert.deepEqual(ids('title'), ['fun', 'ach', 'top']);
+  assert.deepEqual(ids('bubble'), [S.BUBBLES[0].kind, S.VOICES[0].kind, 'mega'], '채팅 탭: 앞의 둘은 품목 종류와 같다 (2026-12-23)');
   assert.deepEqual(ids('pet'), ['pet', 'look']);
   assert.deepEqual(ids('fish'), ['fish', 'bat', 'ticket']);
   assert.deepEqual(ids('gear'), ['fish', 'mine', 'fight']);
@@ -97,7 +98,7 @@ test('상점 하위 탭: 모자·칭호·펫·용품·장비만 나누고, 칭�
   const by = { fun: [], ach: [], top: [] };
   for (const t of S.TITLES) by[S.titleSub(t.id)].push(t.id);
   assert.equal(by.fun.length + by.ach.length + by.top.length, S.TITLES.length);
-  assert.deepEqual(by.ach.sort(), Object.keys(S.TITLE_NEEDS).sort());
+  assert.deepEqual(by.ach.sort(), [...Object.keys(S.TITLE_NEEDS), 'tt-fisher'].sort(), '조건이 있는 칭호와 강태공(누적 1등만)');
   assert.equal(by.top.length, S.TOP_TITLES.size, '고급 칭호의 id 가 전부 실제 칭호다');
   assert.ok(by.top.includes(S.CUSTOM_TITLE_ID), '작명 칭호는 고급 칭호');
   assert.ok(by.fun.includes('tt-xmas') && by.fun.includes('tt-newyear'), '한정 칭호는 재미 칭호 탭의 맨 앞(철에만)');

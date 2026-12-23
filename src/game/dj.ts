@@ -29,6 +29,7 @@ export type DjResult = 'ok' | 'bad' | 'spot' | 'full' | 'qfull' | 'prio' | 'bloc
 type RawEntry = Omit<DjEntry, 'k'>;
 
 // 영상 제목을 읽는다. 재생이 막힌 영상(401·403)과 없는 영상(400·404)은 그렇게 알려 준다. 못 읽으면 null (예약은 제목 없이 받는다)
+export { lookup as videoInfo }; // 마와폰의 따로 보기도 같은 것을 쓴다 (phone.ts)
 async function lookup(id: string): Promise<{ title: string } | 'blocked' | 'missing' | null> {
   const ac = typeof AbortController !== 'undefined' ? new AbortController() : null;
   const timer = setTimeout(() => ac?.abort(), 5000);

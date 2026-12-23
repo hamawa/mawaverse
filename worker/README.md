@@ -40,13 +40,15 @@ MawaVerse 는 서버 코드 없이 브라우저와 Firebase 만으로 돕니다.
 | `src/derby.ts` | 경마공원: 마권 사기 `derbyBuy`, 결과 뽑기 `derbyDraw`, 환급 `derbySettle`. 계산은 `src/shared/derby/*` |
 | `src/derbydata.ts` | **만든 파일**(`node tools/gen-derby.mjs`). 경마의 착순표·시나리오를 미리 계산해 둔 것: 그 자리에서 계산하면 요청 하나의 계산 시간 한도를 넘는다. 경마 계산을 고치면 다시 만든다(시험이 코드와 같은지 본다) |
 | `src/chat.ts` | 채팅 지우기: `chatDelete`. 설계는 `src/shared/erase.ts` |
+| `src/king.ts` | 강태공: 밤 12시(한국 시각)가 지나면 하루에 한 번 모두의 도감을 세서 낚시 누적 1등의 보관함에 칭호를 넣고 전 사람의 것을 내린다. 1등은 `fish/king` 에 적는다. 설계는 `src/shared/fishtitle.ts` |
+| `src/mega.ts` | 확성기: `megaShout`. 값을 빼고 방송 자리 `srv/pub/mega` 를 고친다. 설계와 대사 목록은 `src/shared/mega.ts` |
 | `src/coins.ts` | 코인을 빼고(조건부 쓰기) 주는(더하기) 공용 조각 |
 | `src/cache.ts` | 자주 안 바뀌는 설정값을 60초 기억하기 |
 | `src/gate.ts` | 승인·이용 시간 검사(승인된 사람과 이용 시간 설정은 60초 기억한다). 판정 함수와 쉬는 시간·공휴일 목록은 화면과 같은 파일(`src/shared/hours.ts`, `hours.json`, `holidays.json`)을 쓴다 |
 | `src/idtoken.ts` | Firebase 로그인 증명서 확인 |
 | `src/google.ts` | 서비스 계정 열쇠로 구글 액세스 토큰 받기 |
 | `src/rtdb.ts` | Realtime Database 읽기·쓰기(REST). 조건부 쓰기 `cas()` |
-| `src/cron.ts` | 5분마다 도는 일: 가입 신청 알림, 화면이 끝내지 못한 내기·포커 판의 뒤처리, 돌았다는 표시 |
+| `src/cron.ts` | 5분마다 도는 일: 가입 신청 알림, 화면이 끝내지 못한 내기·포커 판의 뒤처리, 밤 12시의 강태공 정하기, 돌았다는 표시 |
 | `src/signup.ts` | 가입 신청 알림의 판단 (`tools/signup-notify.mjs` 도 같은 파일을 쓴다) |
 | `src/env.ts`, `src/wire.ts` | 설정 읽기, 바깥과 닿는 부분 |
 | `wrangler.jsonc` | Cloudflare 설정 (이름, 예약 실행, 도는 곳) |
@@ -65,6 +67,7 @@ MawaVerse 는 서버 코드 없이 브라우저와 Firebase 만으로 돕니다.
 | `pokerOpen` · `pokerJoin` · `pokerAct` | 포커 판 열기 · 참가(카드 두 장을 여기서 나눈다) · 판에서 하는 일 `{ h: 판, k: 'cancel'·'fold'·'call'·'raise'·'time', by: 레이즈 폭 }`. 판이 끝나는 순간 두 사람의 몫을 준다 |
 | `derbyBuy` · `derbyDraw` · `derbySettle` | 마권 사기 `{ n: 경주, lines: [{ t, s1, s2, a }] }` · 마감이 지난 경주의 결과 뽑기 · 결승이 지난 경주의 내 마권 환급 |
 | `chatDelete` | 채팅 지우기 `{ k: 글의 열쇠 }`. 내가 보낸 글과 귓속말, 관리자는 모두에게 보이는 남의 글도. 글을 없애고 "지웠다는 표시"를 같은 목록에 남긴다 |
+| `megaShout` | 확성기로 외치기 `{ l: 대사 번호, v: 목소리 번호 }`(0부터). 한 사람 10분에 한 번. 돌려주는 값 `{ at: 방송한 서버 시각 }` |
 
 서버 도우미만 쓰는 색인(규칙에 없는 경로): `ops/duel/open`·`done`, `ops/poker/open`·`done`. 예약 실행이 이것을 보고 둘 다 나가 버린 내기·포커 판을 끝내고, 끝난 지 하루 지난 것을 지운다.
 

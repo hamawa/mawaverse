@@ -1,6 +1,8 @@
 import { ref, get, query, orderByChild, equalTo, onValue, runTransaction, update, serverTimestamp, increment } from 'firebase/database';
 import { db } from '../firebase/app';
 import { serverNow } from '../firebase/db';
+import { FISH_TITLE_ID, shownStage } from '../shared/fishtitle';
+import { toneIndex } from '../shared/voice';
 import { type BatKind, type BatMode, type BatBtn, batModeOf, nextBatMode, batBtnOf, breakKey, breakText, cleanPetName, GOLD_COST, AWAKEN_MAX, awakenItem, awakenLevelOf, AUTO_MAX_MS, GIFT_MSG_MAX, ROD_MAX_STARS, KING_ROD_ID, ICE_ROD_ID, ICE_ROD_STARS, KING_CRAFT_GOLD, KING_ENHANCE_GOLD, KING_NEED_STARS, KING_BASE_STARS, KING_MAX_STARS, autoItemMs, autoKindOf, enhanceChance, foodCost, CUSTOM_TITLE_ID, cleanTitleName, EQUIP_KEY, SKI_GLOVES_EQ, isOwnItem, itemById, canSell, shouldDeliver, type ShopItem, type Wallet, type Equip, type CosmeticKind, type ToggleKey, type GiftMark, type RodFamily } from '../shared/shop';
 import { PICK_MAX, PICK_ITEM, pickCost, pickLevelOf, goldMax } from '../shared/mine';
 import { dayKey, kstDayStart } from '../shared/util';
@@ -629,11 +631,22 @@ export class WalletMgr {
     p.eq = eq;
     // 펫을 바꾸면 그 펫의 이름을 presence 에 싣는다. 펫을 집에 두면 펫 모자·안경·이름도 presence 에서 내린다 (프로필의 착용 값은 그대로)
     const extra: Record<string, unknown> = kind === 'pet' ? { [`players/${this.w.uid}/pn`]: (itemId && cleanPetName(eq.pns?.[itemId])) || null, [`players/${this.w.uid}/ph`]: itemId && eq.ph && this.owns(eq.ph) ? eq.ph : null, [`players/${this.w.uid}/pg`]: itemId && eq.pg && this.owns(eq.pg) ? eq.pg : null }
-      : kind === 'title' ? { [`players/${this.w.uid}/ttn`]: (itemId === CUSTOM_TITLE_ID && cleanTitleName(eq.ttn)) || null } // 작명 칭호를 달면 그 글자도 싣고, 다른 칭호로 바꾸거나 벗으면 내린다
+      : kind === 'title' ? { [`players/${this.w.uid}/ttn`]: (itemId === CUSTOM_TITLE_ID && cleanTitleName(eq.ttn)) || null, [`players/${this.w.uid}/tl`]: itemId === FISH_TITLE_ID ? shownStage(p.ftt) : null } // 작명 칭호를 달면 그 글자를, 낚시 칭호를 달면 그 단계를 같이 싣고, 다른 칭호로 바꾸거나 벗으면 내린다
+      : kind === 'voice' ? { [`players/${this.w.uid}/vt`]: (itemId && toneIndex(itemId, p.vt?.[itemId])) || null } // 목소리 팩: 그 팩에서 고른 목소리 (2026-12-23)
       : {};
     const pres = (kind === 'pethat' || kind === 'petglass') && !(eq.pt && this.owns(eq.pt)) ? null : itemId; // 펫이 없으면 presence 에는 싣지 않는다
     await update(ref(db), { [`users/${this.w.uid}/eq/${key}`]: itemId, [`players/${this.w.uid}/${key}`]: pres, ...extra }).catch(() => {});
     this.listeners.forEach((f) => f());
+  }
+  // 목소리 팩 안에서 고른 목소리 (2026-12-23. shared/voice.ts): 팩마다 하나. 프로필에 적고, 지금 쓰는 팩이면 접속 표시에도
+  voiceTone(pack: string): number { return toneIndex(pack, this.w.profile.vt?.[pack]); }
+  async setVoiceTone(pack: string, tone: number): Promise<boolean> {
+    const p = this.w.profile, n = toneIndex(pack, tone);
+    if (!this.owns(pack)) return false;
+    try { await update(ref(db), { [`users/${this.w.uid}/vt/${pack}`]: n, ...(this.equipped('voice') === pack ? { [`players/${this.w.uid}/vt`]: n || null } : {}) }); } catch (e) { console.warn('목소리 바꾸기 실패', e); return false; }
+    p.vt = { ...(p.vt || {}), [pack]: n };
+    this.listeners.forEach((f) => f());
+    return true;
   }
   // 펫 이름 (2026-11-20): 펫마다 하나. 프로필에 적고, 지금 데리고 있는 펫이면 presence 에도
   petName(petId: string): string { return cleanPetName(this.w.profile.eq?.pns?.[petId]); }
