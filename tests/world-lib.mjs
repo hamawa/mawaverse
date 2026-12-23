@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 // ---- 메모리 데이터베이스 ----
-export const DB = { data: {}, writes: [], subs: new Set(), seq: 0 };
+export const DB = { data: {}, writes: [], reads: [], deny: new Set(), subs: new Set(), seq: 0 }; // reads: 한 번 읽기(get)로 받은 경로 · deny: 읽기를 거부할 경로
 const parts = (p) => String(p || '').split('/').filter(Boolean);
 const at = (root, p) => parts(p).reduce((v, k) => (v && typeof v === 'object' ? v[k] : undefined), root) ?? null;
 const clean = (v) => { // null 인 칸과 빈 묶음은 없는 것이다
@@ -58,7 +58,7 @@ globalThis.__rtdb = {
   ref: (_db, path = '') => mk(path), query: (r) => r, push: (r) => mk(`${r.path}/k${String(++DB.seq).padStart(6, '0')}`),
   set: (r, v) => write({ [r.path]: v }), remove: (r) => write({ [r.path]: null }),
   update: (r, v) => write(Object.fromEntries(Object.entries(v).map(([k, x]) => [r.path ? `${r.path}/${k}` : k, x]))),
-  get: async (r) => snap(r.path, at(DB.data, r.path)),
+  get: async (r) => { DB.reads.push(r.path); if (DB.deny.has(r.path)) throw new Error('PERMISSION_DENIED'); return snap(r.path, at(DB.data, r.path)); },
   runTransaction: async (r, fn) => { const next = fn(structuredClone(at(DB.data, r.path))); if (next === undefined) return { committed: false }; await write({ [r.path]: next }); return { committed: true }; },
   onValue: (r, cb) => listen('value', r, cb), onChildAdded: (r, cb) => listen('added', r, cb), onChildChanged: (r, cb) => listen('changed', r, cb), onChildRemoved: (r, cb) => listen('removed', r, cb),
   onDisconnect: () => ({ remove: async () => {}, set: async () => {}, update: async () => {}, cancel: async () => {} }),
@@ -107,7 +107,7 @@ export function field(seats = [], w = 14, h = 9) {
   for (const [x, y, o, d] of seats) { m.objects[y * w + x] = o; if (d) (m.dirs ||= {})[y * w + x] = d; }
   return m;
 }
-export function reset() { DB.data = {}; DB.writes.length = 0; DB.subs.clear(); store.clear(); }
+export function reset() { DB.data = {}; DB.writes.length = 0; DB.reads.length = 0; DB.deny.clear(); DB.subs.clear(); store.clear(); }
 // 한 사람이 (x, y) 에 dir 을 보고 들어온다. 화면 갱신은 없다: 걸음은 "뒤쪽 탭"의 길로 바로 끝난다 (world.finishMove)
 export async function enter(uid, map, x, y, dir = 0, { own = {}, eq = {}, wallet = {}, sit = false } = {}) {
   const w = new World(null, uid, { nick: uid, avatar: 'm01', id: uid, own, eq }, false);

@@ -201,6 +201,17 @@ function renderDashboard(): void {
 function statCard(label: string, value: string): HTMLElement {
   return el('div', { class: 'stat' }, [el('div', { class: 'v', text: value }), el('div', { class: 'l', text: label })]);
 }
+// 눌러야 세는 칸 (2026-12-23): 수를 알려면 그 기록을 통째로 내려받아야 하는 것
+function countCard(label: string, path: string): HTMLElement {
+  const card = statCard(label, ''), v = card.firstElementChild!;
+  const b = el('button', { class: 'btn small', text: '눌러서 세기', title: '쌓인 기록을 전부 내려받아서 세요. 기록이 많을수록 무료 한도를 많이 써요.' });
+  b.onclick = async () => {
+    b.disabled = true; b.textContent = '세는 중...';
+    try { v.textContent = String(await countChildren(path)); } catch { b.disabled = false; b.textContent = '다시 세기'; }
+  };
+  v.append(b);
+  return card;
+}
 
 function tabDash(main: HTMLElement): void {
   main.append(el('h3', { text: '현황' }));
@@ -305,14 +316,16 @@ function tabDash(main: HTMLElement): void {
     const name = mapName(id);
     return `[${name}]${label && label !== name ? ' ' + label : ''} (${p.x}, ${p.y})`; // 구역 이름이 맵 이름과 같으면 한 번만
   };
-  // 로그·게시글 개수는 노드 전체를 내려받아야 셀 수 있다(한 번에 약 360KB). 탭을 열 때 한 번만 센다.
-  // 예전엔 renderStats 안에서 셌는데, 접속자 누가 움직일 때마다 불려서 현황 탭을 켜 두면 분당 수십 MB 가 나갔다(2026-11-09 점심 10분에 776MB).
-  let countCards: HTMLElement[] = [];
+  // 개수는 노드 전체를 내려받아야 셀 수 있다. 끝없이 쌓이는 로그 둘은 누른 때만 센다(countCard): 탭을 열 때마다 스스로 세던 때에는
+  // 처음에 360KB 이던 것이 기록 7만 4천 줄에서 한 번에 10MB 가 됐다(2026-12-23 에 바꿈). 게시글·공개 채팅은 작아서 탭을 열 때 한 번 센다.
+  // renderStats 는 접속자 누가 움직일 때마다 불린다: 거기서 세지 말고(2026-11-09 점심 10분에 776MB), 세는 칸을 거기서 다시 만들지도 말 것(누르는 사이에 단추가 바뀌면 누른 것이 사라진다).
+  const live = el('div', { style: 'display:contents' }), posts = statCard('게시글 수', '…'), pub = statCard('공개 채팅 보관', '…');
+  cards.append(live, countCard('입퇴장 로그 수', 'logs/conn'), countCard('채팅 로그 수', 'logs/chat'), posts, pub);
   const renderStats = () => {
     const peak = stats.peak || Object.keys(players).length;
     const est = (stats.moves || 0) * 70 * Math.max(0, peak - 1) + (stats.msgs || 0) * 160 * peak + (stats.joins || 0) * 600 * peak + (stats.emotes || 0) * 60 * peak;
-    cards.innerHTML = '';
-    cards.append(
+    live.innerHTML = '';
+    live.append(
       statCard('현재 접속자', String(Object.keys(players).length)),
       statCard('오늘 최대 동시접속', String(stats.peak || 0)),
       statCard('오늘 입장 횟수', String(stats.joins || 0)),
@@ -326,13 +339,9 @@ function tabDash(main: HTMLElement): void {
       statCard('오늘 룰렛', String(stats.roulette || 0)),
       statCard('오늘 다운로드 추정', fmtBytes(est)),
       statCard('월 무료 한도', '10 GB'),
-      ...countCards,
     );
   };
-  Promise.all([countChildren('logs/conn'), countChildren('logs/chat'), countChildren('board/posts'), countChildren('chat/public')]).then(([conn, chat, posts, pub]) => {
-    countCards = [statCard('입퇴장 로그 수', String(conn)), statCard('채팅 로그 수', String(chat)), statCard('게시글 수', String(posts)), statCard('공개 채팅 보관', String(pub))];
-    renderStats();
-  }).catch(() => {});
+  for (const [card, path] of [[posts, 'board/posts'], [pub, 'chat/public']] as const) countChildren(path).then((n) => { card.firstElementChild!.textContent = String(n); }).catch(() => {});
   const renderPlayers = () => {
     playersBox.innerHTML = '';
     const t = el('table');
