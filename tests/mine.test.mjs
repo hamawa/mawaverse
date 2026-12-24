@@ -442,8 +442,10 @@ test('펫 목록이 규칙 생성기와 같고, 햄스터 캐릭터는 기존 �
   // 음식·술 캐릭터 둘째 묶음 25종 (2026-12-04): 그 뒤에 x73~x97 (자세한 시험은 tests/sprites-food.test.mjs)
   // 두더지 2종 (2026-12-10 건의 반영): 그 뒤에 x98·x99
   // 귤·오렌지 (2026-12-16 건의 반영): 그 뒤에 x100·x101 (그림 시험은 tests/sprites-food.test.mjs)
-  assert.equal(PRESETS.length, 201);
-  assert.deepEqual(PRESETS.slice(199).map((p) => [p.id, p.params.species, p.name]), [['x100', 'tangerine', '귤'], ['x101', 'orange', '오렌지']]);
+  // 가오리·두루미·고래 (2026-12-24 저장소 주인 요청): 그 뒤에 x102~x104 (그림 시험은 tests/sprites-food.test.mjs)
+  assert.equal(PRESETS.length, 204);
+  assert.deepEqual(PRESETS.slice(201).map((p) => [p.id, p.params.species, p.name]), [['x102', 'stingray', '가오리'], ['x103', 'crane', '두루미'], ['x104', 'whale', '고래']]);
+  assert.deepEqual(PRESETS.slice(199, 201).map((p) => [p.id, p.params.species, p.name]), [['x100', 'tangerine', '귤'], ['x101', 'orange', '오렌지']]);
   assert.deepEqual(PRESETS.slice(197, 199).map((p) => [p.id, p.params.species, p.name]), [['x98', 'mole', '두더지 갈색'], ['x99', 'mole', '두더지 회색']]);
   {
     // 두더지: 모든 방향·걸음을 그리고, 눈은 앞·옆에만, 기본 그림(모르는 종)과 다르다

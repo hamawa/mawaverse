@@ -1807,9 +1807,11 @@ export class World implements WorldCtx {
     this.toast(on ? `🦶 날라차기를 장착했습니다. ${kickCostText(KICK_SPEND_POINTS)}` : '👊 날라차기를 해제했습니다. 밀치기로 돌아왔습니다.');
   }
   private kicking = false;
-  // 마피아 게임에 낀 사람(유령 포함)은 날라차기를 쓰지도 맞지도 않는다 (2026-12-01 저장소 주인 결정): 구경꾼이 참가자를 날려 판을 흔들거나,
-  // 참가자가 세 칸 달리기로 "모두 같은 걸음"(v65)을 비켜 가지 못하게. 대기실(모집 중)에서는 걸리지 않는다
-  kickBarred(uid: string = this.uid): boolean { const g = this.mafia.game; return !!g && g.st !== 'lobby' && this.mafia.isParticipant(uid); }
+  // 마피아 게임에 낀 사람인가 (기본: 나. 유령 포함. 대기실에 모인 사람은 아니다)
+  inMafia(uid: string = this.uid): boolean { const g = this.mafia.game; return !!g && g.st !== 'lobby' && this.mafia.isParticipant(uid); }
+  // 마피아 게임 중에도 참가자는 날라차기를 쓰고 맞는다 (2026-12-24 저장소 주인 결정: 길이 막혔을 때 밀고 나갈 수 있게. 밀치기·장풍·끌기는 원래 됐다. 2026-12-01 에는 쓰지도 맞지도 않게 했었다).
+  // 막는 것은 하나만 남겼다: 구경꾼이 참가자를 차는 것 (일곱 칸을 날려 판을 흔들지 못하게). 참가자가 길을 막은 구경꾼을 차는 것은 된다
+  kickBarred(by: string, to: string): boolean { return this.inMafia(to) && !this.inMafia(by); }
   // 남의 자리는 서버에 적힌 도착 칸(toX·toY: occupied 와 같은 기준)으로 본다. 화면에서 걷는 중인 모습(x·y)이 아니다
   private playerAtDest(x: number, y: number): RemotePlayer | null {
     for (const rp of this.players.values()) if (rp.toX === x && rp.toY === y && this.onMyMap(rp.st) && !this.mafia.passThrough(rp.uid)) return rp;
@@ -1851,7 +1853,6 @@ export class World implements WorldCtx {
     if (block === 'room') { this.toast('🎰 카지노 안에서는 밀치기·끌기를 쓸 수 없습니다.', true); return; }
     if (block === 'home') { this.toast('🧱 벽돌집 안에서는 밀치기·끌기를 쓸 수 없습니다.', true); return; }
     if (block) return;
-    if (this.kickBarred()) { this.toast('🕵 마피아 게임 중에는 날라차기를 쓸 수 없습니다.', true); return; }
     if (this.duelSafe()) { this.toast('🎣 낚시 내기 중에는 날라차기를 쓸 수 없습니다.', true); return; }
     const cd = PUSH_COOLDOWN_BY_TIER[pushTierOf(this.profile.own)] ?? PUSH_COOLDOWN_MS;
     if (now - me.lastPushAt < cd) { this.toast(`밀치기는 ${Math.ceil((cd - (now - me.lastPushAt)) / 1000)}초 후에 가능합니다.`, true); return; }
@@ -1864,7 +1865,7 @@ export class World implements WorldCtx {
     //  (2026-12-03. 어둠의 빠따가 먼저: 밀치기·장풍과 같다), 없으면 찰 수 없다. 그때는 값도 쿨타임도 쓰지 않는다. 이미 방어가 깨져 있는 동안(60초)에는 빠따 없이 통한다.
     //  든든함이 있으면 빠따에도 안 깨져 막힌다 (빠따와 포인트는 나간다). 받는 쪽(net.ts kickLands)이 닿는 순간에 같은 판정을 한다. 충격파에는 빠따를 쓰지 않는다 (방어 중인 사람은 안 밀린다)
     const front = plan.target ? this.playerAtDest(plan.target[0], plan.target[1]) : null;
-    if (front && this.kickBarred(front.uid)) { this.toast('🕵 마피아 게임 중인 사람은 찰 수 없습니다.', true); return; }
+    if (front && this.kickBarred(this.uid, front.uid)) { this.toast('🕵 마피아 게임 중인 사람은 찰 수 없습니다.', true); return; }
     const guarded = !!front && !front.st.r && guardedOf(front.st, 'push', serverNow());
     const bat: BatKind = guarded ? this.wallet.nextBat() : 0; // 어둠의 빠따가 있으면 그것부터 (2)
     if (front && guarded && !bat) { front.blockAt = now; this.toast(`🛡 ${front.st.n} 은(는) 방어 중이라 날라차기가 통하지 않습니다. (상점의 빠따로 깰 수 있어요)`, true); return; }
@@ -1877,7 +1878,7 @@ export class World implements WorldCtx {
       const hit = rp && !rp.st.r ? { uid: rp.uid, dx, dy } : null;
       if (!rp || !hit) return; // 찰 사람이 없는 발동은 보내지 않는다 (위에서 이미 갈랐다: kickMiss)
       me.lastPushAt = now;
-      const wave = kickWaveTargets([rp.toX, rp.toY], [...this.players.values()].filter((o) => o !== rp && this.onMyMap(o.st) && !this.untouchable(o.st) && !this.mafia.passThrough(o.uid) && !this.kickBarred(o.uid) && !guardedOf(o.st, 'push', serverNow())).map((o) => ({ uid: o.uid, x: o.toX, y: o.toY })));
+      const wave = kickWaveTargets([rp.toX, rp.toY], [...this.players.values()].filter((o) => o !== rp && this.onMyMap(o.st) && !this.untouchable(o.st) && !this.mafia.passThrough(o.uid) && !this.kickBarred(this.uid, o.uid) && !guardedOf(o.st, 'push', serverNow())).map((o) => ({ uid: o.uid, x: o.toX, y: o.toY })));
       const paid = await this.net.kick(hit, wave, bat);
       if (!paid) { this.toast('날라차기가 나가지 않았습니다.', true); return; }
       if (bat) this.batReport(Promise.resolve(true), [{ rp, kind: bat }], HOOK_SLIDE_MS * plan.travel); // 빠따 결과는 달려가 닿은 뒤의 상대 모습으로 알린다

@@ -328,7 +328,7 @@ test('확성기: 채팅창 한 줄 · 띠 · 목소리로 나가고, 이어서 �
     await shout({ at: t - 30000, u: 'd', n: 'd', l: 3, v: 1 });
     assert.deepEqual([w.lines.length, strip.length], [4, n]);
     // 마피아 게임에 낀 사람은 못 쓴다 (서버에 보내기 전에 막는다)
-    w.kickBarred = () => true; assert.equal(await w.mega.shout(0, 0), 'mafia');
+    w.inMafia = () => true; assert.equal(await w.mega.shout(0, 0), 'mafia');
     w.mega.stop();
     await shout({ at: t + 20, u: 'e', n: 'e', l: 3, v: 1 });
     assert.equal(w.lines.length, 4, '나간 뒤에는 받지 않는다');

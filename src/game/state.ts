@@ -134,7 +134,7 @@ export interface WorldCtx {
   duelSafe(): boolean;                   // 낚시 내기 중이다: 밀치기·끌기·말랑이·빠따·날라차기·눈덩이를 맞지도 쓰지도 않는다 (2026-12-07, shared/duel.ts)
   untouchable(st: PlayerState): boolean; // 그 사람은 건드릴 수 없다: 카지노 안에 있거나 낚시 내기 중이다
   homeSafe(): boolean;                   // 벽돌집 안에 있다: 밀치기·끌기·말랑이가 안 통한다 (2026-11-17, shared/home.ts)
-  kickBarred(uid?: string): boolean;     // 마피아 게임에 낀 사람(기본: 나): 날라차기를 쓰지도 맞지도 않는다 (2026-12-01)
+  kickBarred(by: string, to: string): boolean; // 구경꾼(by)은 마피아 게임에 낀 사람(to)을 날라차기로 날릴 수 없다. 참가자끼리는 된다 (2026-12-24)
   homeMarks(): { sd?: number; hz?: boolean }; // presence 에 실을 든든함(sd)·겨울잠(hz) 표시
   cardNow(): string;                     // presence 에 실을 프로필 카드 한 줄 (전부 기본이면 빈 글자. shared/card.ts)
   breakGuard(byNick: string, dark?: boolean): void; // 빠따에 맞았다: GUARD_BREAK_MS 동안 방어 없음. dark: 어둠의 빠따 (누가 쳤는지 알리지 않는다)

@@ -132,12 +132,14 @@ export class MafiaMgr {
   // 지금 E(밀치기 키·폰의 밀치기 버튼)로 처치할 수 있는 사람 (2026-12-10 건의 반영). 살아 있는 마피아이고 옆(대각선 포함)에 산 참가자가 있을 때.
   // 전에는 처치도 F 였다: 시체가 옆에 있으면 신고가 먼저라, 시체 옆에서 처치하려고 누른 F 가 회의를 열었다. 지금 F 에는 처치가 없다 (action).
   // 처치 대기 시간 중에도 돌려준다: 그동안의 E 는 "N초 뒤에" 안내만 하고 밀치기로 넘어가지 않는다 (kill 이 알린다)
+  // 동료 마피아는 돌려주지 않는다 (2026-12-24 저장소 주인 제보: "마피아끼리 팀킬이 된다"). 동료 앞에서 누른 E 는 보통 밀치기·날라차기다.
+  // 동료를 다 읽기 전(게임이 막 시작한 순간. matesDone 이 비어 있다)에는 누가 동료인지 모르므로 아무도 처치하지 못한다
   killTarget(): { uid: string; nick: string } | null {
     const g = this.game, w = this.w, me = w.me;
-    if (!g || g.st !== 'play' || this.role !== 'm' || !this.isAlive(w.uid) || g.meet || w.mapId !== MAIN_MAP_ID) return null;
+    if (!g || g.st !== 'play' || this.role !== 'm' || !this.matesDone || !this.isAlive(w.uid) || g.meet || w.mapId !== MAIN_MAP_ID) return null;
     for (const rp of w.players.values()) {
       const x = Math.round(rp.x), y = Math.round(rp.y);
-      if (!this.isAlive(rp.uid) || !w.onMyMap(rp.st) || x === me.x && y === me.y) continue;
+      if (!this.isAlive(rp.uid) || this.isMate(rp.uid) || !w.onMyMap(rp.st) || x === me.x && y === me.y) continue;
       if (Math.max(Math.abs(x - me.x), Math.abs(y - me.y)) <= 1) return { uid: rp.uid, nick: rp.st.n };
     }
     return null;
@@ -222,7 +224,7 @@ export class MafiaMgr {
   // ---- 행동 ----
   async kill(targetUid: string): Promise<boolean> {
     const g = this.game, w = this.w;
-    if (!g || g.st !== 'play' || this.role !== 'm' || !this.isAlive(w.uid) || !this.isAlive(targetUid) || g.meet) return false;
+    if (!g || g.st !== 'play' || this.role !== 'm' || !this.isAlive(w.uid) || !this.isAlive(targetUid) || this.isMate(targetUid) || g.meet) return false;
     if (this.killCooldownLeft() > 0) { w.toast(`처치는 ${Math.ceil(this.killCooldownLeft() / 1000)}초 뒤에`, true); return false; }
     const rp = w.players.get(targetUid); if (!rp) return false;
     const p = g.players[targetUid];

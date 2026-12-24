@@ -405,8 +405,41 @@ test('직업 공개: 추방으로 판이 끝나도 회의 결과를 6초 다 보
   assert.deepEqual(end.m, { a: true });
 });
 
+test('마피아끼리는 처치할 수 없다: 동료는 대상에서 빠지고, 동료를 다 읽기 전에는 아무도 처치하지 못한다 (2026-12-24 제보)', async () => {
+  const { mgr, w } = two({ role: 'm' }); // 마피아는 나와 a·b
+  Object.assign(w.me, { x: 30, y: 30 });
+  Object.assign(w.players.get('a'), { x: 31, y: 30 });
+  Object.assign(w.players.get('c'), { x: 30, y: 31 });
+  assert.equal(mgr.killTarget(), null, '게임이 막 시작해 누가 동료인지 아직 모른다: 시민이 옆에 있어도 처치하지 않는다');
+  mgr.onGame();
+  assert.equal(mgr.killTarget(), null, '읽는 중');
+  await flush(); await flush();
+  assert.deepEqual([mgr.isMate('a'), mgr.isMate('b'), mgr.isMate('c')], [true, true, false]);
+  assert.equal(mgr.killTarget()?.uid, 'c', '동료와 시민이 같이 옆에 있으면 시민이다 (동료가 목록에서 먼저여도)');
+  Object.assign(w.players.get('c'), { x: 50, y: 30 });
+  assert.equal(mgr.killTarget(), null, '동료만 옆에 있으면 처치할 사람이 없다: E 는 보통 밀치기로 간다');
+  FB.updates.length = 0;
+  assert.equal(await mgr.kill('a'), false);
+  assert.equal(FB.updates.length, 0, '바로 불러도 쓰지 않는다');
+  assert.equal(mgr.killCooldownLeft(), 0, '대기 시간도 돌지 않는다');
+  // 누가 나가서 동료를 다시 읽는 동안에도 처치는 된다 (한 번 다 읽은 뒤라 동료를 안다)
+  delete mgr.game.players.f; w.players.delete('f'); mgr.onGame();
+  Object.assign(w.players.get('c'), { x: 30, y: 31 });
+  assert.equal(mgr.killTarget()?.uid, 'c');
+  await flush(); await flush();
+  // 다음 판: 대기실을 거치면 지난 판의 동료를 잊는다. 이번에는 b 가 시민이다
+  mgr.game.st = 'lobby'; mgr.onGame();
+  assert.equal(mgr.isMate('a'), false);
+  FB.roles.a = 'c'; FB.roles.b = 'm'; mgr.game.st = 'play'; mgr.onGame();
+  assert.equal(mgr.killTarget(), null, '새 판의 동료를 읽기 전');
+  await flush(); await flush();
+  Object.assign(w.players.get('c'), { x: 50, y: 30 });
+  assert.equal(mgr.killTarget()?.uid, 'a', '이번 판에는 시민이다');
+});
+
 test('처치는 E, 신고는 F: 마피아의 F 에는 처치가 없고, 옆(대각선 포함)에 산 참가자가 있을 때만 E 가 처치다 (2026-12-10 건의)', async () => {
   const { mgr, w, toasts } = setup({ role: 'm' });
+  mgr.onGame(); await flush(); await flush(); // 동료(a)를 다 읽었다
   Object.assign(w.me, { x: 30, y: 30 });
   assert.equal(mgr.killTarget(), null, '옆에 아무도 없다 (다들 (50,30) 에 있다)');
   Object.assign(w.players.get('b'), { x: 31, y: 31 });

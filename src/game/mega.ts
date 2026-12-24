@@ -33,7 +33,7 @@ export class MegaMgr {
   leftMs(): number { return megaLeft(this.raw, this.w.uid, serverNow()); }
   /** 외친다. 돌려주는 값은 'ok' 또는 까닭 (서버 도우미의 code. 마피아 게임에 끼어 있으면 'mafia') */
   async shout(l: number, v: number): Promise<string> {
-    if (this.w.kickBarred()) return 'mafia'; // 게임 중에 정해 둔 대사로 신호를 주고받지 못하게
+    if (this.w.inMafia()) return 'mafia'; // 게임 중에 정해 둔 대사로 신호를 주고받지 못하게
     const r = await callServer('megaShout', { l, v });
     return r.ok ? 'ok' : r.code;
   }

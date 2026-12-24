@@ -587,12 +587,12 @@ export class Net {
   // 거북이 등껍질 되받아치기 (2026-11-10): r 표시가 있으면 받는 쪽이 다시 되받지 않는다
   // 날라차기가 닿는 순간: 보낸 사람이 같은 맵에서 달리기를 마치고 내 바로 옆(방향 dx,dy)에 서 있을 때만, 그때의 충돌로 다시 계산해 날아간다 (KICK_LAND_WAIT_MS 안에 못 오면 버린다).
   // 방어는 밀치기와 같다 (2026-12-01 저장소 주인 결정. PR 의 처음 안은 맞은 사람의 갑옷·펫 방어를 뚫었다): 철벽 갑옷·펫 방어가 막는다. 빠따(b)가 실려 왔으면 닿는 순간에 방어를 깨고 맞는다 (2026-12-03. 든든함이 있으면 그것 하나로 버틴다: 밀치기와 같다). 이미 깨져 있는 동안에도 통한다.
-  // 마피아 게임에 낀 사람은 맞지 않는다 (kickBarred). 맞으면 누가 찼는지 알린다 (어둠의 빠따가 실렸으면 이름 대신 "누군가"). 카지노·벽돌집 안은 위에서 이미 걸러진다. 값을 낸 쓰기는 규칙이 이미 확인했다
+  // 구경꾼이 찬 것이면 마피아 게임에 낀 사람은 맞지 않는다 (kickBarred. 참가자끼리는 맞는다: 2026-12-24). 맞으면 누가 찼는지 알린다 (어둠의 빠따가 실렸으면 이름 대신 "누군가"). 카지노·벽돌집 안은 위에서 이미 걸러진다. 값을 낸 쓰기는 규칙이 이미 확인했다
   private kickLands(p: PushEvent, since: number): void {
     const w = this.w;
     if (performance.now() - since > KICK_LAND_WAIT_MS) return;
     const pusher = w.players.get(p.f);
-    if (!pusher || !w.onMyMap(pusher.st) || w.me.roomId || w.homeSafe() || w.duelSafe() || w.kickBarred()) return;
+    if (!pusher || !w.onMyMap(pusher.st) || w.me.roomId || w.homeSafe() || w.duelSafe() || w.kickBarred(p.f, w.uid)) return;
     w.settleIfStalled();
     const rx = Math.round(w.me.x - pusher.toX), ry = Math.round(w.me.y - pusher.toY);
     if (rx !== p.dx || ry !== p.dy || !this.arrived(pusher) || w.me.locked || w.me.moving) { window.setTimeout(() => this.kickLands(p, since), 50); return; }
@@ -608,7 +608,7 @@ export class Net {
     const w = this.w;
     if (performance.now() - since > KICK_WAVE_WAIT_MS) return;
     const pusher = w.players.get(p.f), hit = p.p ? w.players.get(p.p) : undefined;
-    if (!pusher || !hit || !w.onMyMap(pusher.st) || !w.onMyMap(hit.st) || w.me.roomId || w.homeSafe() || w.duelSafe() || w.kickBarred()) return;
+    if (!pusher || !hit || !w.onMyMap(pusher.st) || !w.onMyMap(hit.st) || w.me.roomId || w.homeSafe() || w.duelSafe() || w.kickBarred(p.f, w.uid)) return;
     w.settleIfStalled();
     const impact: [number, number] = [pusher.toX + p.dx, pusher.toY + p.dy];
     const bound = kickEmoteMatches(pusher.st.e, p.t) && this.arrived(pusher) && hit.lastMoveAt >= since && hit.prevX === impact[0] && hit.prevY === impact[1] && kickLanded(impact, p.dx, p.dy, hit.toX, hit.toY);

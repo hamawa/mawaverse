@@ -160,6 +160,13 @@ MOLES.forEach(([label, [c1, c2, c3]], i) => PRESETS.push({ id: `x${98 + i}`, gro
 // 귤·오렌지 (2026-12-16 게시판 건의 "노랑과 주황 사이의 과일 캐릭터"). 위와 같은 이유로 맨 뒤에 새 id(x100~)로 붙인다
 const CITRUS: [string, string, [string, string, string]][] = [['tangerine', '귤', ['#ffa726', '#4f9a3a', '#3a6f2a']], ['orange', '오렌지', ['#ff8c1a', '#4d9a3a', '#6b4423']]];
 CITRUS.forEach(([species, name, [c1, c2, c3]], i) => PRESETS.push({ id: `x${100 + i}`, group: 'x', name, params: { kind: 'creature', species, c1, c2, c3, eye: '#2b2b2b' } }));
+// 가오리 · 두루미 · 고래 (2026-12-24 저장소 주인 요청. 같이 요청한 상어는 x69 에 이미 있어서 넣지 않았다). 위와 같은 이유로 맨 뒤에 새 id(x102~)로 붙인다
+const SEA: [string, string, [string, string, string]][] = [
+  ['stingray', '가오리', ['#8b83b8', '#f8f3f1', '#e6b3b3']],
+  ['crane', '두루미', ['#f6f7fa', '#33343c', '#d93a30']],
+  ['whale', '고래', ['#4a7fc8', '#eef5fb', '#bfe8fb']],
+];
+SEA.forEach(([species, name, [c1, c2, c3]], i) => PRESETS.push({ id: `x${102 + i}`, group: 'x', name, params: { kind: 'creature', species, c1, c2, c3, eye: '#2b2b2b' } }));
 
 const byId = new Map(PRESETS.map((p) => [p.id, p]));
 export function presetById(id: string): Preset { return byId.get(id) || PRESETS[0]; }

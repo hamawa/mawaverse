@@ -218,23 +218,26 @@ test('날아가는 길에 빈 의자가 있으면 거기 앉아서 멈춘다 (�
 });
 
 // ---- 저장소 주인이 정한 수정 (2026-12-01. PR #6 을 합치면서) ----
-test('날라차기: 방어에 막히고, 마피아 게임에 낀 사람은 쓰지도 맞지도 않으며, 맞으면 누가 찼는지 알린다', async () => {
+test('날라차기: 방어에 막히고, 마피아 게임에서는 구경꾼이 참가자를 차는 것만 막으며, 맞으면 누가 찼는지 알린다', async () => {
   const { readFileSync } = await import('node:fs');
   const read = (p) => readFileSync(new URL(p, import.meta.url), 'utf8').split('\r').join('');
   const net = read('../src/game/net.ts'), world = read('../src/game/world.ts');
-  // 받는 쪽: 마피아 참가자는 무시하고, 방어가 살아 있으면 막고, 날아갔으면 알린다. 충격파도 같다
-  for (const s of ['w.homeSafe() || w.duelSafe() || w.kickBarred()) return;', "if (this.kickGuarded(who, '날라차기')) return;", '의 날라차기에 맞았다.', "if (!d || this.kickGuarded(pusher.st.n, '날라차기 충격파')) return;"]) assert.ok(net.includes(s), s);
+  // 받는 쪽: 구경꾼이 찬 것이면 마피아 참가자는 무시하고, 방어가 살아 있으면 막고, 날아갔으면 알린다. 충격파도 같다
+  for (const s of ['w.homeSafe() || w.duelSafe() || w.kickBarred(p.f, w.uid)) return;', "if (this.kickGuarded(who, '날라차기')) return;", '의 날라차기에 맞았다.', "if (!d || this.kickGuarded(pusher.st.n, '날라차기 충격파')) return;"]) assert.ok(net.includes(s), s);
   assert.equal(net.includes('철벽 갑옷·펫 방어도 뚫는다'), false, 'PR 의 처음 안(방어 무시)이 남아 있지 않다');
-  // 보내는 쪽: 방어 중인 사람(빠따가 없을 때)·마피아 참가자에게는 값을 내기 전에 그만둔다 (포인트·쿨타임을 쓰지 않는다)
+  // 보내는 쪽: 방어 중인 사람(빠따가 없을 때)·(내가 구경꾼이면) 마피아 참가자에게는 값을 내기 전에 그만둔다 (포인트·쿨타임을 쓰지 않는다)
   const kick = world.slice(world.indexOf('private async kick(): Promise<void> {'), world.indexOf('  // ---- 이모트 고정 ('));
   const pay = kick.indexOf('await this.net.kick('), cool = kick.indexOf('me.lastPushAt = now;');
   assert.ok(pay > 0 && cool > 0);
-  for (const s of ['if (this.kickBarred()) {', 'if (front && this.kickBarred(front.uid)) {', "guardedOf(front.st, 'push', serverNow())", 'if (front && guarded && !bat) {']) {
+  for (const s of ['if (front && this.kickBarred(this.uid, front.uid)) {', "guardedOf(front.st, 'push', serverNow())", 'if (front && guarded && !bat) {']) {
     const at = kick.indexOf(s);
     assert.ok(at >= 0 && at < pay && at < cool, s);
   }
-  assert.ok(kick.includes('!this.kickBarred(o.uid)'), '충격파 대상에서도 마피아 참가자를 뺀다');
-  assert.ok(world.includes("kickBarred(uid: string = this.uid): boolean { const g = this.mafia.game; return !!g && g.st !== 'lobby' && this.mafia.isParticipant(uid); }"));
+  assert.ok(kick.includes('!this.kickBarred(this.uid, o.uid)'), '구경꾼이 찬 충격파 대상에서도 마피아 참가자를 뺀다');
+  // 2026-12-24 저장소 주인 결정: 참가자도 날라차기를 쓰고 맞는다 (길이 막혔을 때 밀고 나가게). 실제로 돌려 보는 것은 tests/stay.test.mjs 의 "마피아 게임 중의 날라차기"
+  assert.equal(world.includes('마피아 게임 중에는 날라차기를 쓸 수 없습니다'), false, '참가자가 쓰는 것을 막는 갈래가 남아 있지 않다');
+  assert.ok(world.includes("inMafia(uid: string = this.uid): boolean { const g = this.mafia.game; return !!g && g.st !== 'lobby' && this.mafia.isParticipant(uid); }"));
+  assert.ok(world.includes('kickBarred(by: string, to: string): boolean { return this.inMafia(to) && !this.inMafia(by); }'));
 });
 
 // ---- 2026-12-03 저장소 주인 결정: 코인 없이 농사 포인트만 · 앞에 아무도 없으면 값 없이 달리기만 · 빠따 연동 ----
@@ -278,7 +281,7 @@ test('날라차기: 방어 중인 사람은 빠따가 있으면 하나 써서 �
   assert.ok(kick.includes('const bat: BatKind = guarded ? this.wallet.nextBat() : 0;'));
   assert.ok(kick.includes('const paid = await this.net.kick(hit, wave, bat);'));
   assert.ok(kick.includes('if (bat) this.batReport(Promise.resolve(true), [{ rp, kind: bat }], HOOK_SLIDE_MS * plan.travel);'), '빠따 결과를 알린다 (달려가 닿은 뒤의 상대 모습으로)');
-  assert.ok(kick.includes("!this.kickBarred(o.uid) && !guardedOf(o.st, 'push', serverNow())"), '충격파 대상은 전처럼 방어 중인 사람을 뺀다 (빠따를 쓰지 않는다)');
+  assert.ok(kick.includes("!this.kickBarred(this.uid, o.uid) && !guardedOf(o.st, 'push', serverNow())"), '충격파 대상은 전처럼 방어 중인 사람을 뺀다 (빠따를 쓰지 않는다)');
   // 보내는 함수: 지갑의 빠따를 같은 쓰기에서 줄인다 (규칙이 b 가 붙은 이벤트마다 본다)
   const i = net.indexOf('\n  kick('), body = net.slice(i, net.indexOf('\n  }', i));
   assert.ok(i > 0 && body.includes('...kickUpdate(this.w.uid, target, serverTimestamp(), increment, wave, bat)') && body.includes("...this.batCost([{ uid: target.uid, kind: bat }], '날라차기')"));

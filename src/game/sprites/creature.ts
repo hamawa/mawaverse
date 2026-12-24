@@ -74,6 +74,7 @@ export function drawCreature(p: CreatureParams, dir: Dir, frame: number, pose: P
     b.circle(12, hy + 8, 8, headColor);
   };
 
+  let cheek = hy + 9; // 하트 포즈의 붉은 볼이 오는 줄 (얼굴이 다른 높이에 있는 종은 제 줄로 바꾼다)
   switch (sp) {
     case 'cat': {
       headBody(); feet(c1);
@@ -677,10 +678,105 @@ export function drawCreature(p: CreatureParams, dir: Dir, frame: number, pose: P
       if (back) b.rect(11, by + 11, 2, 3, c3);
       break;
     }
+    // ---- 가오리 · 두루미 · 고래 (2026-12-24 저장소 주인 요청). 가운데는 12번 칸이고 좌우로 10칸까지 쓴다 (그 바깥 한 칸은 외곽선) ----
+    case 'stingray': {
+      // 가오리: 넓은 날개를 펼친 몸. 앞은 하얀 배에 웃는 얼굴과 아가미, 뒤는 점박이 등, 긴 꼬리. 걸을 때 날개를 퍼덕인다. c1 등 · c2 배 · c3 아가미·입
+      feet(c1d);
+      const top = [3, 3, 4, 4, 5, 6, 7, 9, 10, 11, 12], low = [27, 27, 27, 27, 25, 23, 21, 20, 18, 17, 14]; // 가운데에서 k 칸 떨어진 세로줄의 위·아래 끝
+      const flap = (k: number) => (step ? (k >= 9 ? -3 : k >= 7 ? -2 : k >= 5 ? -1 : 0) : 0);
+      const tail = (pts: number[][]) => dots(pts.map(([x, y]) => [x, hy + y]), c1);
+      if (!side) {
+        for (let k = 0; k <= 10; k++) for (const x of k ? [12 - k, 12 + k] : [12]) {
+          for (let y = top[k]; y <= low[k]; y++) b.px(x, hy + y + flap(k), c1);
+          if (front && k <= 8) for (let y = top[k] + (k < 7 ? 4 : 3); y <= low[k] - 2; y++) b.px(x, hy + y + flap(k), c2);
+        }
+        if (front) { tail([[16, 27], [17, 27], [18, 27], [19, 26], [20, 25], [21, 24], [21, 23], [21, 22]]); for (const y of [19, 21, 23]) { b.hline(8, hy + y, 2, c3); b.hline(15, hy + y, 2, c3); } }
+        else {
+          for (const [x, y] of [[8, 11], [15, 11], [5, 13], [18, 13], [8, 16], [15, 16], [9, 21], [14, 21]]) b.rect(x, hy + y, 2, 1, c1l);
+          b.vline(12, hy + 8, 12, c1d);
+          tail([[8, 27], [7, 27], [6, 27], [5, 26], [4, 25], [3, 24], [3, 23], [3, 22]]);
+        }
+      } else {
+        // 옆: 왼쪽은 하얀 배와 얼굴, 이쪽 날개는 망토처럼 뒤로 뻗는다
+        for (let k = 0; k <= 10; k++) for (let y = top[k]; y <= low[k]; y++) b.px(10 + k, hy + y + flap(k), k >= 3 && y > 11 + k * 0.4 ? c1d : c1);
+        for (const [x, t, l] of [[9, 3, 27], [8, 4, 27], [7, 5, 26], [6, 7, 25], [5, 10, 22]]) { b.vline(x, hy + t, l - t + 1, c1); b.vline(x, hy + Math.max(t, 8), Math.min(l, 25) - Math.max(t, 8) + 1, c2); }
+        b.vline(10, hy + 9, 14, c2);
+        b.rect(12, hy + 8, 2, 1, c1l); b.rect(15, hy + 10 + flap(6), 2, 1, c1l);
+        tail([[13, 27], [14, 27], [15, 27], [16, 27], [17, 27], [18, 26], [19, 25], [20, 24], [20, 23], [20, 22]]);
+      }
+      eyes(side ? 8 : 9, hy + 11, 14, '#222');
+      if (front && !['laugh', 'yawn', 'angry', 'cry'].includes(pose)) { b.hline(11, hy + 16, 3, shade(c3, -0.4)); dots([[10, hy + 15], [14, hy + 15]], shade(c3, -0.4)); }
+      else mouth(side ? 8 : 11, hy + 15, shade(c3, -0.4));
+      cheek = hy + 14; blush(hy + 13);
+      break;
+    }
+    case 'crane': {
+      // 두루미: 작은 머리에 빨간 정수리, 긴 부리, 검은 목, 하얀 몸, 검은 꽁지깃, 가늘고 긴 다리. c1 몸 · c2 검은 깃 · c3 정수리
+      const leg = '#6d6f7a', beak = '#d0a843', wing = shade(c1, -0.1);
+      const la = step === 1 ? 2 : 0, ra = step === -1 ? 2 : 0, up = jump ? 3 : 0;
+      if (!side) {
+        b.rect(10, hy + 23, 1, 8 - la - up, leg); b.rect(14, hy + 23, 1, 8 - ra - up, leg);
+        b.rect(9, hy + 30 - la - up, 3, 1, leg); b.rect(13, hy + 30 - ra - up, 3, 1, leg);
+        b.ellipse(12, hy + 20, 7, 5, c1);
+        b.ellipse(6, hy + 20, 2, 4, wing); b.ellipse(18, hy + 20, 2, 4, wing);
+        b.rect(5, hy + 22, 2, 3, c2); b.rect(18, hy + 22, 2, 3, c2);
+        b.rect(11, hy + 10, 3, 7, c2); b.hline(10, hy + 16, 5, c2);
+        if (back) { b.rect(12, hy + 10, 1, 5, c1); b.ellipse(12, hy + 23, 4, 3, c2); }
+        b.ellipse(12, hy + 5, 6, 5, c1);
+        b.hline(10, hy, 5, c3); b.hline(8, hy + 1, 9, c3); b.hline(9, hy + 2, 7, c3);
+        if (front) { b.rect(11, hy + 7, 3, 2, beak); b.rect(12, hy + 9, 1, 2, shade(beak, -0.2)); }
+      } else {
+        const s1 = step === 1 ? -2 : step === -1 ? 2 : 0;
+        b.rect(12 + s1, hy + 23, 1, 8 - up, leg); b.rect(14 - s1, hy + 23, 1, 8 - up, leg);
+        b.rect(10 + s1, hy + 30 - up, 3, 1, leg); b.rect(12 - s1, hy + 30 - up, 3, 1, leg);
+        b.ellipse(13, hy + 20, 7, 5, c1);
+        b.ellipse(14, hy + 20, 5, 3, wing);
+        b.ellipse(20, hy + 21, 2, 3, c2); b.rect(17, hy + 22, 4, 3, c2);
+        b.rect(10, hy + 10, 3, 5, c2); b.rect(9, hy + 14, 4, 3, c2);
+        b.ellipse(11, hy + 5, 5, 5, c1);
+        b.hline(9, hy, 5, c3); b.hline(8, hy + 1, 7, c3); b.hline(8, hy + 2, 6, c3);
+        b.rect(1, hy + 6, 6, 1, beak); b.rect(2, hy + 7, 5, 1, shade(beak, -0.2));
+      }
+      eyes(9, hy + 4, 14, '#222');
+      cheek = side ? -1 : hy + 8; if (front) blush(hy + 7); // 옆은 볼 자리에 부리가 있어 그리지 않는다
+      break;
+    }
+    case 'whale': {
+      // 고래: 크고 둥근 몸, 양 끝에 벌어진 작은 눈, 넓은 입 아래로 하얀 배와 세로 주름, 머리 위로 뿜는 물. c1 등 · c2 배 · c3 물
+      feet(c1d);
+      const u = step ? -1 : 0, sx = side ? 10 : 12; // 걸을 때 물줄기가 출렁인다
+      b.rect(sx - 1, hy + 5, 3, 4, c3);
+      for (const s of [-1, 1]) { const at = (k: number, y: number, h: number) => b.rect(sx + s * k, hy + y + u, 1, h, c3); at(1, 3, 3); at(2, 2, 2); at(3, 1, 2); at(4, 1, 2); at(5, 2, 2); at(6, 3, 2 + (step ? 1 : 0)); }
+      dots([[sx - 3, hy + 1 + u], [sx + 3, hy + 1 + u], [sx, hy + 6]], '#ffffff');
+      if (!side) {
+        b.ellipse(12, hy + 18.5, 9.5, 10.5, c1);
+        if (front) {
+          for (let x = 2; x <= 22; x++) { const t = (x - 12) / 10, m = hy + 18 + Math.round(2.4 * (1 - t * t)); for (let y = m; y <= hy + 30; y++) if (b.get(x, y) === c1) b.px(x, y, y === m ? c1d : c2); }
+          for (const x of [6, 9, 12, 15, 18]) for (let y = hy + 23; y <= hy + 28; y++) if (b.get(x, y) === c2) b.px(x, y, shade(c2, -0.14));
+        } else {
+          // 뒤: 위로 말아 올린 꼬리지느러미
+          for (const [y, x, w] of [[12, 5, 3], [12, 17, 3], [13, 5, 5], [13, 15, 5], [14, 6, 13], [15, 8, 9], [16, 10, 5]]) b.hline(x, hy + y, w, c1d);
+          b.rect(11, hy + 17, 3, 9, c1d);
+        }
+        tint(7, hy + 11, 2, 1.2, c1l);
+        const l = step === 1 ? -1 : 0, r = step === -1 ? -1 : 0;
+        b.rect(2, hy + 19 + l, 3, 5, c1d); b.rect(20, hy + 19 + r, 3, 5, c1d);
+      } else {
+        b.rect(15, hy + 19, 5, 4, c1d); b.rect(18, hy + 16, 3, 5, c1d); b.rect(16, hy + 12, 3, 3, c1d); b.rect(18, hy + 14, 3, 3, c1d); b.rect(20, hy + 12, 3, 3, c1d);
+        b.ellipse(9, hy + 18.5, 8, 10.5, c1);
+        for (let x = 1; x <= 15; x++) { const m = x <= 8 ? hy + 20 : x === 9 ? hy + 19 : hy + 19 + (x - 9); for (let y = m; y <= hy + 30; y++) if (b.get(x, y) === c1) b.px(x, y, y === m && x <= 9 ? c1d : c2); }
+        for (const x of [4, 7]) for (let y = hy + 23; y <= hy + 28; y++) if (b.get(x, y) === c2) b.px(x, y, shade(c2, -0.14));
+        b.rect(10, hy + 20, 4, 2, c1d); b.rect(11, hy + 22, 4, 2, c1d); b.rect(12, hy + 24, 3, 1, c1d);
+        tint(5, hy + 11, 1.6, 1.1, c1l);
+      }
+      eyes(6, hy + 14, 17, '#222');
+      cheek = hy + 17; blush(hy + 17);
+      break;
+    }
     default: {
       headBody(); feet(c1); eyes(9, hy + 7, 14); mouth(11, hy + 11, c1d);
     }
   }
-  if (pose === 'heart' && !back) blush(hy + 9);
+  if (pose === 'heart' && !back) blush(cheek);
   return b;
 }

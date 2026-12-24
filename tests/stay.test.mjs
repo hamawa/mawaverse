@@ -215,6 +215,93 @@ test('날라차기 충격파로 앉히기: 둘레에 있던 사람도 밀리는 
   assert.ok(c.said.some((t) => t.includes('충격파에 밀렸다')), c.said.join());
 });
 
+// ---- 마피아 게임 중의 E (2026-12-24 저장소 주인 요청) ----
+// 게임을 서버에 써 넣고 화면마다 마피아를 켠다. roles: { uid: 'm'|'c' }. 구경꾼은 roles 에 없다. dead: 죽은 사람(유령)
+const mafiaOn = async (screens, roles, { dead = [], meet = null } = {}) => {
+  const players = Object.fromEntries(Object.keys(roles).map((u, j) => [u, { n: u, a: 'm01', alive: !dead.includes(u), j: j + 1 }]));
+  await globalThis.__rtdb.update({ path: '' }, { 'mafia/roles': roles, 'mafia/game': { st: 'play', host: Object.keys(roles)[0], at: Date.now() - 60_000, players, ...(meet ? { meet } : {}) } });
+  for (const w of screens) w.mafia.start();
+  await settle();
+};
+const alive = (u) => DB.data.mafia.game.players[u].alive;
+const mainField = () => Object.assign(field(), { id: 'main' }); // 마피아는 기본 맵에서만 돈다
+
+test('마피아 게임 중의 E: 동료 마피아는 처치되지 않고 밀린다. 시민은 처치된다', async () => {
+  reset();
+  const m = mainField();
+  const a = await enter('a', m, 3, 3, 2), b = await enter('b', m, 4, 3), c = await enter('c', m, 10, 6);
+  await mafiaOn([a, b, c], { a: 'm', b: 'm', c: 'c', d: 'c', e: 'c' });
+  a.userEmote(10); await settle();
+  assert.deepEqual([alive('b'), spot(b)], [true, [5, 3]], '동료는 죽지 않고 한 칸 밀린다');
+  assert.equal(a.said.some((t) => t.includes('처치')), false, a.said.join());
+  // 동료가 앞에 있어도 옆에 시민이 있으면 E 는 시민을 처치한다
+  await b.teleportTo(4, 3); await c.teleportTo(2, 4); await settle();
+  a.me.lastPushAt = -1e9; a.userEmote(10); await settle();
+  assert.deepEqual([alive('c'), alive('b')], [false, true]);
+  assert.ok(a.said.includes('🔪 c 처치'), a.said.join());
+  // 날라차기를 장착했으면 동료를 찬다
+  a.me.lastPushAt = -1e9; await b.teleportTo(4, 3); await a.teleportTo(3, 3); a.me.dir = 2; a.kickOn = true; a.farm = { points: 100 }; await settle();
+  a.userEmote(10); await sleep(220); await settle();
+  assert.deepEqual([alive('b'), spot(b)], [true, [11, 3]]);
+});
+
+test('마피아 게임 중의 날라차기: 참가자끼리 되고, 길을 막은 구경꾼도 날린다. 구경꾼이 참가자를 차는 것만 막힌다', async () => {
+  const kick = async (w) => { w.kickOn = true; w.farm = { points: 100 }; w.me.lastPushAt = -1e9; w.said.length = 0; w.userEmote(10); await sleep(300); await settle(); };
+  const roles = { a: 'c', b: 'c', c: 'm', d: 'c', e: 'c' };
+  const paid = (u) => DB.writes.some((f) => Object.keys(f).some((k) => k.startsWith(`farms/${u}/`)));
+  reset();
+  let m = mainField();
+  // 참가자 → 참가자: 두 칸 달려가서 찬다. 충격파는 둘레의 참가자(c)와 구경꾼(y)도 민다
+  let a = await enter('a', m, 1, 3, 2), b = await enter('b', m, 4, 3), c = await enter('c', m, 4, 4), y = await enter('y', m, 4, 2);
+  await mafiaOn([a, b, c, y], roles);
+  assert.equal(a.mafia.inPlay(), true);
+  await kick(a);
+  assert.deepEqual([spot(a), spot(b), spot(c), spot(y)], [[3, 3], [11, 3], [4, 6], [4, 0]]);
+  assert.ok(b.said.some((t) => t.includes('a 의 날라차기에 맞았다')), b.said.join());
+  // 참가자 → 구경꾼
+  reset(); m = mainField();
+  a = await enter('a', m, 1, 3, 2); y = await enter('y', m, 3, 3);
+  await mafiaOn([a, y], roles);
+  await kick(a);
+  assert.deepEqual([spot(a), spot(y)], [[2, 3], [10, 3]]);
+  // 구경꾼 → 참가자: 안내만 하고 값도 쿨타임도 쓰지 않는다. 충격파에서도 참가자는 빠진다
+  reset(); m = mainField();
+  y = await enter('y', m, 1, 3, 2); b = await enter('b', m, 3, 3);
+  await mafiaOn([y, b], roles);
+  await kick(y);
+  assert.deepEqual([spot(y), spot(b), y.me.lastPushAt, paid('y')], [[1, 3], [3, 3], -1e9, false]);
+  assert.ok(y.said.some((t) => t.includes('마피아 게임 중인 사람은 찰 수 없습니다')), y.said.join());
+  const z = await enter('z', m, 3, 2); z.mafia.start(); await b.teleportTo(3, 1); await y.teleportTo(1, 2); y.me.dir = 2; await settle();
+  await kick(y);
+  assert.deepEqual([spot(z), spot(b)], [[10, 2], [3, 1]], '구경꾼끼리는 되고, 옆의 참가자는 충격파에 안 밀린다');
+  // 앞에 아무도 없으면 게임 중에도 달리기만 한다
+  reset(); m = mainField();
+  a = await enter('a', m, 1, 3, 2); await mafiaOn([a], roles);
+  await kick(a);
+  assert.deepEqual([spot(a), paid('a')], [[4, 3], false]);
+});
+
+test('마피아 게임 중의 날라차기: 회의 중에는 못 차고, 유령과 산 사람은 서로 지나친다', async () => {
+  const kick = async (w) => { w.kickOn = true; w.farm = { points: 100 }; w.me.lastPushAt = -1e9; w.userEmote(10); await sleep(220); await settle(); };
+  const roles = { a: 'c', b: 'c', c: 'm', d: 'c', e: 'c' };
+  reset();
+  let m = mainField(), a = await enter('a', m, 1, 3, 2), b = await enter('b', m, 3, 3);
+  await mafiaOn([a, b], roles, { meet: { by: 'd', kind: 'button', at: Date.now() } });
+  await kick(a);
+  assert.deepEqual([spot(a), spot(b)], [[1, 3], [3, 3]], '회의 중에는 모두 제자리');
+  for (const [ghost, name] of [['a', '유령이 산 사람을'], ['b', '산 사람이 유령을']]) {
+    reset(); m = mainField(); a = await enter('a', m, 1, 3, 2); b = await enter('b', m, 3, 3);
+    await mafiaOn([a, b], roles, { dead: [ghost] });
+    await kick(a);
+    assert.deepEqual(spot(b), [3, 3], `${name} 찰 수 없다`);
+  }
+  // 유령끼리는 된다
+  reset(); m = mainField(); a = await enter('a', m, 1, 3, 2); b = await enter('b', m, 3, 3);
+  await mafiaOn([a, b], roles, { dead: ['a', 'b'] });
+  await kick(a);
+  assert.deepEqual(spot(b), [10, 3]);
+});
+
 test('이모트 고정(PC): 숫자 키를 0.5초 넘게 누르면 고정되고 손을 떼도 이어진다. 같은 숫자를 한 번 더 누르면 풀린다', async () => {
   reset();
   const m = field([[5, 3, O.CHAIR]]);

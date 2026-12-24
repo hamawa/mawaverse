@@ -89,3 +89,28 @@ test('귤·오렌지 (2026-12-16): 모든 방향·걸음·포즈를 그리고, �
   }
   assert.notEqual(sig(drawCreature(two[0].params, 0, 0, 'none')), sig(drawCreature({ ...two[1].params, c1: two[0].params.c1, c2: two[0].params.c2, c3: two[0].params.c3 }, 0, 0, 'none')), '빛깔만 다른 같은 그림이 아니다');
 });
+
+test('가오리·두루미·고래 (2026-12-24): 모든 방향·걸음·포즈를 그리고, 칸 밖으로 잘리지 않고, 눈은 앞·옆에만 있다', () => {
+  const three = ['x102', 'x103', 'x104'].map((id) => presetById(id)), seen = new Set();
+  assert.deepEqual(three.map((p) => [p.params.species, p.name]), [['stingray', '가오리'], ['crane', '두루미'], ['whale', '고래']]);
+  for (const p of three) {
+    assert.ok(p.id.length <= 8, '규칙의 외모 칸은 8자까지다');
+    for (const dir of [0, 1, 3]) for (let frame = 0; frame < 4; frame++) for (const pose of POSES) {
+      const b = drawCreature(p.params, dir, frame, pose), at = `${p.name} ${dir}/${frame}/${pose}`;
+      assert.ok(filled(b) > 120, at);
+      // 사방에 한 칸은 비어 있어야 외곽선이 들어간다 (넓은 날개·부리·꼬리가 칸 끝까지 간다)
+      b.data.forEach((c, i) => { if (c) assert.ok(i % FRAME_W > 0 && i % FRAME_W < FRAME_W - 1 && i >= FRAME_W && i < FRAME_W * (FRAME_H - 1), `${at}: ${i % FRAME_W},${Math.floor(i / FRAME_W)}`); });
+    }
+    const one = (dir, frame, pose) => drawCreature(p.params, dir, frame, pose);
+    assert.ok(one(0, 0, 'none').data.includes('#222') && one(1, 0, 'none').data.includes('#222'), `${p.name}: 앞·옆에 눈`);
+    assert.ok(!one(3, 0, 'none').data.includes('#222'), `${p.name}: 뒤에는 눈이 없다`);
+    assert.ok(one(3, 0, 'none').data.slice(31 * FRAME_W).some(Boolean), `${p.name}: 발이 아래쪽에 있다`);
+    // 얼굴 높이가 보통과 달라서 하트 포즈의 붉은 볼을 제 줄에 그린다 (안 그러면 고래는 몸 밖에 점이 떴다)
+    for (const dir of [0, 1]) assert.equal(filled(one(dir, 0, 'heart')), filled(one(dir, 0, 'none')), `${p.name}: 붉은 볼이 몸 밖에 뜨지 않는다`);
+    for (const dir of [0, 1, 3]) assert.notEqual(sig(one(dir, 0, 'none')), sig(one(dir, 1, 'none')), `${p.name}: 걸을 때 움직인다`);
+    assert.notEqual(sig(one(0, 0, 'none')), sig(drawCreature({ ...p.params, species: '-' }, 0, 0, 'none')), `${p.name}: 기본 그림이 아니다`);
+    seen.add(sig(one(0, 0, 'none')));
+  }
+  assert.equal(seen.size, 3);
+  assert.deepEqual([presetById('x69').name, presetById('x69').params.id], ['상어', 'shark'], '전부터 있던 상어는 그대로');
+});

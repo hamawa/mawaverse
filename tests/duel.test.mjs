@@ -107,7 +107,7 @@ test('낚시 내기 중의 보호: 받는 쪽은 전부 무시하고, 보내는 
   assert.ok(push.includes('if (w.duelSafe()) return;'));
   const pull = after(net, "players/${w.uid}/pull`), (s) =>", 'const puller = w.players.get(p.f);');
   assert.ok(pull.includes('if (w.duelSafe()) return;'));
-  assert.equal(net.split('w.me.roomId || w.homeSafe() || w.duelSafe() || w.kickBarred()) return;').length - 1, 2); // 날라차기를 맞는 것 · 충격파
+  assert.equal(net.split('w.me.roomId || w.homeSafe() || w.duelSafe() || w.kickBarred(p.f, w.uid)) return;').length - 1, 2); // 날라차기를 맞는 것 · 충격파
   const hit = after(toss, 'onHitMe(m: TossMsg): void {', 'if (m.s) {');
   assert.ok(hit.includes('if (w.duelSafe()) return;')); // 눈덩이(m.s)를 가르기 전에 본다
   // 접속 표시: 재등록 때도 싣는다
@@ -128,6 +128,6 @@ test('낚시 내기 중의 보호: 받는 쪽은 전부 무시하고, 보내는 
   assert.ok(toss.includes("this.duelistAhead() ? '🎣 낚시 내기 중인 사람은 건드릴 수 없습니다.'")); // 맞힐 사람이 없을 때 까닭을 알려 준다
   // 내기 중인 사람도 쓰지 못한다: 밀치기·끌기 · 날라차기 · 말랑이 · 눈덩이
   assert.ok(world.includes('if ((id === 10 || id === 14) && this.duelSafe()) {'));
-  assert.ok(/if \(this\.kickBarred\(\)\) \{[^\n]*\n\s*if \(this\.duelSafe\(\)\) \{/.test(world));
+  assert.ok(/if \(block\) return;\n\s*if \(this\.duelSafe\(\)\) \{/.test(world.replace(/\r/g, '')));
   assert.equal(toss.split('if (w.duelSafe()) { w.toast(').length - 1, 2);
 });
