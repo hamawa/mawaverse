@@ -29,8 +29,8 @@ test('접속할 때 서는 자리: 의자였으면 그 의자에 다시 앉고, 
     const s = startSpot(town, { x: z.x, y: z.y }, free);
     assert.deepEqual([s.x, s.y, s.sit], [z.exit.x, z.exit.y, false], z.id);
   }
-  // 정원·클럽·경마공원·겨울 낚시터의 모든 의자
-  for (const f of [M.buildPortalGarden, M.buildClubMap, M.buildRaceParkMap, M.buildWinterMap]) {
+  // 정원·클럽·경마공원·수상한 낚시터(네 철)의 모든 의자
+  for (const f of [M.buildPortalGarden, M.buildClubMap, M.buildRaceParkMap, ...['spring', 'summer', 'autumn', 'winter'].map((t) => () => M.buildPondMap(t))]) {
     const g = f();
     let n = 0;
     for (let y = 0; y < g.h; y++) for (let x = 0; x < g.w; x++) if (isSeatAt(g, x, y)) { n++; assert.deepEqual(startSpot(g, { x, y }, free), { x, y, sit: true }, `${g.id} ${x},${y}`); }
@@ -633,7 +633,7 @@ test('다른 기기에서 하다가 새로고침 없이 돌아온 사람: 도감
   DB.data.users = { a: { nick: 'a' } };
   const count = (kind, id) => DB.data[kind]?.book?.a?.[id]?.c ?? 0;
   const played = []; // [종류, 종, 적히기 전의 수, 적힌 수]
-  const fishOne = async (w, id) => { const n = count('fish', id); w.fishing.fish = fish.fishById(id); w.fishing.castFamily = 'normal'; await w.fishing.catchFish(); await settle(); played.push(['fish', id, n, count('fish', id)]); };
+  const fishOne = async (w, id) => { const n = count('fish', id); w.fishing.fish = fish.fishById(id); w.fishing.castPond = false; await w.fishing.catchFish(); await settle(); played.push(['fish', id, n, count('fish', id)]); };
   const bugOne = async (w, id) => { const n = count('bug', id); await w.bugs.catchBug(bugs.bugColl.byId(id)); await settle(); played.push(['bug', id, n, count('bug', id)]); };
   const bugId = bugs.DEFAULT_BUGS.find((b) => !b.junk).id;
   const come = async () => { const w = await enter('a', field(), 2, 2); w.catchNote = () => {}; return w; }; // 한 줄 소식은 화면에 그리는 것이라 뺀다

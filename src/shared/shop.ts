@@ -1,6 +1,7 @@
 // 상점 품목과 지갑 형태. 게임·관리자 페이지가 같이 쓴다 (DOM/Firebase 의존 없음)
 // 가격은 config/prices/{id} 로 관리자가 덮어쓸 수 있다 (priceOf)
-import { snowActive, SNOW_PENALTY_TITLE } from './snowpenalty';
+import { snowActive } from './snowpenalty';
+import { PONDS } from './pond';
 import { nickCharOk } from './util';
 import { FISH_TITLE_ID, KING_TITLE_ID, FISH_STAGES, stageName } from './fishtitle';
 import { VOICE_CUTE_ID, VOICE_GAME_ID } from './voice';
@@ -230,12 +231,12 @@ export const ARMOR_KEY: Partial<Record<string, ArmorKey>> = { pusharmor: 'pa', t
 
 // ---- 스키 장갑 (겨울 눈싸움) ----
 // 단일 영구 품목(기본 2,000 코인, 일반 구매 분기로 사고 가격은 config/prices). 보유만으로는 안 되고 users/{uid}/eq/sg 를 켜야 쓴다(입고 벗기, 규칙: 보유 필요).
-// 켠 채 겨울 맵 눈 위에서 F 로 눈을 뭉치고(보관 상태는 이 브라우저에만), 다음 F 로 던진다. 던진 눈덩이는 말랑이 경로(TossMsg)에 s=1 로 실려 가고, 맞으면 말랑이와 같은 스턴이지만
+// 켠 채 겨울의 수상한 낚시터 눈 위에서 F 로 눈을 뭉치고(보관 상태는 이 브라우저에만), 다음 F 로 던진다. 던진 눈덩이는 말랑이 경로(TossMsg)에 s=1 로 실려 가고, 맞으면 말랑이와 같은 스턴이지만
 // 갑옷·펫 방어·되받아치기를 모두 무시한다(방어 깨짐 gb·갑옷 해제도 없다). 규칙: s=1 은 장갑을 보유·착용한 겨울 맵의 보낸 사람이 같은 겨울 맵 대상에게 범위 안으로 쓸 때만 (tools/gen-rules.cjs·database.rules.json).
 // presence 에는 싣지 않는다(켜고 끄는 것만 프로필에 쓰고, 눈 뭉치기·던지기는 DB 에 쓰지 않는다)
 export const SKI_GLOVES_ID = 'skigloves';
 export const SKI_GLOVES_EQ = 'sg' as const;
-export const SKI_GLOVES: ShopItem = { id: SKI_GLOVES_ID, kind: 'gear', name: '스키 장갑', price: 2000, icon: '🧤', desc: '겨울 맵 전용 눈싸움. 끼고 눈 위에서 F 로 눈을 뭉친 뒤 다시 F 로 던진다. 맞으면 말랑이처럼 1초 스턴이고 갑옷·펫 방어도 뚫는다(방어가 깨지지는 않는다). 끼고 빼는 것은 직접. 영구.' };
+export const SKI_GLOVES: ShopItem = { id: SKI_GLOVES_ID, kind: 'gear', name: '스키 장갑', price: 2000, icon: '🧤', desc: '겨울의 수상한 낚시터에서 하는 눈싸움. 끼고 눈 위에서 F 로 눈을 뭉친 뒤 다시 F 로 던진다. 맞으면 말랑이처럼 1초 스턴이고 갑옷·펫 방어도 뚫는다(방어가 깨지지는 않는다). 끼고 빼는 것은 직접. 영구.' };
 // 입고 벗는(켜고 끄는) 장비의 프로필 칸: 갑옷 둘 + 스키 장갑. 갑옷만 presence 에도 실린다
 export type ToggleKey = ArmorKey | typeof SKI_GLOVES_EQ;
 export const TOGGLE_KEY: Partial<Record<string, ToggleKey>> = { ...ARMOR_KEY, [SKI_GLOVES_ID]: SKI_GLOVES_EQ };
@@ -325,16 +326,23 @@ export const ROD_GOODS: ShopItem[] = [
 // 등급별 배수 (0 기본, 1 좋은, 2 명품, 3 킹). 킹 낚싯대는 명품과 같은 배수에 강화 성만 35성으로 고정해 쓴다 (KING_BASE_STARS)
 export const ROD_BOOST = [1, 1.5, 2.5, 2.5];
 export const ROD_JUNK = [1, 0.5, 0.25, 0.25];
-// 얼음 낚싯대 (겨울 맵 전용): 단일 영구 품목 하나. 선행 조건 없이 가격표대로 산다(기본 1,000 코인). 성능은 명품 낚싯대 20성으로 고정(등급 2 배수 + 20성 효과)이고,
-// 강화·킹 낚싯대·킹 사이즈·지갑 성 칸이 없다. 미끼는 일반 낚싯대와 같이 쓴다. 일반 낚싯대의 보유·강화와 서로 영향이 없다
+// 수상한 낚싯대 (2026-12-24 까지의 얼음 낚싯대. 품목 id 는 그대로라 가진 사람은 그대로 쓴다): 수상한 낚시터에서 낚으려면 하나 있어야 한다. 단일 영구 품목이고 선행 조건 없이 가격표대로 산다(기본 1,000 코인).
+// 성능은 명품 낚싯대 8성으로 고정(등급 2 배수 + 8성 효과)이고 강화·지갑 성 칸이 없다. 미끼는 일반 낚싯대와 같이 쓴다. 일반 낚싯대의 보유·강화와 서로 영향이 없다.
+// 낚시터에서는 이것과 내 낚싯대 가운데 나은 것으로 낚는다 (pondRodFamily). 전에는 20성으로 고정이고 누구나 이것으로만 낚았다.
+// 물고기가 잘 나오게 바꾸면서(shared/pond.ts) 성을 내렸다: 1,000 코인짜리 하나로 광장에서 명품 낚싯대를 10성까지 올린 사람보다 많이 벌면 강화를 건너뛰는 길이 된다
+// (맨손 · 미끼 한 번 평균 17.1 · 27.5와. 광장의 명품 10성은 17.6 · 27.7와, 전의 얼음 낚싯대는 15.0 · 19.9와였다)
 export type RodFamily = 'normal' | 'ice';
 export const ICE_ROD_ID = 'iceRod';
 export const ICE_ROD_TIER = 2;     // ROD_BOOST·ROD_JUNK 에서 명품(2)과 같은 배수
-export const ICE_ROD_STARS = 20;   // 낚시 확률에 쓰는 고정 성 (starFactor)
-export const ICE_ROD: ShopItem = { id: ICE_ROD_ID, kind: 'rod', name: '얼음 낚싯대', price: 1000, icon: '🧊', desc: '겨울 맵 낚시 전용. 명품 낚싯대 20성급 성능(희귀 이상 2.5배·꽝 1/4)으로 고정이라 강화할 수 없고 킹 사이즈도 없다. 영구.' };
+export const ICE_ROD_STARS = 8;    // 낚시 확률에 쓰는 고정 성 (starFactor)
+export const ICE_ROD: ShopItem = { id: ICE_ROD_ID, kind: 'rod', name: '수상한 낚싯대', price: 1000, icon: '🔮', desc: '수상한 낚시터에서 낚으려면 꼭 있어야 한다. 명품 낚싯대 8성만큼 잘 낚이고, 더 좋은 낚싯대를 가지고 있으면 그 성능으로 낚는다. 강화할 수 없다. 영구.' };
 export function rodTierOf(own?: Record<string, boolean> | null, family: RodFamily = 'normal'): number {
   if (family === 'ice') return own?.[ICE_ROD_ID] ? ICE_ROD_TIER : 0;
   return own?.rod3 ? 3 : own?.rod2 ? 2 : own?.rod1 ? 1 : 0;
+}
+// 수상한 낚시터에서 쓰는 쪽: 내 낚싯대가 수상한 낚싯대만큼 되면(명품 8성 이상 · 킹) 내 것, 아니면 수상한 낚싯대. stars 는 내 낚싯대의 낚시 확률에 쓰는 성 (킹은 35)
+export function pondRodFamily(own: Record<string, boolean> | null | undefined, stars: number): RodFamily {
+  return rodTierOf(own) >= ICE_ROD_TIER && stars >= ICE_ROD_STARS ? 'normal' : 'ice';
 }
 
 // ---- 낚싯대 강화 (2026-11-10) ----
@@ -468,7 +476,7 @@ export const TITLES: ShopItem[] = [
 // 글자는 프로필의 users/{uid}/eq/ttn 에 두고, 이 칭호를 달고 있을 때만 접속 표시의 ttn 에 싣는다 (펫 이름 pns · pn 과 같은 짜임).
 // 처음 짓는 것은 값에 들어 있고 다시 바꿀 때마다 요금을 낸다 (TITLE_NAME_FEE. 화면이 받는다: 닉네임·펫 이름과 같다. 규칙은 결제와 변경을 묶어 보지 않는다).
 // 글자의 범위는 닉네임과 같고(이모지·그림 기호 불가: util.ts NICK_RANGES) 낱말 사이의 빈칸만 더 받는다. 규칙의 정규식이 같은 범위를 적어 둔다 (tests/nick.test.mjs 가 대조).
-// 이미 있는 칭호의 이름(상점의 칭호·눈사람 벌칙 칭호)은 지을 수 없다 (화면이 지킨다: 달성 칭호·비싼 칭호를 흉내 내지 못하게).
+// 이미 있는 칭호의 이름(상점의 칭호·수상한 낚시터의 벌칙 칭호)은 지을 수 없다 (화면이 지킨다: 달성 칭호·비싼 칭호를 흉내 내지 못하게).
 // 값 150만은 채팅에서 나온 값이다. 그날 라이브(23명): 가진 코인(지갑+금고) 가운데 8만 · 최고 80만 · 100만 이상 0명, 누적 획득 150만 이상 12명, 100만짜리 칭호를 산 사람 2명
 export const CUSTOM_TITLE_ID = 'tt-custom';
 export const TITLE_NAME_MAX = 8;
@@ -493,7 +501,7 @@ export function titleNameError(v: string): string | null {
   if ([...t].length > TITLE_NAME_MAX) return `칭호는 ${TITLE_NAME_MAX}자까지 지을 수 있어요.`;
   for (const ch of t) if (ch !== ' ' && !nickCharOk(ch.codePointAt(0)!)) return '칭호에 이모지나 그림 기호(★ ♥ 등)는 쓸 수 없습니다.';
   const key = t.replace(/ /g, '');
-  if ([SNOW_PENALTY_TITLE, ...TITLES.filter((x) => x.id !== CUSTOM_TITLE_ID).map((x) => x.name), ...FISH_STAGES.map((x) => x.name)].some((n) => n.replace(/ /g, '') === key)) return '이미 있는 칭호의 이름은 쓸 수 없습니다.';
+  if ([...Object.values(PONDS).map((p) => p.prank.title), ...TITLES.filter((x) => x.id !== CUSTOM_TITLE_ID).map((x) => x.name), ...FISH_STAGES.map((x) => x.name)].some((n) => n.replace(/ /g, '') === key)) return '이미 있는 칭호의 이름은 쓸 수 없습니다.';
   return null;
 }
 // 말풍선 꾸미기 (2026-11-20, 사용자 요청): 내 일반 채팅 말풍선의 모양·빛깔을 바꾼다 (착용 칸 bb. 그리기는 game/bubbles.ts). 글꼴은 바꾸지 않는다 (2026-11-21 건의 반영). 귓속말 말풍선은 그대로다. 자랑용이라 효과는 없다.

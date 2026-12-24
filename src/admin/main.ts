@@ -3,12 +3,13 @@ import { ref, get, set, update, remove, onValue, push, query, orderByKey, orderB
 import { isConfigured, db, app } from '../firebase/app';
 import { waitForAuth, login, logout, guestNotesOf, pwKey } from '../firebase/auth';
 import { callServer } from '../firebase/server';
-import { isAdmin, mergeConfig } from '../firebase/db';
+import { isAdmin, mergeConfig, serverNow } from '../firebase/db';
 import { showLoginScreen, showMessageScreen, toast, modal, promptModal, confirmModal as askModal } from '../game/ui';
 import { el, escapeHtml, fmtDateTime, fmtBytes, dayKey, nickKey, safeKey, idKey, validateNick } from '../shared/util';
 import { APP_NAME, CLIENT_VERSION } from '../shared/config';
 import type { PlayerState, UserProfile, ServerConfig, RoomState, ConnLog, ChatLog, Post } from '../shared/types';
-import { buildDefaultMap, buildPortalGarden, buildGoldMine, buildWinterMap, buildClubMap, sanitizeMap, labelAt, G, G_GOLD, G_DANCE, O, GROUND_NAMES, OBJECT_NAMES, type MapData, type Zone, type PortalDest, emptyMap, validateZone, isReservedMapId, portalDests, PORTAL_MAX_DESTS } from '../game/map';
+import { buildDefaultMap, buildPortalGarden, buildGoldMine, buildPondMap, buildClubMap, sanitizeMap, labelAt, G, G_GOLD, G_DANCE, O, GROUND_NAMES, OBJECT_NAMES, type MapData, type Zone, type PortalDest, emptyMap, validateZone, isReservedMapId, portalDests, PORTAL_MAX_DESTS } from '../game/map';
+import { pondThemeAt } from '../shared/pond';
 import { isMapId, isHomeMapId, homeOwnerOf, playerMapId, MAIN_MAP_ID, GARDEN_MAP_ID, GOLD_MINE_MAP_ID, WINTER_MAP_ID, CLUB_MAP_ID } from '../shared/maps';
 import { MAP_INFO } from '../game/portal';
 import { groundTile, objectSprite } from '../game/tiles';
@@ -245,7 +246,7 @@ function tabDash(main: HTMLElement): void {
   addView(MAIN_MAP_ID, buildDefaultMap());
   addView(GARDEN_MAP_ID, buildPortalGarden());
   addView(GOLD_MINE_MAP_ID, buildGoldMine());
-  addView(WINTER_MAP_ID, buildWinterMap());
+  addView(WINTER_MAP_ID, buildPondMap(pondThemeAt(serverNow())));
   addView(CLUB_MAP_ID, buildClubMap());
   get(ref(db, 'config/activeMap')).then(async (s) => {
     const id = s.val() || 'default';

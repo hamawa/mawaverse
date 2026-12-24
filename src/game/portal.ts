@@ -18,7 +18,7 @@ export const MAP_INFO: Record<string, { name: string; desc: string }> = {
   [GARDEN_MAP_ID]: { name: '포탈 정원', desc: '연못과 꽃밭이 있는 작은 정원' },
   [GOLD_MINE_MAP_ID]: { name: '금광', desc: '거대한 금덩어리에서 금덩이를 캔다. 낚시는 못 해요' },
   [CLUB_MAP_ID]: { name: '클럽', desc: '펫들이 춤추는 곳. 여기서는 이모트가 전부 춤이 된다' },
-  [WINTER_MAP_ID]: { name: '겨울 얼음 낚시터', desc: '얼어붙은 연못에서 겨울 전용 물고기를 낚는다. 얼음 낚싯대가 필요해요' },
+  [WINTER_MAP_ID]: { name: '수상한 낚시터', desc: '철마다 모습과 물고기가 바뀌는 낚시터. 수상한 낚싯대가 필요해요' },
   [RACE_PARK_MAP_ID]: { name: '경마공원', desc: '6분마다 열리는 경마 쇼. 예시장·발매소·관람석이 있어요' },
 };
 // 접속자 목록에 보이는 위치 (2026-11-20 건의): 맵 이름까지만. 구역·좌표는 넣지 않는다 (마피아 중에 누가 어디 있는지 목록으로 새지 않게).

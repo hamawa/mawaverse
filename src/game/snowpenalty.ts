@@ -6,12 +6,12 @@ import { snowBreakWaitMs } from '../shared/snowpenalty';
 
 const EVENT_WINDOW = 20; // 입장 이후 갱신된 기록을 한 번에 받는 창 (기록은 계정 하나에 하나뿐이라 총량은 계정 수로 묶인다)
 
-// 눈사람 부순 벌칙의 저장·구독 (2026-11 겨울 놀이). 벌칙 시각은 서버 시각 하나(users/{uid}/snowBrokenAt)이고 끝나는 때는 shared/snowpenalty.ts 가 계산한다.
+// 수상한 낚시터의 건드리면 벌칙인 것을 건드린 벌칙의 저장·구독 (2026-11 눈사람 부수기로 시작했고 2026-12-24 부터 철마다 다르다: shared/pond.ts 의 prank. 저장하는 것과 규칙은 네 철이 같다). 벌칙 시각은 서버 시각 하나(users/{uid}/snowBrokenAt)이고 끝나는 때는 shared/snowpenalty.ts 가 계산한다.
 // 접속할 때(새로고침 포함) 구독을 시작하면 저장된 시각이 바로 들어온다. 맵을 옮겨도 이 값은 그대로다.
 //  - onChange(brokenAt): 저장된 시각이 바뀔 때만 (0 = 없음). 같은 값은 다시 부르지 않는다. 벌칙 중인지는 호출한 쪽이 snowActive(brokenAt, serverNow()) 로 본다.
 //    내가 부순 직후에는 쓰기 전의 임시 추정 시각이 먼저 들어오므로, 쓰기가 끝날 때까지는 받은 값을 모아 두었다가 끝난 뒤 마지막 값 하나만 알린다
 //    (서버 값이 추정과 다르면 한 번 더 바로잡는다. 그래서 onChange 는 "상태 맞추기"만 해야 하고 알림·효과는 breakSnowman 의 true 로 처리한다)
-//  - onAnnouncement(): 누군가 눈사람을 부술 때마다 모든 맵의 접속자에게 한 번. 알림 기록은 계정당 하나(winter/events/{uid} = { ts }, 부술 때마다 덮어쓴다)라 쌓이지 않는다.
+//  - onAnnouncement(): 누군가 건드릴 때마다 모든 맵의 접속자에게 한 번. 알림 기록은 계정당 하나(winter/events/{uid} = { ts }, 부술 때마다 덮어쓴다)라 쌓이지 않는다.
 //    * 남의 기록: 입장 이후(since) 새로 생기거나 ts 가 바뀐 것만 받고, (uid, 서버가 확정한 ts) 쌍으로 중복을 거른다 (재연결로 같은 기록이 다시 와도 한 번).
 //    * 내 기록: 구독에서는 언제나 무시한다 (내 쓰기가 만드는 임시 추정 ts 와 거부된 쓰기 때문에). 내 알림은 breakSnowman 의 쓰기가 서버에 받아들여진 뒤 한 번만 호출한다.
 //    기록에는 서버 시각만 있다 (누가 했는지·문구는 저장하지 않는다)
@@ -70,7 +70,7 @@ export class SnowPenaltyMgr {
     try {
       // players/{uid}/sn 도 같은 쓰기에 실린다: 규칙은 벌칙 중인 사람의 presence 쓰기마다 sn 이 저장된 시각과 같기를 요구하므로, 따로 쓰면 그 사이(그리고 sn 쓰기가 실패하면 다음 하트비트까지)
       // 걸음·하트비트가 거부된다. presence 노드가 없으면(접속이 끊긴 순간) players/{uid} 부모 검증이 sn 만 있는 노드를 거부하므로 이 쓰기는 통째로 실패한다(반쪽 노드도, 벌칙 시각도, 알림 기록도 남지 않는다) → false
-      await update(ref(db), { [`users/${this.uid}/snowBrokenAt`]: serverTimestamp(), [`players/${this.uid}/sn`]: serverTimestamp(), [`winter/events/${this.uid}`]: { ts: serverTimestamp() }, ...extra }); // extra: 모두에게 보이는 눈사람 지우기 (game/snowmen.ts)
+      await update(ref(db), { [`users/${this.uid}/snowBrokenAt`]: serverTimestamp(), [`players/${this.uid}/sn`]: serverTimestamp(), [`winter/events/${this.uid}`]: { ts: serverTimestamp() }, ...extra }); // extra: 모두에게 보이는 눈사람 지우기, 다른 철이면 당한 표시 적기 (game/snowmen.ts)
     } catch {
       this.pending = false; this.seen = [];
       return false;

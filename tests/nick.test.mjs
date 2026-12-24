@@ -78,7 +78,7 @@ test('규칙: users/$uid/nick 의 정규식에 든 범위가 NICK_RANGES 와 같
 
 // ---------- 작명 칭호의 글자 (2026-11-27. src/shared/shop.ts cleanTitleName · titleNameError)
 const { cleanTitleName, titleNameError, TITLE_NAME_MAX, TITLES, CUSTOM_TITLE_ID } = await import('../src/shared/shop.ts');
-const { SNOW_PENALTY_TITLE } = await import('../src/shared/snowpenalty.ts');
+const { PONDS } = await import('../src/shared/pond.ts');
 
 test('작명 칭호: 글자는 닉네임과 같은 범위에 낱말 사이 빈칸만 더 받고, 8자까지다', () => {
   assert.equal(TITLE_NAME_MAX, 8);
@@ -97,7 +97,8 @@ test('작명 칭호: 글자는 닉네임과 같은 범위에 낱말 사이 빈�
 test('작명 칭호: 이미 있는 칭호의 이름은 지을 수 없다 (빈칸을 넣고 빼도)', () => {
   const E = /이미 있는 칭호/;
   for (const t of TITLES) if (t.id !== CUSTOM_TITLE_ID && [...t.name].length <= TITLE_NAME_MAX) assert.match(titleNameError(t.name) || '', E, t.name);
-  for (const n of ['살아있는전설', '살아있는 전설', '강 태 공', '잠자리채', '마을부자', '하마와', SNOW_PENALTY_TITLE, SNOW_PENALTY_TITLE.replace(/ /g, '')]) assert.match(titleNameError(n) || '', E, n);
+  for (const n of ['살아있는전설', '살아있는 전설', '강 태 공', '잠자리채', '마을부자', '하마와', '눈사람 부순사람', '수박 서리꾼', '수박서리꾼']) assert.match(titleNameError(n) || '', E, n);
+  for (const { prank } of Object.values(PONDS)) if ([...prank.title].length <= TITLE_NAME_MAX) for (const n of [prank.title, prank.title.replace(/ /g, '')]) assert.match(titleNameError(n) || '', E, n); // 수상한 낚시터의 벌칙 칭호 (더 긴 것은 글자 수에서 막힌다)
   // 품목의 이름 "작명 칭호" 자체는 막지 않는다 (흉내 낼 것이 없다). 비슷하지만 다른 이름은 된다
   assert.equal(titleNameError('작명 칭호'), null);
   assert.equal(titleNameError('살아있는 전설2'), null);

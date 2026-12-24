@@ -3,9 +3,9 @@ import { db } from '../firebase/app';
 import { el, fmtDateTime } from '../shared/util';
 import { modal } from './ui';
 import { serverNow } from '../firebase/db';
-import { RARITY_NAME, RARITY_COLOR, RARITY_POINTS, MYTHIC, TIME_LABEL, type Collection, type BookEntry, type WeekEntry, type BestEntry } from '../shared/collection';
+import { RARITY_NAME, RARITY_COLOR, RARITY_POINTS, MYTHIC, TIME_LABEL, type CollDef, type Collection, type BookEntry, type WeekEntry, type BestEntry } from '../shared/collection';
 import { fishColl, fmtSize, weekKey, fishById as normalFishById } from '../shared/fish';
-import { winterColl, winterFishById, isWinterFish, kingEligibleFish } from '../shared/winter';
+import { PONDS, POND_THEMES, pondThemeAt, pondOfFish, pondFishById, pondBook, isGrudge, kingEligibleFish } from '../shared/pond';
 import { bugColl, fmtBugSize } from '../shared/bugs';
 import { prevContestWindow, type ContestEntry, type ContestResult } from '../shared/contest';
 import type { ContestMgr } from './contest';
@@ -14,7 +14,7 @@ import { WEEK_MARKS } from '../shared/weektop';
 import { CATCH_LOG_MAX, type CatchLog } from './catchlog';
 
 export interface FishUser { uid: string; nick: string; contest?: ContestMgr; catchLog?: CatchLog }
-const fishById = (id: string) => normalFishById(id) ?? winterFishById(id);
+const fishById = (id: string) => normalFishById(id) ?? pondFishById(id);
 
 // 도감 종류 (물고기 / 곤충). DB 경로와 표시만 다르고 구조는 같다
 interface BookKind { base: 'fish' | 'bug'; coll: Collection; label: string; unit: (n: number) => string; icon: string; catchWord: string }
@@ -79,7 +79,7 @@ export function openFishBook(user: FishUser): void {
       book = b.val() || {}; best = bs.val() || {}; week = wk.val();
     } catch { pane.innerHTML = '<p class="error">기록을 불러오지 못했습니다.</p>'; return; }
     pane.innerHTML = '';
-    const all = k.base === 'fish' ? [...k.coll.list(), ...winterColl.list()] : k.coll.list();
+    const all = k.base === 'fish' ? [...k.coll.list(), ...POND_THEMES.flatMap(pondBook)] : k.coll.list();
     // 비활성 종은 이미 잡은 사람에게만 보인다. 관리자가 삭제한 종은 '사라진 …'
     const visible = all.filter((f) => f.on !== false || book[f.id]);
     const mainList = visible.filter((f) => !f.junk), junkList = visible.filter((f) => f.junk);
@@ -93,21 +93,32 @@ export function openFishBook(user: FishUser): void {
     const kingFound = kingEligible.filter((f) => (book[f.id]?.k || 0) > 0).length;
     pane.append(el('div', { class: 'muted', style: 'margin-bottom:8px', text: `${k.label} ${found}/${mainList.length}종 · 꽝 ${junkFound}/${junkList.length}종 · 총 ${total}마리 · 이번 주 ${week?.p || 0}점${isFish ? ` · 👑 킹 도감 ${kingFound}/${kingEligible.length}종` : ''}${k.base === 'bug' ? ' · 풀밭·꽃밭에서 걸어가 옆에서 F (달리면 도망감)' : ''}` }));
     const grid = el('div', { class: 'fish-grid' });
-    for (const f of [...mainList, ...junkList]) {
+    const addCard = (f: CollDef): void => {
       const mine = book[f.id];
       const off = f.on === false;
       const card = el('div', { class: 'fish-card' + (mine ? '' : ' locked') + (off ? ' off' : '') });
       const nm = el('div', { class: 'nm' + (!f.junk && f.rarity >= MYTHIC ? ' myth-text' : ''), text: f.name, style: `color:${f.junk ? 'var(--muted)' : RARITY_COLOR[f.rarity]}` }); // 신화는 무지개 반짝임
-      const sub = (isWinterFish(f.id) ? '겨울 전용 · ' : '') + (f.junk ? '꽝' : `${RARITY_NAME[f.rarity]} · ${RARITY_POINTS[f.rarity]}점${f.time ? ' · ' + TIME_LABEL[f.time] : ''}`);
+      const pond = pondOfFish(f.id), grudge = !!pond && isGrudge(f.id); // 따지러 온 신화: 크기와 최고 기록이 없고, 언제 나오는지를 적는다
+      const sub = (pond ? `${PONDS[pond].name} 전용 · ` : '') + (f.junk ? '꽝' : `${RARITY_NAME[f.rarity]} · ${RARITY_POINTS[f.rarity]}점${f.time ? ' · ' + TIME_LABEL[f.time] : ''}`);
       card.append(el('div', { class: 'ic', text: f.icon }), nm, el('div', { class: 'meta', text: sub }));
-      if (mine) card.append(el('div', { class: 'meta', text: f.junk ? `${mine.c}개` : `${mine.c}마리 · 내 최대 ${k.unit(mine.m)}` }));
-      else card.append(el('div', { class: 'meta', text: '아직 못 잡음' }));
+      if (grudge) card.append(el('div', { class: 'meta when', text: `${PONDS[pond!].prank.after} 30분 동안만 나와요` }));
+      if (mine) card.append(el('div', { class: 'meta', text: f.junk ? `${mine.c}개` : grudge ? `${mine.c}번 만났어요` : `${mine.c}마리 · 내 최대 ${k.unit(mine.m)}` }));
+      else card.append(el('div', { class: 'meta', text: grudge ? '아직 못 만남' : '아직 못 잡음' }));
       if (isFish && kingEligible.includes(f)) card.append(el('div', { class: 'meta king' + (mine?.k ? ' on' : ''), text: mine?.k ? `👑 킹 사이즈 ${mine.k}마리` : '👑 킹 사이즈 없음' }));
       if (off) card.append(el('div', { class: 'meta', text: '지금은 안 나옴' }));
-      if (!f.junk) { const b = best[f.id]; card.append(el('div', { class: 'meta best', text: b ? `🏆 ${b.k ? '👑 ' : ''}${b.n} ${k.unit(b.s)}` : '🏆 기록 없음' })); }
+      if (!f.junk && !grudge) { const b = best[f.id]; card.append(el('div', { class: 'meta best', text: b ? `🏆 ${b.k ? '👑 ' : ''}${b.n} ${k.unit(b.s)}` : '🏆 기록 없음' })); }
       card.title = f.desc;
       card.onclick = () => { const d = card.querySelector('.desc'); if (d) d.remove(); else card.append(el('div', { class: 'meta desc', text: f.desc })); };
       grid.append(card);
+    };
+    // 수상한 낚시터의 물고기는 철마다 따로 묶는다 (2026-12-24): 지금 낚이는 철이 맨 앞이고 그다음 철이 차례로 온다. 광장 같은 다른 곳의 물고기와 곤충은 전처럼 앞에 그대로
+    [...mainList, ...junkList].filter((f) => !isFish || !pondOfFish(f.id)).forEach(addCard);
+    if (isFish) {
+      const at = POND_THEMES.indexOf(pondThemeAt(serverNow()));
+      POND_THEMES.map((_t, i) => POND_THEMES[(at + i) % POND_THEMES.length]).forEach((t, i) => {
+        grid.append(el('h4', { class: 'fish-sec', text: `🔮 수상한 낚시터 · ${PONDS[t].name} (${i === 0 ? '지금 낚여요' : `${PONDS[t].when}에 낚여요`})` }));
+        pondBook(t).forEach(addCard);
+      });
     }
     for (const [, e] of gone) {
       const card = el('div', { class: 'fish-card off' });

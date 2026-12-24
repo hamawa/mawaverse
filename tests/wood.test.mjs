@@ -106,6 +106,24 @@ test('식목일(4월 5일, 한국 날짜)에는 나무를 캘 수 없다', () =>
   assert.ok(readFileSync(new URL('../src/game/world.ts', import.meta.url), 'utf8').includes("arborDay(serverNow()) ? '🌱 오늘은 식목일'"), '나무 앞의 안내 글자도 바뀐다');
 });
 
+// 곤충 박제 (2026-12-24)
+test('박제: 고른 것을 그대로 적고, 그 자리의 사진은 같은 쓰기에서 내린다. 집에 없는 자리에는 적지 않는다', async () => {
+  const { mgr } = setup({ wc: 0 });
+  mgr.start();
+  try {
+    FB.watch['homes/me']({ val: () => ({ t: 2, w: 0, ph: { 1: { k: 1, at: 5 } } }) });
+    const bug = { id: 'goldbug', s: 8, b: 1 }, fish = { id: 'dragonking', s: 150 };
+    assert.equal(await mgr.setTrophy(0, bug), true); assert.equal(await mgr.setTrophy(1, fish), true); assert.equal(await mgr.setTrophy(0, null), true);
+    assert.equal(await mgr.setTrophy(2, bug), false, '통나무집은 두 자리다');
+    assert.deepEqual(FB.updates, [
+      ['', { 'homes/me/tr/0': bug }],
+      ['', { 'homes/me/tr/1': fish, 'homes/me/ph/1': null, 'homepic/me/1': null }],
+      ['', { 'homes/me/tr/0': null }],
+    ]);
+    FB.fail = true; assert.equal(await mgr.setTrophy(0, bug), false, '거부되면 화면이 알린다');
+  } finally { mgr.stop(); }
+});
+
 // 창고 물고기 수 (2026-12-21, 저장소 주인 요청: 낚은 것이 집 창의 숫자에 바로 보이게). 넣는 쓰기는 모아서 한다
 test('창고: 방금 낚은 것이 바로 세어지고, 넣는 쓰기 뒤에도 수가 같다', async () => {
   const { mgr } = setup({ wc: 0 });

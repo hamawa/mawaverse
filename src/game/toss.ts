@@ -126,7 +126,7 @@ export class TossMgr {
     return true;
   }
 
-  // 눈덩이를 받는 쪽의 공통 검사: 나도 던진 사람도 같은 겨울 맵, 범위 안
+  // 눈덩이를 받는 쪽의 공통 검사: 나도 던진 사람도 수상한 낚시터에 있고, 범위 안
   private snowOk(m: TossMsg): boolean {
     const thrower = this.w.players.get(m.f);
     return snowMsgValid(this.w.mapId, thrower ? playerMapId(thrower.st) : undefined, m);

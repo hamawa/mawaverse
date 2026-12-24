@@ -2,9 +2,9 @@ import { ref, get } from 'firebase/database';
 import { db } from '../firebase/app';
 import { el } from '../shared/util';
 import { modal, withCloseX, confirmModal, promptModal } from './ui';
-import { BUNDLES, SLOT_FISH, SHIELD_FISH, SHIELD_MAX, SLEEP_MS, CHOP_SWINGS, MAX_EXTRA_SLOTS, homeTier, nextTier, extraSlotsOf, slotItem, fmtWood, FURNITURE, floorsFor, FLOOR_WOOD, WALLS, GUEST_MAX, TROPHY_MIN_RARITY, PHOTO_FRAMES, PHOTO_EDGE, PHOTO_MAX_CHARS, furnitureOf, TURN_NAMES, TURN_ORDER, woodBonus } from '../shared/home';
-import { fishById, fmtSize, RARITY_NAME, type FishBookEntry } from '../shared/fish';
-import { winterFishById } from '../shared/winter';
+import { BUNDLES, SLOT_FISH, SHIELD_FISH, SHIELD_MAX, SLEEP_MS, CHOP_SWINGS, MAX_EXTRA_SLOTS, homeTier, nextTier, extraSlotsOf, slotItem, fmtWood, FURNITURE, floorsFor, FLOOR_WOOD, WALLS, GUEST_MAX, PHOTO_FRAMES, PHOTO_EDGE, PHOTO_MAX_CHARS, furnitureOf, TURN_NAMES, TURN_ORDER, woodBonus } from '../shared/home';
+import type { BookEntry } from '../shared/collection';
+import { trophyView, trophyChoices, type TrophyKind } from '../shared/trophy';
 import { itemById, priceOf, fmtCoins, GOLD_COST, isXmasItem } from '../shared/shop';
 import { xmasSeason } from '../shared/season';
 import { serverNow } from '../firebase/db';
@@ -156,13 +156,16 @@ export function openHome(w: World, first: HomeTab = 'home'): void {
 
     pane = panes.show;
     pane.append(title('🏆 박제 · 🖼 사진 액자'));
-    pane.append(line('벽의 자리마다 내가 잡은 전설·신화 물고기나 사진을 걸 수 있어요. 사진은 액자(나무·금테)를 사서 걸고, 사진 앞에서 F 를 누르면 크게 보여요.', true));
+    pane.append(line('벽의 자리마다 내가 잡은 전설·신화 물고기와 곤충, 또는 사진을 걸 수 있어요. 사진은 액자(나무·금테)를 사서 걸고, 사진 앞에서 F 를 누르면 크게 보여요.', true));
     t.trophyX.forEach((_x, i) => {
-      const tr = h.data?.tr?.[String(i)], f = tr ? (fishById(tr.id) ?? winterFishById(tr.id)) : undefined;
+      const tr = h.data?.tr?.[String(i)], tv = trophyView(tr);
       const ph = h.data?.ph?.[String(i)];
+      const label = line(`${i + 1}번 자리: ${ph ? `🖼 사진 (${PHOTO_FRAMES.find((x) => x.k === ph.k)?.name || '액자'})` : tv ? `${tv.icon} ${tv.name} ${tv.size}` : '비어 있음'}`);
+      if (ph || tr) label.style.flexBasis = '100%'; // 걸려 있으면 단추가 넷이라 이름과 한 줄에 다 못 들어간다: 이름은 윗줄, 단추는 아랫줄에
       pane.append(row(
-        line(`${i + 1}번 자리: ${ph ? `🖼 사진 (${PHOTO_FRAMES.find((x) => x.k === ph.k)?.name || '액자'})` : tr && f ? `${f.icon} ${f.name}${tr.s ? ` ${fmtSize(tr.s)}` : ''}` : '비어 있음'}`),
-        btn('물고기', () => pickTrophy(w, i)),
+        label,
+        btn('물고기', () => pickTrophy(w, i, 'fish')),
+        btn('곤충', () => pickTrophy(w, i, 'bug')),
         btn('📷 사진', () => pickPhoto(w, i)),
         ...(ph ? [btn('내리기', async () => { if (!(await h.removePhoto(w.uid, i))) w.toast('내리지 못했습니다.', true); })] : tr ? [btn('내리기', async () => { if (!(await h.setTrophy(i, null))) w.toast('내리지 못했습니다.', true); })] : []),
       ));
@@ -381,21 +384,21 @@ function pickPhoto(w: World, slot: number): void {
   ]);
 }
 
-// 박제할 물고기 고르기: 내 도감에서 전설·신화만
-async function pickTrophy(w: World, slot: number): Promise<void> {
-  let book: Record<string, FishBookEntry> = {};
-  try { book = ((await get(ref(db, `fish/book/${w.uid}`))).val() as Record<string, FishBookEntry> | null) || {}; } catch { /* 못 읽으면 빈 목록 */ }
-  const list = Object.entries(book).map(([id, e]) => ({ id, e, f: fishById(id) ?? winterFishById(id) })).filter((x) => x.f && !x.f.junk && x.f.rarity >= TROPHY_MIN_RARITY)
-    .sort((a, b) => b.f!.rarity - a.f!.rarity || b.e.m - a.e.m);
+// 박제할 것 고르기: 내 물고기 도감이나 곤충 도감에서 (곤충은 2026-12-24. 무엇을 걸 수 있는지는 shared/trophy.ts)
+async function pickTrophy(w: World, slot: number, kind: TrophyKind): Promise<void> {
+  const [word, obj] = kind === 'bug' ? ['곤충', '곤충을'] : ['물고기', '물고기를'];
+  let book: Record<string, BookEntry> = {};
+  try { book = ((await get(ref(db, `${kind}/book/${w.uid}`))).val() as Record<string, BookEntry> | null) || {}; } catch { /* 못 읽으면 빈 목록 */ }
+  const list = trophyChoices(kind, book);
   const body = el('div', { style: 'min-width:240px;max-width:380px;line-height:1.5;display:flex;flex-direction:column;gap:6px' });
   let close: (() => void) | null = null;
-  if (!list.length) body.append(el('div', { text: '아직 전설·신화 물고기를 잡은 적이 없어요.' }));
+  if (!list.length) body.append(el('div', { text: `아직 전설·신화 ${obj} 잡은 적이 없어요.` }));
   for (const x of list) {
-    const b = el('button', { class: 'btn small', text: `${x.f!.icon} ${x.f!.name} · ${RARITY_NAME[x.f!.rarity]} · 최대 ${fmtSize(x.e.m)}` });
-    b.onclick = async () => { b.disabled = true; if (await w.home.setTrophy(slot, x.id, x.e.m)) close?.(); else { w.toast('걸지 못했습니다.', true); b.disabled = false; } };
+    const b = el('button', { class: 'btn small', text: x.label });
+    b.onclick = async () => { b.disabled = true; if (await w.home.setTrophy(slot, x.trophy)) close?.(); else { w.toast('걸지 못했습니다.', true); b.disabled = false; } };
     body.append(b);
   }
-  const m = modal(`🏆 ${slot + 1}번 자리에 걸 물고기`, body, [{ label: '닫기', onClick: () => {} }]);
+  const m = modal(`🏆 ${slot + 1}번 자리에 걸 ${word}`, body, [{ label: '닫기', onClick: () => {} }]);
   withCloseX(m);
   close = m.close;
 }

@@ -584,19 +584,21 @@ test('펫 꾸미기: 품목·이름 다듬기, 바깥 게임 오락기', async (
 
 test('겨울 놀이: 서버의 눈사람 목록으로 맞추면 길을 막고, 다시 채우기는 내 눈사람만 센다', async () => {
   const { WinterPlay, MAX_SNOWMEN, SNOW_SEEDS } = await import('../src/game/winterplay.ts');
-  const { buildWinterMap } = await import('../src/game/map.ts');
-  const p = new WinterPlay(buildWinterMap());
+  const { buildPondMap } = await import('../src/game/map.ts');
+  const p = new WinterPlay(buildPondMap('winter'));
   const [sx, sy] = SNOW_SEEDS[0];
   assert.equal(p.toyAt(sx, sy), true, '시작 눈덩이');
-  p.setMen([{ x: sx, y: sy }, { x: 3, y: 22 }], 0);
+  p.setMen([{ x: sx, y: sy }, { x: 3, y: 16 }], 0);
   assert.equal(p.views().filter((v) => v.kind === 'man').length, 2);
   assert.equal(p.views().some((v) => v.kind === 'ball' && v.x === sx && v.y === sy), false, '눈사람이 선 칸의 눈덩이는 치운다');
-  assert.equal(p.toyAt(3, 22), true);
-  assert.ok(p.manAhead(3, 23, 3), '남이 세운 눈사람도 앞에서 보인다');
-  p.setMen(Array.from({ length: MAX_SNOWMEN + 2 }, (_, i) => ({ x: 3 + i, y: 22 })), 1);
+  assert.equal(p.toyAt(3, 16), true);
+  assert.ok(p.manAhead(3, 17, 3), '남이 세운 눈사람도 앞에서 보인다');
+  p.setMen(Array.from({ length: MAX_SNOWMEN + 2 }, (_, i) => ({ x: 3 + i, y: 16 })), 1);
   assert.equal(p.views().filter((v) => v.kind === 'man').length, MAX_SNOWMEN + 2, '남의 눈사람이 많아도 다 보인다');
   p.setMen([], 0);
-  assert.equal(p.toyAt(3, 22), false, '녹으면 사라진다');
+  assert.equal(p.toyAt(3, 16), false, '녹으면 사라진다');
+  p.setMen([{ x: 0, y: 5 }, { x: 13, y: 8 }, { x: 39, y: 25 }], 0);
+  assert.equal(p.views().filter((v) => v.kind === 'man').length, 0, '맵이 바뀌기 전 자리(나무 · 얼음 · 맵 밖)의 기록은 세우지 않는다');
 });
 
 // ---------- 클럽 DJ 창 (2026-11-20): 크기 계산, 끝난 영상 판정 ----------
@@ -905,7 +907,7 @@ test('대회 점수판: TAB 은 누르는 동안, 고정하면 켜고 끄기. �
   const c = await import('../src/shared/contest.ts');
   assert.equal(c.CONTEST_RANK_POLL_MS, 15000);
   assert.ok(mgr.includes('if (this.watching) this.pollRank();') && mgr.includes('get(ref(db, `fish/contest/${a.key}`))') && !/onValue\(ref\(db, `fish\/contest/.test(mgr));
-  assert.ok(read('../src/game/fishing.ts').includes('if (contest) w.contest.noteCatch(pts);'), '내가 낚은 것은 바로 반영');
+  assert.ok(read('../src/game/fishing.ts').includes('if (counted) w.contest.noteCatch(pts);'), '내가 낚은 것은 바로 반영');
 });
 
 // ---------- 2026-11-24 밤 (제보 두 건: 유튜브 창이 두 개 뜬다 · 집에서 F 를 누르니 "미끼를 달았다"가 뜬다) ----------

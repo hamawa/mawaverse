@@ -45,7 +45,7 @@ export const TUNES: Record<string, Tune> = {
   lake: { name: '새벽 호수', bpm: 52, beats: 4, root: 64, scale: MINOR, prog: [0, 3, 5, 4], bars: 24, pad: 0.7, arp: { vol: 0.4, oct: 0, pat: [-1, 0, -1, 1, -1, 2, -1, -1], wave: 'pluck' }, lead: { vol: 0.36, oct: 1, dens: 0.2, wave: 'rhodes' }, bass: { vol: 0.3 }, rev: 0.8 },
   home: { name: '아늑한 집', bpm: 96, beats: 3, root: 72, scale: MAJOR, prog: [0, 5, 3, 4], bars: 32, arp: { vol: 0.42, oct: 0, pat: [0, 2, 1, 2, 1, 2], wave: 'bell' }, lead: { vol: 0.4, oct: 1, dens: 0.36, wave: 'bell' }, bass: { vol: 0.28 }, rev: 0.45 },
   mine: { name: '금광', bpm: 80, beats: 4, root: 50, scale: MINOR, prog: [0, 0, 5, 6], bars: 32, pad: 0.35, arp: { vol: 0.5, oct: 1, pat: [0, 2, 1, 2, 0, 2, 1, 3], wave: 'marimba' }, lead: { vol: 0.3, oct: 3, dens: 0.14, wave: 'bell' }, bass: { vol: 0.4 }, drone: true, rev: 0.9 },
-  winter: { name: '얼음 낚시터', bpm: 72, beats: 4, root: 67, scale: MAJOR, prog: [0, 5, 3, 4], bars: 32, pad: 0.4, arp: { vol: 0.22, oct: 1, pat: [0, 1, 2, 3, 2, 1, 2, 1], wave: 'bell' }, lead: { vol: 0.3, oct: 1, dens: 0.3, wave: 'bell' }, bass: { vol: 0.3 }, drums: 'sleigh', rev: 0.7 },
+  winter: { name: '눈 오는 낚시터', bpm: 72, beats: 4, root: 67, scale: MAJOR, prog: [0, 5, 3, 4], bars: 32, pad: 0.4, arp: { vol: 0.22, oct: 1, pat: [0, 1, 2, 3, 2, 1, 2, 1], wave: 'bell' }, lead: { vol: 0.3, oct: 1, dens: 0.3, wave: 'bell' }, bass: { vol: 0.3 }, drums: 'sleigh', rev: 0.7 },
   race: { name: '경마장', bpm: 138, beats: 4, root: 60, scale: MAJOR, prog: [0, 0, 3, 4, 0, 5, 3, 4], bars: 32, arp: { vol: 0.2, oct: 0, pat: [0, 2, 1, 2, 0, 2, 1, 2], wave: 'square' }, lead: { vol: 0.3, oct: 1, dens: 0.6, wave: 'brass' }, bass: { vol: 0.42, walk: true }, drums: 'gallop', rev: 0.15 },
   slots: { name: '슬롯 방', bpm: 120, beats: 4, root: 65, scale: MAJOR, prog: [0, 3, 4, 3], bars: 32, arp: { vol: 0.2, oct: 0, pat: [0, 1, 2, 3, 2, 1, 0, -1], wave: 'square' }, lead: { vol: 0.26, oct: 1, dens: 0.5, wave: 'square' }, bass: { vol: 0.4 }, drums: 'bounce', rev: 0.15 },
   poker: { name: '포커 방', bpm: 88, beats: 4, root: 50, scale: DORIAN, prog: [1, 4, 0, 0], bars: 32, arp: { vol: 0.34, oct: 1, pat: [0, -1, 2, -1, 1, -1, 2, -1], wave: 'rhodes' }, lead: { vol: 0.32, oct: 2, dens: 0.24, wave: 'rhodes' }, bass: { vol: 0.45, walk: true }, drums: 'swing', swing: 0.3, rev: 0.35 },
@@ -71,7 +71,7 @@ export const TUNES: Record<string, Tune> = {
 // 클럽 곡 하나: 마디 수는 편곡의 길이, 나머지 악기 칸은 쓰지 않는다 (Synth.bar 가 edm 이 있으면 edm.ts 로 넘긴다)
 function edmTune(name: string, edm: EdmSong): Tune { return { name, bpm: edm.bpm, beats: 4, root: edm.root, scale: edm.scale, prog: edm.prog, bars: EDM_BARS, edm }; }
 // ---------- 캐롤 (2026-11-21, 건의 반영): 가락이 정해진 곡 ----------
-// 크리스마스 철(12/1~12/25, shared/season.ts)에는 광장·집·금광·겨울 낚시터·카지노 방의 곡 대신 캐롤만 나온다 (사용자 결정. 마피아·클럽은 그대로).
+// 크리스마스 철(12/1~12/25, shared/season.ts)에는 광장·집·금광·수상한 낚시터·카지노 방의 곡 대신 캐롤만 나온다 (사용자 결정. 마피아·클럽은 그대로).
 // **저작권이 끝난 옛 곡만 적는다** (작곡자가 죽은 지 오래된 전래 캐롤·찬송). 울면 안 돼·루돌프 사슴코·화이트 크리스마스처럼 권리가 살아 있는 곡은 옮겨 적지 말 것.
 // 가락은 ABC 표기를 줄인 것이다: 으뜸음을 C 로 적고(root 가 그 C 의 높이를 정한다) 마디는 '|' 로 가른다.
 //   C D E F G A B = 가온 도부터, c d e … = 한 옥타브 위, 뒤의 , ' = 한 옥타브 아래·위, 앞의 ^ _ = 반음 올림·내림, z = 쉼

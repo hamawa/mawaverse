@@ -743,6 +743,18 @@ await root.ref().update({ 'board/comments': null, 'board/posts/p-junk/cc': 0 });
   await expect('꾸미기: 안 잡은 물고기 박제', 'deny', () => ok.ref(H + '/tr').update({ 1: { id: 'nothing', s: 10 } }));
   await expect('꾸미기: 통나무집의 3번째 박제 자리', 'deny', () => ok.ref(H + '/tr').update({ 2: { id: 'dragonking', s: 150 } }));
   await expect('꾸미기: 박제 내리기', 'allow', () => ok.ref(H + '/tr/0').remove());
+  // 곤충 박제 (2026-12-24): b 가 있으면 곤충 도감에서 찾는다
+  await root.ref('bug/book/OK').set({ goldbug: { c: 1, m: 8, f: 1 } });
+  await expect('꾸미기: 잡은 곤충 박제', 'allow', () => ok.ref(H + '/tr').update({ 0: { id: 'goldbug', s: 8, b: 1 } }));
+  await expect('꾸미기: 곤충 대신 물고기로 바꿔 걸기', 'allow', () => ok.ref(H + '/tr').update({ 0: { id: 'dragonking', s: 150 } }));
+  await expect('꾸미기: 안 잡은 곤충 박제', 'deny', () => ok.ref(H + '/tr').update({ 1: { id: 'fairy', s: 100, b: 1 } }));
+  await expect('꾸미기: 곤충 표시 없이 곤충 박제', 'deny', () => ok.ref(H + '/tr').update({ 1: { id: 'goldbug', s: 8 } }));
+  await expect('꾸미기: 물고기에 곤충 표시', 'deny', () => ok.ref(H + '/tr').update({ 1: { id: 'dragonking', s: 150, b: 1 } }));
+  await expect('꾸미기: 곤충 표시에 다른 값', 'deny', () => ok.ref(H + '/tr').update({ 1: { id: 'goldbug', s: 8, b: 2 } }));
+  await expect('꾸미기: 통나무집의 3번째 자리에 곤충', 'deny', () => ok.ref(H + '/tr').update({ 2: { id: 'goldbug', s: 8, b: 1 } }));
+  await expect('꾸미기: 남의 집에 곤충 걸기', 'deny', () => other.ref(H + '/tr').update({ 1: { id: 'goldbug', s: 8, b: 1 } }));
+  await expect('꾸미기: 곤충 박제 내리기', 'allow', () => ok.ref(H + '/tr/0').remove());
+  await root.ref('bug/book/OK').remove();
   // ---- 저택 (2026-12-14, v92): 단계 4 = 나무 −2000 + 저택 짓는 값(gghouse4). 박제·사진 자리 다섯째·여섯째는 저택부터, 창고 칸은 벽돌집과 같은 6칸 ----
   {
     const keep = (await root.ref(H).get()).val();
@@ -1170,6 +1182,16 @@ await root.ref().update({ 'board/comments': null, 'board/posts/p-junk/cc': 0 });
   await root.ref('players/OK/m').remove();
   await expect('눈사람: 다른 맵에서는 못 세운다', 'deny', () => ok.ref('winter/sm/9_9').set({ u: 'OK', at: SV }));
   await root.ref().update({ 'users/OTHER/snowBrokenAt': null, 'players/OTHER': presence, 'winter/sm': null, 'winter/events': null });
+
+  // 수상한 낚시터의 다른 철 (2026-12-24, v112): 맵에 놓인 금도끼·수박·허수아비가 당한 표시를 눈사람과 같은 자리에, 벌칙과 한 번에 적는다 (game/snowmen.ts hitUpdate. 겨울에 늘 서 있는 눈사람 셋도 같은 쓰기다)
+  await root.ref().update({ 'players/OK': { ...presence, m: 'winter' }, 'players/OTHER': { ...presence, m: 'winter' }, 'winter/sm/8_8': { u: 'OTHER', at: Date.now() - 3661000 } });
+  const prank = (uid, pos) => ({ [`winter/sm/${pos}`]: { u: uid, at: SV }, [`users/${uid}/snowBrokenAt`]: SV, [`players/${uid}/sn`]: SV, [`winter/events/${uid}`]: { ts: SV } });
+  await expect('낚시터: 당한 표시와 벌칙을 한 번에 (오래된 기록도 같이 치운다)', 'allow', () => ok.ref().update({ ...prank('OK', '19_14'), 'winter/sm/8_8': null }));
+  await expect('낚시터: 한 시간 안에는 다른 사람도 같은 것을 못 건드린다', 'deny', () => other.ref().update(prank('OTHER', '19_14')));
+  await root.ref('winter/sm/19_14/at').set(Date.now() - 3601000);
+  await expect('낚시터: 한 시간이 지나면 다시', 'allow', () => other.ref().update(prank('OTHER', '19_14')));
+  await expect('낚시터: 저지른 지 10초 안에 다른 것을 또', 'deny', () => other.ref().update(prank('OTHER', '21_15')));
+  await root.ref().update({ 'users/OK/snowBrokenAt': null, 'users/OTHER/snowBrokenAt': null, 'players/OK': presence, 'players/OTHER': presence, 'winter/sm': null, 'winter/events': null });
 
   // 금고
   await root.ref().update({ 'wallet/OK': { c: 10000, e: 10000 }, 'wallet/THIRD': { c: 10000, e: 10000 }, 'homes/OK': { t: 1, w: 0 }, 'homes/THIRD': null });

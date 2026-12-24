@@ -5,7 +5,7 @@ import { O, O_BED, O_CHEST, O_ROYAL_BED, O_ROYAL_CHEST, objectAt, homeCanPlace }
 import { dirVec } from './area';
 import { homeMapId, homeOwnerOf, isHomeMapId } from '../shared/maps';
 import {
-  type HomeData, type Bundle, HOME_SAFE_TIER, homeTier, tierOf, nextTier, woodOf, fishOf, slotsOf, capacityOf, extraSlotsOf, shieldOf,
+  type HomeData, type Bundle, type Trophy, HOME_SAFE_TIER, homeTier, tierOf, nextTier, woodOf, fishOf, slotsOf, capacityOf, extraSlotsOf, shieldOf,
   CHOP_MS, CHOP_SWINGS, WOOD_MAX, rollWood, slotItem, STORE_FLUSH_MS, STORE_GAP_MS, STORE_MAX, SLEEP_MS, SHIELD_FISH, SHIELD_MAX, fmtWood,
   woodPast, furnitureOf, floorsFor, FLOOR_WOOD, decoList, posKey,
 } from '../shared/home';
@@ -339,12 +339,12 @@ export class HomeMgr {
     this.busy = true;
     try { await update(ref(db, `homes/${this.w.uid}`), { fl: g, w: increment(-FLOOR_WOOD) }); return 'ok'; } catch { return 'fail'; } finally { this.busy = false; }
   }
-  // 박제: slot 번째 자리에 물고기를 건다 (id 가 없으면 내린다). 규칙이 내 도감에 그 물고기가 있는지 본다
-  async setTrophy(slot: number, id: string | null, size = 0): Promise<boolean> {
+  // 박제: slot 번째 자리에 물고기나 곤충을 건다 (null 이면 내린다). 규칙이 내 도감에 그것이 있는지 본다
+  async setTrophy(slot: number, t: Trophy | null): Promise<boolean> {
     const n = homeTier(this.data?.t)?.trophyX.length ?? 0, uid = this.w.uid;
     if (slot < 0 || slot >= n) return false;
     // 박제를 걸면 그 자리의 사진 액자는 내린다 (한 자리에 하나)
-    try { await update(ref(db), { [`homes/${uid}/tr/${slot}`]: id ? { id, s: size } : null, ...(id && this.data?.ph?.[String(slot)] ? { [`homes/${uid}/ph/${slot}`]: null, [`homepic/${uid}/${slot}`]: null } : {}) }); return true; } catch (e) { console.warn('박제 실패', e); return false; }
+    try { await update(ref(db), { [`homes/${uid}/tr/${slot}`]: t, ...(t && this.data?.ph?.[String(slot)] ? { [`homes/${uid}/ph/${slot}`]: null, [`homepic/${uid}/${slot}`]: null } : {}) }); return true; } catch (e) { console.warn('박제 실패', e); return false; }
   }
 
   // ---- 금고 (2026-11-20, shared/home.ts): n > 0 넣기 · n < 0 꺼내기. 지갑과 쓰기 한 번에 (꺼낼 때는 지갑 규칙에 맞게 획득 e 도 같이 올린다) ----

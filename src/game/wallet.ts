@@ -365,7 +365,7 @@ export class WalletMgr {
   // 강화 1회: 주문서 1장을 쓰며 성공이면 rs+1, 실패면 명품 낚싯대가 부서진다. 결과는 여기서 굴린다 (낚시처럼 클라이언트 신뢰)
   // 'none': 주문서 없음/최대, 'ok': 성공, 'broke': 실패(부서짐. 보관함에서도 이미 지웠다. 좋은 낚싯대 rod1 은 남는다)
   private enhancing = false; // 강화 쓰기가 진행 중 (그 사이에 또 누른 것은 무시)
-  // 일반 명품 낚싯대(rod2)만 강화한다. 얼음 낚싯대(iceRod)는 성능이 고정이라 강화 경로가 없다
+  // 일반 명품 낚싯대(rod2)만 강화한다. 수상한 낚싯대(iceRod)는 성능이 고정이라 강화 경로가 없다
   async enhanceRod(): Promise<'none' | 'ok' | 'broke'> {
     const stars = this.stars;
     if (this.enhancing || this.scrolls <= 0 || stars >= ROD_MAX_STARS || !this.w.profile.own?.rod2) return 'none';
@@ -459,7 +459,7 @@ export class WalletMgr {
     this.awakenMark(0);
     return 'cleared';
   }
-  // 낚싯대 계열별 성 (낚시가 맵에 맞는 계열을 고른다). 얼음 낚싯대는 가졌을 때만 명품 20성으로 고정, 남에게 보이는 성·킹 성은 없다 (강화·킹 사이즈 불가)
+  // 낚싯대 계열별 성 (낚시가 맵에 맞는 계열을 고른다: fishing.ts family). 수상한 낚싯대는 가졌을 때만 명품 8성으로 고정, 남에게 보이는 성·킹 성은 없다 (강화 불가)
   fishStarsFor(family: RodFamily = 'normal'): number { return family === 'ice' ? (this.owns(ICE_ROD_ID) ? ICE_ROD_STARS : 0) : this.fishStars; }
   shownStarsFor(family: RodFamily = 'normal'): number { return family === 'ice' ? 0 : this.shownStars; }
   kingStarsFor(family: RodFamily = 'normal'): number { return family === 'ice' ? 0 : this.kingStars; }

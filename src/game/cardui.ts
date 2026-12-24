@@ -114,7 +114,7 @@ export async function openProfile(w: World, uid: string): Promise<void> {
   const rows: [string, string][] = [];
   const tier = rodTierOf(own), rod = tier > 0 ? ROD_GOODS[tier - 1] : null, rs = typeof st?.rs === 'number' ? st.rs : 0;
   const aw = awakenLevelOf(own); // 킹 낚싯대 각성 (보관함의 kaw1~5: 누구나 읽는다)
-  rows.push(['낚싯대', `${rod ? `${rod.icon} ${rod.name}${rs > 0 ? ` ★${rs}` : ''}` : '기본 낚싯대'}${aw > 0 ? ` · ${AWAKEN_ICON} 각성 ${aw}단계` : ''}${own.iceRod === true ? ' · 🧊 얼음 낚싯대' : ''}`]);
+  rows.push(['낚싯대', `${rod ? `${rod.icon} ${rod.name}${rs > 0 ? ` ★${rs}` : ''}` : '기본 낚싯대'}${aw > 0 ? ` · ${AWAKEN_ICON} 각성 ${aw}단계` : ''}${own.iceRod === true ? ' · 🔮 수상한 낚싯대' : ''}`]);
   const pet = st?.pt ? itemById(st.pt) : null, pn = cleanPetName(st?.pn);
   if (pet) rows.push(['펫', `${pet.icon} ${pet.name}${pn ? ` “${pn}”` : ''} Lv.${petLevel(st?.pl || 0)}${petGuard(st?.pl || 0) ? ' (방어)' : ''}`]);
   // 칭호는 무대의 머리 위에 보인다. 무대를 못 그리는 경우(접속 표시가 없음)에만 글자로 적는다

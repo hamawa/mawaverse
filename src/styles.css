@@ -378,6 +378,7 @@ body.in-draw #chat-log .msg.near, body.in-draw #chat-log .msg.sys, body.in-draw 
 .catch-log .row { display: flex; gap: 8px; padding: 3px 0; word-break: keep-all; }
 .catch-log .row .t { color: #c3d0c7; font-size: 11px; flex: 0 0 auto; padding-top: 1px; }
 .fish-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px; max-height: 55vh; overflow: auto; padding: 2px; }
+.fish-grid .fish-sec { grid-column: 1 / -1; margin: 8px 0 0; }
 .fish-card { background: #0d1510; border: 1px solid var(--border); border-radius: 8px; padding: 8px; cursor: pointer; }
 .fish-card:hover { border-color: var(--accent2); }
 .fish-card.locked { opacity: 0.55; }
@@ -387,6 +388,7 @@ table tr.off td { opacity: 0.5; }
 .fish-card .nm { font-weight: bold; font-size: 13px; margin-top: 2px; }
 .fish-card .meta { color: var(--muted); font-size: 11px; }
 .fish-card .best { color: #ffe9a8; }
+.fish-card .when { word-break: keep-all; }
 .fish-card .king { opacity: 0.55; }
 .fish-card .king.on { opacity: 1; color: #ffd84d; font-weight: bold; }
 /* 상점 */

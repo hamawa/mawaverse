@@ -2,9 +2,8 @@ import { ref, update, push, set, runTransaction, serverTimestamp, increment, onV
 import { db } from '../firebase/app';
 import { serverNow, onNewChild, readOwn, rememberOwn, forgetOwn } from '../firebase/db';
 import { isWater, isFishable } from './map';
-import { AUTO_REST_MS, ROD_BOOST, ROD_JUNK, rodTierOf, starFactor, kingChance, awakenMythMul } from '../shared/shop';
-import { WINTER_MAP_ID } from '../shared/maps';
-import { pickWinterFish, winterFishById } from '../shared/winter';
+import { AUTO_REST_MS, ROD_BOOST, ROD_JUNK, rodTierOf, pondRodFamily, starFactor, kingChance, awakenMythMul } from '../shared/shop';
+import { pickPondFish, pondFishById, isGrudge, grudgeAt, grudgeNews, grudgeCaught } from '../shared/pond';
 import type { RodFamily } from '../shared/shop';
 import type { Net } from './net';
 import type { WorldCtx } from './state';
@@ -69,11 +68,11 @@ export class Fishing {
     // 영웅 이상 낚은 공지. 들어온 뒤의 것만
     this.feedUnsub = onNewChild('fish/feed', serverNow(), 5, (s) => {
       const e = s.val() as FishFeed;
-      const f = fishById(e.f) ?? winterFishById(e.f);
+      const f = fishById(e.f) ?? pondFishById(e.f);
       if (!f) return;
       // 남의 대어 소식: 전설 토스트는 없앴다 (2026-11-18 사용자 요청: 누가 무엇을 낚았다는 알림은 띄우지 않는다). 신화만 모두에게 큰 배너와 채팅창 한 줄 (2026-12-22)
       if (f.rarity < MYTHIC) return;
-      const news = mythicNews(e, f, '낚았습니다', fmtSize(e.s));
+      const news = isGrudge(f.id) ? grudgeNews(e, f) : mythicNews(e, f, '낚았습니다', fmtSize(e.s));
       this.w.banner(news.title, news.sub);
       this.w.events.emit('log', { channel: 'notice', from: '', text: news.line, ts: e.ts || serverNow() });
     });
@@ -90,11 +89,12 @@ export class Fishing {
     const fam = this.family();
     return this.state === 'idle' ? null : { x: this.target.x, y: this.target.y, bite: this.state === 'bite', since: this.castAt, auto: this.w.wallet.autoReelActive(), rod: rodTierOf(this.w.profile.own, fam), stars: this.w.wallet.shownStarsFor(fam), aw: this.awakenShown(fam) };
   }
-  // 남에게 보이는 각성 단계: 킹 낚싯대로 낚을 때만 (얼음 낚시·낚싯대가 부서진 동안에는 0)
+  // 남에게 보이는 각성 단계: 킹 낚싯대로 낚을 때만 (수상한 낚싯대로 낚거나 낚싯대가 부서진 동안에는 0)
   private awakenShown(fam: RodFamily): number { return fam !== 'ice' && rodTierOf(this.w.profile.own, fam) >= 3 ? this.w.wallet.awaken || 0 : 0; }
-  // 겨울 맵에서는 얼음 낚싯대(단일 품목, 명품 20성급 고정)와 겨울 전용 물고기 풀만, 그 밖의 맵은 일반 낚싯대와 일반 풀
-  private family(): RodFamily { return this.w.mapId === WINTER_MAP_ID ? 'ice' : 'normal'; }
-  private castFamily: RodFamily = 'normal'; // 던질 때의 계열 (잡을 때까지 유지)
+  // 수상한 낚시터에서는 수상한 낚싯대와 내 낚싯대 가운데 나은 것으로 낚는다 (2026-12-24. 전에는 누구나 정해진 성능으로만 낚여서 좋은 낚싯대를 가진 사람은 광장의 절반도 못 벌었다).
+  // 그 밖의 맵은 언제나 내 낚싯대
+  private family(): RodFamily { return this.w.map.pond ? pondRodFamily(this.w.profile.own, this.w.wallet.fishStarsFor()) : 'normal'; }
+  private castPond = false; // 수상한 낚시터에서 던진 낚시인가 (잡을 때까지 유지. 여기서는 킹 사이즈가 없다)
 
   // 지금 던질 수 있는 물 타일: 땅(물이 아닌 타일)에 서서 바라보는 칸이 물일 때
   targetTile(): { x: number; y: number } | null {
@@ -110,9 +110,9 @@ export class Fishing {
     if (this.active || this.saving || this.w.switching) return false; // 맵을 옮기는 중: 옛 맵 물에 던지지 않는다
     const t = this.targetTile();
     if (!t) return false;
-    const fam = this.family();
-    if (fam === 'ice' && !rodTierOf(this.w.profile.own, 'ice')) { if (!auto) this.w.toast('겨울 낚시터에서는 얼음 낚싯대가 있어야 낚을 수 있어요. 상점 장비 탭에서 살 수 있습니다.', true); return false; }
-    this.castFamily = fam;
+    const pond = this.w.map.pond, fam = this.family();
+    if (pond && !rodTierOf(this.w.profile.own, 'ice')) { if (!auto) this.w.toast('수상한 낚시터에서는 수상한 낚싯대가 있어야 낚을 수 있어요. 상점 장비 탭에서 살 수 있습니다.', true); return false; }
+    this.castPond = !!pond;
     this.target = t;
     this.from = { x: this.w.me.x, y: this.w.me.y };
     const wallet = this.w.wallet;
@@ -120,12 +120,13 @@ export class Fishing {
     const baited = wallet.bait > 0 && wallet.baitOn;
     // 낚싯대 등급(상점): 희귀 이상 가중치 ×ROD_BOOST, 꽝 ×ROD_JUNK. 명품 낚싯대 강화 성(2026-11-10): 등급 r 가중치에 starFactor^r 을 더 곱한다 (높은 등급일수록 크게)
     const rod = rodTierOf(this.w.profile.own, fam);
-    // 확률에 쓰는 성: 킹 낚싯대(2026-11-11)는 킹 성과 상관없이 명품 35성으로 고정. 남에게 보이는 성(찌 옆 ★)은 킹 성. 얼음 낚싯대는 20성 고정·표시 성 없음
+    // 확률에 쓰는 성: 킹 낚싯대(2026-11-11)는 킹 성과 상관없이 명품 35성으로 고정. 남에게 보이는 성(찌 옆 ★)은 킹 성. 수상한 낚싯대는 성이 고정이고 표시 성이 없다
     const stars = wallet.fishStarsFor(fam);
     // 미끼: 꽝·일반 제외(희귀 이상 확정)만. 영웅·전설 배수는 없다 (2026-11-09 두 번째 조정). 신화는 장비·미끼·강화와 무관 (collection.ts)
-    // 킹 낚싯대 각성 (2026-12-14): 킹 낚싯대로 낚을 때 신화가 나올 확률만 올린다 (얼음 낚시·낚싯대가 부서진 동안에는 없다)
+    // 킹 낚싯대 각성 (2026-12-14): 킹 낚싯대로 낚을 때 신화가 나올 확률만 올린다 (수상한 낚싯대로 낚거나 낚싯대가 부서진 동안에는 없다)
     const opt = { boost: ROD_BOOST[rod], junkMul: ROD_JUNK[rod], tierMul: starFactor(stars), ...(fam !== 'ice' && rod >= 3 ? { mythMul: awakenMythMul(wallet.awaken) } : {}), ...(baited ? { noJunk: true, minRarity: 1 } : {}) };
-    this.fish = fam === 'ice' ? pickWinterFish(undefined, opt) : pickFish(undefined, undefined, { contest: !!this.w.contest.active(), rain: this.w.raining(), snow: this.w.snowing(), ...opt });
+    // 벌칙을 받는 30분 동안에는 당한 쪽이 따지러 올라올 수 있다 (shared/pond.ts 의 "따지러 온 신화")
+    this.fish = pond ? pickPondFish(pond, undefined, opt, this.w.snowPenaltyActive() ? grudgeAt(this.w.snowBrokenAt) : null) : pickFish(undefined, undefined, { contest: !!this.w.contest.active(), rain: this.w.raining(), snow: this.w.snowing(), ...opt });
     this.state = 'cast';
     this.castAt = performance.now();
     this.show(t, wallet.autoReelActive(), rod, wallet.shownStarsFor(fam), this.awakenShown(fam));
@@ -224,14 +225,15 @@ export class Fishing {
     if (!this.w.wallet.autoReelActive()) this.show(null); // 자동 낚시 중에는 곧 같은 자리에 다시 던지므로 찌를 그대로 둔다 (자리를 뜨면 cancel·autoTick 이 거둔다)
     const w = this.w;
     // 킹 사이즈 (킹 낚싯대, 2026-11-11): 1% + 킹 성마다 조금씩(30성 5%) 확률로 최대 크기 × 1.5~2.0. 꽝은 해당 없음. 등급·코인·점수는 그대로 (크기와 무관)
-    const king = !f.junk && this.castFamily === 'normal' && rodTierOf(w.profile.own) >= 3 && Math.random() < kingChance(w.wallet.kingStars, w.wallet.awaken); // 얼음 낚싯대는 킹 사이즈 없음
+    const king = !f.junk && !this.castPond && rodTierOf(w.profile.own) >= 3 && Math.random() < kingChance(w.wallet.kingStars, w.wallet.awaken); // 수상한 낚시터에는 킹 사이즈가 없다
     const size = king ? rollKingSize(f) : rollSize(f);
-    const contest = this.w.contest.active();
+    const contest = this.w.contest.active(), grudge = isGrudge(f.id);
+    const counted = grudge ? null : contest; // 따지러 온 신화는 대회 점수에 넣지 않는다 (와는 2배를 그대로 받는다)
     const mult = this.w.contest.multiplier(); // 대회 중이거나 크리스마스 이틀이면 2배 (겹쳐도 2배: shared/contest.ts fishMult)
     const pts = fishPoints(f) * mult;
     const sizeTxt = size ? ` ${fmtSize(size)}` : '';
     // 채팅·말풍선 대신 화면 아래 한 줄 알림 + 내 기록 (2026-11-09)
-    const caughtNote = f.junk ? `🎣 ${f.icon} ${f.name}… 꽝!` : `🎣 ${king ? '👑 킹 사이즈! ' : ''}${f.icon} ${RARITY_NAME[f.rarity]} 등급 ${f.name}${sizeTxt}를 낚았다! (+${pts}점 · 💰+${pts}${mult > 1 ? ` · ${contest ? '대회' : '크리스마스'} ${mult}배` : ''})`;
+    const caughtNote = f.junk ? `🎣 ${f.icon} ${f.name}… 꽝!` : `🎣 ${grudge ? grudgeCaught(f) : `${king ? '👑 킹 사이즈! ' : ''}${f.icon} ${RARITY_NAME[f.rarity]} 등급 ${f.name}${sizeTxt}를 낚았다!`} (+${pts}점 · 💰+${pts}${mult > 1 ? ` · ${contest ? '대회' : '크리스마스'} ${mult}배` : ''})`;
     w.catchNote('fish', caughtNote);
     if (size > 0) w.fishCaught(size); // 낚시 내기 중이면 내 최고 크기로 적힌다
     sfx(f.junk ? 'junk' : 'catch', { k: f.rarity, vol: w.wallet.autoReelActive() ? 0.45 : 1 });
@@ -239,7 +241,7 @@ export class Fishing {
     try {
       const wk = weekKey();
       const bookPath = `fish/book/${w.uid}/${f.id}`, weekPath = `fish/week/${wk}/${w.uid}`;
-      const contestPath = contest ? `fish/contest/${contest.key}/${w.uid}` : null;
+      const contestPath = counted ? `fish/contest/${counted.key}/${w.uid}` : null;
       // 잡을 때마다 내 기록을 다시 읽지 않는다 (2026-11-10): 도감 칸은 세션 동안 기억해 두고(첫 등록 여부·최대 크기에 필요), 주간·대회 점수는 서버에서 더하게 한다(increment)
       const b = await readOwn<FishBookEntry>(bookPath);
       // k: 킹 사이즈로 잡은 마릿수 (킹 도감). 한 번이라도 잡은 종에만 칸이 생긴다
@@ -253,7 +255,7 @@ export class Fishing {
       w.fishBooked();
       // 재료를 얻으면 방금 낚은 한 줄 소식 끝에 덧붙이고 내 기록에 남긴다 (토스트는 띄우지 않는다: 자동 낚시에 하루 300번꼴로 뜬다)
       void dropChristmasMaterial(w.uid, !!f.junk).then((m) => { if (m) { w.note(`${caughtNote} · ${dropTag(m)}`); w.catchLog.add('fish', dropText(m)); } });
-      if (contest) w.contest.noteCatch(pts); // 점수판을 보고 있으면 내 줄이 바로 오른다
+      if (counted) w.contest.noteCatch(pts); // 점수판을 보고 있으면 내 줄이 바로 오른다
       if (pts > 0) void w.wallet.earn(pts); // 점수만큼 코인
       if (!b) { const t = f.junk ? `${f.icon} 꽝 컬렉션에 추가: ${f.name}` : `${f.icon} 도감에 새로 등록: ${f.name}`; w.toast(t); w.catchLog.add('fish', t); }
       if (king && !b?.k) { const t = `👑 킹 도감에 새로 등록: ${f.name}`; w.toast(t); w.catchLog.add('fish', t); }

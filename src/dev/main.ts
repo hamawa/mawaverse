@@ -3,7 +3,7 @@ import '../styles.css';
 import { Engine } from '../game/engine';
 import { Input } from '../game/input';
 import { render, poseForEmote, type Entity, type RenderState } from '../game/render';
-import { buildDefaultMap, buildPortalGarden, buildGoldMine, buildWinterMap, buildClubMap, buildRaceParkMap, isWalkable, isWater, isFishable, roomAt, portalNear, portalDests, labelAt, type MapData } from '../game/map';
+import { buildDefaultMap, buildPortalGarden, buildGoldMine, buildPondMap, buildClubMap, buildRaceParkMap, objectAt, PRANK_DONE, POND_PRANKS, isWalkable, isWater, isFishable, roomAt, portalNear, portalDests, labelAt, type MapData } from '../game/map';
 import { MAIN_MAP_ID, GARDEN_MAP_ID, GOLD_MINE_MAP_ID, WINTER_MAP_ID, CLUB_MAP_ID, RACE_PARK_MAP_ID } from '../shared/maps';
 import { destView, MAP_INFO } from '../game/portal';
 import { derbyFrame, derbyCaption, derbySoundEvents, derbyHoofActive, mockDerbyField, mockDerbyResult, derbyDistanceFor, drawDerbyMini, DERBY_CYCLE_MS, DERBY_HOOF_INTERVAL_MS } from '../game/derbyshow';
@@ -12,6 +12,7 @@ import { WinterPlay } from '../game/winterplay';
 import { snowActive } from '../shared/snowpenalty';
 import { SnowfightState, snowGateAt, snowfightAction, planSnowThrow, snowStillThere, SNOW_PACK_HINT, SNOW_THROW_HINT } from '../game/snowfight';
 import { SKI_GLOVES_EQ } from '../shared/shop';
+import { PONDS, POND_THEMES, POND_EVENTS, pondThemeAt, type PondEvent, type PondTheme } from '../shared/pond';
 import type { TossView } from '../game/toss';
 import { openPortalPicker } from '../game/portalui';
 import { PRESETS, getSprite, GROUP_NAMES } from '../game/sprites';
@@ -76,13 +77,19 @@ if (mode === 'gallery') {
     [MAIN_MAP_ID]: buildDefaultMap(),
     [GARDEN_MAP_ID]: buildPortalGarden(),
     [GOLD_MINE_MAP_ID]: buildGoldMine(),
-    [WINTER_MAP_ID]: buildWinterMap(),
+    [WINTER_MAP_ID]: buildPondMap(pondThemeAt(Date.now())),
     [CLUB_MAP_ID]: buildClubMap(),
     [RACE_PARK_MAP_ID]: buildRaceParkMap(),
   };
   const requestedMap = new URLSearchParams(location.search).get('map');
   let currentMapId: string = requestedMap && Object.hasOwn(maps, requestedMap) ? requestedMap : MAIN_MAP_ID;
   let map: MapData = maps[currentMapId];
+  // 수상한 낚시터의 철 (?pond=spring|summer|autumn|winter 로 고르거나 O 키로 넘긴다. 게임에서는 날짜로 정해진다)
+  let pondTheme: PondTheme = pondThemeAt(Date.now());
+  const pondTaken = new Set<string>(); // 모의: 당한 금도끼·수박·허수아비 (게임에서는 서버의 기록)
+  const setPond = (t: PondTheme) => { (POND_EVENTS as PondEvent[]).splice(0, POND_EVENTS.length, { theme: t, from: '2000-01-01', to: '2999-12-31' }); /* 붉은 칭호도 고른 철의 것으로 */ pondTheme = t; pondTaken.clear(); maps[WINTER_MAP_ID] = buildPondMap(t); if (currentMapId === WINTER_MAP_ID) map = maps[WINTER_MAP_ID]; };
+  const askedPond = new URLSearchParams(location.search).get('pond');
+  if (askedPond && Object.hasOwn(PONDS, askedPond)) setPond(askedPond as PondTheme);
 
   const me: Entity = {
     uid: 'me', nick: '테스터', avatar: 'f03', x: map.spawn.x, y: map.spawn.y, dir: 0, moving: false, moveT: 0, pose: 'none', poseAt: 0, emoteId: 0,
@@ -92,23 +99,29 @@ if (mode === 'gallery') {
   const others: Entity[] = [];
   const names = ['철수', '영희', '민수', '지은', '고양이씨'];
   for (let i = 0; i < 5; i++) others.push({ ...me, uid: 'o' + i, nick: names[i], avatar: PRESETS[(i * 37) % 150].id, x: map.spawn.x - 4 + i * 2, y: map.spawn.y - 3, isMe: false, bubble: i === 1 ? { text: '안녕하세요! 커피 내기 하실 분?', kind: 'near', at: performance.now() + 1e9 } : i === 2 ? { text: '전체 채팅 테스트입니다', kind: 'all', at: performance.now() + 1e9 } : i === 3 ? { text: '귓속말이에요', kind: 'w', at: performance.now() + 1e9 } : i === 4 ? { text: '오늘 날씨 좋다', kind: 'near', at: performance.now() + 1e9 } : null });
-  // 겨울 맵의 방어 더미: 가만히 서 있는 가짜 접속자 (스키 장갑 눈싸움 미리보기용). 눈덩이가 맞으면 방어(🛡)와 상관없이 스턴 표시가 뜬다
+  // 수상한 낚시터의 방어 더미: 가만히 서 있는 가짜 접속자 (스키 장갑 눈싸움 미리보기용). 눈덩이가 맞으면 방어(🛡)와 상관없이 스턴 표시가 뜬다
   const dummies: Entity[] = [
-    { ...me, uid: 'd0', nick: '🛡 방어 더미 (갑옷·펫 방어 중)', avatar: PRESETS[10].id, x: 20, y: 16, isMe: false, bubble: null, pet: null },
-    { ...me, uid: 'd1', nick: '🛡 방어 더미 2', avatar: PRESETS[60].id, x: 24, y: 19, isMe: false, bubble: null, pet: null },
+    { ...me, uid: 'd0', nick: '🛡 방어 더미 (갑옷·펫 방어 중)', avatar: PRESETS[10].id, x: 10, y: 14, isMe: false, bubble: null, pet: null },
+    { ...me, uid: 'd1', nick: '🛡 방어 더미 2', avatar: PRESETS[60].id, x: 17, y: 15, isMe: false, bubble: null, pet: null },
   ];
   let from = { x: me.x, y: me.y }, to = { x: me.x, y: me.y }, moveStart = 0;
   const occupied = (x: number, y: number) => (currentMapId === MAIN_MAP_ID ? others : currentMapId === WINTER_MAP_ID ? dummies : []).some((o) => Math.round(o.x) === x && Math.round(o.y) === y);
-  // 겨울 맵의 빙판 관성·눈덩이: 실제 게임(world.ts)과 같은 순수 로직(winterplay.ts)을 쓴다. 눈덩이는 이 화면에만 있는 장난감이고, 맵을 옮기면 새로 놓는다
+  // 겨울의 수상한 낚시터의 눈덩이: 실제 게임(world.ts)과 같은 순수 로직(winterplay.ts)을 쓴다. 눈덩이는 이 화면에만 있는 장난감이고, 맵을 옮기면 새로 놓는다
   const winterBlocked = (x: number, y: number) => (to.x === x && to.y === y) || (me.moving && from.x === x && from.y === y) || occupied(x, y);
   let winter = new WinterPlay(map, winterBlocked);
-  const resetWinter = () => { winter = new WinterPlay(map, winterBlocked); };
+  const resetWinter = () => { winter = new WinterPlay(map, winterBlocked); winter.setMen([...POND_PRANKS], 0); }; // 늘 서 있는 눈사람 셋 (게임에서는 부서지면 한 시간 뒤에 다시 선다)
+  resetWinter();
   const canStep = (nx: number, ny: number) => isWalkable(map, nx, ny) && !occupied(nx, ny) && !winter.stepBlocked(to.x, to.y, nx, ny, winterBlocked);
-  let lastFrameAt = 0;
-  // 눈사람 부수기 미리보기: 게임과 같이 F 두 번(확인 → 부수기). 서버가 없어서 벌칙은 이 페이지의 시계(Date.now)로 흉내만 낸다 (모의, 저장·전파 없음)
+  // 건드리면 벌칙인 것 미리보기 (겨울은 눈사람, 다른 철은 금도끼·수박·허수아비): 게임과 같이 F 두 번(확인 → 저지르기). 서버가 없어서 벌칙은 이 페이지의 시계(Date.now)로 흉내만 낸다 (모의, 저장·전파 없음)
   let smash: { mx: number; my: number; px: number; py: number; dir: number } | null = null;
   let mockBrokenAt = 0;
-  const manAhead = () => (me.moving || me.fishing ? null : winter.manAhead(to.x, to.y, me.dir));
+  const manAhead = (): { x: number; y: number } | null => {
+    if (me.moving || me.fishing || !map.pond) return null;
+    if (winter.active) return winter.manAhead(to.x, to.y, me.dir);
+    const x = to.x + (me.dir === 2 ? 1 : me.dir === 1 ? -1 : 0), y = to.y + (me.dir === 0 ? 1 : me.dir === 3 ? -1 : 0);
+    return objectAt(map, x, y) in PRANK_DONE && !pondTaken.has(`${x}_${y}`) ? { x, y } : null;
+  };
+  const objAt = (x: number, y: number, id: number): number => (id in PRANK_DONE && pondTaken.has(`${x}_${y}`) ? PRANK_DONE[id] : id);
 
   // 스키 장갑 눈싸움 미리보기 (모의: DB·지갑·다른 사람 없음). 실제 게임과 같은 순수 로직(game/snowfight.ts: 상태·F 동작·겨냥)을 쓴다.
   // 켜고 끄는 것은 프로필 eq.sg 에 해당하는 아래 체크박스(게임에서는 상점의 끼기/빼기 버튼). 던지기는 가짜 접속자(방어 더미)를 맞히고, 더미가 갑옷·펫 방어 중이어도 스턴(😵)이 걸리는 것만 보여 준다
@@ -120,12 +133,12 @@ if (mode === 'gallery') {
   let snowGen = 0; // 맵을 옮기면 +1: 날아가던 눈덩이의 착지 판정을 버린다
   const gloveBox = el('input', { type: 'checkbox', id: 'dev-eq-sg' }) as HTMLInputElement;
   gloveBox.onchange = () => { glovesOn = gloveBox.checked; };
-  nav.append(el('label', { style: 'display:flex;gap:4px;align-items:center;font-weight:bold;color:#7dd3fc' }, [gloveBox, `🧤 스키 장갑 끼기 (프로필 eq.${SKI_GLOVES_EQ}, 모의·저장 안 함) — 겨울 맵(I)에서 눈 위 F=뭉치기, 다시 F=던지기`]));
+  nav.append(el('label', { style: 'display:flex;gap:4px;align-items:center;font-weight:bold;color:#7dd3fc' }, [gloveBox, `🧤 스키 장갑 끼기 (프로필 eq.${SKI_GLOVES_EQ}, 모의·저장 안 함) — 겨울의 수상한 낚시터(I)에서 눈 위 F=뭉치기, 다시 F=던지기 · O=낚시터의 철 바꾸기`]));
   const dummyAt = (x: number, y: number) => {
     const d = currentMapId === WINTER_MAP_ID ? dummies.find((o) => Math.round(o.x) === x && Math.round(o.y) === y) : undefined;
     return d ? { st: {}, x: d.x, y: d.y, ent: d } : null;
   };
-  const snowGate = () => snowGateAt(map, currentMapId, to.x, to.y, glovesOn, me.moving || !input.enabled);
+  const snowGate = () => snowGateAt(map, to.x, to.y, glovesOn, me.moving || !input.enabled);
   const castTarget = () => { const fx = to.x + (me.dir === 2 ? 1 : me.dir === 1 ? -1 : 0), fy = to.y + (me.dir === 0 ? 1 : me.dir === 3 ? -1 : 0); return !isWater(map, to.x, to.y) && isFishable(map, fx, fy); };
   // 게임(world.ts canvasHint)과 같은 우선순위: 뭉친 눈이 있으면 던지기가 낚시 시작보다 먼저, 뭉치기는 낚시를 던질 수 있는 자리면 양보
   const snowAction = () => { const a = snowfightAction(snow.packed, snowGate()); return a === 'throw' || (a === 'pack' && !castTarget()) ? a : null; };
@@ -168,7 +181,6 @@ if (mode === 'gallery') {
   input.onAction = (a) => {
     if (typeof a === 'object' && 'emote' in a) { me.pose = poseForEmote(a.emote); me.poseAt = performance.now(); me.emoteId = a.emote; if (a.emote === 10) { const t = others.find((o) => Math.round(o.x) === to.x + (me.dir === 2 ? 1 : me.dir === 1 ? -1 : 0) && Math.round(o.y) === to.y + (me.dir === 0 ? 1 : me.dir === 3 ? -1 : 0)); if (t) { t.pushAt = performance.now(); t.pushDir = me.dir; t.x += me.dir === 2 ? 1 : me.dir === 1 ? -1 : 0; t.y += me.dir === 0 ? 1 : me.dir === 3 ? -1 : 0; } } }
     else if (a === 'interact') {
-      winter.resetSlide(); // F 는 빙판 관성을 먼저 멈춘다
       const nearPortal = portalNear(map, to.x, to.y);
       if (nearPortal) {
         // 행선지가 하나면 바로, 둘 이상이면 게임과 같은 선택 창
@@ -180,15 +192,16 @@ if (mode === 'gallery') {
         }
         return;
       }
-      // 바로 앞 눈사람 부수기: F 두 번 (포탈·하던 낚시 다음, 새로 던지는 낚시보다 먼저). 누르고 있어 반복된 F 는 세지 않는다
+      // 바로 앞의 건드리면 벌칙인 것: F 두 번 (포탈·하던 낚시 다음, 새로 던지는 낚시보다 먼저). 누르고 있어 반복된 F 는 세지 않는다
       const man = manAhead();
       if (!man) smash = null;
       else {
         if (input.interactRepeat) return;
         if (!smash) smash = { mx: man.x, my: man.y, px: to.x, py: to.y, dir: me.dir };
         else {
-          winter.removeMan(man.x, man.y); smash = null; mockBrokenAt = Date.now();
-          me.bubble = { text: '(미리보기·모의) 눈사람을 부쉈다: 30분 벌칙 표시만 흉내', kind: 'near', at: performance.now() };
+          if (winter.active) winter.removeMan(man.x, man.y); else pondTaken.add(`${man.x}_${man.y}`);
+          smash = null; mockBrokenAt = Date.now();
+          me.bubble = { text: `(미리보기·모의) ${PONDS[pondTheme].prank.notice} 30분 벌칙 표시만 흉내`, kind: 'near', at: performance.now() };
         }
         return;
       }
@@ -209,16 +222,17 @@ if (mode === 'gallery') {
     g: [MAIN_MAP_ID, 30, 35],
     j: [GARDEN_MAP_ID, 12, 13],
     k: [GOLD_MINE_MAP_ID, 12, 13],
-    i: [WINTER_MAP_ID, 20, 19],
+    i: [WINTER_MAP_ID, 13, 13],
     u: [CLUB_MAP_ID, 10, 12],
     r: [RACE_PARK_MAP_ID, 4, 44],
   };
   window.addEventListener('keydown', (e) => {
     const k = e.key.toLowerCase();
+    if (k === 'o') { setPond(POND_THEMES[(POND_THEMES.indexOf(pondTheme) + 1) % POND_THEMES.length]); if (currentMapId === WINTER_MAP_ID) switchMap(WINTER_MAP_ID, { ...to }); }
     if (TELEPORTS[k]) {
       const [targetMapId, x, y] = TELEPORTS[k];
       if (targetMapId !== currentMapId) switchMap(targetMapId, { x, y });
-      else { from = { x, y }; to = { x, y }; me.x = x; me.y = y; me.moving = false; me.fishing = null; winter.resetSlide(); }
+      else { from = { x, y }; to = { x, y }; me.x = x; me.y = y; me.moving = false; me.fishing = null; }
     }
   });
   (window as unknown as { __dev: unknown }).__dev = { me, others, input, get to() { return to; }, get currentMapId() { return currentMapId; }, get map() { return map; }, get winter() { return winter; }, switchMap, get snow() { return snow; }, get glovesOn() { return glovesOn; }, dummies };
@@ -245,8 +259,6 @@ if (mode === 'gallery') {
   nav.append(derbyBar);
   const rooms: RenderState['rooms'] = { casino: { cap: 10, round: 1, state: 'open', members: { a: { n: '철수', ready: false, losses: 0, at: 1 } } } };
   eng.start((_dt, now) => {
-    if (now - lastFrameAt > 500) winter.resetSlide(); // 뒤쪽 탭이었다가 돌아온 첫 프레임: 밀린 미끄러짐을 따라잡지 않는다
-    lastFrameAt = now;
     if (smash) { const m = manAhead(); if (!m || m.x !== smash.mx || m.y !== smash.my || to.x !== smash.px || to.y !== smash.py || me.dir !== smash.dir) smash = null; }
     const penalty = snowActive(mockBrokenAt, Date.now()); // 모의: 이 페이지의 시계로만
     me.snowBrokenAt = penalty ? mockBrokenAt : 0;
@@ -265,13 +277,8 @@ if (mode === 'gallery') {
         if (canStep(nx, ny)) {
           const push = winter.pushPlan(to.x, to.y, d, winterBlocked); // 눈덩이 쪽으로 걸어 들어가면 한 칸 밀린다 (미리보기는 걸음이 늘 받아들여진다)
           if (push) winter.applyPush(push, now, winterBlocked);
-          from = { ...to }; to = { x: nx, y: ny }; moveStart = now; me.moving = true; me.moveT = 0; winter.armSlide(d);
+          from = { ...to }; to = { x: nx, y: ny }; moveStart = now; me.moving = true; me.moveT = 0;
         }
-        else winter.resetSlide();
-      } else if (winter.sliding) {
-        // 키를 뗀 뒤 빙판에서 이어 가는 칸 (입력이 막혀 있으면 멈춘다)
-        const s = input.enabled ? winter.slideStep(to.x, to.y, canStep) : null;
-        if (s) { me.fishing = null; me.dir = s.dir; from = { ...to }; to = { x: s.x, y: s.y }; moveStart = now; me.moving = true; me.moveT = 0; } else winter.resetSlide();
       }
     }
     eng.follow(me.x * TILE + TILE / 2, me.y * TILE + TILE / 2, map.w, map.h);
@@ -284,10 +291,10 @@ if (mode === 'gallery') {
       hint = { x: to.x, y: to.y - 1, text: `F 준비 (${room.label})` };
     } else {
       const man = manAhead();
-      if (man) hint = { x: man.x, y: man.y, text: smash ? 'F · 진짜 부술거야..?' : 'F · 눈사람 부수기..?' };
+      if (man) hint = { x: man.x, y: man.y, text: smash ? PONDS[pondTheme].prank.sure : PONDS[pondTheme].prank.ask };
       else if (!me.fishing) { const a = snowAction(); if (a) hint = { x: to.x, y: to.y - 1, text: a === 'pack' ? SNOW_PACK_HINT : SNOW_THROW_HINT }; }
     }
-    snow.sync(snowGate()); // 장갑을 빼거나 겨울 맵을 벗어나면 뭉친 눈이 사라진다
+    snow.sync(snowGate()); // 장갑을 빼거나 겨울의 수상한 낚시터를 벗어나면 뭉친 눈이 사라진다
     me.snowReady = snow.packed;
     while (flights.length && now - flights[0].start > 480) flights.shift();
     // 경마공원 쇼: 공원에 있을 때만 목 출전표로 6분 주기를 돌린다 (자막·소리·미니 포함)
@@ -307,6 +314,6 @@ if (mode === 'gallery') {
     }
     const loc = labelAt(map, to.x, to.y) || MAP_INFO[currentMapId]?.name || '광장';
     locBadge.textContent = `📍 위치: ${loc} (${map.name})`;
-    render(eng, { map, entities: [me, ...(currentMapId === MAIN_MAP_ID ? others : currentMapId === WINTER_MAP_ID ? dummies : [])], rooms, now, serverNow: Date.now(), hint, bugs: [], tosses: flights, snow: winter.views(now), derby: derbyView });
+    render(eng, { map, entities: [me, ...(currentMapId === MAIN_MAP_ID ? others : currentMapId === WINTER_MAP_ID ? dummies : [])], rooms, now, serverNow: Date.now(), hint, bugs: [], tosses: flights, snow: winter.views(now), objAt, treeLook: map.pond === 'spring' ? 'bloom' : map.pond === 'autumn' ? 'autumn' : null, rain: map.pond === 'winter' ? { level: 0.5, snow: true } : null, derby: derbyView });
   });
 }

@@ -13,7 +13,7 @@ import { Engine } from './engine';
 import { Input } from './input';
 import { Emitter } from './emitter';
 import { render, poseForEmote, TEND_PET_DX, TEND_PET_DY, type Entity, type Bubble } from './render';
-import { faceChairs, buildDefaultMap, buildPortalGarden, buildGoldMine, buildWinterMap, buildClubMap, buildRaceParkMap, CLUB_FLOOR, CLUB_DANCERS, djDeckFor, RACE_STANDS, buildHomeMap, HOME_EXIT_ZONE, portalNear, portalDests, sanitizeMap, isWalkable, isWater, roomAt, roomSeat, findFreeTile, isSeatAt, startSpot, homeYardTop, nearZone, type MapData, type Zone, type PortalDest } from './map';
+import { faceChairs, buildDefaultMap, buildPortalGarden, buildGoldMine, buildPondMap, fishSpots, PRANK_DONE, objectAt, buildClubMap, buildRaceParkMap, CLUB_FLOOR, CLUB_DANCERS, djDeckFor, RACE_STANDS, buildHomeMap, HOME_EXIT_ZONE, portalNear, portalDests, sanitizeMap, isWalkable, isWater, roomAt, roomSeat, findFreeTile, isSeatAt, startSpot, homeYardTop, nearZone, type MapData, type Zone, type PortalDest } from './map';
 import { MAIN_MAP_ID, GOLD_MINE_MAP_ID, WINTER_MAP_ID, CLUB_MAP_ID, RACE_PARK_MAP_ID, playerMapId, isHomeMapId, homeMapId, homeOwnerOf } from '../shared/maps';
 import { mapSource, parseSavedMap, arrivalTile, savedMapId, portalBlock, portalYields, primaryOnlyRoom, destView, whereLabel, MAP_INFO, PRIMARY_ONLY_ROOM_MSG } from './portal';
 import { openPortalPicker } from './portalui';
@@ -69,8 +69,9 @@ import { DJ_DEAD_CODES, tvShare } from '../shared/youtube';
 import { openStock } from './stockui';
 import { TreeMgr } from './trees';
 import { type HomeData, homeTier, furnitureOf, canTurn, CHOP_SWINGS, SLEEP_MS } from '../shared/home';
-import { fishById, fmtSize, bobberNear } from '../shared/fish';
-import { winterFishById } from '../shared/winter';
+import { bobberNear } from '../shared/fish';
+import { PONDS, pondThemeAt, prankAt, grudgeAt, grudgeHint } from '../shared/pond';
+import { trophyView } from '../shared/trophy';
 import { fmtGold } from '../shared/mine';
 import { openDigMap } from './digui';
 import { fmtLeft } from '../shared/contest';
@@ -83,7 +84,7 @@ import { dirVec, frontTiles, seatPullTiles } from './area';
 import { openRoulette, watchRouletteFeed } from './rouletteui';
 import { WinterPlay } from './winterplay';
 import { SnowPenaltyMgr } from './snowpenalty';
-import { snowActive, SNOW_BREAK_NOTICE } from '../shared/snowpenalty';
+import { snowActive } from '../shared/snowpenalty';
 import { Fishing } from './fishing';
 import { sfx, setScene, setRain, stopSound, soundOn, setSoundOn, type Scene } from './audio';
 import { shootPhoto, showPhoto, photoFlash } from './photo';
@@ -217,7 +218,7 @@ export class World implements WorldCtx {
   home = new HomeMgr(this, this.net, { leave: (why) => this.leaveHome(why), swing: () => this.doEmote(13), refresh: () => this.refreshHome(), trees: this.trees }); // 내 집: 나무·창고·겨울잠 (shared/home.ts)
   farm = new FarmMgr(this, this.home); // 앞마당 농장 (shared/farm.ts).
   christmas!: ChristmasMgr;    // 크리스마스 공용 트리 (shared/christmas.ts)
-  winter = new WinterPlay(this.map); // 겨울 맵의 빙판 관성·눈덩이 (눈덩이는 이 브라우저에만 있는 장난감. 맵에 들어올 때마다 새로: resetWinter)
+  winter = new WinterPlay(this.map); // 겨울의 수상한 낚시터에서 굴리는 눈덩이 (이 브라우저에만 있는 장난감. 맵에 들어올 때마다 새로: resetWinter)
   private lastCoinTick = 0;
   private lastMafiaHud = 0;
   private lastUiSync = 0;
@@ -247,10 +248,10 @@ export class World implements WorldCtx {
     this.me = { x: 0, y: 0, fromX: 0, fromY: 0, dispX: 0, dispY: 0, moveStart: 0, moveDur: STEP_MS, moving: false, dir: 0, pose: 'none', poseAt: 0, emoteId: 0, bubble: null, pushAt: -1, pushDir: 0, hitAt: -1e9, blockAt: -1e9, pushMore: null, stunUntil: 0, lastPushAt: -1e9, locked: false, roomId: null };
     this.catchLog = new CatchLog(uid);
     // 눈사람 부순 벌칙: 서버에 적힌 시각이 바뀔 때마다 (내 쓰기·다른 기기·복원) 값을 받아 presence 에 싣는다. 시작은 net.join 뒤 (start)
-    this.snowPenalty = new SnowPenaltyMgr(uid, (brokenAt) => { this.snowBrokenAt = brokenAt; this.net.setSnowPenalty(brokenAt); }, () => this.toast(SNOW_BREAK_NOTICE)); // 알림은 모든 맵에 한 번씩 (부순 사람 자신 포함): breakSnowman 이 쓰는 이벤트에서만 나온다
+    this.snowPenalty = new SnowPenaltyMgr(uid, (brokenAt) => { this.snowBrokenAt = brokenAt; this.net.setSnowPenalty(brokenAt); }, () => this.toast(prankAt(serverNow()).notice)); // 알림은 모든 맵에 한 번씩 (저지른 사람 자신 포함. 글은 철마다 다르다: shared/pond.ts): breakSnowman 이 쓰는 이벤트에서만 나온다
   }
   snowPenalty: SnowPenaltyMgr;
-  snowBrokenAt = 0; // 눈사람을 부순 서버 시각 (벌칙 SNOW_PENALTY_MS). 맵을 옮겨도 이어진다
+  snowBrokenAt = 0; // 눈사람을 부순(다른 철에는 금도끼·수박·허수아비를 건드린) 서버 시각 (벌칙 SNOW_PENALTY_MS). 맵을 옮겨도 이어진다
 
   toast(msg: string, err = false): void { toast(msg, err); }
   catchLog: CatchLog;
@@ -376,7 +377,7 @@ export class World implements WorldCtx {
     this.loadGuestPets();
     startWakeLock();
     // 화면 갱신이 멈춰 있는 동안(다른 창·탭) 하던 곡괭이질을 이어 간다 (2026-11-18. 나무 캐기는 HomeMgr.slowTick 이 같은 일을 한다)
-    this.bgTimer = window.setInterval(() => { if (!this.stopped && this.framesStalled()) this.mine.tick(performance.now()); }, 1000);
+    this.bgTimer = window.setInterval(() => { if (this.stopped) return; if (this.framesStalled()) this.mine.tick(performance.now()); void this.pondTick(); }, 1000);
     document.addEventListener('click', this.onUiClick, true);
     // 소리가 생겼다는 안내는 이 기기에서 한 번만 (처음에는 꺼져 있다)
     try { if (!soundOn() && !localStorage.getItem('mv-sound-seen')) { localStorage.setItem('mv-sound-seen', '1'); window.setTimeout(() => { if (!this.stopped) this.toast('🔊 소리가 생겼어요! 화면 위 🔇 버튼을 누르면 배경음악과 효과음이 켜집니다.'); }, 6000); } } catch { /* ignore */ }
@@ -522,8 +523,6 @@ export class World implements WorldCtx {
   // ---------- 매 프레임 ----------
   private tick(_dt: number, now: number): void {
     if (this.stopped) return;
-    // 뒤쪽 탭이었다가 돌아온 첫 프레임: 그동안 밀린 미끄러짐을 따라잡지 않는다
-    if (this.framesStalled()) this.winter.resetSlide();
     this.checkSmash(now);
     this.lastTickAt = performance.now();
     // 행선지 창이 떠 있는데 밀려나거나 끌려갔으면 닫는다
@@ -554,13 +553,10 @@ export class World implements WorldCtx {
           const push = this.winter.pushPlan(me.x, me.y, d, this.winterBlockedFn);
           let undo: (() => void) | null = null;
           void this.tryMove(nx, ny, turned, push ? (ok) => { if (!ok) undo?.(); } : undefined);
-          // 방향키로 직접 시작한 걸음만 관성을 건다 (떼면 빙판에서 몇 칸 더). 걸음이 안 나갔으면 건 관성이 없다
-          if (me.moving && me.x === nx && me.y === ny) { this.winter.armSlide(d); if (push) { undo = this.winter.applyPush(push, now, this.winterBlockedFn); if (push.kind === 'snowman') void this.snowmen.add(push.x, push.y); } } else this.winter.resetSlide();
-        } else { this.winter.resetSlide(); if (turned) this.net.setDir(d); }
-      } else if (this.winter.sliding) {
-        if (this.input.enabled) this.slideOn(); else this.winter.resetSlide(); // 채팅창 등으로 입력이 막히면 멈춘다
+          if (push && me.moving && me.x === nx && me.y === ny) { undo = this.winter.applyPush(push, now, this.winterBlockedFn); if (push.kind === 'snowman') void this.snowmen.add(push.x, push.y); }
+        } else if (turned) this.net.setDir(d);
       }
-    } else if (!me.moving) this.winter.resetSlide(); // 스턴·잠금·마피아 정지·맵 이동 중에는 관성이 이어지지 않는다
+    }
     this.checkSeat();
     if (me.moving || (this.fishing.active && !this.input.enabled && !this.wallet.autoReelActive())) this.fishing.cancel(); // 밀려났거나 채팅창을 열면 취소 (자동 회수 중엔 채팅해도 유지)
     this.contest.tick(now);
@@ -588,9 +584,9 @@ export class World implements WorldCtx {
     const derbyCam = this.derbyCamera();
     if (derbyCam) this.engine.follow(derbyCam.x * TILE + TILE / 2, derbyCam.y * TILE + TILE / 2, this.map.w, this.map.h);
     else this.engine.follow(me.dispX * TILE + TILE / 2, me.dispY * TILE + TILE / 2, this.map.w, this.map.h);
-    this.snowfight.sync(this.snowGate()); // 장갑을 빼거나 겨울 맵을 벗어나면 뭉친 눈이 사라진다
+    this.snowfight.sync(this.snowGate()); // 장갑을 빼거나 겨울의 수상한 낚시터를 벗어나면 뭉친 눈이 사라진다
     this.updateHint();
-    render(this.engine, { map: this.map, entities: this.entities(now), rooms: this.rooms, now, serverNow: serverNow(), hint: this.shownHint(), bugs: this.bugs.views(), tosses: this.toss.views(now), bodies: this.bodyViews(), marks: this.taskMarks(), snow: this.winter.views(now), objAt: this.trees.shown, plaques: this.homePlaques(), crops: this.farm.views(serverNow()), xmasTree: this.christmas.view(), roamers: this.roamers(), night: this.nightTint(), rain: this.rainView(), treeLook: this.treeTint, xmas: this.xmasOn, snowCover: this.snowCover, club: this.clubView(), derby: this.derbyView(), fog: this.fogView(), fires: this.fireViews(), alerts: this.fireAlerts(), fireworks: this.fireworksView() });
+    render(this.engine, { map: this.map, entities: this.entities(now), rooms: this.rooms, now, serverNow: serverNow(), hint: this.shownHint(), bugs: this.bugs.views(), tosses: this.toss.views(now), bodies: this.bodyViews(), marks: this.taskMarks(), snow: this.winter.views(now), objAt: this.objShown, plaques: this.homePlaques(), crops: this.farm.views(serverNow()), xmasTree: this.christmas.view(), roamers: this.roamers(), night: this.nightTint(), rain: this.rainView(), treeLook: this.treeTint, xmas: this.xmasOn, snowCover: this.snowCover, club: this.clubView(), derby: this.derbyView(), fog: this.fogView(), fires: this.fireViews(), alerts: this.fireAlerts(), fireworks: this.fireworksView() });
     this.derbyPoll(serverNow()); // 경마 쇼 자막·소리 (공원에 있을 때만)
     this.newYearTick(now);       // 새해 초읽기·인사·불꽃 소리 (그날에만 일이 있다)
     if (now - this.sceneAt > 1000) { this.sceneAt = now; setScene(this.sceneNow(), isNight(kstMinuteOfDay(serverNow())), xmasSeason(serverNow())); this.weatherTick(); } // 배경음악: 지금 상황에 맞는 곡 (1초에 한 번 본다)
@@ -750,7 +746,6 @@ export class World implements WorldCtx {
     const me = this.me;
     const ox = me.x, oy = me.y;
     this.freeEmote(); // 움직이면 고정해 둔 이모트가 풀린다
-    if (pushedDir !== undefined || opts) this.winter.resetSlide(); // 밀림·끌림·갈고리 같은 바깥 걸음은 관성을 끊는다 (방향키 걸음만 tick 이 다시 건다)
     me.fromX = me.x; me.fromY = me.y; me.x = nx; me.y = ny; me.moveStart = performance.now(); me.moving = true;
     // Shift 를 누른 채 이동하면 2배 속도. 펫이 있으면 레벨마다 걷기가 빨라진다 (Lv10 25%. 2026-11-10). 밀려난 경우는 보통 속도. 갈고리처럼 여러 칸이면 dur 로 받는다
     me.moveDur = opts?.dur ?? (pushedDir === undefined ? (this.mafia.inPlay() ? STEP_MS : this.input.running ? STEP_MS / 2 : this.petRide.walkMs()) : STEP_MS); // 펫 레벨마다 걷기 2.5% 빠름 (Lv10 128ms). 마피아 게임 중의 살아 있는 참가자는 모두 같은 걸음이다 (달리기·펫 속도 없음. 2026-11-28 건의)
@@ -758,7 +753,6 @@ export class World implements WorldCtx {
       if (!ok && me.x === nx && me.y === ny) {
         // 점유 실패: 되돌리기
         me.x = ox; me.y = oy; me.fromX = ox; me.fromY = oy; me.dispX = ox; me.dispY = oy; me.moving = false;
-        this.winter.resetSlide();
         const z = roomAt(this.map, ox, oy);
         if (me.roomId && (!z || z.id !== me.roomId)) { this.roomMgr.leave(me.roomId); me.roomId = null; this.net.setRoom(null); }
         this.net.setDir(me.dir); // 걸음에 실어 보낸 방향도 같이 거부됐으니 따로 알린다
@@ -769,7 +763,6 @@ export class World implements WorldCtx {
   // 밀치기·끌기를 당했다: 도착(moveMs 뒤)하고 PUSH_STUN_MS 동안 못 움직인다. 😵 는 도착 시점부터 1초 (render 가 hitAt 이 미래여도 그때부터 그린다)
   stunAfter(moveMs: number): void {
     const now = performance.now();
-    this.winter.resetSlide();
     this.me.stunUntil = Math.max(this.me.stunUntil, now + moveMs + PUSH_STUN_MS);
     this.me.hitAt = now + moveMs;
   }
@@ -800,7 +793,6 @@ export class World implements WorldCtx {
     const me = this.me;
     this.fishing.cancel();
     this.mine.cancel();
-    this.winter.resetSlide();
     if (me.roomId) { const left = me.roomId; me.roomId = null; this.seat = null; this.net.setRoom(null); this.roomMgr.leave(left); }
   }
   // 화면 갱신(rAF)이 멈춰 있나: 탭이 뒤에 있거나 창이 가려지거나 PC 가 잠겨 있으면 tick 이 돌지 않는다.
@@ -809,7 +801,6 @@ export class World implements WorldCtx {
   private finishMove(): void {
     const me = this.me;
     me.moving = false; me.dispX = me.x; me.dispY = me.y;
-    this.winter.resetSlide(); // 뒤쪽 탭에서 끝난 걸음: 관성은 이어 가지 않는다
     this.checkSeat();
     this.fishing.cancel(); // 밀려났으니 던져 둔 찌는 거둔다 (tick 이 돌 때와 같은 동작)
     this.afterStep();
@@ -905,7 +896,6 @@ export class World implements WorldCtx {
     const me = this.me;
     if (this.switching) return; // 맵을 옮기는 중: 옛 맵 좌표로 걸음을 보내지 않는다
     this.freeEmote();
-    this.winter.resetSlide();
     const tried = new Set<string>();
     const tree = treeTaken(this.map, this.mapId, serverNow());
     for (let i = 0; i < 8; i++) {
@@ -920,13 +910,37 @@ export class World implements WorldCtx {
     }
   }
 
-  // ---------- 겨울 맵 놀이 (빙판 관성 · 눈덩이. winterplay.ts) ----------
+  // ---------- 수상한 낚시터 (철마다 모습과 물고기가 바뀌는 맵. shared/pond.ts · map.ts buildPondMap) ----------
+  // 철이 바뀌는 순간 그 안에 있으면 맵을 갈아 끼운다 (1초에 한 번 본다. 뒤쪽 탭에서도 돈다). 서 있는 자리는 그대로고, 설 수 없는 칸이 됐으면(겨울의 얼음 구멍) 옆 칸으로 옮긴다
+  private async pondTick(): Promise<void> {
+    if (this.mapId !== WINTER_MAP_ID || this.switching) return;
+    const theme = pondThemeAt(serverNow()), me = this.me;
+    if (theme === this.map.pond) return;
+    const auto = this.wallet.autoReelActive() && !!this.fishing.targetTile(); // 자동 낚시를 켜 두고 낚던 사람
+    this.fishing.cancel(); this.bugs.clear();
+    this.setMap(buildPondMap(theme));
+    this.resetWinter();
+    this.toast(`수상한 낚시터에 ${PONDS[theme].name}이 왔습니다. 물고기도 바뀌었어요!`);
+    // 연못이 얼거나 녹아서 던질 곳이 없어졌으면 가장 가까운 빈 낚시 자리로 옮겨 이어 낚게 한다 (밤새 켜 둔 자동 낚시가 멈추지 않게. 여럿이 한꺼번에 옮기다 자리를 뺏기면 그다음 자리로)
+    if (auto) for (const s of fishSpots(this.map, me.x, me.y)) {
+      if (this.stopped || this.fishing.targetTile()) break;
+      if (this.occupied(s.x, s.y)) continue;
+      me.dir = s.dir; await this.teleportTo(s.x, s.y);
+    }
+    if (!this.sitAt && !isWalkable(this.map, me.x, me.y)) void this.teleportTo(me.x, me.y);
+  }
+  // 그 칸에 지금 보이는 오브젝트: 벤 나무는 그루터기·덤불로(trees.ts), 낚시터의 금도끼·수박·허수아비는 당한 뒤 한 시간 동안 당한 모습으로
+  private objShown = (x: number, y: number, id: number): number => {
+    const o = this.trees.shown(x, y, id), done = PRANK_DONE[o];
+    return done !== undefined && this.snowmen?.taken(x, y) ? done : o;
+  };
+  // ---- 겨울의 눈놀이 (눈덩이. winterplay.ts) ----
   private resetWinter(): void { this.winter = new WinterPlay(this.map, this.winterBlockedFn); this.smash = null; this.snowfight.reset(); this.syncSnowmen(); }
-  // 모두에게 보이는 눈사람을 겨울 놀이에 맞춘다 (목록이 바뀔 때, 그리고 녹는 시각을 넘기려고 5초에 한 번)
+  // 모두에게 보이는 눈사람을 눈놀이에 맞춘다 (목록이 바뀔 때, 그리고 녹거나 다시 서는 시각을 넘기려고 5초에 한 번)
   private syncSnowmen(): void {
     if (!this.winter?.active || !this.snowmen) return;
     const list = this.snowmen.list();
-    this.winter.setMen(list, list.filter((m) => m.mine).length);
+    this.winter.setMen(list.filter((m) => !this.winterBlocked(m.x, m.y)), list.filter((m) => m.mine).length); // 부서진 자리에 누가 서 있으면 그 사람 위에 서지 않고, 비킨 뒤에 다시 선다
   } // 뭉친 눈도 맵을 옮기면 사라진다
   // ---- 스키 장갑 눈싸움 (snowfight.ts): 눈 위에서 F 로 뭉치고 다음 F 로 던진다. 뭉친 눈은 이 브라우저에만 있다 ----
   private snowfight = new SnowfightState();
@@ -934,7 +948,7 @@ export class World implements WorldCtx {
   private snowGate(): SnowGate {
     const me = this.me;
     const busy = this.switching || !this.input.enabled || me.moving || me.locked || !!me.roomId || performance.now() < me.stunUntil || this.mafia.frozen();
-    return snowGateAt(this.map, this.mapId, me.x, me.y, this.glovesOn(), busy);
+    return snowGateAt(this.map, me.x, me.y, this.glovesOn(), busy);
   }
   private snowfightF(): void {
     const a = this.snowfight.press(this.snowGate(), this.input.interactRepeat); // 키를 누르고 있어 반복된 F 는 뭉치기·던지기 어느 쪽도 하지 않는다
@@ -945,45 +959,46 @@ export class World implements WorldCtx {
     const me = this.me;
     return (me.x === x && me.y === y) || (me.moving && me.fromX === x && me.fromY === y) || this.occupied(x, y) || !!this.playerAt(x, y);
   }
-  // 손을 뗀 뒤 빙판에서 이어 가는 한 칸 (칸마다 기존 걸음 하나 = Net.step 한 번)
-  private slideOn(): void {
-    const me = this.me;
-    const s = this.winter.slideStep(me.x, me.y, (nx, ny) => this.canStep(nx, ny));
-    if (!s) return;
-    this.fishing.cancel();
-    me.dir = s.dir;
-    void this.tryMove(s.x, s.y);
-  }
   private winterBlockedFn = (x: number, y: number): boolean => this.winterBlocked(x, y);
-  // ---- 눈사람 부수기: F 두 번 (처음엔 확인만, 두 번째가 벌칙을 서버에 쓰고 부순다) ----
-  // 서 있는 자리·방향·부술 눈사람이 그대로이고 SMASH_CONFIRM_MS 안일 때만 두 번째 F 가 이어진다. 움직이거나 돌아서거나 다른 F 를 쓰면 처음부터
+  // ---- 건드리면 벌칙인 것: F 두 번 (처음엔 확인만, 두 번째가 벌칙을 서버에 쓴다) ----
+  // 맵에 늘 셋이 놓여 있다: 봄 금도끼 · 여름 수박 · 가을 허수아비 옷 · 겨울 눈사람. 겨울에는 사람들이 만든 눈사람도 부술 수 있다 (2026-12-24, 저장소 주인 요청. 글과 칭호는 shared/pond.ts 의 prank)
+  // 서 있는 자리·방향·건드릴 것이 그대로이고 SMASH_CONFIRM_MS 안일 때만 두 번째 F 가 이어진다. 움직이거나 돌아서거나 다른 F 를 쓰면 처음부터
   private smash: { mx: number; my: number; px: number; py: number; dir: number; until: number } | null = null;
   private smashing = false; // 벌칙을 쓰는 중 (끝날 때까지 F 무시)
+  // 바로 앞의 건드릴 것 (없거나 이미 당했으면 null)
+  private prankAhead(): { x: number; y: number } | null {
+    const me = this.me;
+    if (!this.map.pond || me.moving) return null;
+    if (this.winter.active) return this.winter.manAhead(me.x, me.y, me.dir);
+    const x = me.x + (me.dir === 2 ? 1 : me.dir === 1 ? -1 : 0), y = me.y + (me.dir === 0 ? 1 : me.dir === 3 ? -1 : 0);
+    return objectAt(this.map, x, y) in PRANK_DONE && !this.snowmen.taken(x, y) ? { x, y } : null;
+  }
   private checkSmash(now: number): void {
     const s = this.smash, me = this.me;
     if (!s || this.smashing) return;
-    const man = me.moving ? null : this.winter.manAhead(me.x, me.y, me.dir);
+    const man = this.prankAhead();
     if (!man || man.x !== s.mx || man.y !== s.my || me.x !== s.px || me.y !== s.py || me.dir !== s.dir || now > s.until) this.smash = null;
   }
   private smashStep(man: { x: number; y: number }): void {
     if (this.input.interactRepeat || this.smashing) return; // 키를 누르고 있어 반복된 F 는 세지 않는다
     const me = this.me;
     if (!this.smash) {
-      // 직전에 부순 지 얼마 안 됐으면 확인(첫 F)도 시작하지 않는다: 남은 시간을 알리고, 지난 뒤에 F 두 번을 처음부터 다시 누르게 한다 (규칙의 연타 간격과 같다)
+      // 직전에 건드린 지 얼마 안 됐으면 확인(첫 F)도 시작하지 않는다: 남은 시간을 알리고, 지난 뒤에 F 두 번을 처음부터 다시 누르게 한다 (규칙의 연타 간격과 같다)
       const wait = this.snowPenalty.waitMs();
-      if (wait > 0) { this.toast(`눈사람은 ${Math.ceil(wait / 1000)}초 뒤에 다시 부술 수 있어요.`, true); return; }
+      if (wait > 0) { this.toast(prankAt(serverNow()).wait(Math.ceil(wait / 1000)), true); return; }
       this.smash = { mx: man.x, my: man.y, px: me.x, py: me.y, dir: me.dir, until: performance.now() + SMASH_CONFIRM_MS }; return; }
-    void this.smashSnowman(man);
+    void this.doPrank(man);
   }
-  // 벌칙(서버 쓰기)이 성공한 뒤에만 눈사람이 사라진다. 실패하면 눈사람은 그대로. 전체 알림은 breakSnowman 이 낸다
-  private async smashSnowman(man: { x: number; y: number }): Promise<void> {
+  // 벌칙(서버 쓰기)이 성공한 뒤에만 눈사람이 사라지고 금도끼·수박·허수아비가 당한 모습이 된다. 실패하면 그대로. 전체 알림은 breakSnowman 이 낸다
+  private async doPrank(man: { x: number; y: number }): Promise<void> {
     this.smashing = true;
     const play = this.winter;
     let ok = false;
-    try { ok = await this.snowPenalty.breakSnowman(this.snowmen.removeUpdate(man.x, man.y)); } catch (e) { console.warn('snowman penalty failed', e); }
+    try { ok = await this.snowPenalty.breakSnowman(this.snowmen.hitUpdate(man.x, man.y)); } catch (e) { console.warn('snowman penalty failed', e); }
     this.smashing = false; this.smash = null;
-    if (ok) play.removeMan(man.x, man.y);
-    else this.toast('눈사람을 부수지 못했어요. 잠시 후 다시 시도하세요.', true);
+    if (!ok) { this.toast(prankAt(serverNow()).fail, true); return; }
+    play.removeMan(man.x, man.y);
+    this.toast(grudgeHint(grudgeAt(this.snowBrokenAt || serverNow()))); // 저지른 사람에게만: 무엇을 잃었고 무엇을 노릴 수 있는지
   }
 
   // ---------- 포탈 (맵 이동) ----------
@@ -1285,13 +1300,13 @@ export class World implements WorldCtx {
     me.dir = t.x < s.x ? 1 : t.x > s.x ? 2 : t.y < s.y ? 3 : 0;
     this.startStep(t.x, t.y, undefined, { dur: SIT_STEP_MS }); // 자리를 떠나면 checkSeat 이 앉은 상태를 푼다
   }
-  // ---- 날씨 (2026-11-18, shared/weather.ts): 바깥 맵에만 비가 온다. 집 안과 금광은 실내. 겨울 맵에서는 눈으로 보이고 비 한정 물고기는 없다 ----
+  // ---- 날씨 (2026-11-18, shared/weather.ts): 바깥 맵에만 비가 온다. 집 안과 금광은 실내. 겨울의 수상한 낚시터에서는 언제나 눈이고 비 한정 곤충은 없다 ----
   private outdoors(): boolean { return !isHomeMapId(this.mapId) && this.mapId !== GOLD_MINE_MAP_ID && this.mapId !== CLUB_MAP_ID; }
   private rainHere(): number { return this.outdoors() ? weatherLevel(serverNow()) : 0; }
-  raining(): boolean { return this.mapId !== WINTER_MAP_ID && this.rainHere() > 0; }
+  raining(): boolean { return this.map.pond !== 'winter' && this.rainHere() > 0; }
   snowing(): boolean { return this.raining() && snowSeason(serverNow()); } // 눈 오는 철의 비는 눈이다 (눈 한정 채집, 2026-11-23)
-  // 눈이 오는 철(11/15~1/31)에는 어느 맵에서나 비를 눈으로 그린다 (겨울 낚시터는 언제나 눈)
-  private snowy(): boolean { return this.mapId === WINTER_MAP_ID || snowSeason(serverNow()); }
+  // 눈이 오는 철(11/15~1/31)에는 어느 맵에서나 비를 눈으로 그린다 (겨울의 수상한 낚시터는 언제나 눈)
+  private snowy(): boolean { return this.map.pond === 'winter' || snowSeason(serverNow()); }
   // 집의 앞마당도 바깥이라 눈·비가 온다 (2026-12-22, v104, 저장소 주인 제보). 방 안에는 안 온다: 그리는 범위(yard)를 앞마당으로 좁힌다.
   // 모습만이다: 눈·비 한정 곤충은 전처럼 앞마당에 안 나온다 (raining·snowing 은 rainHere 를 본다)
   private rainView(): { level: number; snow: boolean; yard?: { x: number; y: number; w: number; h: number } } | null {
@@ -1305,21 +1320,21 @@ export class World implements WorldCtx {
     const top = isHomeMapId(this.mapId) ? homeYardTop(this.map) : null;
     return top === null ? 0 : weatherLevel(serverNow()) * (this.me.y >= top ? 1 : 0.5);
   }
-  private treeTint: TreeLook = null; // 지금 나무의 빛깔 (단풍·벚꽃. 1초에 한 번 본다)
-  private xmasOn = false;            // 크리스마스 철의 바깥 맵인가 (소나무 전구와 별. 겨울 낚시터 포함. 1초에 한 번 본다)
-  private snowCover = false;         // 크리스마스 이틀의 바깥 맵(집 앞마당 포함)인가: 풀밭·꽃밭을 눈밭으로 그린다 (겨울 낚시터는 원래 눈밭이라 뺀다. 1초에 한 번 본다)
+  private treeTint: TreeLook = null; // 지금 나무의 빛깔 (단풍·벚꽃·봄꽃. 1초에 한 번 본다)
+  private xmasOn = false;            // 크리스마스 철의 바깥 맵인가 (소나무 전구와 별. 수상한 낚시터 포함. 1초에 한 번 본다)
+  private snowCover = false;         // 크리스마스 이틀의 바깥 맵(집 앞마당 포함)인가: 풀밭·꽃밭을 눈밭으로 그린다 (겨울의 수상한 낚시터는 원래 눈밭이라 뺀다. 1초에 한 번 본다)
   private wasRaining: boolean | null = null;
   // 1초에 한 번: 빗소리를 맞추고, 비가 시작하고 그칠 때 한 줄 알린다 (처음 들어왔을 때는 알리지 않는다)
   private weatherTick(): void {
-    const level = this.rainHere(), winterMap = this.mapId === WINTER_MAP_ID, snow = this.snowy();
+    const level = this.rainHere(), pond = this.map.pond, winterMap = pond === 'winter', snow = this.snowy();
     setRain(snow ? 0 : Math.max(level, this.homeRainSound())); // 눈은 소리 없이 내린다
-    this.treeTint = this.outdoors() && !winterMap ? treeLook(serverNow()) : null;
+    this.treeTint = !this.outdoors() || winterMap ? null : pond ? (pond === 'spring' ? 'bloom' : pond === 'autumn' ? 'autumn' : null) : treeLook(serverNow()); // 수상한 낚시터의 나무는 그 철의 모습 그대로
     this.xmasOn = this.outdoors() && xmasSeason(serverNow());
     this.snowCover = (this.outdoors() || isHomeMapId(this.mapId)) && !winterMap && xmasEvent(serverNow()); // 집은 앞마당의 풀밭만 눈밭이 된다 (방 바닥재에는 풀밭이 없다)
     const now = weatherLevel(serverNow()) > 0;
     if (this.wasRaining !== null && now !== this.wasRaining && this.outdoors() && !winterMap) {
-      if (snow) this.toast(now ? '❄ 눈이 내리기 시작합니다. 눈 오는 동안에만 낚이는 물고기가 있어요.' : '🌤 눈이 그쳤습니다.');
-      else this.toast(now ? '🌧 비가 내리기 시작합니다. 비 오는 동안에만 낚이는 물고기가 있어요.' : '🌤 비가 그쳤습니다.');
+      const w = snow ? '눈' : '비', more = pond ? '' : ` ${w} 오는 동안에만 낚이는 물고기가 있어요.`; // 수상한 낚시터에는 날씨 한정 물고기가 없다
+      this.toast(now ? `${snow ? '❄ 눈이' : '🌧 비가'} 내리기 시작합니다.${more}` : `🌤 ${snow ? '눈이' : '비가'} 그쳤습니다.`);
     }
     this.wasRaining = now;
   }
@@ -1334,7 +1349,7 @@ export class World implements WorldCtx {
     if (g && g.st !== 'lobby' && g.players?.[this.uid]) return 'mafia';
     if (isHomeMapId(this.mapId)) return 'home';
     if (this.mapId === GOLD_MINE_MAP_ID) return 'mine';
-    if (this.mapId === WINTER_MAP_ID) return 'winter';
+    if (this.map.pond === 'winter') return 'winter'; // 다른 철의 수상한 낚시터는 광장과 같은 곡
     if (this.mapId === CLUB_MAP_ID) return 'club';
     if (this.mapId === RACE_PARK_MAP_ID) return 'race'; // 경마공원: 공원 곡 + 경마장 곡
     return 'main';
@@ -1378,9 +1393,10 @@ export class World implements WorldCtx {
   private async loadMap(id: string): Promise<MapData> {
     const src = mapSource(id);
     if (src === 'active') return this.mainMap;
+    if (id === WINTER_MAP_ID) return buildPondMap(pondThemeAt(serverNow())); // 수상한 낚시터: 지금 철의 모습 (철이 바뀌므로 만들어 두지 않는다)
     if (src === 'builtin') {
       let m = this.builtinMaps.get(id);
-      if (!m) { m = id === GOLD_MINE_MAP_ID ? buildGoldMine() : id === WINTER_MAP_ID ? buildWinterMap() : id === CLUB_MAP_ID ? buildClubMap() : id === RACE_PARK_MAP_ID ? buildRaceParkMap() : buildPortalGarden(); this.builtinMaps.set(id, m); }
+      if (!m) { m = id === GOLD_MINE_MAP_ID ? buildGoldMine() : id === CLUB_MAP_ID ? buildClubMap() : id === RACE_PARK_MAP_ID ? buildRaceParkMap() : buildPortalGarden(); this.builtinMaps.set(id, m); }
       return m;
     }
     if (src === 'home') {
@@ -1483,7 +1499,7 @@ export class World implements WorldCtx {
   }
   // 박제의 이름·크기는 그 액자를 눌렀을 때만 PLAQUE_SHOW_MS 동안 보인다 (2026-11-20 사용자 요청. 늘 떠 있으면 벽 바로 아래에 선 캐릭터를 가린다). 이 화면에만 있는 상태다
   private plaqueShown: { map: string; slot: number; until: number } | null = null;
-  // 집 벽에 건 물고기 박제 (그리기용)
+  // 집 벽에 건 박제(물고기·곤충)와 사진 (그리기용)
   private homePlaques(): import('./render').RenderState['plaques'] {
     if (!isHomeMapId(this.mapId)) return undefined;
     const h = this.home.here(), t = homeTier(h?.t);
@@ -1493,9 +1509,8 @@ export class World implements WorldCtx {
     t.trophyX.forEach((x, i) => {
       const ph = h.ph?.[String(i)];
       if (ph) { out.push({ x, y: 0, icon: '🖼', text: '', img: this.home.photo(owner, i, ph.at), frame: ph.k }); return; } // 사진 액자 (2026-11-20)
-      const tr = h.tr?.[String(i)], f = tr ? (fishById(tr.id) ?? winterFishById(tr.id)) : undefined;
-      const ps = this.plaqueShown;
-      if (tr && f) out.push({ x, y: 0, icon: f.icon, text: f.name, sub: tr.s ? fmtSize(tr.s) : undefined, show: !!ps && ps.map === this.mapId && ps.slot === i && performance.now() < ps.until }); // 이름과 크기는 두 줄로 (2026-11-20)
+      const tv = trophyView(h.tr?.[String(i)]), ps = this.plaqueShown;
+      if (tv) out.push({ x, y: 0, icon: tv.icon, text: tv.name, sub: tv.size || undefined, show: !!ps && ps.map === this.mapId && ps.slot === i && performance.now() < ps.until }); // 이름과 크기는 두 줄로 (2026-11-20)
     });
     return out;
   }
@@ -1507,7 +1522,7 @@ export class World implements WorldCtx {
     const i = t.trophyX.indexOf(me.x);
     return i >= 0 && h.ph[String(i)] ? { x: me.x, slot: i } : null;
   }
-  // 화면의 그 자리에 사진 액자가 있으면 크게 보고, 물고기 박제면 이름·크기를 잠깐 띄운다 (서 있는 자리와 무관)
+  // 화면의 그 자리에 사진 액자가 있으면 크게 보고, 박제면 이름·크기를 잠깐 띄운다 (서 있는 자리와 무관)
   private photoClick(cx: number, cy: number): void {
     if (!isHomeMapId(this.mapId)) return;
     const rect = this.engine.canvas.getBoundingClientRect();
@@ -1554,7 +1569,7 @@ export class World implements WorldCtx {
     Object.assign(me, { x, y, fromX: x, fromY: y, dispX: x, dispY: y, moving: false, pushMore: null, bubble: null, pose: 'none', emoteId: 0 });
     clearTimeout(this.holdTimer); this.keyEmote = 0; this.markHeld(false); // 고정해 둔 이모트: 서버의 이모트 칸은 맵을 옮기는 쓰기가 비웠다
     this.waterHoldUntil = 0;
-    this.resetWinter(); // 눈덩이·눈사람·관성은 맵을 나가면 사라지고 들어올 때 새로 놓인다
+    this.resetWinter(); // 눈덩이는 맵을 나가면 사라지고 들어올 때 새로 놓인다
     this.fishing.cancel(); // 맵을 읽는 사이 자동 낚시가 옛 맵 물에 다시 던졌을 수 있다
     this.bugs.clear(); this.toss.clear(); this.pets.forget(this.uid); this.mine.left(); this.home.entered(id); this.farm.entered(id); this.christmas.enterMap(id, map); this.trees.watch(id); this.campfire.watch(id); this.snowmen.watch(id);
     for (const rp of this.players.values()) rp.bubble = null;
@@ -1595,7 +1610,7 @@ export class World implements WorldCtx {
 
   // ---------- 상호작용 ----------
   // F 로 할 수 있는 것과 그 안내 위치. 우선순위: 게시판 → 낚시 중 → 물가(낚시 시작) → 낚시 표지판
-  private canvasHint(): { x: number; y: number; text: string; kind: 'board' | 'fishing' | 'cast' | 'sign' | 'bug' | 'arcade' | 'dig' | 'digging' | 'mafia' | 'portal' | 'mine' | 'mining' | 'snowman' | 'snowfight' | 'chop' | 'chopping' | 'bed' | 'sleeping' | 'chest' | 'decoPlace' | 'decoRemove' | 'sit' | 'sitting' | 'dj' | 'link' | 'photo' | 'fire' | 'teller' | 'farm' | 'xmastree' } | null {
+  private canvasHint(): { x: number; y: number; text: string; kind: 'board' | 'fishing' | 'cast' | 'sign' | 'bug' | 'arcade' | 'dig' | 'digging' | 'mafia' | 'portal' | 'mine' | 'mining' | 'prank' | 'snowfight' | 'chop' | 'chopping' | 'bed' | 'sleeping' | 'chest' | 'decoPlace' | 'decoRemove' | 'sit' | 'sitting' | 'dj' | 'link' | 'photo' | 'fire' | 'teller' | 'farm' | 'xmastree' } | null {
     const me = this.me;
     if (me.roomId) return null;
     if (this.switching) return { x: me.x, y: me.y - 1, text: '🌀 이동 중…', kind: 'portal' };
@@ -1658,9 +1673,9 @@ export class World implements WorldCtx {
       return { x: fv.x, y: fv.y, text: fv.bite ? 'F 당겨!' : '찌를 기다리는 중… (이동하면 취소)', kind: 'fishing' };
     }
     if (bug) return { x: bug.x, y: bug.y, text: 'F 채집', kind: 'bug' };
-    // 겨울 맵: 바로 앞 눈덩이 굴리기. 포탈·하던 낚시·벌레 다음, 새로 던지는 낚시보다 먼저
-    const man = me.moving ? null : this.winter.manAhead(me.x, me.y, me.dir);
-    if (man) return { x: man.x, y: man.y, text: this.smashing ? '눈사람 부수는 중…' : this.smash ? 'F · 진짜 부술거야..?' : 'F · 눈사람 부수기..?', kind: 'snowman' };
+    // 수상한 낚시터: 바로 앞의 건드리면 벌칙인 것. 포탈·하던 낚시·벌레 다음, 새로 던지는 낚시보다 먼저
+    const man = this.prankAhead();
+    if (man) { const p = prankAt(serverNow()); return { x: man.x, y: man.y, text: this.smashing ? p.doing : this.smash ? p.sure : p.ask, kind: 'prank' }; }
     // 스키 장갑 눈싸움: 포탈·눈사람 확인·하던 낚시·벌레 다음. 뭉친 눈이 있으면 던지기가 새 낚시보다 먼저고, 뭉치기는 낚시를 던질 수 있는 자리면 양보한다 (얼음 구멍 낚시가 그대로 되게)
     const t = this.fishing.targetTile();
     const sf = snowfightAction(this.snowfight.packed, this.snowGate());
@@ -1724,10 +1739,9 @@ export class World implements WorldCtx {
   }
   interact(): void {
     if (this.switching) return; // 목적지를 읽는 동안 옛 맵에서 낚시·채집·삽질 등을 시작하지 않는다
-    this.winter.resetSlide(); // F 는 빙판 관성을 먼저 멈춘다 (구멍가에서 미끄러지는 중에도 낚시를 던질 수 있게. 걸음이 끝난 뒤 F 가 먹는다)
     if (this.me.roomId) { this.casinoHidden = !this.casinoHidden; this.syncCasinoPanel(); return; }
     const ch = this.canvasHint();
-    if (ch?.kind !== 'snowman') this.smash = null; // 눈사람 확인은 연달아 누른 F 두 번만 이어진다: 다른 F 가 끼면 처음부터
+    if (ch?.kind !== 'prank') this.smash = null; // 확인은 연달아 누른 F 두 번만 이어진다: 다른 F 가 끼면 처음부터
     if (!ch) return;
     // 창을 여는 F 는 다른 창이 떠 있으면 하지 않는다 (2026-12-03, 제보: 집의 사진 창을 띄워 둔 채 F 를 계속 누르면 같은 창이 겹겹이 떴다. 22개까지).
     // 창이 떠 있어도 키 입력은 살아 있어서 같은 자리의 F 가 그 창을 또 열었다 (게시판·도감 표지판·바깥 게임 오락기의 창도 여는 쪽에 막는 것이 없어 같은 길이다). F 로 창을 여는 일을 더하면 이 목록에 넣을 것
@@ -1755,7 +1769,7 @@ export class World implements WorldCtx {
       if (fd && fd.kind === 'remove' && canTurn(fd.o)) { this.input.releaseAll(); openFurnitureEdit(this, fd.x, fd.y, fd.o); }
       else void this.home.removeFront().then((ok) => { if (!ok) this.toast('치우지 못했습니다.', true); });
     }
-    else if (ch.kind === 'snowman') this.smashStep(ch);
+    else if (ch.kind === 'prank') this.smashStep(ch);
     else if (ch.kind === 'snowfight') this.snowfightF();
     else if (ch.kind === 'arcade') { this.input.releaseAll(); openMole({ uid: this.uid, nick: this.profile.nick, wallet: this.wallet, input: this.input, toast: (m, e) => this.toast(m, e), stat: (k) => this.net.stat(k) }); }
     else if (ch.kind === 'sign') { this.input.releaseAll(); this.openFishBook(); }

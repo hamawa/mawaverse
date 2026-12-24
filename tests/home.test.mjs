@@ -213,6 +213,34 @@ test('꾸미기: 가구 값이 규칙과 같고, 단계마다 놓을 수 있는 
   assert.equal(H.TROPHY_MIN_RARITY, 3);
 });
 
+// 2026-12-24 저장소 주인 요청: "곤충은 집에 박제가 안되더라고? 곤충류도 되게 해줘"
+test('박제: 곤충도 물고기처럼 내 도감의 전설·신화를 건다. 도감과 단위가 달라 곤충이라는 표시(b)를 같이 적는다', async () => {
+  const { trophyChoices, trophyView } = await import('../src/shared/trophy.ts');
+  const { DEFAULT_BUGS } = await import('../src/shared/bugs.ts');
+  const book = (o) => Object.fromEntries(Object.entries(o).map(([id, m]) => [id, { c: 1, m, f: 1 }]));
+  assert.deepEqual(trophyChoices('bug', book({ cabbage: 55, goldbug: 8, mantis: 88, leaf: 0, snowsanta: 1800, ghostmoth: 120, nothing: 5 })), [
+    { trophy: { id: 'snowsanta', s: 1800, b: 1 }, label: '🎅 산타 · 신화 · 최대 1800mm' },
+    { trophy: { id: 'ghostmoth', s: 120, b: 1 }, label: '👻 유령 나방 · 전설 · 최대 120mm' },
+    { trophy: { id: 'goldbug', s: 8, b: 1 }, label: '🌟 황금 무당벌레 · 전설 · 최대 8mm' },
+  ], '등급이 높은 것부터, 같은 등급이면 큰 것부터. 낮은 등급·꽝·모르는 종은 없다');
+  assert.deepEqual(trophyChoices('bug', book(Object.fromEntries(DEFAULT_BUGS.map((b) => [b.id, b.max])))).map((t) => t.trophy.id).sort(), ['fairy', 'ghostmoth', 'goldbug', 'snowdeer', 'snowsanta']);
+  assert.deepEqual(trophyChoices('fish', book({ dragon: 600, crucian: 20, goldbug: 8 })).map((t) => t.trophy), [{ id: 'dragon', s: 600 }], '물고기는 전과 같은 모양으로 적는다');
+  assert.deepEqual(trophyChoices('bug', {}), []);
+  // 벽에 걸린 것의 글
+  assert.deepEqual(trophyView({ id: 'goldbug', s: 8, b: 1 }), { icon: '🌟', name: '황금 무당벌레', size: '8mm' });
+  assert.equal(trophyView({ id: 'dragon', s: 600 }).size, '600cm'); assert.equal(trophyView({ id: 'dragon' }).size, '', '크기를 모르면 이름만');
+  assert.equal(trophyView({ id: 'goldbug', s: 8 }), null, '표시가 없으면 물고기에서 찾는다'); assert.equal(trophyView({ id: 'dragon', s: 600, b: 1 }), null);
+  assert.equal(trophyView(undefined), null); assert.equal(trophyView(null), null);
+  // 규칙: 표시에 따라 그 도감에 있는지 본다. 표시는 1 뿐이고 다른 칸은 없다
+  const tr = rules.homes.$uid.tr.$slot;
+  assert.ok(tr['.validate'].includes("root.child((newData.child('b').exists() ? 'bug' : 'fish') + '/book/' + $uid + '/' + newData.child('id').val()).exists()"));
+  assert.equal(tr.b['.validate'], 'newData.val() === 1'); assert.deepEqual(Object.keys(tr).sort(), ['$other', '.validate', 'b', 'id', 's'].sort());
+  // 화면: 자리마다 물고기·곤충·사진 단추, 벽과 전시 탭은 같은 글을 쓴다
+  const ui = readFileSync(new URL('../src/game/homeui.ts', import.meta.url), 'utf8'), world = readFileSync(new URL('../src/game/world.ts', import.meta.url), 'utf8');
+  assert.ok(ui.includes("btn('물고기', () => pickTrophy(w, i, 'fish'))") && ui.includes("btn('곤충', () => pickTrophy(w, i, 'bug'))"));
+  assert.ok(ui.includes('trophyView(tr)') && world.includes('trophyView(h.tr?.[String(i)])'));
+});
+
 // 2026-12-14 저장소 주인 요청: 저택이 벽돌집을 크기만 키운 모습이라 "뭔가 부족하다". 보이는 것만 바뀌고 하는 일은 벽돌집과 같다
 test('저택의 겉모습: 벽·정면·앞마당이 저택 것이고, 사람들과 전시용 차는 그 칸만 막으며, 밭은 길 왼쪽에 모여 있다', () => {
   const t = H.HOME_TIERS[3], m = buildHomeMap('h-x', 4, '시험'), door = Math.floor(m.w / 2), top = t.ih + 2;

@@ -19,9 +19,9 @@ registerHooks({
 });
 
 const { rollGold, MINE_MS, MINE_GAP_MS, MINE_MAX, PICK_MAX, PICK_COST_UNIT, PICK_TOTAL_COST, PICK_ITEM, pickCost, pickLevelOf, pickBonus, pickAttempts, goldMax } = await import('../src/shared/mine.ts');
-test('킹 도감의 완성 대상에는 겨울 어종과 꽝이 들어가지 않는다', async () => {
-  const { kingEligibleFish } = await import('../src/shared/winter.ts');
-  const eligible = kingEligibleFish([{ id: 'carp' }, { id: 'ice-smelt' }, { id: 'boot', junk: true }]);
+test('킹 도감의 완성 대상에는 수상한 낚시터의 어종과 꽝이 들어가지 않는다', async () => {
+  const { kingEligibleFish } = await import('../src/shared/pond.ts');
+  const eligible = kingEligibleFish([{ id: 'carp' }, { id: 'ice-smelt' }, { id: 'spr-mullet' }, { id: 'sum-squid' }, { id: 'aut-crab' }, { id: 'boot', junk: true }]);
   assert.deepEqual(eligible.map((f) => f.id), ['carp']);
   const book = { carp: { k: 1 } };
   assert.equal(eligible.filter((f) => book[f.id]?.k > 0).length, eligible.length);
@@ -81,14 +81,14 @@ test('곡괭이: F 한 번에 단계+1 번, 금덩이는 기본 1/2/3(75/20/5%) 
   for (let lv = 0; lv <= PICK_MAX; lv++) for (const r of [0, 0.5, 0.8, 0.99]) { const n = rollGold(() => r, lv); assert.ok(n >= 1 + pickBonus(lv) && n <= goldMax(lv)); }
 });
 
-// ---- 얼음 낚싯대: 단일 영구 품목, 명품 20성급 고정, 강화·킹 없음 ----
-test('얼음 낚싯대: 가격표 기본 1,000 코인의 보관함 품목, 등급 2·20성 고정, 일반 낚싯대와 서로 영향 없음', () => {
-  assert.equal(ICE_ROD_ID, 'iceRod'); assert.equal(ICE_ROD.id, 'iceRod'); assert.equal(ICE_ROD.name, '얼음 낚싯대');
+// ---- 수상한 낚싯대: 단일 영구 품목, 명품 8성급 고정, 강화·킹 없음 ----
+test('수상한 낚싯대: 가격표 기본 1,000 코인의 보관함 품목, 등급 2·8성 고정, 일반 낚싯대와 서로 영향 없음', () => {
+  assert.equal(ICE_ROD_ID, 'iceRod'); assert.equal(ICE_ROD.id, 'iceRod'); assert.equal(ICE_ROD.name, '수상한 낚싯대'); // 품목 id 는 얼음 낚싯대 때 그대로 (가진 사람이 다시 사지 않게)
   assert.equal(ICE_ROD.price, 1000);
   assert.equal(itemById('iceRod'), ICE_ROD); assert.equal(isOwnItem('iceRod'), true); // 일반 구매(b='iceRod')로 보관함에 들어간다
-  assert.equal(ICE_ROD_TIER, 2); assert.equal(ICE_ROD_STARS, 20);
-  assert.ok(ICE_ROD.desc.includes('20성급') && ICE_ROD.desc.includes('강화'));
-  // 얼음 계열 등급: 보유하면 2(명품 배수), 아니면 0. 일반 낚싯대는 얼음 낚시에 영향이 없고 반대도 같다
+  assert.equal(ICE_ROD_TIER, 2); assert.equal(ICE_ROD_STARS, 8);
+  assert.ok(ICE_ROD.desc.includes(`명품 낚싯대 ${ICE_ROD_STARS}성만큼`) && ICE_ROD.desc.includes('강화'));
+  // 수상한 낚싯대의 등급: 보유하면 2(명품 배수), 아니면 0. 다른 맵의 낚시에는 영향이 없다
   assert.equal(rodTierOf({}, 'ice'), 0);
   assert.equal(rodTierOf({ iceRod: true }, 'ice'), 2);
   assert.equal(rodTierOf({ rod1: true, rod2: true, rod3: true }, 'ice'), 0);
@@ -96,8 +96,8 @@ test('얼음 낚싯대: 가격표 기본 1,000 코인의 보관함 품목, 등�
   assert.equal(rodTierOf({ rod1: true, rod2: true }), 2); assert.equal(rodTierOf({ rod3: true, iceRod: true }), 3);
   assert.equal(ROD_BOOST[ICE_ROD_TIER], ROD_BOOST[2]); assert.equal(ROD_JUNK[ICE_ROD_TIER], ROD_JUNK[2]);
   assert.ok(starFactor(ICE_ROD_STARS) < starFactor(ROD_MAX_STARS)); // 명품 30성보다 약하다
-  // 얼음 강화 경로가 없다: 지갑 칸·주문서 문구·계열 표가 남아 있지 않다
-  assert.ok(!SCROLL.desc.includes('얼음'));
+  // 강화 경로가 없다: 지갑 칸·주문서 문구·계열 표가 남아 있지 않다
+  assert.ok(!SCROLL.desc.includes('얼음') && !SCROLL.desc.includes('수상한'));
   assert.equal(itemById('iceRod1'), undefined); assert.equal(itemById('iceRod2'), undefined); assert.equal(itemById('iceRod3'), undefined);
 });
 
@@ -355,50 +355,6 @@ test('MineMgr: 채광 중 표시(mn)는 곡괭이질마다 쓰지 않고 처음 
   } finally { r.restore(); }
 });
 
-test('겨울 물고기 풀: 일반 풀과 겹치지 않고 DB 목록에 영향받지 않는다', async () => {
-  const { WINTER_FISH, pickWinterFish, winterFishById, isWinterFish } = await import('../src/shared/winter.ts');
-  const { DEFAULT_FISH, fishById, setFishDefs } = await import('../src/shared/fish.ts');
-  const ordinary = new Set(DEFAULT_FISH.map((f) => f.id));
-  for (const f of WINTER_FISH) { assert.ok(isWinterFish(f.id)); assert.ok(!ordinary.has(f.id)); assert.equal(fishById(f.id), undefined); assert.ok(!f.time); }
-  for (let i = 0; i < 300; i++) { const f = pickWinterFish(); assert.ok(winterFishById(f.id)); }
-  setFishDefs([{ id: 'x', name: 'x', icon: 'x', rarity: 0, min: 1, max: 2, w: 1 }]); // 관리자 DB 목록을 바꿔도
-  try { assert.ok(winterFishById(pickWinterFish().id)); } finally { setFishDefs(null); }
-  assert.equal(pickWinterFish(() => 0, { noJunk: true, minRarity: 1 }).junk ?? false, false);
-});
-
-// ---- 2026-11-16 건의 반영: 붕어빵·햄스터 ----
-test('붕어빵: 전설 등급 100점이고, 겨울 낚시 기대값이 정해 둔 선을 넘지 않는다', async () => {
-  const { WINTER_FISH, winterFishById } = await import('../src/shared/winter.ts');
-  const { RARITY_POINTS, MYTHIC } = await import('../src/shared/collection.ts');
-  const { ROD_BOOST, ROD_JUNK, ICE_ROD_TIER, ICE_ROD_STARS, starFactor } = await import('../src/shared/shop.ts');
-  const b = winterFishById('ice-bungeoppang');
-  assert.ok(b && !b.junk && b.rarity === 3 && RARITY_POINTS[b.rarity] === 100);
-  // collection.ts pick 과 같은 확률 (신화는 따로 굴린 뒤 나머지에 배수)
-  const probs = (pool, opt) => {
-    const out = new Map(), total0 = pool.reduce((s, f) => s + f.w, 0);
-    let rest = 1;
-    for (const f of pool.filter((f) => !f.junk && f.rarity >= MYTHIC)) { out.set(f.id, f.w / total0); rest -= f.w / total0; }
-    let p = pool.filter((f) => f.junk || f.rarity < MYTHIC);
-    if (opt.noJunk) p = p.filter((f) => !f.junk && f.rarity >= 1);
-    const wOf = (f) => (f.junk ? f.w * opt.junkMul : f.w * (f.rarity >= 1 ? opt.boost * Math.pow(opt.tierMul, f.rarity) : 1));
-    const total = p.reduce((s, f) => s + wOf(f), 0);
-    for (const f of p) out.set(f.id, rest * wOf(f) / total);
-    return out;
-  };
-  const ev = (pool, opt) => { const pr = probs(pool, opt); return pool.reduce((s, f) => s + (pr.get(f.id) || 0) * (f.junk ? 0 : RARITY_POINTS[f.rarity]), 0); };
-  const rod = (tier, stars) => ({ boost: ROD_BOOST[tier], junkMul: ROD_JUNK[tier], tierMul: starFactor(stars) });
-  const ice = rod(ICE_ROD_TIER, ICE_ROD_STARS);
-  const p = probs(WINTER_FISH, ice).get('ice-bungeoppang'), pBait = probs(WINTER_FISH, { ...ice, noJunk: true }).get('ice-bungeoppang');
-  assert.ok(p > 1 / 40 && p < 1 / 20, `미끼 없이 ${(p * 100).toFixed(2)}%`);
-  assert.ok(pBait > p && pBait < 1 / 12, `미끼 ${(pBait * 100).toFixed(2)}%`);
-  // 한 번 낚을 때의 기대 점수(= 코인). 얼음 낚싯대는 1,000코인이라, 일반 맵에서 명품 낚싯대를 10성까지 올린 사람보다 많이 벌면 안 된다.
-  // 2026-11-16 라이브 물고기 목록 기준 일반 맵: 기본 4.7 · 명품 0성 9.8 · 명품 10성 17.1 · 명품 20성 25.3 (미끼를 쓰면 19.7 · 19.7 · 28.0 · 35.9). 겨울은 붕어빵 전 11.6(미끼 15.6) → 지금 14.9(미끼 19.8).
-  // 겨울 물고기의 가중치를 올리려면 이 선(미끼 없이 16, 미끼 21)을 넘지 않는지 볼 것
-  const e0 = ev(WINTER_FISH, ice), e1 = ev(WINTER_FISH, { ...ice, noJunk: true });
-  assert.ok(e0 > 13 && e0 < 16, `미끼 없이 ${e0.toFixed(2)}`);
-  assert.ok(e1 > 18 && e1 < 21, `미끼 ${e1.toFixed(2)}`);
-});
-
 test('펫 목록이 규칙 생성기와 같고, 햄스터 캐릭터는 기존 캐릭터 id 를 건드리지 않는다', async () => {
   const { PET_IDS, PET_GOODS, itemById } = await import('../src/shared/shop.ts');
   const { readFileSync } = await import('node:fs');
@@ -564,7 +520,7 @@ test('킹 낚싯대 각성: 뽑기에서 신화만 배수를 타고, 그 밖의 
   assert.ok(base.myth >= 1, '배수가 없어도 신화는 나온다');
   assert.ok(x35.myth > base.myth * 2 && x35.myth < base.myth * 6, `3.5배: ${base.myth} → ${x35.myth}`);
   assert.ok(Math.abs(x35.legend - base.legend) / base.legend < 0.05, '전설의 수는 거의 그대로');
-  // 화면: 킹 낚싯대로 낚을 때만 배수를 넘기고(얼음 낚시 제외), 각성은 구매 뒤 ★0 으로 되돌린다 (킹 강화 실패와 같은 모양의 쓰기)
+  // 화면: 킹 낚싯대로 낚을 때만 배수를 넘기고(수상한 낚싯대로 낚을 때 제외), 각성은 구매 뒤 ★0 으로 되돌린다 (킹 강화 실패와 같은 모양의 쓰기)
   const rd = (p) => readFileSync(new URL(p, import.meta.url), 'utf8');
   const fishing = rd('../src/game/fishing.ts'), wallet = rd('../src/game/wallet.ts'), shopui = rd('../src/game/shopui.ts');
   assert.ok(fishing.includes("...(fam !== 'ice' && rod >= 3 ? { mythMul: awakenMythMul(wallet.awaken) } : {})"));
@@ -601,7 +557,7 @@ test('킹 낚싯대 각성: 낚싯대·왕관의 빛깔이 단계마다 다르�
   for (const c of rgb) assert.ok(Math.abs(c[0] - 255) + Math.abs(c[1] - 216) + Math.abs(c[2] - 77) > 150, `금색과 다르다: ${c}`);
   const rd = (p) => readFileSync(new URL(p, import.meta.url), 'utf8');
   const fishing = rd('../src/game/fishing.ts'), net = rd('../src/game/net.ts'), world = rd('../src/game/world.ts'), render = rd('../src/game/render.ts');
-  // 킹 낚싯대로 낚을 때만 단계를 싣는다 (얼음 낚시·부서진 동안에는 0). 찌 칸의 w 는 단계가 있을 때만
+  // 킹 낚싯대로 낚을 때만 단계를 싣는다 (수상한 낚싯대로 낚거나 부서진 동안에는 0). 찌 칸의 w 는 단계가 있을 때만
   assert.ok(fishing.includes("fam !== 'ice' && rodTierOf(this.w.profile.own, fam) >= 3 ? this.w.wallet.awaken || 0 : 0"));
   assert.ok(fishing.includes('this.net.setFishing(t, auto, rod, stars, aw)') && fishing.includes('s?.stars, s?.aw)'), '찌를 다시 쓸 때도 단계를 싣는다');
   assert.ok(net.includes('...(aw ? { w: aw } : {})'));

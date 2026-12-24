@@ -64,7 +64,7 @@ const { SKI_GLOVES, SKI_GLOVES_ID, SKI_GLOVES_EQ, TOGGLE_KEY, ARMOR_KEY, ALL_ITE
 const sf = await import('../src/game/snowfight.ts');
 const { snowfightAction, SnowfightState, snowGateAt, pickSnowTarget, planSnowThrow, snowStillThere, snowMsgValid, SNOW_RANGE, SNOW_PACK_HINT, SNOW_THROW_HINT } = sf;
 const { TossMgr, TOSS_COOLDOWN_MS, TOSS_STUN_MS } = await import('../src/game/toss.ts');
-const { buildWinterMap, buildDefaultMap, groundAt, G_SNOW, G_ICE } = await import('../src/game/map.ts');
+const { buildPondMap, buildDefaultMap, groundAt, G_SNOW, G_ICE } = await import('../src/game/map.ts');
 
 const gate = (o = {}) => ({ winter: true, gloves: true, onSnow: true, busy: false, ...o });
 
@@ -102,14 +102,16 @@ test('F 동작표: 겨울 맵·장갑·바쁘지 않음이 모두 맞아야 하�
   assert.equal(SNOW_PACK_HINT, 'F · 눈뭉치기'); assert.equal(SNOW_THROW_HINT, 'F · 눈덩이 던지기');
 });
 
-test('게이트: 겨울 맵의 눈/얼음 칸과 다른 맵을 가른다', () => {
-  const w = buildWinterMap();
-  const snow = { x: 20, y: 19 }, ice = { x: 30, y: 10 };
+test('게이트: 겨울의 수상한 낚시터의 눈/얼음 칸과 다른 철·다른 맵을 가른다', () => {
+  const w = buildPondMap('winter');
+  const snow = { x: 13, y: 13 }, ice = { x: 13, y: 8 };
   assert.equal(groundAt(w, snow.x, snow.y), G_SNOW); assert.equal(groundAt(w, ice.x, ice.y), G_ICE);
-  assert.equal(snowGateAt(w, 'winter', snow.x, snow.y, true, false).onSnow, true);
-  assert.equal(snowGateAt(w, 'winter', ice.x, ice.y, true, false).onSnow, false);
-  assert.equal(snowGateAt(buildDefaultMap(), 'main', 5, 5, true, false).winter, false);
-  assert.equal(snowfightAction(false, snowGateAt(buildDefaultMap(), 'main', 5, 5, true, false)), null);
+  assert.equal(snowGateAt(w, snow.x, snow.y, true, false).onSnow, true);
+  assert.equal(snowGateAt(w, ice.x, ice.y, true, false).onSnow, false);
+  for (const m of [buildDefaultMap(), buildPondMap('spring'), buildPondMap('summer'), buildPondMap('autumn')]) {
+    assert.equal(snowGateAt(m, 5, 5, true, false).winter, false);
+    assert.equal(snowfightAction(false, snowGateAt(m, 5, 5, true, false)), null);
+  }
 });
 
 test('F 두 번: 첫 F 는 뭉치기, 다음 F 는 던지기. 키를 누르고 있어 반복된 F 는 뭉치기도 던지기도 못 한다', () => {

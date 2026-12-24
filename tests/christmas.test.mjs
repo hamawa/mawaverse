@@ -67,7 +67,7 @@ const { ChristmasMgr, dropChristmasMaterial } = await import('../src/game/christ
 const { treeSpotProblem, fountainSpot } = await import('../src/game/christmas.ts');
 const { openChristmasPanel } = await import('../src/game/christmasui.ts');
 const M = await import('../src/game/map.ts');
-const MAPS = { main: M.buildDefaultMap(), 'portal-garden': M.buildPortalGarden(), 'gold-mine': M.buildGoldMine(), winter: M.buildWinterMap() };
+const MAPS = { main: M.buildDefaultMap(), 'portal-garden': M.buildPortalGarden(), 'gold-mine': M.buildGoldMine(), winter: M.buildPondMap('winter') };
 
 const S = C.CHRISTMAS_SEASONS[0];
 const T0 = S.startsAt + 5 * 86_400_000;
@@ -396,7 +396,7 @@ test('넣기: 잘못된 개수·재료·보유 초과는 쓰기 없이 거절하
   assert.ok(`${TREE('main')}/l` in FB.updates[0]);
   mgr.enterMap('winter', MAPS.winter);
   emit(INV, { l: 5, b: 0, r: 0 });
-  assert.equal(typeof (await mgr.deposit('lights', 1)), 'string', '겨울 맵에는 이제 트리가 없다');
+  assert.equal(typeof (await mgr.deposit('lights', 1)), 'string', '수상한 낚시터에는 트리가 없다');
   assert.equal(FB.updates.length, 1);
 });
 

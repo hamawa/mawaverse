@@ -4,7 +4,8 @@ import { wrapText } from '../shared/util';
 import type { Engine } from './engine';
 import { G, O, G_DANCE, G_PODIUM, G_SNOW, edgeMask, O_XMAS_TREE, TALL_OBJECTS, waterDepth, type MapData, type Zone } from './map';
 import type { DayTint } from '../shared/daylight';
-import { groundTile, objectSprite, seasonTree, staffFrame } from './tiles';
+import { groundTile, objectSprite, seasonTree, bloomAt, staffFrame } from './tiles';
+import { drawPondFloor, drawPondDrift } from './pondart';
 import { PARROT_ID, parrotEcho, AWAKEN_MAX, AWAKEN_TINTS } from '../shared/shop';
 import { goldNugget, drawGoldSparks } from './goldart';
 import { KICK_EMOTE, KICK_FLAME_MS, kickFlames, kickLean } from '../shared/flyingkick';
@@ -17,7 +18,8 @@ import { TREE_SIZE } from '../shared/christmas';
 import type { BugView } from './bugs';
 import type { TossView } from './toss';
 import type { SnowView } from './winterplay';
-import { snowActive, SNOW_PENALTY_TITLE } from '../shared/snowpenalty';
+import { snowActive } from '../shared/snowpenalty';
+import { prankAt } from '../shared/pond';
 import { LABEL_FADE, standsBelow, inRowBelow } from '../shared/overlap';
 import { hasBubbleSkin, paintBubble } from './bubbles';
 import { drawFireworks } from './fireworks';
@@ -67,7 +69,7 @@ export interface Entity {
   mining?: boolean;            // 금광에서 곡괭이질 중 (곡괭이를 휘두르는 모습)
   snowReady?: boolean;         // 스키 장갑으로 눈을 뭉쳐 손에 들고 있다 (내 캐릭터에만. 이 브라우저에만 있는 상태라 남에게는 안 보인다)
   progress?: { p: number; parts: number }; // 머리 위 진행 막대 (나무 캐는 중. p: 0~1, parts: 눈금 칸 수)
-  snowBrokenAt?: number;       // 눈사람을 부순 서버 시각. SNOW_PENALTY_MS 동안 닉네임 바로 위에 빨간 칭호 (판단은 st.serverNow 로: 기기 시계·프레임 시계가 아니다)
+  snowBrokenAt?: number;       // 눈사람을 부순(다른 철에는 금도끼·수박·허수아비를 건드린) 서버 시각. SNOW_PENALTY_MS 동안 닉네임 바로 위에 빨간 칭호 (판단은 st.serverNow 로: 기기 시계·프레임 시계가 아니다)
 }
 // 앞마당 밭 한 칸 (타일 좌표). tilled: 갈았다, icon: 다 자랐을 때의 작물 그림(빈 밭이면 ''), stage: 자란 정도 0~1, ready: 수확할 수 있다
 export interface CropView { x: number; y: number; tilled: boolean; icon: string; stage: number; ready: boolean; pet?: string; stock?: number } // pet·stock: 펫이 맡은 밭과 쌓인 수확 수 (2026-12-07. 펫은 roamers 로 그 밭 위에 그린다)
@@ -103,7 +105,7 @@ export interface RenderState {
   fires?: { x: number; y: number }[];                  // 불 (모닥불·마피아 사보타지. 타일 좌표). 밤에는 둘레가 밝다
   alerts?: { x: number; y: number; label: string }[];  // 급한 자리 (마피아의 불): 화면 밖이면 가장자리 화살표, 안이면 그 위에 이름
   fog?: { x: number; y: number; r: number } | null;    // 마피아 안개: 내 캐릭터(타일 좌표) 둘레 r 칸만 보인다
-  snow?: SnowView[];  // 겨울 맵의 눈덩이·눈사람 (내 화면에만 있는 장난감, 클라이언트 로컬)
+  snow?: SnowView[];  // 겨울의 수상한 낚시터의 눈덩이·눈사람
   objAt?: (x: number, y: number, id: number) => number; // 그 칸에 실제로 그릴 오브젝트 (벤 나무는 그루터기·덤불로. 맵 데이터는 그대로라 길은 계속 막힌다)
   plaques?: { x: number; y: number; icon: string; text: string; sub?: string; img?: CanvasImageSource | null; frame?: number; show?: boolean }[]; // 집 벽에 건 물고기 박제·사진 액자 (타일 좌표). text 이름, sub 크기(둘째 줄). img 가 있으면 사진 액자(frame 1 나무 · 2 금테)
   roamers?: PetView[]; // 집 안을 돌아다니는 펫 (homepets.ts)
@@ -111,10 +113,10 @@ export interface RenderState {
   xmasTree?: TreeView | null; // 광장의 크리스마스 공용 트리 (christmas.ts view. 철 동안 분수 대신 그린다)
   night?: DayTint | null; // 낮밤 덧칠 (바깥 맵만. shared/daylight.ts)
   fireworks?: { x: number; y: number; level: number; at: number }; // 새해 불꽃놀이 (광장만. x·y 쏘아 올리는 칸, level 세기, at 서버 시각. shared/newyear.ts)
-  treeLook?: 'autumn' | 'blossom' | null; // 계절 나무: 단풍·벚꽃 (shared/season.ts. 소나무는 그대로)
+  treeLook?: 'autumn' | 'blossom' | 'bloom' | null; // 계절 나무: 단풍·벚꽃·여러 가지 봄꽃 (shared/season.ts. 소나무는 그대로)
   xmas?: boolean;     // 크리스마스 철 (12/1~12/25): 소나무에 전구와 꼭대기 별 (shared/season.ts xmasSeason)
   snowCover?: boolean; // 크리스마스 이틀 (12/24~25): 풀밭·꽃밭을 눈밭으로 그린다. 맵 데이터는 그대로다 (벌레는 전처럼 그 칸에 나온다. shared/season.ts xmasEvent)
-  rain?: { level: number; snow: boolean; yard?: { x: number; y: number; w: number; h: number } } | null; // 비 (0~1. 겨울 맵에서는 눈으로 그린다. shared/weather.ts). yard: 이 타일 범위 안에만 그린다 (집의 앞마당)
+  rain?: { level: number; snow: boolean; yard?: { x: number; y: number; w: number; h: number } } | null; // 비 (0~1. 겨울의 수상한 낚시터에서는 눈으로 그린다. shared/weather.ts). yard: 이 타일 범위 안에만 그린다 (집의 앞마당)
   club?: { x: number; y: number; w: number; h: number; bpm: number; dancers: PetView[] } | null;
   derby?: DerbyFrame | null; // 경마공원 쇼 (derbyshow.ts 가 계산한 말·기수·게이트 그림. 유저 칸을 차지하지 않는다) // 클럽: 춤추는 바닥의 자리, 박자, 춤추는 펫 (어둡게 깔고 색 조명을 돌린다)
 }
@@ -168,6 +170,7 @@ export function render(eng: Engine, st: RenderState): void {
     const shown = st.snowCover && (id === G.GRASS || id === G.GRASS2 || id === G.FLOWER) ? G_SNOW : id; // 눈 쌓인 풀밭 (크리스마스 이틀)
     ctx.drawImage(groundTile(shown, variant, id === G.WATER ? waterFrame : 0), x * TILE, y * TILE);
   }
+  drawPondFloor(ctx, map, vis); // 수상한 낚시터: 꽃잎·연잎·낙엽 (다른 맵에서는 아무것도 하지 않는다)
 
   // ---- 포탈 바닥 효과 (오브젝트·캐릭터 아래) ----
   for (const z of map.zones) if (z.kind === 'portal') {
@@ -200,7 +203,7 @@ export function render(eng: Engine, st: RenderState): void {
     if (!raw) continue;
     if (tv && x >= tv.x && x < tv.x + TREE_SIZE && y >= tv.y && y < tv.y + TREE_SIZE) continue; // 크리스마스 철: 분수 자리에는 분수 대신 큰 트리를 그린다 (맵 데이터는 그대로라 길은 계속 막힌다)
     const id = st.objAt ? st.objAt(x, y, raw) : raw;
-    const spr = id === O.TREE && st.treeLook ? seasonTree(st.treeLook, (Math.imul(x, 73856093) ^ Math.imul(y, 19349663)) >>> 0) // 계절 나무: 칸마다 빛깔이 조금 다르다
+    const spr = id === O.TREE && st.treeLook ? seasonTree(st.treeLook, st.treeLook === 'bloom' ? bloomAt(x, y) : (Math.imul(x, 73856093) ^ Math.imul(y, 19349663)) >>> 0) // 계절 나무: 칸마다 빛깔이 조금 다르다
       : objectSprite(id, map.dirs?.[y * map.w + x] ?? 0, staffFrame(id, x, st.now)); // 집 안의 돌려 놓은 가구는 그 방향 그림으로. 저택의 사람들은 지금의 동작 그림으로
     if (!spr) continue;
     const tall = TALL_OBJECTS.has(id);
@@ -215,7 +218,7 @@ export function render(eng: Engine, st: RenderState): void {
     const dx = (spr as { dx?: number }).dx ?? 0; // 칸보다 넓은 그림 (저택의 인사하는 사람들)
     items.push({ sortY: y + 0.9, order: 0, draw: () => ctx.drawImage(spr.cv, x * TILE + dx, y * TILE - (tall ? TILE : 0)) });
   }
-  // 집 벽의 물고기 박제: 나무 판에 물고기 그림, 아래에 이름과 크기
+  // 집 벽의 박제: 나무 판에 물고기나 곤충 그림, 아래에 이름과 크기
   for (const p of st.plaques ?? []) items.push({ sortY: p.y + 0.95, order: 1, draw: () => {
     const px = p.x * TILE, py = p.y * TILE;
     if (p.frame) {
@@ -462,6 +465,7 @@ export function render(eng: Engine, st: RenderState): void {
   // ---- 화면 좌표 오버레이 ----
   eng.beginScreen();
   const s = eng.scale;
+  if (map.pond) drawPondDrift(eng, map.pond, st.now); // 수상한 낚시터: 흩날리는 꽃잎(봄)·낙엽(가을)
   // 비·눈: 이름표·말풍선보다 먼저 (글자를 가리지 않게)
   if (st.rain && st.rain.level > 0.01) {
     const yard = st.rain.yard;
@@ -497,7 +501,7 @@ export function render(eng: Engine, st: RenderState): void {
     if (!eng.isTileVisible(a.x, a.y, -TILE / 2)) drawEdgeArrow(eng, (a.x + 0.5) * TILE, (a.y + 0.5) * TILE, a.label, st.now);
     else { const [ax, ay] = eng.worldToScreen((a.x + 0.5) * TILE, a.y * TILE); drawLabel(ctx, a.label, ax, ay - 4 * s, '#ffd9b0', 'rgba(70, 14, 0, 0.75)', 12, '#ff7a3c'); }
   }
-  // 집 벽의 물고기 박제 이름: 액자 바로 아래 (2026-11-18 사용자 요청. 전에는 맵과 함께 확대돼 글자가 컸다). 옆 칸에 붙어 걸린 것은 한 줄 내려 겹치지 않게.
+  // 집 벽의 박제 이름: 액자 바로 아래 (2026-11-18 사용자 요청. 전에는 맵과 함께 확대돼 글자가 컸다). 옆 칸에 붙어 걸린 것은 한 줄 내려 겹치지 않게.
   // 그 액자를 눌렀을 때만 잠깐 그린다 (show. 2026-11-20 사용자 요청: 늘 떠 있으면 벽 아래에 선 캐릭터를 가린다)
   {
     let prevX = -9, prevLow = false;
@@ -550,8 +554,8 @@ export function render(eng: Engine, st: RenderState): void {
     let under = syFeet + 2 + 18; // drawLabel 은 라벨의 아래쪽 y 를 받는다 (높이 = 글자 크기 + 6)
     // 바로 아래 칸에 누가 서 있으면 내 이름표 묶음이 그 사람 머리를 덮는다: 비치게 그린다 (2026-11-20 사용자 제보. shared/overlap.ts)
     const fade = e.faint || ents.some((o) => o !== e && standsBelow(e.x, e.y, o.x, o.y)) ? LABEL_FADE : undefined; // 구경꾼(faint)의 이름표도 비치게
-    // 눈사람을 부순 벌칙 칭호: 닉네임 바로 위에 딱 붙인다 (2026-11-18 사용자 요청. 전에는 머리 위였다). 칭호가 이름표 자리에 오고 이름표는 그만큼 내려간다 (캐릭터를 가리지 않게)
-    if (snowActive(e.snowBrokenAt, st.serverNow)) { drawLabel(ctx, SNOW_PENALTY_TITLE, sx, under - 1, '#ffffff', 'rgba(185, 28, 28, 0.92)', 11, '#fecaca', fade); under += 17; }
+    // 벌칙 칭호(눈사람 부수기 등. 글은 저지른 때의 철을 따른다: shared/pond.ts): 닉네임 바로 위에 딱 붙인다 (2026-11-18 사용자 요청. 전에는 머리 위였다). 칭호가 이름표 자리에 오고 이름표는 그만큼 내려간다 (캐릭터를 가리지 않게)
+    if (snowActive(e.snowBrokenAt, st.serverNow)) { drawLabel(ctx, prankAt(e.snowBrokenAt!).title, sx, under - 1, '#ffffff', 'rgba(185, 28, 28, 0.92)', 11, '#fecaca', fade); under += 17; }
     // 칭호 (상점): 닉네임 바로 위. 눈사람 칭호가 있으면 그 아래
     const ts = titleStyle(e.title, e.titleText);
     if (ts) { drawLabel(ctx, ts.text, sx, under - 1, ts.color, ts.bg, 10, ts.border, fade); under += 16; }
@@ -756,7 +760,7 @@ function drawClubLights(eng: Engine, c: { x: number; y: number; w: number; h: nu
   }
   ctx.globalCompositeOperation = 'source-over';
 }
-// 비 (2026-11-18): 화면에 비스듬한 빗줄기와 바닥에 튀는 물방울을 그리고 살짝 흐리게 덧칠한다. 겨울 맵에서는 천천히 내리는 눈.
+// 비 (2026-11-18): 화면에 비스듬한 빗줄기와 바닥에 튀는 물방울을 그리고 살짝 흐리게 덧칠한다. 겨울의 수상한 낚시터에서는 천천히 내리는 눈.
 // 방울마다 상태를 두지 않는다: 번호와 시각으로 자리를 계산한다 (화면 크기가 바뀌어도 그대로 이어진다)
 function drawRain(eng: Engine, now: number, level: number, snow: boolean): void {
   const { ctx } = eng, W = eng.w, H = eng.h;

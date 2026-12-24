@@ -2,6 +2,7 @@ import { mulberry32 } from '../shared/hash';
 import { MAIN_MAP_ID, GARDEN_MAP_ID, GOLD_MINE_MAP_ID, WINTER_MAP_ID, isMapId, CLUB_MAP_ID, RACE_PARK_MAP_ID } from '../shared/maps';
 import { HOME_TIERS, HOME_MAX_TIER, floorsFor, decoList, type HomeData } from '../shared/home';
 import { plotSpots, yardRows } from '../shared/farm';
+import type { PondTheme } from '../shared/pond';
 
 // 바닥 타일
 export const G = {
@@ -65,11 +66,14 @@ export const O_TOPIARY = 75;     // 다듬은 정원수 (두 칸 높이)
 export const O_GUARD = 76;                       // 대문 옆의 경호원 (두 칸 높이)
 export const O_SERVANT_L = 77, O_SERVANT_R = 78; // 정문 앞의 집사·메이드: 길 쪽으로 허리 숙여 인사한다 (두 칸 높이)
 export const O_SHOWCAR = 79, SHOWCAR_W = 5;      // 앞마당 전시대 위의 차 (가로 다섯 칸 79~83: 차는 가운데 네 칸쯤이고 양 끝은 여백 · 두 칸 높이)
+// 수상한 낚시터에 놓인, 건드리면 벌칙인 것 (2026-12-24, shared/pond.ts 의 prank): 봄 금도끼 · 여름 수박 · 가을 허수아비. 당한 뒤 한 시간은 뒤의 셋으로 그린다. 편집기 팔레트에는 없다
+export const O_GOLD_AXE = 84, O_MELON = 85, O_SCARECROW = 86, O_GOLD_AXE_GONE = 87, O_MELON_PICKED = 88, O_SCARECROW_BARE = 89;
+export const PRANK_DONE: Readonly<Record<number, number>> = { [O_GOLD_AXE]: O_GOLD_AXE_GONE, [O_MELON]: O_MELON_PICKED, [O_SCARECROW]: O_SCARECROW_BARE };
 export const WALKABLE_OBJECTS = new Set<number>([O.NONE, O.MAT, O_MDOOR]);
 // 들어갈 수 없는 바닥. 물은 수영으로 들어갈 수 있으므로 현재 비어 있음
 export const SOLID_GROUND = new Set<number>([G_GOLD, G_ICE_HOLE]);
 // 2타일 높이로 그려지는 오브젝트 (아랫칸 기준, 윗칸을 덮음)
-export const TALL_OBJECTS = new Set<number>([O.TREE, O.PINE, O.LAMP, O.SIGN, O.BOARD_L, O.BOARD_R, O.BOOKSHELF, O.VENDING, O.UMBRELLA, O.ARCADE, O_GOLD_STATUE, O_SPEAKER, O_ARCADE_ZOO, O_XMAS_TREE, O_GATE_LAMP, O_TOPIARY, O_SHOWCAR, O_SHOWCAR + 1, O_SHOWCAR + 2, O_SHOWCAR + 3, O_SHOWCAR + 4, O_GUARD, O_SERVANT_L, O_SERVANT_R]);
+export const TALL_OBJECTS = new Set<number>([O.TREE, O.PINE, O.LAMP, O.SIGN, O.BOARD_L, O.BOARD_R, O.BOOKSHELF, O.VENDING, O.UMBRELLA, O.ARCADE, O_GOLD_STATUE, O_SPEAKER, O_ARCADE_ZOO, O_XMAS_TREE, O_GATE_LAMP, O_TOPIARY, O_SHOWCAR, O_SHOWCAR + 1, O_SHOWCAR + 2, O_SHOWCAR + 3, O_SHOWCAR + 4, O_GUARD, O_SERVANT_L, O_SERVANT_R, O_SCARECROW, O_SCARECROW_BARE]);
 
 export interface Zone {
   id: string;
@@ -153,6 +157,7 @@ export interface MapData {
   h: number;
   ground: number[];
   objects: number[];
+  pond?: PondTheme; // 수상한 낚시터이고 지금 어느 철의 모습인지 (buildPondMap 이 넣는다. 다른 맵에는 없다): 낚시·날씨·눈놀이·그림이 전부 이것을 본다
   dirs?: Record<number, number>; // 집 안에 놓은 가구의 방향 (칸 번호 y*w+x → 1 왼쪽 · 2 오른쪽 · 3 뒤. 저장되는 맵에는 없다: buildHomeMap 이 넣는다)
   zones: Zone[];
   spawn: { x: number; y: number };
@@ -183,7 +188,17 @@ export function groundAt(m: MapData, x: number, y: number): number { return inBo
 export function objectAt(m: MapData, x: number, y: number): number { return inBounds(m, x, y) ? m.objects[y * m.w + x] : O.WALL; }
 export function isWater(m: MapData, x: number, y: number): boolean { return inBounds(m, x, y) && m.ground[y * m.w + x] === G.WATER; }
 export function isFishable(m: MapData, x: number, y: number): boolean {
-  return inBounds(m, x, y) && (m.id === WINTER_MAP_ID ? groundAt(m, x, y) === G_ICE_HOLE : isWater(m, x, y));
+  return inBounds(m, x, y) && (isWater(m, x, y) || groundAt(m, x, y) === G_ICE_HOLE); // 얼음 구멍은 겨울의 수상한 낚시터에만 있다
+}
+// 서서 낚을 수 있는 자리와 그때 볼 방향, (x, y) 에서 가까운 순서로 (물에 들어가 있는 칸은 뺀다: 헤엄치면서는 못 낚는다)
+export function fishSpots(m: MapData, x: number, y: number): { x: number; y: number; dir: 0 | 1 | 2 | 3 }[] {
+  const out: { x: number; y: number; dir: 0 | 1 | 2 | 3; d: number }[] = [];
+  for (let b = 0; b < m.h; b++) for (let a = 0; a < m.w; a++) {
+    if (!isWalkable(m, a, b) || isWater(m, a, b)) continue;
+    const dir = ([0, 1, 2, 3] as const).find((d) => isFishable(m, a + (d === 2 ? 1 : d === 1 ? -1 : 0), b + (d === 0 ? 1 : d === 3 ? -1 : 0)));
+    if (dir !== undefined) out.push({ x: a, y: b, dir, d: Math.hypot(a - x, b - y) });
+  }
+  return out.sort((p, q) => p.d - q.d);
 }
 // 보간된(소수) 타일 좌표에서 물에 잠긴 정도 0..1. 물가를 드나들 때 부드럽게 가라앉고 떠오르도록 이웃 타일과 섞는다
 export function waterDepth(m: MapData, fx: number, fy: number): number {
@@ -498,10 +513,10 @@ export function buildPortalGarden(): MapData {
     targetMap: MAIN_MAP_ID,
   });
 
-  // 겨울 얼음 낚시터로 가는 포탈 (동쪽 길가). 행선지가 하나라 고르는 창 없이 바로
+  // 수상한 낚시터로 가는 포탈 (동쪽 길가). 행선지가 하나라 고르는 창 없이 바로
   fillG(16, 14, 4, 3, G.PATH2);
   fillG(17, 15, 2, 1, G.PLAZA);
-  m.zones.push({ id: 'portal-winter', kind: 'portal', x: 17, y: 15, w: 2, h: 1, label: '겨울 얼음 낚시터', targetMap: WINTER_MAP_ID });
+  m.zones.push({ id: 'portal-winter', kind: 'portal', x: 17, y: 15, w: 2, h: 1, label: '수상한 낚시터', targetMap: WINTER_MAP_ID });
   // 클럽으로 가는 포탈 (서쪽 길가, 2026-11-18)
   fillG(4, 14, 4, 3, G.PATH2);
   fillG(5, 15, 2, 1, G.PLAZA);
@@ -548,27 +563,53 @@ export function buildGoldMine(): MapData {
   return m;
 }
 
-// 겨울 얼음 낚시터: 왼쪽 눈 광장과 오른쪽 빙판을 구분한다.
-// 빙판 위의 구멍만 낚시 대상으로 삼으며 구멍에는 걸어 들어갈 수 없다.
-export function buildWinterMap(): MapData {
-  const W = 40, H = 28;
-  const m = emptyMap(WINTER_MAP_ID, '겨울 얼음 낚시터', W, H);
-  const setG = (x: number, y: number, id: number) => { if (inBounds(m, x, y)) m.ground[y * W + x] = id; };
-  const setO = (x: number, y: number, id: number) => { if (inBounds(m, x, y)) m.objects[y * W + x] = id; };
-  const fillG = (x: number, y: number, w: number, h: number, id: number) => { for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) setG(x + i, y + j, id); };
-
-  fillG(0, 0, W, H, G_SNOW);
-  for (let x = 0; x < W; x++) { setO(x, 0, O.PINE); setO(x, H - 1, O.PINE); }
-  for (let y = 0; y < H; y++) { setO(0, y, O.PINE); setO(W - 1, y, O.PINE); }
-  for (let x = 0; x < W; x++) setO(x, H - 2, O.PINE);
-  fillG(28, 2, 10, 22, G_ICE);
-  fillG(33, 5, 1, 16, G_ICE_HOLE);
-  setO(3, 3, O.LAMP); setO(25, 23, O.LAMP);
-  setO(6, 22, O.BENCH); setO(9, 22, O.BENCH);
-  m.zones.push({ id: 'lbl-snow', kind: 'label', x: 2, y: 2, w: 25, h: 22, label: '눈 덮인 광장 · 눈뭉치를 굴려 보세요' });
-  m.zones.push({ id: 'lbl-ice', kind: 'label', x: 28, y: 2, w: 10, h: 22, label: '얼음 낚시터 · 빙판 주의' });
-  m.zones.push({ id: 'portal-garden', kind: 'portal', x: 19, y: 21, w: 2, h: 1, label: '포탈 정원', targetMap: GARDEN_MAP_ID });
-  m.spawn = { x: 20, y: 19 };
+// 수상한 낚시터 (2026-12-24, 저장소 주인 요청. 철·물고기·벌칙 거리는 shared/pond.ts). 전의 얼음 낚시터(40×28)에서 쓰이지 않던 눈밭을 걷어 내고 절반 넓이로 줄였다.
+// 연못 · 벤치 · 나무 · 가로등 · 바위 · 포탈의 자리는 네 철이 같고 바닥과 놓인 것만 다르다: 철이 바뀌는 순간에 서 있던 사람이 갇히지 않는다 (얼음 위에 있던 사람은 물에 빠져 헤엄친다).
+//  - 겨울: 연못이 얼어서 구멍에서만 낚는다(구멍에는 못 들어간다). 왼쪽 아래의 눈밭에서 눈덩이를 굴리고 (winterplay.ts 의 SNOW_SEEDS 도 이 배치를 따른다) 오른쪽 아래에는 부술 수 있는 눈사람 셋이 늘 서 있다
+//  - 다른 철: 물가와 가운데 나무다리, 연못 위쪽 벤치에 앉아서 낚는다. 오른쪽 아래에 건드리면 벌칙인 것이 셋 있다
+// 맨 아래의 나무 세 줄은 폰 때문이다: 채팅창이 화면 아래 네 줄을 덮어서, 포탈과 벌칙 거리 아래로 네 줄이 남아야 그 위로 올라와 보인다
+export const POND_W = 28, POND_H = 20;
+const POND_TOP = 4, POND_ROWS: readonly (readonly [number, number])[] = [[9, 18], [8, 19], [7, 20], [7, 20], [7, 20], [7, 20], [8, 19], [9, 18]]; // 연못 한 줄마다의 x 범위 (y 4 ~ 11)
+const POND_HOLES: readonly (readonly [number, number])[] = [6, 9].flatMap((y) => [9, 12, 15, 18].map((x) => [x, y] as const));
+export const POND_PRANKS: readonly { x: number; y: number }[] = [{ x: 19, y: 14 }, { x: 21, y: 15 }, { x: 23, y: 14 }];
+// 봄의 꽃밭 (보이기만 한다: 걸어 다닐 수 있다). 가운데 x·y 와 가로·세로 반지름, 꽃의 종류(pondart.ts FLOWERS 의 차례)
+export const POND_BEDS: readonly { x: number; y: number; rx: number; ry: number; kind: number }[] = [
+  { x: 3.6, y: 4.4, rx: 2.2, ry: 1.3, kind: 0 }, { x: 3.4, y: 8, rx: 1.9, ry: 1.5, kind: 4 }, { x: 4.4, y: 11, rx: 1.6, ry: 1.1, kind: 2 }, { x: 4, y: 15, rx: 2.8, ry: 1.6, kind: 5 },
+  { x: 9.6, y: 14.6, rx: 1.9, ry: 1.1, kind: 1 }, { x: 24.4, y: 4.6, rx: 1.9, ry: 1.4, kind: 1 }, { x: 24.2, y: 8, rx: 1.8, ry: 1.3, kind: 3 }, { x: 24.6, y: 11.4, rx: 1.7, ry: 1.1, kind: 0 },
+  { x: 8.6, y: 1.5, rx: 2.4, ry: 0.9, kind: 3 }, { x: 19, y: 1.5, rx: 2.4, ry: 0.9, kind: 2 }, { x: 25.4, y: 15.6, rx: 1.4, ry: 1.2, kind: 4 },
+];
+export const pondBedAt = (x: number, y: number): number => POND_BEDS.find((b) => ((x - b.x) / b.rx) ** 2 + ((y - b.y) / b.ry) ** 2 <= 1)?.kind ?? -1; // 꽃밭이 아니면 -1
+const inPond = (x: number, y: number): boolean => { const r = POND_ROWS[y - POND_TOP]; return !!r && x >= r[0] && x <= r[1]; };
+const onDock = (x: number, y: number): boolean => (y === 8 && x >= 10 && x <= 17) || ((x === 13 || x === 14) && y >= 9 && y <= 12); // T 자 나무다리 (아래쪽 끝은 물가까지)
+export function buildPondMap(theme: PondTheme): MapData {
+  const W = POND_W, H = POND_H, winter = theme === 'winter', tree = winter ? O.PINE : O.TREE;
+  const m = emptyMap(WINTER_MAP_ID, '수상한 낚시터', W, H);
+  m.pond = theme;
+  const rnd = mulberry32(20261224);
+  const setG = (x: number, y: number, id: number) => { m.ground[y * W + x] = id; };
+  const setO = (x: number, y: number, id: number) => { m.objects[y * W + x] = id; };
+  const flowers = theme === 'spring' ? 0.12 : theme === 'summer' ? 0.05 : 0, deep = theme === 'summer' ? 0.55 : 0.8; // 풀밭의 꽃 · 진한 풀이 나오는 정도
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const r = rnd(), wet = inPond(x, y);
+    const shore = !wet && [-1, 0, 1].some((dy) => [-1, 0, 1].some((dx) => inPond(x + dx, y + dy)));
+    if (winter) setG(x, y, wet ? G_ICE : G_SNOW);
+    else setG(x, y, onDock(x, y) ? G.WOOD : wet ? G.WATER : shore ? G.SAND : r < flowers || (theme === 'spring' && pondBedAt(x, y) >= 0) ? G.FLOWER : r > deep ? G.GRASS2 : G.GRASS);
+    if (y === 0 || y >= H - 3 || x === 0 || x === W - 1) setO(x, y, tree);
+  }
+  if (winter) for (const [x, y] of POND_HOLES) setG(x, y, G_ICE_HOLE);
+  for (const [x, y] of [[2, 3], [4, 6], [2, 9], [3, 12], [24, 3], [25, 6], [23, 10], [25, 12]]) setO(x, y, tree);
+  for (const x of [10, 11, 13, 14, 16, 17]) setO(x, 3, O.BENCH); // 연못 위쪽: 북쪽에서 벤치를 보고 F 로 앉으면 연못을 본다
+  for (const [x, y] of [[6, 3], [21, 3], [6, 12], [21, 12]]) setO(x, y, O.LAMP);
+  setO(5, 9, O.ROCK); setO(22, 6, O.ROCK);
+  // 왼쪽 아래: 철마다 다른 쉼터 (겨울은 눈덩이를 굴리게 비워 둔다)
+  if (theme === 'spring') { setO(4, 15, O.TABLE_ROUND); setO(3, 15, O.CHAIR); setO(5, 15, O.CHAIR); }
+  if (theme === 'summer') { setO(4, 15, O.UMBRELLA); setO(3, 15, O.CHAIR); setO(5, 15, O.CHAIR); }
+  if (theme === 'autumn') { setO(4, 15, O.STUMP); setO(6, 14, O.STUMP); setO(8, 16, O.BUSH); }
+  const prank = theme === 'spring' ? O_GOLD_AXE : theme === 'summer' ? O_MELON : theme === 'autumn' ? O_SCARECROW : O.NONE; // 겨울의 눈사람 셋은 오브젝트가 아니라 눈놀이의 눈사람으로 세운다 (game/snowmen.ts list)
+  for (const p of POND_PRANKS) setO(p.x, p.y, prank);
+  m.zones.push({ id: 'lbl-pond', kind: 'label', x: 1, y: 1, w: W - 2, h: H - 2, label: '수상한 낚시터' });
+  m.zones.push({ id: 'portal-garden', kind: 'portal', x: 13, y: 15, w: 2, h: 1, label: '포탈 정원', targetMap: GARDEN_MAP_ID });
+  m.spawn = { x: 13, y: 13 };
   return m;
 }
 

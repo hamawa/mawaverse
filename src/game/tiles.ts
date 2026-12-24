@@ -6,6 +6,7 @@ import { TILE } from '../shared/config';
 import { drawHuman } from './sprites/human';
 import { FRAME_W, FRAME_H, OUTLINE, type HumanParams } from './sprites/types';
 import { O_GUARD, O_SERVANT_L, O_SERVANT_R, G_PODIUM, O_SHOWCAR, SHOWCAR_W } from './map';
+import { O_GOLD_AXE, O_GOLD_AXE_GONE, O_MELON, O_MELON_PICKED, O_SCARECROW, O_SCARECROW_BARE } from './map';
 import { seededRandom } from '../shared/hash';
 
 const P = {
@@ -347,18 +348,38 @@ function tree(b: PixelBuf, leaf: string, light: string, dark: string, round: boo
 }
 
 // 계절 나무 (2026-11-19, 사용자 요청): 단풍(11/15~1/31)과 벚꽃(4~5월). 칸마다 빛깔을 조금씩 달리한다 (v: 칸에서 뽑은 수). 언제인지는 shared/season.ts
-const SEASON_TREES: Record<'autumn' | 'blossom', readonly (readonly [string, string, string, string])[]> = {
+type SeasonLook = 'autumn' | 'blossom' | 'bloom';
+type SeasonTree = readonly [leaf: string, light: string, dark: string, spark: string, bloom?: readonly [petal: string, center: string]]; // bloom: 가지 위에 얹을 작은 꽃송이 (꽃잎 · 가운데)
+const SEASON_TREES: Record<SeasonLook, readonly SeasonTree[]> = {
   autumn: [['#d9482b', '#f2814f', '#a8321f', '#ffb38a'], ['#e8882c', '#f7b55a', '#b9611c', '#ffd89a'], ['#e2b83a', '#f6dd72', '#b08a24', '#fff0a8'], ['#c9612e', '#e58a52', '#964320', '#f7b98a']],
   blossom: [['#f7a9c9', '#ffd3e4', '#e07ba8', '#ffffff'], ['#fbc6da', '#ffe6ef', '#ea97b8', '#ffffff'], ['#f190b8', '#ffc0d9', '#d1659a', '#ffe9f2']],
+  // 수상한 낚시터의 봄 (2026-12-24, 저장소 주인 요청: 벚꽃 말고 다른 꽃도 알록달록하게). 벚꽃 셋 사이에 다른 꽃나무가 섞인다
+  bloom: [
+    ['#f7a9c9', '#ffd3e4', '#e07ba8', '#ffffff'], ['#fbc6da', '#ffe6ef', '#ea97b8', '#ffffff'], ['#f190b8', '#ffc0d9', '#d1659a', '#ffe9f2'], // 벚꽃
+    ['#ffd94a', '#fff0a0', '#e8b52e', '#fffbe0', ['#fffbe0', '#d99a1a']], // 개나리
+    ['#bb95ea', '#e0ccfb', '#9670cc', '#f8f2ff', ['#f3e9ff', '#8a5fc4']], // 라일락
+    ['#f5efe8', '#ffffff', '#dccdd0', '#ffffff', ['#f7bfd2', '#ffffff']], // 목련
+    ['#e862b6', '#f89cd6', '#c4489c', '#ffe0f1', ['#ffd3ea', '#a8307c']], // 진달래
+    ['#ffab95', '#ffd3c5', '#ea8a74', '#fff3ee', ['#fff3ee', '#e0604a']], // 복사꽃
+    ['#a5da63', '#cff094', '#7fb947', '#f4ffdc', ['#ffffff', '#ff9cc0']], // 사과꽃 (연둣빛 새잎 사이로 핀 흰 꽃)
+  ],
 };
+const BLOOMS: readonly (readonly [number, number])[] = [[16, 16], [24, 20], [7, 26], [15, 25], [24, 29], [12, 34], [19, 36]]; // 꽃송이의 자리
+// 봄꽃 나무는 같은 꽃끼리 모여 있다: 세 칸쯤씩 한 무리가 같은 꽃이고(무리 셋에 하나는 벚꽃), 다른 꽃 무리에도 벚꽃이 군데군데 섞인다
+export function bloomAt(x: number, y: number): number {
+  const h = (a: number, b: number, s: number) => { let n = Math.imul(a + 17, 73856093) ^ Math.imul(b + 5, 19349663) ^ Math.imul(s, 83492791); n = Math.imul(n ^ (n >>> 13), 1274126177); return (n ^ (n >>> 16)) >>> 0; };
+  const row = Math.floor(y / 3), group = h(Math.floor((x + (row % 2) * 2) / 3), row, 1) % 9, own = h(x, y, 2);
+  return group < 3 || own % 4 === 0 ? own % 3 : group;
+}
 const seasonTreeCache = new Map<string, { cv: HTMLCanvasElement; h: number }>();
-export function seasonTree(look: 'autumn' | 'blossom', v: number): { cv: HTMLCanvasElement; h: number } {
+export function seasonTree(look: SeasonLook, v: number): { cv: HTMLCanvasElement; h: number } {
   const list = SEASON_TREES[look], k = ((v % list.length) + list.length) % list.length, key = look + k;
   let s = seasonTreeCache.get(key);
   if (!s) {
-    const [leaf, light, dark, spark] = list[k];
+    const [leaf, light, dark, spark, bloom] = list[k];
     const b = new PixelBuf(TILE, TILE * 2);
     tree(b, leaf, light, dark, true, spark);
+    if (bloom) for (const [x, y] of BLOOMS) { b.hline(x - 1, y, 3, bloom[0]); b.vline(x, y - 1, 3, bloom[0]); b.px(x, y, bloom[1]); }
     const o = b.outline(P.outline);
     s = { cv: o.toCanvas(), h: o.h };
     seasonTreeCache.set(key, s);
@@ -752,6 +773,62 @@ function drawObject(id: number): PixelBuf | null {
       one.rect(4, 11, 24, 17, P.benchWood); one.rect(4, 11, 24, 4, P.benchDark); one.rect(4, 20, 24, 2, P.benchDark); one.rect(4, 26, 24, 2, P.benchDark);
       one.rect(14, 15, 4, 6, '#e8c15a'); one.px(15, 18, '#8a6a1e'); one.px(16, 18, '#8a6a1e');
       return one.outline(P.outline);
+    // ---- 수상한 낚시터의 건드리면 벌칙인 것 (2026-12-24, shared/pond.ts). 뒤엣것은 당한 뒤의 모습 ----
+    case O_GOLD_AXE: case O_GOLD_AXE_GONE: {
+      // 그루터기에 박아 둔 산신령의 금도끼 (옛날이야기). 훔쳐 가면 도끼 자국과 금가루만 남는다
+      one.ellipse(15, 26, 10, 3, P.stumpDark); one.rect(5, 20, 21, 6, P.stump); one.rect(20, 21, 6, 5, P.stumpDark); one.ellipse(15, 20, 10, 4, P.stumpRing); one.ellipse(15, 20, 7, 2, P.stump); one.ellipse(15, 20, 4, 1, P.stumpRing);
+      if (id === O_GOLD_AXE) {
+        for (let i = 0; i < 13; i++) { const y = 10 - Math.round(i * 0.7); one.px(15 + i, y, '#a86f3c'); one.px(15 + i, y + 1, P.trunk); one.px(15 + i, y + 2, P.trunkDark); } // 자루
+        const head: readonly (readonly [number, number])[] = [[13, 16], [12, 17], [12, 18], [11, 18], [11, 17], [10, 16], [10, 15], [9, 15], [8, 15], [7, 15], [6, 16], [5, 16]]; // 날 (y 7 부터 한 줄씩. 아래로 벌어진다)
+        head.forEach(([x0, x1], i) => { const y = 7 + i; one.hline(x0, y, x1 - x0 + 1, '#ffd84d'); one.rect(x1 - 1, y, 2, 1, '#d99a1e'); one.px(x0, y, '#fff6c2'); if (i >= 4) one.px(x0 + 1, y, '#fff2a8'); });
+        one.hline(6, 18, 9, '#fff6c2');
+      } else one.hline(8, 20, 8, '#4a2f16');
+      one.hline(6, 19, 10, '#4a2f16'); // 도끼가 박힌 자국
+      const r = one.outline(P.outline);
+      const glints: readonly (readonly [number, number])[] = id === O_GOLD_AXE ? [[3, 11], [22, 12], [20, 2]] : [];
+      for (const [x, y] of glints) { r.hline(x - 1, y, 3, '#ffe88a'); r.vline(x, y - 1, 3, '#ffe88a'); r.px(x, y, '#ffffff'); } // 반짝임 (외곽선을 두르지 않는다)
+      if (id === O_GOLD_AXE_GONE) for (const [x, y] of [[10, 18], [17, 21], [20, 18], [12, 22], [27, 28], [3, 28]]) r.px(x, y, '#ffd84d');
+      return r;
+    }
+    case O_MELON: case O_MELON_PICKED:
+      // 옆으로 누운 둥근 수박과 잘라 놓은 한 조각. 서리당하면 덩굴과 먹고 버린 껍질만 남는다
+      one.hline(2, 27, 10, '#3f7a2f'); one.hline(1, 26, 5, '#3f7a2f');
+      if (id === O_MELON) {
+        const skin = '#56b558';
+        one.ellipse(14, 16, 12, 10, skin);
+        for (let k = -2; k <= 2; k++) for (let y = 6; y <= 26; y++) { // 둥글게 휜 지그재그 줄무늬
+          const x = Math.round(14 + k * 5.2 * Math.sqrt(Math.max(0, 1 - ((y - 16) / 10.5) ** 2))) + (y % 4 < 2 ? 0 : 1);
+          for (const q of [x, x + 1]) if (one.get(q, y) === skin) one.px(q, y, '#1b5428');
+        }
+        one.ellipse(9, 10, 2, 1, '#b9e8b0'); one.rect(13, 4, 2, 3, '#7a8f3c'); one.rect(15, 3, 3, 1, '#7a8f3c');
+        for (let i = 0; i < 9; i++) one.hline(24 - Math.floor(i * 0.75), 19 + i, 1 + Math.floor(i * 1.5), '#ee4b52'); // 빨간 속살
+        one.rect(18, 28, 13, 1, '#e8f7d8'); one.rect(18, 29, 13, 1, '#2f8a3c');
+        for (const [x, y] of [[24, 23], [22, 26], [26, 26]]) one.px(x, y, '#1a1a1a');
+      } else {
+        for (let i = 0; i < 4; i++) one.hline(12 + i, 23 + i, 13 - i * 2, i < 1 ? '#f2a0a0' : i < 2 ? '#e8f7d8' : '#2f8a3c'); // 먹고 버린 껍질
+        one.px(9, 24, '#1a1a1a'); one.px(27, 26, '#1a1a1a'); one.px(24, 28, '#1a1a1a');
+      }
+      for (const [x, y] of [[4, 25], [7, 28]]) { one.circle(x, y, 3, P.bush); one.px(x - 1, y - 1, P.bushLight); one.px(x, y - 1, P.bushLight); }
+      return one.outline(P.outline);
+    case O_SCARECROW: case O_SCARECROW_BARE: {
+      // 허수아비. 옷을 빼앗기면 나무 막대만 남아 얼굴을 붉힌다
+      const bare = id === O_SCARECROW_BARE, face = '#ecd9a8', straw = '#e6c766', shirt = '#b8483f', dark = '#8a322c';
+      tall.rect(15, 24, 3, 37, P.trunk); tall.vline(17, 24, 37, P.trunkDark); tall.rect(3, 33, 26, 3, P.trunk); tall.hline(3, 35, 26, P.trunkDark);
+      for (const x of [1, 2, 29, 30]) { tall.vline(x, 32, 5, straw); }
+      if (!bare) {
+        tall.rect(9, 31, 14, 17, shirt); tall.rect(4, 31, 6, 7, shirt); tall.rect(22, 31, 6, 7, shirt);
+        for (const y of [34, 39, 44]) tall.hline(9, y, 14, dark); for (const x of [12, 19]) tall.vline(x, 31, 17, dark);
+        tall.rect(10, 40, 4, 4, '#f0c070'); tall.rect(9, 48, 14, 2, straw); for (const x of [10, 13, 16, 19, 22]) tall.vline(x, 49, 3, straw);
+        tall.rect(12, 28, 8, 3, '#4a78c0');
+      }
+      tall.circle(16, 22, 7, face);
+      if (bare) { tall.rect(12, 20, 2, 3, '#222222'); tall.rect(19, 20, 2, 3, '#222222'); tall.rect(15, 25, 3, 2, '#222222'); tall.rect(10, 24, 2, 1, '#ff8a7a'); tall.rect(21, 24, 2, 1, '#ff8a7a'); for (const x of [13, 16, 19]) tall.vline(x, 13, 3, straw); }
+      else {
+        tall.rect(12, 21, 2, 2, '#222222'); tall.rect(19, 21, 2, 2, '#222222'); tall.hline(13, 26, 7, '#8a5a2e'); for (const x of [14, 16, 18]) tall.px(x, 25, '#8a5a2e');
+        tall.ellipse(16, 16, 12, 2, '#d9b45a'); tall.rect(11, 8, 11, 8, '#d9b45a'); tall.rect(11, 13, 11, 2, dark); tall.hline(12, 8, 9, '#f0d48a');
+      }
+      return tall.outline(P.outline);
+    }
     case O.STUMP:
       one.ellipse(16, 14, 11, 6, P.stumpRing); one.rect(5, 14, 22, 10, P.stump); one.ellipse(16, 24, 11, 4, P.stumpDark); one.ellipse(16, 14, 11, 6, P.stumpRing);
       one.ellipse(16, 14, 7, 3, P.stump); one.ellipse(16, 14, 3, 1, P.stumpRing);

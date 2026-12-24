@@ -785,9 +785,9 @@ export function openShop(h: ShopHost): void {
         fishBox.append(arow);
       }
     }
-    // 🧊 얼음 낚싯대: 겨울 맵 전용 단일 영구 품목 (명품 20성급 고정, 강화 불가)
-    fishBox.append(gearRow(ICE_ROD, '겨울 맵에서 명품 낚싯대 20성급으로 낚습니다. (강화 불가)'));
-    fishBox.append(gearRow(SKI_GLOVES, '끼기 버튼으로 직접 끼세요. 겨울 맵 눈 위에서 F 로 눈을 뭉치고 다시 F 로 던집니다.'));
+    // 🔮 수상한 낚싯대: 수상한 낚시터에서 낚으려면 있어야 하는 단일 영구 품목 (명품 8성급 고정, 강화 불가. 내 낚싯대가 더 좋으면 그 성능으로 낚는다)
+    fishBox.append(gearRow(ICE_ROD, '이제 수상한 낚시터에서 낚을 수 있습니다.'));
+    fishBox.append(gearRow(SKI_GLOVES, '끼기 버튼으로 직접 끼세요. 겨울의 수상한 낚시터 눈 위에서 F 로 눈을 뭉치고 다시 F 로 던집니다.'));
     fishBox.append(gearRow(NET_GOODS[0], '채집 실패가 절반으로 줄었습니다.'));
     fishBox.append(gearRow(NET_GOODS[1], '이제 휘두르면 무조건 잡습니다.', !h.wallet.owns('net1') ? '튼튼한 잠자리채를 먼저 사야 합니다' : undefined));
     fightBox.append(el('h4', { style: 'margin:0', text: '👊 밀치기' }));

@@ -10,7 +10,7 @@
 // - 겨울잠: 내 집 침대에서 SLEEP_MS 를 자면 물고기 SHIELD_FISH 마리를 먹고 든든함 +1 (최대 SHIELD_MAX). 든든함 하나가 빠따 한 번을 막는다 (상대 빠따는 그대로 소모)
 //   "하루 동안 빠따 면역"은 넣지 않았다: 갑옷·펫 방어를 대부분 갖춰 빠따가 유일한 공격 수단이라, 집 있는 사람이 전부 면역이 되면 빠따가 쓸모없어진다
 // 꾸미기 (2026-11-17 저녁, 사용자 요청): fu 만든 가구 종류(오브젝트 id → true. 한 번 만들면 몇 개든 놓는다), d 놓은 가구("x_y" → 오브젝트 id), fl 바닥재(바닥 id), tr 박제(자리 번호 → { id 물고기, s 크기 })
-export interface HomeData { t?: number; w?: number; wa?: number; f?: number; fa?: number; s?: number; lk?: boolean | null; sh?: number; fu?: Record<string, true>; d?: Record<string, number>; dr?: Record<string, number>; fl?: number; wl?: number; tr?: Record<string, { id: string; s?: number }>; gb?: Record<string, GuestNote>; vc?: number; ph?: Record<string, { k: number; at: number }> }
+export interface HomeData { t?: number; w?: number; wa?: number; f?: number; fa?: number; s?: number; lk?: boolean | null; sh?: number; fu?: Record<string, true>; d?: Record<string, number>; dr?: Record<string, number>; fl?: number; wl?: number; tr?: Record<string, Trophy>; gb?: Record<string, GuestNote>; vc?: number; ph?: Record<string, { k: number; at: number }> }
 // 금고 (2026-11-20 건의): vc = 넣어 둔 코인. 이자는 없다 (가만히 있어도 코인이 생기는 길을 만들지 않는다). 넣고 빼는 쓰기는 지갑과 한 번에 가고, 규칙이 "금고가 는 만큼 지갑이 줄었는가"를 본다
 // 사진 액자 (2026-11-20 사용자 요청): ph/{자리} = { k: 액자 종류, at }. 자리는 박제와 같은 벽 자리를 쓴다 (한 자리에 박제 아니면 사진). 사진 자체는 homepic/{uid}/{자리} 에 따로 둔다:
 // homes/{uid} 는 주인이 늘 구독하고 손님도 들어와 있는 동안 구독하므로, 거기에 사진을 넣으면 집 값이 바뀔 때마다 사진까지 다시 내려받게 된다.
@@ -139,8 +139,9 @@ export function decoList(h: HomeData | null | undefined): { x: number; y: number
   for (const [k, o] of Object.entries(h?.d || {})) { const m = /^(\d{1,2})_(\d{1,2})$/.exec(k); if (m && furnitureOf(o)) out.push({ x: +m[1], y: +m[2], o, r: turnOf(h, +m[1], +m[2]) }); }
   return out;
 }
-// 박제: 내가 잡은 적 있는 전설(3)·신화(4) 물고기만 건다. 자리 수는 집 단계의 trophyX 개수
+// 박제: 내가 잡은 적 있는 전설(3)·신화(4)만 건다. 자리 수는 집 단계의 trophyX 개수. b 가 있으면 곤충이다 (2026-12-24. 무엇을 걸 수 있고 어떻게 보이는지는 shared/trophy.ts)
 export const TROPHY_MIN_RARITY = 3;
+export interface Trophy { id: string; s?: number; b?: 1 }
 
 // ---- 나무가 베이고 다시 자라기 (2026-11-17 저녁, 건의 반영) ----
 // 한 그루 = F 한 번(CHOP_SWINGS 번). 첫 도끼질의 나무를 받을 때 trees/{맵}/{x_y} 에 벤 시각을 적는다: 그때부터 남은 못 캔다.

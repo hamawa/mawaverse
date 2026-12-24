@@ -7,7 +7,7 @@ import { db } from '../firebase/app';
 import { serverNow } from '../firebase/db';
 import { dayKey } from '../shared/util';
 import { fishById, weekKey } from '../shared/fish';
-import { winterFishById } from '../shared/winter';
+import { pondFishById } from '../shared/pond';
 import { MYTHIC, type BookEntry } from '../shared/collection';
 import { PET_IDS, PET_MAX_LEVEL, petLevel } from '../shared/shop';
 import { DIG_SPOTS } from './dig';
@@ -100,7 +100,7 @@ export class AchMgr {
     const mole = Number(ms.val()) || 0;
     this.books = {
       fish: sum(fish, 'c'), fishKinds: Object.keys(fish).length, king: sum(fish, 'k'),
-      mythic: Object.keys(fish).some((id) => (fishById(id) ?? winterFishById(id))?.rarity === MYTHIC) ? 1 : 0,
+      mythic: Object.keys(fish).some((id) => (fishById(id) ?? pondFishById(id))?.rarity === MYTHIC) ? 1 : 0,
       bug: sum(bug, 'c'), bugKinds: Object.keys(bug).length,
       mole: Math.max(mole, this.books.mole || 0),
     };

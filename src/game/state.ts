@@ -129,7 +129,8 @@ export interface WorldCtx {
   // 밀치기·끌기를 당했다: 도착한 뒤 PUSH_STUN_MS 동안 못 움직이고 😵 가 뜬다
   stunAfter(moveMs: number): void;
   guardUntil: number;                    // 빠따에 맞아 방어가 깨져 있으면 풀리는 서버 시각 (아니면 0 또는 지난 시각)
-  snowBrokenAt: number;                  // 눈사람을 부순 서버 시각 (0 = 없음). guardUntil(빠따)과 별개로 SNOW_PENALTY_MS 동안 방어가 깨진다
+  snowBrokenAt: number;                  // 눈사람을 부순(다른 철에는 금도끼·수박·허수아비를 건드린) 서버 시각 (0 = 없음). guardUntil(빠따)과 별개로 SNOW_PENALTY_MS 동안 방어가 깨진다
+  snowPenaltyActive(): boolean;          // 지금 그 벌칙을 받는 중인가 (낚시: 이때만 따지러 온 신화가 나온다)
   guardBroken(): boolean;                // 지금 방어(갑옷·펫)가 깨져 있나 (빠따 또는 눈사람 벌칙)
   duelSafe(): boolean;                   // 낚시 내기 중이다: 밀치기·끌기·말랑이·빠따·날라차기·눈덩이를 맞지도 쓰지도 않는다 (2026-12-07, shared/duel.ts)
   untouchable(st: PlayerState): boolean; // 그 사람은 건드릴 수 없다: 카지노 안에 있거나 낚시 내기 중이다

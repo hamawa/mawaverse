@@ -58,7 +58,7 @@ export const ACHS: readonly AchDef[] = [
   { id: 'kingstars', cat: 'gear', icon: '🌟', name: '킹 낚싯대 강화', key: 'kingStars', steps: [10, 20, 30], unit: '성', goal: (n) => `킹 낚싯대를 ${n}성까지 강화하기` },
   { id: 'pick', cat: 'gear', icon: '⛏', name: '곡괭이 강화', key: 'pick', steps: [1, 5, 10], unit: '단계', goal: (n) => `곡괭이를 ${n}단계까지 강화하기` },
   { id: 'gold', cat: 'gear', icon: '🟡', name: '금덩이 모으기', key: 'gold', steps: [100, 1000], unit: '개', goal: (n) => `금덩이 ${num(n)}개를 한꺼번에 갖기` },
-  { id: 'icerod', cat: 'gear', icon: '🧊', name: '얼음 낚시꾼', key: 'iceRod', steps: [1], unit: '', goal: () => '얼음 낚싯대 마련하기' },
+  { id: 'icerod', cat: 'gear', icon: '🔮', name: '수상한 낚시꾼', key: 'iceRod', steps: [1], unit: '', goal: () => '수상한 낚싯대 마련하기' },
   { id: 'awaken', cat: 'gear', icon: '🌠', name: '킹 낚싯대 각성', key: 'awaken', steps: [1, 3, 5], unit: '단계', goal: (n) => `킹 낚싯대를 ${n}단계까지 각성하기` }, // 2026-12-14 (shop.ts 의 "킹 낚싯대 각성")
   // 코인
   { id: 'earned', cat: 'coin', icon: '💰', name: '와 벌기', key: 'earned', steps: [100000, 1000000, 10000000, 100000000], unit: '와', goal: (n) => `지금까지 번 와를 합쳐 ${achBig(n)} 채우기` },
@@ -66,7 +66,7 @@ export const ACHS: readonly AchDef[] = [
   // 내 집
   { id: 'house', cat: 'home', icon: '🏠', name: '내 집 마련', key: 'homeTier', steps: [1, 2, 3, 4], unit: '단계', goal: (n) => `${HOUSES[n - 1] ?? '집'} 짓기` },
   { id: 'furniture', cat: 'home', icon: '🛋', name: '가구 만들기', key: 'furniture', steps: [1, 5, 15], unit: '종', goal: (n) => `가구 ${n}종 만들기` },
-  { id: 'trophy', cat: 'home', icon: '🖼', name: '박제', key: 'trophy', steps: [1], unit: '', goal: () => '집 벽에 물고기 박제 걸기' },
+  { id: 'trophy', cat: 'home', icon: '🖼', name: '박제', key: 'trophy', steps: [1], unit: '', goal: () => '집 벽에 물고기나 곤충 박제 걸기' },
   { id: 'photo', cat: 'home', icon: '📷', name: '사진 액자', key: 'photo', steps: [1], unit: '', goal: () => '집 벽에 사진 걸기' },
   { id: 'wood', cat: 'home', icon: '🌲', name: '나무꾼', key: 'wood', steps: [500, 2000], unit: '개', goal: (n) => `나무 ${num(n)}개를 한꺼번에 갖기` },
   { id: 'shield', cat: 'home', icon: '🛌', name: '든든한 겨울잠', key: 'shield', steps: [1, 3], unit: '개', goal: (n) => `겨울잠으로 든든함 ${n}개 쌓기` },
