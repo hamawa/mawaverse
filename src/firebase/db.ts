@@ -54,6 +54,8 @@ export function onNewChild(path: string, since: number, n: number, cb: (s: DataS
 
 // 내 기록 한 칸(도감 등)을 세션 동안 기억해 두고 읽는다: 같은 계정은 한 곳에서만 접속하므로 내 기록은 나만 바꾼다.
 // 쓴 뒤에는 rememberOwn 으로 맞춰 두고, 쓰기가 실패하면 forgetOwn 으로 버려 다음에 다시 읽게 한다.
+// 게임에 들어올 때마다(net.join) forgetAllOwn 으로 전부 비운다 (2026-12-24, 제보: "기록 저장에 실패했습니다"가 가끔 뜬다): 다른 기기에서 하다가 이 페이지에서 새로고침 없이 다시 로그인하면
+// 외워 둔 마릿수가 옛것이라, 그사이 다른 기기에서 잡은 종마다 첫 한 마리가 규칙(도감의 c 는 정확히 1 늘어야 한다)에 거절되고 그 와도 못 받았다.
 const ownCache = new Map<string, unknown>();
 export async function readOwn<T>(path: string): Promise<T | null> {
   if (ownCache.has(path)) return ownCache.get(path) as T | null;
@@ -63,6 +65,7 @@ export async function readOwn<T>(path: string): Promise<T | null> {
 }
 export function rememberOwn(path: string, v: unknown): void { ownCache.set(path, v); }
 export function forgetOwn(path: string): void { ownCache.delete(path); }
+export function forgetAllOwn(): void { ownCache.clear(); }
 
 // 평일 근무시간 이용 차단이 켜져 있나 (관리자 설정 config/hoursBlock. 이 칸만은 로그인 전에도 읽을 수 있다: 가입·로그인 화면이 미리 알아야 하므로)
 export async function hoursBlockOn(): Promise<boolean> {

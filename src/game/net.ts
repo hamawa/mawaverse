@@ -4,7 +4,7 @@ import {
   ref, set, update, get, remove, onValue, onChildAdded, onChildChanged, onChildRemoved, onDisconnect, push, serverTimestamp, increment,
 } from 'firebase/database';
 import { db } from '../firebase/app';
-import { serverNow, mergeConfig, syncServerTime } from '../firebase/db';
+import { serverNow, mergeConfig, syncServerTime, forgetAllOwn } from '../firebase/db';
 import { STEP_MS, HEARTBEAT_MS, STALE_MS, AFK_AFTER_MS, CLIENT_VERSION, HOOK_SLIDE_MS, LEAVE_NOTICE_MS } from '../shared/config';
 import type { Dir, PlayerState, PushEvent, PullEvent, TpEvent } from '../shared/types';
 import { dayKey } from '../shared/util';
@@ -115,6 +115,7 @@ export class Net {
   // 월드 입장: 현재 접속자 스냅샷을 읽고 빈 타일을 잡은 뒤 presence 등록
   async join(spawnX: number, spawnY: number, dir: Dir = 0): Promise<void> {
     const w = this.w;
+    forgetAllOwn(); // 다른 기기에서 하다가 이 페이지로 돌아왔을 수 있다: 외워 둔 도감의 마릿수를 버리고 다시 읽는다 (firebase/db.ts)
     this.markAway();
     if (!this.snowAt) this.snowAt = w.profile.snowBrokenAt || 0; // 입장 직전에 읽은 프로필의 저장 시각 (구독이 아직 안 왔어도 규칙이 요구하는 sn 을 싣는다)
     const st: PlayerState = {

@@ -624,3 +624,32 @@ test('부서진 횟수: 부서지는 쓰기에 같이 실리고, 명품과 킹 �
   const shopui = read('../src/game/shopui.ts');
   assert.ok(shopui.includes("h.wallet.breakNote('rod2')") && (shopui.match(/h\.wallet\.breakNote\(KING_ROD_ID\)/g) || []).length === 2, '상점 장비 탭: 명품 줄과 킹 줄(제작할 때 · 강화할 때)');
 });
+
+test('다른 기기에서 하다가 새로고침 없이 돌아온 사람: 도감의 마릿수를 서버에서 다시 읽는다 (낚시 · 곤충)', async () => {
+  // 제보(2026-12-24): "기록 저장에 실패했습니다"가 가끔 뜨고, 어떤 물고기는 저장되고 어떤 물고기는 안 된다.
+  // 규칙은 도감의 마릿수가 서버 값보다 정확히 1 많아야 받는데, 화면은 그 수를 외워 두고 쓴다. 밀려난 화면에서 다시 로그인하면 외운 수가 옛것이었다
+  const fish = await import('../src/shared/fish.ts'), bugs = await import('../src/shared/bugs.ts');
+  reset();
+  DB.data.users = { a: { nick: 'a' } };
+  const count = (kind, id) => DB.data[kind]?.book?.a?.[id]?.c ?? 0;
+  const played = []; // [종류, 종, 적히기 전의 수, 적힌 수]
+  const fishOne = async (w, id) => { const n = count('fish', id); w.fishing.fish = fish.fishById(id); w.fishing.castFamily = 'normal'; await w.fishing.catchFish(); await settle(); played.push(['fish', id, n, count('fish', id)]); };
+  const bugOne = async (w, id) => { const n = count('bug', id); await w.bugs.catchBug(bugs.bugColl.byId(id)); await settle(); played.push(['bug', id, n, count('bug', id)]); };
+  const bugId = bugs.DEFAULT_BUGS.find((b) => !b.junk).id;
+  const come = async () => { const w = await enter('a', field(), 2, 2); w.catchNote = () => {}; return w; }; // 한 줄 소식은 화면에 그리는 것이라 뺀다
+  const pc = await come();
+  for (const id of ['medaka', 'medaka', 'carp', 'crucian']) await fishOne(pc, id);
+  await bugOne(pc, bugId); await bugOne(pc, bugId);
+  // 폰으로 들어간다: PC 화면은 밀려나고, 폰에서 송사리 셋 · 잉어 하나 · 곤충 하나를 더 잡는다 (폰의 페이지는 따로 외운다: 서버 값만 바꾼다)
+  await pc.net.leave(true);
+  DB.data.fish.book.a.medaka.c += 3; DB.data.fish.book.a.carp.c += 1; DB.data.bug.book.a[bugId].c += 1;
+  // PC 의 같은 페이지에서 다시 로그인한다 (새로고침하지 않는다)
+  const back = await come();
+  const reads = DB.reads.length;
+  for (const id of ['medaka', 'carp', 'crucian', 'medaka']) await fishOne(back, id);
+  await bugOne(back, bugId); await bugOne(back, bugId);
+  assert.deepEqual([count('fish', 'medaka'), count('fish', 'carp'), count('fish', 'crucian'), count('bug', bugId)], [7, 3, 2, 5]);
+  assert.ok(played.every(([, , before, after]) => after === before + 1), JSON.stringify(played.filter(([, , b, a]) => a !== b + 1)));
+  assert.deepEqual(DB.reads.slice(reads).filter((p) => /^(fish|bug)\/book\//.test(p)), ['fish/book/a/medaka', 'fish/book/a/carp', 'fish/book/a/crucian', `bug/book/a/${bugId}`], '다시 읽는 것은 종마다 처음 한 번뿐이다');
+  await back.net.leave(true);
+});
