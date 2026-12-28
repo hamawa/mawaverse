@@ -23,7 +23,7 @@ import type { DerbyWhere } from './derbyui';
 import { Net } from './net';
 import { Chat } from './chat';
 import { Rooms } from './rooms';
-import { Hud, toast, catchNote, banner, contextMenu, modal, modalOpen, enterTaken, promptModal, confirmModal, avatarPicker, closeMenu, type MenuItem } from './ui';
+import { Hud, toast, catchNote, banner, contextMenu, modal, modalOpen, cover, onWindows, enterTaken, promptModal, confirmModal, avatarPicker, closeMenu, type MenuItem } from './ui';
 import { CatchLog } from './catchlog';
 import { Pets } from './pets';
 import { PetRide } from './petride';
@@ -91,6 +91,8 @@ import { shootPhoto, showPhoto, photoFlash } from './photo';
 import { AchMgr } from './achieve';
 import { FishTitleMgr } from './fishtitle';
 import { MegaMgr } from './mega';
+import { BdayMgr } from './birthday';
+import { openCake, openMyBday } from './bdayui';
 import { hushVoices, sayChat, warmVoice } from './voice';
 import { voiceOf, type Voice } from '../shared/voice';
 import { FISH_TITLE_ID, stageName } from '../shared/fishtitle';
@@ -206,9 +208,11 @@ export class World implements WorldCtx {
   dig = new DigMgr(this, this.net);
   stock = new StockMgr(this); // 거래소: 가격 굴리기·사고팔기 (shared/stock.ts)
   dj = new DjMgr(this);       // 클럽 DJ: 유튜브 링크로 노래 틀기 (game/dj.ts)
+  bday = new BdayMgr(this);   // 생일 파티 (2026-12-28. shared/birthday.ts)
   mega = new MegaMgr(this);   // 확성기 (2026-12-23. shared/mega.ts)
   phone = new PhoneTv(this);  // 마와폰의 따로 보기 · 다른 사람 영상 (2026-12-23. phone.ts)
   private djPanel: DjPanel | null = null;
+  private offWindows: (() => void) | null = null;
   mine = new MineMgr(this, this.net);
   private sentStars = 0; // presence 에 실은 낚싯대 성 (입장할 때 실은 값과 같으면 한 번 더 쓸 뿐이다)
   campfire!: CampfireMgr;      // 모닥불 (shared/campfire.ts)
@@ -281,7 +285,7 @@ export class World implements WorldCtx {
     return look;
   }
   note(text: string): void { catchNote(text); } // 한 줄 알림만 (기록 없음): 말랑이 결과 등
-  banner(title: string, sub = ''): void { banner(title, sub); }
+  banner(title: string, sub = '', ms?: number): void { banner(title, sub, ms); }
 
   async start(): Promise<void> {
     this.root.innerHTML = '';
@@ -389,6 +393,7 @@ export class World implements WorldCtx {
     this.ach.start();
     this.fishTitle.start();
     this.mega.start();
+    this.bday.start();
     warmVoice(this.myVoice());
     this.ach.listen(() => this.net.syncCard()); // 업적이 늘면 프로필 카드의 달성 수·뱃지 단계도 따라간다
     this.snowPenalty.start();
@@ -399,7 +404,9 @@ export class World implements WorldCtx {
       // 영상이 끝났다: 다음 예약으로 넘긴다. 클럽에 있는 아무 화면이나 할 수 있다 (2026-11-20 밤. 전에는 끌 수 있는 사람의 화면이 지우기만 했다)
       onEnded: (song) => { if (song.kind === 'club') this.dj.ended(song); else this.phone.quit('📺 영상이 끝났어요.'); },
       onNext: () => this.phone.next(), onProgress: (playing, sec, rate) => this.phone.progress(playing, sec, rate), onSwitched: (v, title) => this.phone.switched(v, title), phone: () => this.wallet.owns(MAWAPHONE_ID), alone: () => this.phone.alone,
+      cover, mates: () => this.phone.mates(),
       onClose: () => this.closeTv(), onReserve: () => { this.input.releaseAll(); this.openDj(); }, canReserve: () => this.dj.canReserve() });
+    this.offWindows = onWindows(() => this.djPanel?.windowsChanged()); // 창이 뜨면 영상이 가려지지 않게 자리를 다시 잡는다
     this.dj.listen(() => this.syncTv());
     this.syncTv(); // 클럽에서 시작했으면 구독이 먼저 걸려 있다: 이미 받은 상태를 한 번 그린다
     this.duel.start();
@@ -586,7 +593,7 @@ export class World implements WorldCtx {
     else this.engine.follow(me.dispX * TILE + TILE / 2, me.dispY * TILE + TILE / 2, this.map.w, this.map.h);
     this.snowfight.sync(this.snowGate()); // 장갑을 빼거나 겨울의 수상한 낚시터를 벗어나면 뭉친 눈이 사라진다
     this.updateHint();
-    render(this.engine, { map: this.map, entities: this.entities(now), rooms: this.rooms, now, serverNow: serverNow(), hint: this.shownHint(), bugs: this.bugs.views(), tosses: this.toss.views(now), bodies: this.bodyViews(), marks: this.taskMarks(), snow: this.winter.views(now), objAt: this.objShown, plaques: this.homePlaques(), crops: this.farm.views(serverNow()), xmasTree: this.christmas.view(), roamers: this.roamers(), night: this.nightTint(), rain: this.rainView(), treeLook: this.treeTint, xmas: this.xmasOn, snowCover: this.snowCover, club: this.clubView(), derby: this.derbyView(), fog: this.fogView(), fires: this.fireViews(), alerts: this.fireAlerts(), fireworks: this.fireworksView() });
+    render(this.engine, { map: this.map, entities: this.entities(now), rooms: this.rooms, now, serverNow: serverNow(), hint: this.shownHint(), bugs: this.bugs.views(), tosses: this.toss.views(now), bodies: this.bodyViews(), marks: this.taskMarks(), snow: this.winter.views(now), objAt: this.objShown, plaques: this.homePlaques(), crops: this.farm.views(serverNow()), xmasTree: this.christmas.view(), cake: this.bday.view(), roamers: this.roamers(), night: this.nightTint(), rain: this.rainView(), treeLook: this.treeTint, xmas: this.xmasOn, snowCover: this.snowCover, club: this.clubView(), derby: this.derbyView(), fog: this.fogView(), fires: this.fireViews(), alerts: this.fireAlerts(), fireworks: this.fireworksView() });
     this.derbyPoll(serverNow()); // 경마 쇼 자막·소리 (공원에 있을 때만)
     this.newYearTick(now);       // 새해 초읽기·인사·불꽃 소리 (그날에만 일이 있다)
     if (now - this.sceneAt > 1000) { this.sceneAt = now; setScene(this.sceneNow(), isNight(kstMinuteOfDay(serverNow())), xmasSeason(serverNow())); this.weatherTick(); } // 배경음악: 지금 상황에 맞는 곡 (1초에 한 번 본다)
@@ -775,7 +782,7 @@ export class World implements WorldCtx {
   snowPenaltyActive(): boolean { return snowActive(this.snowBrokenAt, serverNow()); }
   guardBroken(): boolean { return serverNow() < this.guardUntil || this.snowPenaltyActive(); }
   // 이름표 앞의 표시: 낚시 대회 우승 🏆 · 지난 주 랭킹 1위 🎣🐛🧸 (2026-11-21. 여럿이면 붙여 쓰고 한 칸 띈다)
-  private nickMarks(uid: string): string { const m = this.contest.medal(uid) + this.weekTop.marks(uid); return m ? `${m} ` : ''; } // 대회 1~3등 🏆 · 🥈 · 🥉 + 주간 1위
+  private nickMarks(uid: string): string { const m = this.bday.mark(uid) + this.contest.medal(uid) + this.weekTop.marks(uid); return m ? `${m} ` : ''; } // 오늘 생일 🎂 + 대회 1~3등 🏆 · 🥈 · 🥉 + 주간 1위
   breakGuard(byNick: string, dark = false): void {
     if (this.home.useShield(byNick, dark)) return; // 겨울잠으로 쌓은 든든함: 빠따 한 번을 막는다 (방어가 안 깨지니 갑옷·펫이 그대로 막는다. 상대 빠따는 소모됐다)
     this.guardUntil = serverNow() + GUARD_BREAK_MS;
@@ -1062,9 +1069,10 @@ export class World implements WorldCtx {
     if (this.nySpot?.map !== this.map) { const f = fountainSpot(this.map); this.nySpot = { map: this.map, x: f ? f.x + 1 : this.map.w / 2, y: f ? f.y + 1 : this.map.h / 2 }; }
     return this.nySpot;
   }
+  private skyLevel(at: number): number { return Math.max(fireworkLevel(at), this.bday.popping ? 1 : 0); } // 새해 불꽃놀이 또는 생일 케이크의 촛불을 끈 뒤의 폭죽
   private fireworksView(): { x: number; y: number; level: number; at: number } | undefined {
     if (this.mapId !== MAIN_MAP_ID) return undefined;
-    const at = this.nyNow(), level = fireworkLevel(at);
+    const at = this.nyNow(), level = this.skyLevel(at);
     if (level <= 0) return undefined;
     const s = this.fireworkSpot();
     return { x: s.x, y: s.y, level, at };
@@ -1079,10 +1087,11 @@ export class World implements WorldCtx {
     if (year && year !== this.nyGreeted) { this.nyGreeted = year; if (!quiet) { banner(`${year}년 새해 복 많이 받으세요!`, plaza ? '🎉 분수 위로 불꽃놀이가 시작됐어요' : '🎉 광장 분수 위에서 불꽃놀이가 한창이에요', 7000); sfx('fanfare'); } }
     const level = fireworkLevel(t);
     if (level !== this.nyLevel) { if (level === 0.5 && this.nyLevel === 0 && !plaza && !quiet) this.toast('🎉 광장 분수 위에서 불꽃놀이가 시작됐어요! (1분 동안)'); this.nyLevel = level; }
-    if (level <= 0 || !plaza) return;
+    const sky = this.skyLevel(t);
+    if (sky <= 0 || !plaza) return;
     // 터지는 소리: 방금 터진 한 발마다 작게 (분수에서 멀수록 더 작게)
     if (this.nyBoom > t + 1000) this.nyBoom = 0;
-    for (const b of fireworkBursts(t, level)) {
+    for (const b of fireworkBursts(t, sky)) {
       const pop = b.at + FW_RISE_MS;
       if (pop <= this.nyBoom || pop > t) continue;
       this.nyBoom = pop;
@@ -1610,7 +1619,7 @@ export class World implements WorldCtx {
 
   // ---------- 상호작용 ----------
   // F 로 할 수 있는 것과 그 안내 위치. 우선순위: 게시판 → 낚시 중 → 물가(낚시 시작) → 낚시 표지판
-  private canvasHint(): { x: number; y: number; text: string; kind: 'board' | 'fishing' | 'cast' | 'sign' | 'bug' | 'arcade' | 'dig' | 'digging' | 'mafia' | 'portal' | 'mine' | 'mining' | 'prank' | 'snowfight' | 'chop' | 'chopping' | 'bed' | 'sleeping' | 'chest' | 'decoPlace' | 'decoRemove' | 'sit' | 'sitting' | 'dj' | 'link' | 'photo' | 'fire' | 'teller' | 'farm' | 'xmastree' } | null {
+  private canvasHint(): { x: number; y: number; text: string; kind: 'board' | 'fishing' | 'cast' | 'sign' | 'bug' | 'arcade' | 'dig' | 'digging' | 'mafia' | 'portal' | 'mine' | 'mining' | 'prank' | 'snowfight' | 'chop' | 'chopping' | 'bed' | 'sleeping' | 'chest' | 'decoPlace' | 'decoRemove' | 'sit' | 'sitting' | 'dj' | 'link' | 'photo' | 'fire' | 'teller' | 'farm' | 'cake' | 'xmastree' } | null {
     const me = this.me;
     if (me.roomId) return null;
     if (this.switching) return { x: me.x, y: me.y - 1, text: '🌀 이동 중…', kind: 'portal' };
@@ -1653,6 +1662,7 @@ export class World implements WorldCtx {
     const yields = portalYields({ fishing: !!fv, autoFishing: !!fv?.auto, bug: !!bug, digging: this.dig.active, digSpot: !!this.dig.spotHere() });
     const portal = yields ? undefined : portalNear(this.map, me.x, me.y);
     if (portal) return { x: portal.x, y: portal.y - 1, text: `F 포탈 이동${portal.label ? `: ${portal.label}` : ''}`, kind: 'portal' };
+    if (!yields && this.bday.near(me.x, me.y)) return { x: me.x, y: me.y - 1, text: 'F 생일 케이크', kind: 'cake' }; // 트리와 같은 자리다: 케이크 창에서 트리 창으로 넘어갈 수 있다
     if (!yields && this.christmas.near(me.x, me.y)) return { x: me.x, y: me.y - 1, text: 'F 크리스마스 트리 꾸미기', kind: 'xmastree' };
     // 경마공원: 발매소 창구 옆에서 마권 구매 판 (포탈 다음. 포탈 옆에서는 포탈이 먼저다).
     //  대기장 옆에서 F 로 말 정보를 보던 것은 맵을 줄이면서 없앴다 (2026-11-24 저장소 주인 결정: 대기장이 주로 안쪽이라 옆에 설 자리가 없다. 말 정보는 마권 판의 '정보' 단추)
@@ -1745,7 +1755,7 @@ export class World implements WorldCtx {
     if (!ch) return;
     // 창을 여는 F 는 다른 창이 떠 있으면 하지 않는다 (2026-12-03, 제보: 집의 사진 창을 띄워 둔 채 F 를 계속 누르면 같은 창이 겹겹이 떴다. 22개까지).
     // 창이 떠 있어도 키 입력은 살아 있어서 같은 자리의 F 가 그 창을 또 열었다 (게시판·도감 표지판·바깥 게임 오락기의 창도 여는 쪽에 막는 것이 없어 같은 길이다). F 로 창을 여는 일을 더하면 이 목록에 넣을 것
-    if (modalOpen() && ['board', 'xmastree', 'dj', 'chest', 'decoPlace', 'arcade', 'sign', 'link', 'photo'].includes(ch.kind)) return;
+    if (modalOpen() && ['board', 'cake', 'xmastree', 'dj', 'chest', 'decoPlace', 'arcade', 'sign', 'link', 'photo'].includes(ch.kind)) return;
     if (ch.kind === 'mafia') { void this.mafiaInteract(); return; }
     if (ch.kind === 'portal') { const z = portalNear(this.map, this.me.x, this.me.y); if (z) this.openPortal(z); return; }
     if (ch.kind === 'board') { this.input.releaseAll(); openBoard({ uid: this.uid, nick: this.profile.nick, isAdmin: this.isAdmin }); }
@@ -1756,6 +1766,7 @@ export class World implements WorldCtx {
     else if (ch.kind === 'mine') { if (!this.input.interactRepeat) this.mine.begin(); } // 키를 누르고 있어 반복된 F 로는 치지 않는다 (한 번 누르면 한 번)
     else if (ch.kind === 'chop') { if (!this.input.interactRepeat && this.home.beginChop()) this.doEmote(13); } // 도끼질은 삽질 동작으로 남에게도 보인다
     else if (ch.kind === 'bed') this.home.beginSleep();
+    else if (ch.kind === 'cake') { this.input.releaseAll(); openCake(this); }
     else if (ch.kind === 'xmastree') { this.input.releaseAll(); this.christmas.interact(this.me.x, this.me.y); }
     else if (ch.kind === 'farm') { const fm = this.farm.facing(); if (fm && !this.input.interactRepeat) { this.input.releaseAll(); farmInteract(this, fm.i); } } // 밭의 상태에 맞는 일을 바로 한다 (farmui.ts). 누르고 있어 반복된 F 로는 하지 않는다
     else if (ch.kind === 'dj') { this.input.releaseAll(); this.openDj('club'); }
@@ -2157,6 +2168,7 @@ export class World implements WorldCtx {
       { label: '👤 내 프로필 · 꾸미기', onClick: () => this.showProfile(this.uid) },
       { label: `✏ 닉네임 변경${this.wallet.owns(NICK_TICKET.id) ? ' (🎟 교환권 있음)' : ''}`, onClick: () => this.changeNickFlow() },
       { label: `🎨 외모 변경${this.wallet.owns(AVATAR_TICKET.id) ? ' (🎟 교환권 있음)' : ''}`, onClick: () => this.changeAvatarFlow() },
+      { label: this.bday.menuText(), onClick: () => openMyBday(this) },
       { label: '📖 도감 · 내 기록', onClick: () => this.openFishBook() },
       { label: `🏅 업적 수첩 (${this.ach.count()} / ${ACH_TOTAL})`, onClick: () => openAchievements(this) },
       { label: '🛍 상점', onClick: () => this.openShop() },
@@ -2261,7 +2273,7 @@ export class World implements WorldCtx {
     if (this.stopped) return; // 나간 게임은 창을 다시 띄우지도, 구독을 다시 걸지도 않는다 (나가는 중에 DJ·마피아 쪽이 "바뀌었다"고 알려 온다)
     const usable = this.tvUsable(), want = !this.tvOff && usable && !this.tvBlocked() && !stealthOn();
     const club = this.phone.mode === 'club'; // 아니면 마와폰으로 따로 보거나 다른 사람 영상을 같이 보는 중이다
-    this.phone.setOn(want && !club);
+    this.phone.setOn(want && !club, want && club);
     this.dj.setActive(this.mapId === CLUB_MAP_ID || (want && club) || this.phoneOpen); // 클럽 안에서는 창을 꺼 두어도 구독한다 (DJ 기계의 예약 창, 다음 곡 넘기기)
     this.djPanel?.set(!want ? null : club ? this.dj.state && { kind: 'club', ...this.dj.state } : this.phone.state());
     this.hud?.setTvBtn(usable);
@@ -2465,7 +2477,7 @@ export class World implements WorldCtx {
     clearInterval(this.hoursTimer); this.hoursUnsub?.(); this.hoursUnsub = null;
     this.derbyLeave();
     this.engine.stop();
-    this.ach.stop(); this.fishTitle.stop(); this.mega.stop(); hushVoices(); this.phone.stop(); this.chat.stop(); this.roomMgr.stop(); this.fishing.stop(); this.home.stop(); this.farm.stop(); this.christmas?.stop(); this.trees.stop(); this.campfire?.stop(); this.snowmen?.stop(); this.wallet.stop(); this.give.stop(); this.stock.stop(); this.dj.stop(); this.djPanel?.close(); this.board?.dispose(); this.usePanel?.close(); this.stockMini?.dispose(); this.contest.stop(); this.weekTop.stop(); this.snowPenalty.stop(); this.bugs.stop(); this.dig.stop(); this.duel.stop(); this.slotPanel.hide(); this.pokerPanel.hide(); this.drawPanel.hide(); this.mafia.stop(); this.mafiaHud.clear(); this.rouletteUnsub?.();
+    this.ach.stop(); this.fishTitle.stop(); this.mega.stop(); this.bday.stop(); hushVoices(); this.phone.stop(); this.chat.stop(); this.roomMgr.stop(); this.fishing.stop(); this.home.stop(); this.farm.stop(); this.christmas?.stop(); this.trees.stop(); this.campfire?.stop(); this.snowmen?.stop(); this.wallet.stop(); this.give.stop(); this.stock.stop(); this.dj.stop(); this.offWindows?.(); this.offWindows = null; this.djPanel?.close(); this.board?.dispose(); this.usePanel?.close(); this.stockMini?.dispose(); this.contest.stop(); this.weekTop.stop(); this.snowPenalty.stop(); this.bugs.stop(); this.dig.stop(); this.duel.stop(); this.slotPanel.hide(); this.pokerPanel.hide(); this.drawPanel.hide(); this.mafia.stop(); this.mafiaHud.clear(); this.rouletteUnsub?.();
     if (this.me.roomId && !replaced) await this.roomMgr.leave(this.me.roomId).catch(() => {});
     await this.net.leave(replaced);
     document.body.classList.remove('mobile');

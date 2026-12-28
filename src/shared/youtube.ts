@@ -53,6 +53,9 @@ export function tvShare(raw: unknown): TvShare | null {
   const t = djCleanTitle(o.t).slice(0, TV_TITLE_MAX);
   return { v: o.v, at: o.at!, ...(Number.isFinite(o.p) && o.p! >= 0 ? { p: o.p } : {}), ...(Number.isFinite(o.r) && o.r! >= 0.25 && o.r! <= 2 && o.r !== 1 ? { r: o.r } : {}), ...(t ? { t } : {}) };
 }
+// 누구와 같은 영상을 보고 있나 (접속 표시 players/{uid}/tw. 2026-12-28 건의: 같이 보고 있는 사람 목록): 클럽 방송이면 TV_CLUB, 다른 사람 영상이면 그 사람의 uid
+export const TV_CLUB = 'club';
+export function tvWith(raw: unknown): string { return typeof raw === 'string' && raw.length > 0 && raw.length <= 128 ? raw : ''; }
 // 따로 보기의 예약 (2026-12-23, v108, 저장소 주인 요청: 다 같이 보기처럼). 나만 쓰는 목록이라 서버에 적지 않고 이 브라우저에 둔다
 export interface TvEntry { v: string; t?: string; p?: 1 }
 export const TV_Q_MAX = 20;
@@ -98,11 +101,52 @@ export function djClampY(y: number, viewH: number, headH: number, top: number, f
 // 폰에서 최소화: 영상을 화면 위에 붙이고 게임 화면을 그만큼 내린다 (2026-11-24, 사용자와 정한 배치. 기준 기기는 아이폰 17 프로: 사파리에서 402×714 쯤).
 // 영상은 화면 너비에 맞춘 16:9 (가장 작게는 200). 게임 화면이 DJ_DOCK_GAME_MIN 보다 낮아지면 붙이지 않는다 (null: 그때는 떠 있는 가장 작은 창으로)
 export const DJ_DOCK_GAME_MIN = 380;
-export function djDockFrame(viewW: number, viewH: number, barH: number): { w: number; h: number } | null {
+// below: 그 아래에 남겨야 하는 높이 (게임 화면이면 DJ_DOCK_GAME_MIN, 창을 띄우는 동안이면 ROOM_MIN_H)
+export function djDockFrame(viewW: number, viewH: number, barH: number, below = DJ_DOCK_GAME_MIN): { w: number; h: number } | null {
   if (viewW >= viewH) return null; // 가로로 눕힌 화면에서는 붙이지 않는다
-  const w = Math.max(DJ_MIN_EDGE, Math.floor(viewW - 16)), room = viewH - DJ_DOCK_GAME_MIN - barH - 14;
+  const w = Math.max(DJ_MIN_EDGE, Math.floor(viewW - 16)), room = viewH - below - barH - 14;
   const h = Math.min(djFrameHeight(w), Math.floor(room));
   return h >= DJ_MIN_EDGE ? { w, h } : null;
+}
+// ---- 유튜브 창을 가리지 않기 (2026-12-28, 건의: "게시판 열 때나, 키보드 올라왔을 때 유튭 정책 검토") ----
+// 유튜브 약관의 두 줄이 걸린다. ① 플레이어의 어느 부분 앞에도 다른 것을 겹치면 안 된다 (Required Minimum Functionality, Overlays and frames)
+// ② 보고 있는 화면에 없는 플레이어로 재생하면 안 된다 (Developer Policies, background player).
+// 전에는 게시판 같은 창이 영상을 덮었고, 폰에서는 키보드가 영상을 화면 밖으로 밀어냈는데 둘 다 소리는 계속 나왔다.
+// 그래서 유튜브 창을 맨 앞에 그리고(styles.css), 창·메뉴·알림은 영상을 비킨 자리에 놓는다. 놓을 자리가 없으면 그동안만 영상을 멈추고 치운다 (game/djui.ts layout)
+export interface Box { left: number; top: number; right: number; bottom: number }
+export const ROOM_GAP = 12;                     // 창 둘레의 여백 (styles.css 의 .modal-bg)
+export const ROOM_MIN_W = 300, ROOM_MIN_H = 250; // 창 하나가 쓸 만하게 들어가는 가장 작은 자리
+// 영상의 왼쪽·오른쪽·아래·위 가운데 창이 가장 크게 들어가는 곳. 돌려주는 것: 화면의 네 변에서 비워 둘 너비 (그만큼을 뺀 자리의 가운데에 창이 뜬다). 어디도 좁으면 null
+export function roomBeside(v: Box, viewW: number, viewH: number): Box | null {
+  let best: Box | null = null, most = 0;
+  for (const r of [{ left: 0, top: 0, right: viewW - v.left, bottom: 0 }, { left: v.right, top: 0, right: 0, bottom: 0 }, { left: 0, top: v.bottom, right: 0, bottom: 0 }, { left: 0, top: 0, right: 0, bottom: viewH - v.top }]) {
+    const w = viewW - r.left - r.right - ROOM_GAP * 2, h = viewH - r.top - r.bottom - ROOM_GAP * 2;
+    const size = w >= ROOM_MIN_W && h >= ROOM_MIN_H ? Math.min(w, 720) * Math.min(h, 640) : 0; // 창이 쓰는 것보다 넓은 자리는 더 쳐주지 않는다
+    if (size > most) { most = size; best = r; }
+  }
+  return best;
+}
+const hits = (m: { x: number; y: number; w: number; h: number }, v: Box): boolean => m.x < v.right && m.x + m.w > v.left && m.y < v.bottom && m.y + m.h > v.top;
+// 누른 자리에 뜨는 메뉴가 영상을 덮으면 가장 가까운 옆자리로 비킨다. maxH: 그 자리에서 쓸 수 있는 높이 (넘으면 메뉴 안에서 스크롤한다)
+export function dodgeVideo(m: { x: number; y: number; w: number; h: number }, v: Box, viewW: number, viewH: number): { x: number; y: number; maxH: number } {
+  const stay = { x: m.x, y: m.y, maxH: viewH - 16 };
+  if (!hits(m, v)) return stay;
+  let best = stay, least = Infinity;
+  for (const s of [{ ...stay, x: v.left - m.w - 6 }, { ...stay, x: v.right + 6 }, { x: m.x, y: v.bottom + 6, maxH: viewH - v.bottom - 14 }, { x: m.x, y: Math.max(8, v.top - 6 - m.h), maxH: v.top - 14 }]) {
+    if (s.x < 8 || s.x + m.w > viewW - 8 || s.maxH < 120) continue;
+    const y = Math.max(s.y === m.y ? 8 : s.y, Math.min(s.y, viewH - 8 - Math.min(m.h, s.maxH)));
+    const cost = Math.hypot(s.x - m.x, y - m.y) + Math.max(0, m.h - s.maxH) * 3; // 스크롤해야 하는 자리는 나중에
+    if (cost < least) { least = cost; best = { x: s.x, y, maxH: s.maxH }; }
+  }
+  return best;
+}
+// 폰에서 채팅을 치는 동안: 키보드 위에 보이는 자리(높이 viewH)의 맨 위에 영상을 붙이고 그 아래를 채팅이 쓴다. 채팅이 CHAT_MIN_H 보다 낮아지면 null
+export const CHAT_MIN_H = 104; // 채팅 두세 줄과 입력칸
+export function djTypingFrame(viewW: number, viewH: number, barH: number): { w: number; h: number } | null {
+  const most = Math.floor(viewW - 16), room = viewH - barH - 14;
+  if (most < DJ_MIN_EDGE || room - DJ_MIN_EDGE < CHAT_MIN_H) return null;
+  const h = Math.max(DJ_MIN_EDGE, Math.min(djFrameHeight(most), Math.floor(room - 150)));
+  return { w: Math.min(most, Math.round((h * 16) / 9)), h };
 }
 // 영상이 끝났나: 튼 뒤 흐른 시간이 길이를 넘었거나, 플레이어가 끝났다고 하고(ended) 재생 지점이 끝 근처일 때. 플레이어가 끝났다고만 하고 지점이 앞쪽이면(광고가 끝난 경우 등) 아니다
 export function djEnded(wantSec: number, durSec: number, curSec: number, playerEnded: boolean): boolean {

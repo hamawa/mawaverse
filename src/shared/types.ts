@@ -5,6 +5,7 @@ import type { SoldMark } from './sell';
 import type { GiveMark } from './give';
 import type { FishTitlePick } from './fishtitle';
 import type { TvShare } from './youtube';
+import type { Bday } from './birthday';
 
 export type Dir = 0 | 1 | 2 | 3; // 0 아래, 1 왼쪽, 2 오른쪽, 3 위
 
@@ -31,6 +32,7 @@ export interface UserProfile {
   vt?: Record<string, number> | null; // 목소리 팩마다 고른 목소리의 번호 (2026-12-23. 팩 id → 번호. shared/voice.ts)
   ftt?: FishTitlePick | null;      // 낚시 칭호가 보일 단계 (2026-12-23. s 단계 1~7 · k 지나온 이름을 골라 두었다. shared/fishtitle.ts)
   brk?: Record<string, number>;    // 강화하다 낚싯대가 부서진 횟수 (2026-12-22. 칸 이름은 shared/shop.ts breakKey: rod2 명품 · rod3-{각성 단계} 킹)
+  bday?: Bday | null;              // 생일 (2026-12-28. md 월·일 · d 마지막 파티의 날짜 번호. 한 번 등록하면 못 바꾼다. 쓰는 것은 서버 도우미뿐: shared/birthday.ts)
   snowBrokenAt?: number;           // 눈사람을 마지막으로 부순 서버 시각 (벌칙 SNOW_PENALTY_MS. 쓰기는 규칙이 now 와 같을 때만 받는다)
 }
 
@@ -79,6 +81,7 @@ export interface PlayerState {
   pn?: string | null;   // 데리고 다니는 펫의 이름 (8자까지)
   cd?: string | null;   // 프로필 카드 (2026-12-14): "배경.테두리.표정.뱃지,뱃지,뱃지.업적 달성 수". 표시용이라 규칙이 보지 않는다 (shared/card.ts decodeCard 가 모양을 거른다)
   yt?: TvShare | null;  // 마와폰으로 따로 보는 영상 (2026-12-23. 남이 같이 볼 수 있게. 나만 보기면 없다. 표시용이라 규칙이 보지 않는다: shared/youtube.ts tvShare 가 모양을 거른다)
+  tw?: string | null;   // 유튜브로 보고 있는 것 (2026-12-28 건의: 같이 보는 사람 목록): 'club' 다 같이 보기(클럽 방송) · 다른 사람 영상이면 그 사람의 uid. 표시용이라 규칙이 보지 않는다 (shared/youtube.ts tvWith)
   rs?: number | null;   // 낚싯대 강화 성 (보이는 성: 킹이면 킹 성. 2026-11-20 프로필 표시용. 규칙이 지갑과 대조하지는 않는다)
   pl?: number | null;   // 그 펫의 누적 먹이(경험치). 남들이 크기·방어(Lv8 이상이면 밀치기 무효)를 보는 데 쓴다 (규칙: 지갑 px 이하)
   pa?: boolean | null;  // 철벽 갑옷 입는 중 (밀치기 무효)

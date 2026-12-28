@@ -93,6 +93,37 @@ test('입장 알림: 자리를 비운 채(💤) 붙은 사람은 알리지 않�
   } finally { document.visibilityState = 'visible'; }
 });
 
+test('몰컴 모드의 입장·퇴장: 창이 다른 창에 가려져 있어도 채팅창에 적는다. 보통 모드에서는 전처럼 버리고, 끊겼다 다시 붙은 직후에는 몰컴 모드에서도 거른다', async (t) => {
+  reset();
+  const { prefs } = await import('../src/game/prefs.ts');
+  const map = field(), a = await enter('a', map, 2, 2);
+  const said = () => a.lines.filter((l) => l.channel === 'notice').map((l) => l.text);
+  const look = (on) => { document.visibilityState = on ? 'visible' : 'hidden'; a.net.onVisibility(); };
+  const link = (on) => { for (const s of [...DB.subs]) if (s.path === '.info/connected') s.cb({ val: () => on }); };
+  const drop = async (uid) => { const w = seen.get(uid); w.net.reclaimTimer = 1; await globalThis.__rtdb.remove({ path: `players/${uid}` }); await settle(); };
+  const seen = new Map();
+  const join = async (uid, x) => { document.visibilityState = 'visible'; const w = await enter(uid, map, x, 5); seen.set(uid, w); document.visibilityState = 'hidden'; await settle(); }; // 들어오는 사람은 제 창을 보고 있다
+  document.body = { classList: { contains: () => false } };
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  try {
+    a.lines.length = 0;
+    look(false); a.net.quiet = () => true; // 가려진 창 (들어오는 사람을 만드는 동안에도)
+    await join('b', 4); await drop('b'); t.mock.timers.tick(180_000); await settle();
+    assert.deepEqual(said(), [], '보통 모드: 뒤쪽에 있는 동안의 입·퇴장은 버린다');
+    prefs().stealth = true;
+    await join('c', 5);
+    assert.deepEqual(said(), ['c 님이 입장했습니다.'], '몰컴 모드: 가려져 있어도 적는다');
+    await drop('c'); t.mock.timers.tick(180_000); await settle();
+    assert.deepEqual(said().slice(1), ['c 님이 퇴장했습니다.'], '퇴장은 전처럼 3분 뒤에');
+    link(false); link(true); // 절전에서 깨어나 다시 붙었다
+    await join('d', 6);
+    assert.equal(said().length, 2, '다시 붙은 직후에 몰려오는 것은 적지 않는다');
+    a.net.relinkUntil = performance.now() - 1;
+    await join('e', 7);
+    assert.deepEqual(said().slice(2), ['e 님이 입장했습니다.'], '조금 지나면 다시 적는다');
+  } finally { prefs().stealth = false; delete document.body; document.visibilityState = 'visible'; }
+});
+
 test('밀어서 앉히기: 밀리는 쪽 옆 칸이 빈 의자면 앉는다. 누가 앉아 있거나 의자가 아닌 가구면 전처럼 안 밀린다', async () => {
   reset();
   const m = field([[5, 3, O.CHAIR, 2], [8, 3, O.TABLE]]);

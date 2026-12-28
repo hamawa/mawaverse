@@ -21,6 +21,7 @@ import { toneIndex } from '../shared/voice';
 import type { TvShare } from '../shared/youtube';
 
 import { sfx, sfxAt, type Sfx } from './audio';
+import { stealthOn } from './prefs';
 // 남의 동작(이모트)에 붙는 소리: 밀치기·잠자리채·말랑이·삽질(도끼질)·끌기
 const EMOTE_SFX: Record<number, Sfx> = { 10: 'push', 11: 'swing', 12: 'toss', 13: 'chop', 14: 'pull', 16: 'push' };
 
@@ -57,6 +58,7 @@ export class Net {
   // 복귀 직후 재동기화 창(2026-11-09): 폰에서 다른 앱에 갔다 오면 연결이 끊겨 있던 동안의 변화가 한꺼번에 들어온다. 그 동안(그리고 뒤쪽에 있는 동안)은
   // 유령 정리와 입퇴장 알림을 멈춘다. 안 그러면 옛 하트비트를 보고 모두를 퇴장 처리했다가 서버가 거부해 다시 입장한 것처럼 보였다
   private quietUntil = 0;   // performance.now 기준. 0 이면 창이 아님
+  private relinkUntil = 0;  // 끊겼다 다시 붙은 직후 (performance.now 기준): 그동안 드나든 사람이 한꺼번에 온다
   // 하트비트가 이 시간 넘게 없으면 접속 끊긴 것으로 본다 (규칙의 120초와 같아야 함). 테스트에서 줄일 수 있게 필드로 둠
   staleMs = STALE_MS;
 
@@ -109,7 +111,7 @@ export class Net {
 
   private currentState(): PlayerState {
     const w = this.w;
-    return { n: w.profile.nick, a: w.profile.avatar, x: w.me.x, y: w.me.y, d: w.me.dir, s: w.sessionId, e: w.heldEmote() ? { t: w.heldEmote(), at: serverNow(), h: 1 } : null, r: w.me.roomId, j: serverNow(), ...cosmetics(w.profile, (id) => w.wallet.petXp(id)), ...(w.wallet.shownStars > 0 ? { rs: w.wallet.shownStars } : {}), z: this.afk ? true : null, v: CLIENT_VERSION, ...this.mapField(), ...this.guardField(), ...this.snowField(), ...this.duelField(), ...this.cardField(), ...(this.tv ? { yt: this.tv } : {}), ...w.homeMarks(), ...(w.sitting() ? { si: true } : {}) };
+    return { n: w.profile.nick, a: w.profile.avatar, x: w.me.x, y: w.me.y, d: w.me.dir, s: w.sessionId, e: w.heldEmote() ? { t: w.heldEmote(), at: serverNow(), h: 1 } : null, r: w.me.roomId, j: serverNow(), ...cosmetics(w.profile, (id) => w.wallet.petXp(id)), ...(w.wallet.shownStars > 0 ? { rs: w.wallet.shownStars } : {}), z: this.afk ? true : null, v: CLIENT_VERSION, ...this.mapField(), ...this.guardField(), ...this.snowField(), ...this.duelField(), ...this.cardField(), ...(this.tv ? { yt: this.tv } : {}), ...(this.tw ? { tw: this.tw } : {}), ...w.homeMarks(), ...(w.sitting() ? { si: true } : {}) };
   }
 
   // 월드 입장: 현재 접속자 스냅샷을 읽고 빈 타일을 잡은 뒤 presence 등록
@@ -196,6 +198,9 @@ export class Net {
   }
   // 뒤쪽 탭이거나 복귀 직후 재동기화 창이면 true: 유령 정리·입퇴장 알림을 보류
   private quiet(): boolean { return document.visibilityState !== 'visible' || performance.now() < this.quietUntil; }
+  // 입·퇴장을 채팅창에 적지 않을 때. 몰컴 모드는 뒤쪽에 있어도 적는다 (2026-12-28 건의): 게임 창이 다른 창에 완전히 가려지면 브라우저가 뒤쪽 탭이라고 알려 주는데,
+  // 몰컴 모드는 그렇게 두고 가끔 들여다보는 것이라 그동안의 입·퇴장이 통째로 빠져 있었다. PC 는 가려져 있어도 소식이 제때 온다. 절전에서 깨어나 다시 붙은 직후만 거른다
+  private mute(): boolean { return stealthOn() ? performance.now() < this.relinkUntil : this.quiet(); }
 
   // 하트비트가 끊긴 캐릭터를 화면과 DB에서 제거. 누구나 시도할 수 있고, 규칙이 stale 여부를 서버 시각으로 다시 검증한다
   private sweepStale(): void {
@@ -223,7 +228,7 @@ export class Net {
   }
 
   private notice(text: string): void {
-    if (this.quiet()) return; // 뒤쪽에 있는 동안·복귀 직후의 입퇴장 알림은 버린다 (돌아왔을 때 쏟아지지 않게)
+    if (this.mute()) return; // 뒤쪽에 있는 동안·복귀 직후의 입퇴장 알림은 버린다 (돌아왔을 때 쏟아지지 않게)
     this.w.events.emit('log', { channel: 'notice', from: '', text, ts: serverNow() });
   }
   // 잠깐 끊겼다 돌아온 사람의 입퇴장 알림은 숨긴다 (2026-11-20 건의). 폰은 다른 앱에 갔다 올 때마다, PC 도 절전·연결 끊김 때마다 접속 표시가 지워졌다 다시 써져서
@@ -234,7 +239,7 @@ export class Net {
   private unseen = new Set<string>();
   private noteLeft(uid: string, nick: string): void {
     clearTimeout(this.gone.get(uid));
-    if (this.unseen.delete(uid) || this.quiet()) { this.gone.delete(uid); return; }
+    if (this.unseen.delete(uid) || this.mute()) { this.gone.delete(uid); return; }
     this.gone.set(uid, window.setTimeout(() => { this.gone.delete(uid); this.notice(`${nick} 님이 퇴장했습니다.`); }, LEAVE_NOTICE_MS));
   }
   private noteJoined(uid: string, nick: string, away: boolean): void {
@@ -329,6 +334,8 @@ export class Net {
       this.noteLeft(uid, rp.st.n);
       this.clearOccOf(rp);
     }));
+    let linked = true;
+    this.unsubs.push(onValue(ref(db, '.info/connected'), (s) => { const on = s.val() === true; if (on && !linked) this.relinkUntil = performance.now() + 5000; linked = on; }));
     // 동일 계정 중복 로그인 감지
     this.unsubs.push(onValue(ref(db, `sessions/${w.uid}`), (s) => {
       const v = s.val();
@@ -517,12 +524,15 @@ export class Net {
     update(this.playerRef(), { cd: cd || null }).catch(() => {});
   }
   // 마와폰으로 따로 보는 영상 (2026-12-23. phone.ts): 같은 영상에서 멈추거나 넘기거나 배속을 바꾼 것이면 그 값만 고쳐 보낸다 (제목까지 다시 보내지 않게)
+  // tw: 클럽 방송이나 다른 사람 영상을 보고 있으면 그 표시 (2026-12-28 건의: 같이 보는 사람 목록). 켜고 끌 때만 바뀐다
   private tv: TvShare | null = null;
-  setTv(s: TvShare | null): void {
-    const old = this.tv, at = `players/${this.w.uid}/yt`;
+  private tw: string | null = null;
+  setTv(s: TvShare | null, tw: string | null = null): void {
+    const old = this.tv, me = `players/${this.w.uid}`, at = `${me}/yt`;
     this.tv = s;
-    const fields = s && old && s.v === old.v && s.t === old.t ? { [`${at}/at`]: s.at, [`${at}/p`]: s.p ?? null, [`${at}/r`]: s.r ?? null } : { [at]: s };
-    update(ref(db), fields).catch(() => {});
+    const fields: Record<string, unknown> = s && old && s.v === old.v && s.t === old.t ? { [`${at}/at`]: s.at, [`${at}/p`]: s.p ?? null, [`${at}/r`]: s.r ?? null } : s || old ? { [at]: s } : {};
+    if (tw !== this.tw) fields[`${me}/tw`] = this.tw = tw;
+    if (Object.keys(fields).length) update(ref(db), fields).catch(() => {});
   }
   // 내 프로필 창에 그릴 지금의 내 겉모습 (남의 것은 접속 표시로 그린다. 내 접속 표시는 내가 받지 않는다)
   selfLook(): Pick<PlayerState, 'n' | 'a' | 'h' | 'hp' | 'wg' | 'bl' | 'nc' | 'fx' | 'tt' | 'ttn' | 'tl' | 'bb' | 'vo' | 'vt' | 'pt' | 'pl' | 'pa' | 'ta' | 'ph' | 'pg' | 'pn' | 'rs'> {

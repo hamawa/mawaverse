@@ -46,7 +46,7 @@ export function openSettings(h: SettingsHost): void {
 
   // ── 화면
   const screen = section('화면');
-  screen.append(row('화면 밝기', slider(BRIGHT_MIN, BRIGHT_MAX, p.bright, '%', (v) => { setPrefs({ bright: v }); }), '창도 함께 어두워져요.'));
+  screen.append(row('화면 밝기', slider(BRIGHT_MIN, BRIGHT_MAX, p.bright, '%', (v) => { setPrefs({ bright: v }); }), '창도 함께 어두워져요. (유튜브 영상은 그대로)'));
   screen.append(row('낮밤 효과', toggle(() => !h.dayOff(), (on) => { h.setDayOff(!on); }), '끄면 언제나 낮처럼 보이고 비·눈도 그리지 않아요.'));
   if (wakeLockSupported()) {
     screen.append(row('화면 꺼짐 방지', toggle(() => wakeLockOn(), async (on) => {

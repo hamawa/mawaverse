@@ -14,6 +14,8 @@ import { getSprite, FRAME_W, FRAME_H, type Pose } from './sprites';
 import type { FishingView } from './fishing';
 import type { TreeView } from './christmas';
 import { drawBigTree, BIG_TREE_ROWS, BIG_TREE_HALF_COLS } from './xmastree';
+import type { CakeView } from './birthday';
+import { drawCake, CAKE_ROWS, CAKE_HALF_COLS } from './cake';
 import { TREE_SIZE } from '../shared/christmas';
 import type { BugView } from './bugs';
 import type { TossView } from './toss';
@@ -111,6 +113,7 @@ export interface RenderState {
   roamers?: PetView[]; // 집 안을 돌아다니는 펫 (homepets.ts)
   crops?: CropView[];  // 앞마당 밭의 간 흙·작물 (farm.ts views)
   xmasTree?: TreeView | null; // 광장의 크리스마스 공용 트리 (christmas.ts view. 철 동안 분수 대신 그린다)
+  cake?: CakeView | null; // 광장의 생일 케이크 (2026-12-28. birthday.ts view. 생일 하루 동안 분수 대신 그린다. 크리스마스 철에는 큰 트리 앞에)
   night?: DayTint | null; // 낮밤 덧칠 (바깥 맵만. shared/daylight.ts)
   fireworks?: { x: number; y: number; level: number; at: number }; // 새해 불꽃놀이 (광장만. x·y 쏘아 올리는 칸, level 세기, at 서버 시각. shared/newyear.ts)
   treeLook?: 'autumn' | 'blossom' | 'bloom' | null; // 계절 나무: 단풍·벚꽃·여러 가지 봄꽃 (shared/season.ts. 소나무는 그대로)
@@ -133,6 +136,11 @@ export function poseForEmote(id: number): Pose {
 }
 
 interface Drawable { sortY: number; order: number; draw: () => void }
+// 발자국(2×2)에 놓인 큰 그림 뒤에 내 캐릭터가 서 있나: 그동안은 그 그림을 비치게 그린다. rows·halfCols: 그림이 발자국 위와 양옆으로 가리는 칸 수
+function hidesMe(st: RenderState, at: { x: number; y: number }, rows: number, halfCols: number): boolean {
+  const me = st.entities.find((e) => e.isMe);
+  return !!me && me.y < at.y + TREE_SIZE - 1 - 0.01 && me.y > at.y - rows && Math.abs(me.x - (at.x + (TREE_SIZE - 1) / 2)) < halfCols;
+}
 
 // 수영: 물에 완전히 잠기면 스프라이트의 실제 꼭대기(첫 불투명 줄)부터 SWIM_VISIBLE 줄만 보인다.
 // 사람은 머리카락 + 눈까지, 입은 물속. 키가 작은 슬라임 같은 캐릭터도 꼭대기 기준이라 눈이 보인다.
@@ -197,11 +205,11 @@ export function render(eng: Engine, st: RenderState): void {
   // ---- 오브젝트 + 캐릭터 (y 정렬) ----
   const items: Drawable[] = [];
   const xmasLights: XmasLight[] = []; // 이번 프레임에 켜져 있는 소나무 전구·별 (밤에 둘레를 밝힌다)
-  const tv = st.xmasTree ?? null;
+  const tv = st.xmasTree ?? null, cake = st.cake ?? null, big = tv ?? cake; // big: 분수 자리에 분수 대신 그리는 것
   for (let y = Math.max(0, vis.y0 - 1); y <= Math.min(map.h - 1, vis.y1 + 1); y++) for (let x = vis.x0; x <= vis.x1; x++) {
     const raw = map.objects[y * map.w + x];
     if (!raw) continue;
-    if (tv && x >= tv.x && x < tv.x + TREE_SIZE && y >= tv.y && y < tv.y + TREE_SIZE) continue; // 크리스마스 철: 분수 자리에는 분수 대신 큰 트리를 그린다 (맵 데이터는 그대로라 길은 계속 막힌다)
+    if (big && x >= big.x && x < big.x + TREE_SIZE && y >= big.y && y < big.y + TREE_SIZE) continue; // 크리스마스 철과 생일 파티: 분수 자리에는 분수 대신 큰 트리·케이크를 그린다 (맵 데이터는 그대로라 길은 계속 막힌다)
     const id = st.objAt ? st.objAt(x, y, raw) : raw;
     const spr = id === O.TREE && st.treeLook ? seasonTree(st.treeLook, st.treeLook === 'bloom' ? bloomAt(x, y) : (Math.imul(x, 73856093) ^ Math.imul(y, 19349663)) >>> 0) // 계절 나무: 칸마다 빛깔이 조금 다르다
       : objectSprite(id, map.dirs?.[y * map.w + x] ?? 0, staffFrame(id, x, st.now)); // 집 안의 돌려 놓은 가구는 그 방향 그림으로. 저택의 사람들은 지금의 동작 그림으로
@@ -405,11 +413,19 @@ export function render(eng: Engine, st: RenderState): void {
   // 큰 트리: 발자국(2×2)의 아랫줄 기준으로 정렬한다 (그 줄보다 위에 선 사람은 가지 뒤로 가려지고, 아래에 선 사람은 앞에 보인다). 키가 커서 화면 판정은 넉넉히
   //  내가 가지 뒤에 서 있으면 내 캐릭터가 통째로 가려지므로 그동안은 트리를 비치게 그린다 (남이 뒤에 선 것은 그대로 가린다. 이름표는 늘 위에 보인다)
   if (tv && eng.isTileVisible(tv.x + 0.5, tv.y - 1.5, TILE * 5)) {
-    const mine = st.entities.find((e) => e.isMe);
-    const behind = !!mine && mine.y < tv.y + TREE_SIZE - 1 - 0.01 && mine.y > tv.y - BIG_TREE_ROWS && Math.abs(mine.x - (tv.x + (TREE_SIZE - 1) / 2)) < BIG_TREE_HALF_COLS;
+    const behind = hidesMe(st, tv, BIG_TREE_ROWS, BIG_TREE_HALF_COLS);
     items.push({ sortY: tv.y + TREE_SIZE - 1 + 0.9, order: 0, draw: () => {
       if (behind) ctx.globalAlpha = 0.4;
       drawBigTree(ctx, (tv.x + TREE_SIZE / 2) * TILE, (tv.y + TREE_SIZE) * TILE - 1, tv.mats, tv.stage, st.now, XMAS_COLORS, XMAS_DIM, xmasLights);
+      ctx.globalAlpha = 1;
+    } });
+  }
+  // 생일 케이크: 큰 트리와 같은 자리의 앞쪽(order 1). 내가 뒤에 서면 같은 식으로 비친다
+  if (cake && eng.isTileVisible(cake.x + 0.5, cake.y - 0.5, TILE * 4)) {
+    const behind = hidesMe(st, cake, CAKE_ROWS, CAKE_HALF_COLS);
+    items.push({ sortY: cake.y + TREE_SIZE - 1 + 0.9, order: 1, draw: () => {
+      if (behind) ctx.globalAlpha = 0.4;
+      drawCake(ctx, (cake.x + TREE_SIZE / 2) * TILE, (cake.y + TREE_SIZE) * TILE - 1, st.now, cake.lit, cake.since);
       ctx.globalAlpha = 1;
     } });
   }
@@ -457,9 +473,10 @@ export function render(eng: Engine, st: RenderState): void {
   // ---- 낮과 밤: 이름표·말풍선·안내보다 먼저 덧칠한다 (글자는 어두워지지 않는다) ----
   // 큰 트리의 밤 불빛은 나무가 화면 바로 밖에 있어도 넘어 들어온다 (그리는 판정보다 넉넉히 본다)
   const treeGlow = tv && eng.isTileVisible(tv.x + 0.5, tv.y - 1.5, TILE * 9) ? { x: (tv.x + TREE_SIZE / 2) * TILE, y: (tv.y + TREE_SIZE) * TILE } : null;
-  if (st.night && st.night.a > 0.005) { drawNight(eng, map, vis, st.night, st.fires, xmasLights, treeGlow); drawFxGlow(ctx, st.now, eng.cam.x, eng.cam.y, eng.scale * eng.dpr, st.night.lamp); drawRodGlow(ctx, eng.cam.x, eng.cam.y, eng.scale * eng.dpr, st.night.lamp); } // 별가루는 밤에 빛난다 (덧칠 뒤에 한 번 더)
+  const candles = cake?.lit && eng.isTileVisible(cake.x + 0.5, cake.y - 0.5, TILE * 7) ? { x: (cake.x + TREE_SIZE / 2) * TILE, y: (cake.y + TREE_SIZE) * TILE } : null; // 생일 케이크의 촛불
+  if (st.night && st.night.a > 0.005) { drawNight(eng, map, vis, st.night, st.fires, xmasLights, treeGlow, candles); drawFxGlow(ctx, st.now, eng.cam.x, eng.cam.y, eng.scale * eng.dpr, st.night.lamp); drawRodGlow(ctx, eng.cam.x, eng.cam.y, eng.scale * eng.dpr, st.night.lamp); } // 별가루는 밤에 빛난다 (덧칠 뒤에 한 번 더)
   if (st.club) drawClubLights(eng, st.club, st.now);
-  // 새해 불꽃놀이 (2026-12-07): 낮밤 덧칠 뒤에 월드 좌표로 그린다 (밤에도 제 빛깔로 밝다). 이름표·말풍선보다는 아래
+  // 새해 불꽃놀이 (2026-12-07)와 생일 폭죽 (2026-12-28): 낮밤 덧칠 뒤에 월드 좌표로 그린다 (밤에도 제 빛깔로 밝다). 이름표·말풍선보다는 아래
   if (st.fireworks) { eng.beginWorld(); drawFireworks(ctx, st.fireworks.at, st.fireworks.x * TILE, st.fireworks.y * TILE, TILE, st.fireworks.level, st.night?.lamp ?? 0); }
 
   // ---- 화면 좌표 오버레이 ----
@@ -480,6 +497,11 @@ export function render(eng: Engine, st: RenderState): void {
     if (!eng.isTileVisible(z.x + z.w / 2 - 0.5, z.y + z.h / 2 - 0.5, TILE * 2)) continue;
     const [sx, sy] = eng.worldToScreen((z.x + z.w / 2) * TILE, z.y * TILE);
     drawLabel(ctx, `🌀 ${z.label || '포탈'}`, sx, sy - 6 * s, '#dbeafe', 'rgba(15, 23, 42, 0.75)', 11, '#60a5fa');
+  }
+  // 생일 케이크의 이름: 케이크 아래. 케이크 옆에 선 사람의 이름표보다 한 줄 낮게(겹치지 않게), 아래 줄에 누가 서 있으면 비치게 그린다
+  if (cake && eng.isTileVisible(cake.x + 0.5, cake.y + 1, TILE * 4)) {
+    const [lx, ly] = eng.worldToScreen((cake.x + TREE_SIZE / 2) * TILE, (cake.y + TREE_SIZE) * TILE);
+    drawLabel(ctx, cake.label, lx, ly + 8 + 16 * s, '#ffe9a8', 'rgba(20, 20, 20, 0.72)', 12, undefined, st.entities.some((e) => e.y > cake.y + 1.3 && e.y < cake.y + 2.9 && Math.abs(e.x - cake.x - 0.5) < 3) ? LABEL_FADE : undefined);
   }
   // 마피아 미션: 화면 밖의 내 미션은 가장자리 화살표 + 이름 (2026-11-10)
   if (st.marks?.mine) for (const m of st.marks.spots) if (!eng.isTileVisible(m.x + m.w / 2 - 0.5, m.y + m.h / 2 - 0.5, -TILE / 2)) drawEdgeArrow(eng, (m.x + m.w / 2) * TILE, (m.y + m.h / 2) * TILE, m.label, st.now);
@@ -799,7 +821,7 @@ function drawRain(eng: Engine, now: number, level: number, snow: boolean): void 
 // 낮과 밤 (2026-11-18): 화면 전체에 그 시각의 빛깔을 덧칠하고, 가로등·창문 둘레는 덜 어둡게 남긴 뒤 따뜻한 불빛을 살짝 더한다.
 // 불빛이 화면에 없으면 한 번 칠하는 것으로 끝난다. 있으면 따로 둔 캔버스에 어둠을 칠하고 불빛 자리를 도려내 얹는다
 let nightCv: HTMLCanvasElement | null = null;
-function drawNight(eng: Engine, map: MapData, vis: { x0: number; y0: number; x1: number; y1: number }, n: DayTint, fires?: { x: number; y: number }[], bulbs: XmasLight[] = [], tree: { x: number; y: number } | null = null): void {
+function drawNight(eng: Engine, map: MapData, vis: { x0: number; y0: number; x1: number; y1: number }, n: DayTint, fires?: { x: number; y: number }[], bulbs: XmasLight[] = [], tree: { x: number; y: number } | null = null, candles: { x: number; y: number } | null = null): void {
   const { ctx, canvas } = eng;
   const k = eng.scale * eng.dpr;
   const lights: { x: number; y: number; r: number; s: number }[] = [];
@@ -814,6 +836,11 @@ function drawNight(eng: Engine, map: MapData, vis: { x0: number; y0: number; x1:
   if (tree && n.lamp > 0.02) {
     lights.push({ x: (tree.x - eng.cam.x) * k, y: (tree.y - TREE_GLOW_UP - eng.cam.y) * k, r: TREE_GLOW_R * k, s: 1 });
     lights.push({ x: (tree.x - eng.cam.x) * k, y: (tree.y - 8 - eng.cam.y) * k, r: TREE_GLOW_GROUND_R * k, s: 0.7 });
+  }
+  // 생일 케이크의 촛불 (2026-12-28): 불꽃 자리의 불빛 하나와 접시 둘레의 바닥을 밝히는 불빛 하나
+  if (candles && n.lamp > 0.02) {
+    lights.push({ x: (candles.x - eng.cam.x) * k, y: (candles.y - CAKE_GLOW_UP - eng.cam.y) * k, r: CAKE_GLOW_R * k, s: 1 });
+    lights.push({ x: (candles.x - eng.cam.x) * k, y: (candles.y - 8 - eng.cam.y) * k, r: CAKE_GLOW_GROUND_R * k, s: 0.6 });
   }
   const glow = n.lamp > 0.02 ? bulbs : []; // 소나무 전구·별 (크리스마스 철): 작은 불빛이라 어둠을 조금만 도려내고 제 빛깔을 얹는다
   const fill = `rgba(${n.r},${n.g},${n.b},${n.a})`;
@@ -873,6 +900,7 @@ function drawXmasBulbs(ctx: CanvasRenderingContext2D, px: number, py: number, bu
   lights?.push({ x: px + 16.5, y: py + 3 + starDy, c: -1 });
 }
 const xmasGlowR = (c: number): number => (c < 0 ? 7 : 5); // 빛이 번지는 반지름 (그림 좌표)
+const CAKE_GLOW_UP = 88, CAKE_GLOW_R = 3.8 * TILE, CAKE_GLOW_GROUND_R = 3 * TILE; // 생일 케이크의 밤 불빛 (월드 px)
 const TREE_GLOW_UP = 96, TREE_GLOW_R = 5.2 * TILE, TREE_GLOW_GROUND_R = 4.2 * TILE; // 큰 트리의 밤 불빛: 몸통 가운데(밑동에서 96px 위)의 반지름과 밑동 둘레의 반지름
 const XMAS_HOLE_R = 3; // 어둠을 도려내는 반지름: 전구 자신만큼만 (넓게 도려내면 별 둘레로 낮의 풀밭 빛깔이 동그랗게 비친다)
 const xmasGlowCache = new Map<number, HTMLCanvasElement>();

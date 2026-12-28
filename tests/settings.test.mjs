@@ -256,7 +256,7 @@ test('내 메뉴의 순서 (2026-12-21, 저장소 주인이 정한 순서). 상�
   const world = read('../src/game/world.ts');
   const a = world.indexOf('\n  openMyMenu(x: number, y: number): void {'), b = world.indexOf('\n  }\n', a);
   const menu = world.slice(a, b);
-  const want = ['내 프로필 · 꾸미기', '닉네임 변경', '외모 변경', '도감 · 내 기록', '업적 수첩', "'🛍 상점'", "'📈 거래소'", '내 집 짓기', '이 집 방명록 쓰기', '오늘의 룰렛', '오늘의 보물 지도', '마피아 모집', '내 모닥불 끄기', '모닥불 피우기', '사진 찍기', '리스폰', "'⚙ 설정'"];
+  const want = ['내 프로필 · 꾸미기', '닉네임 변경', '외모 변경', 'this.bday.menuText()', '도감 · 내 기록', '업적 수첩', "'🛍 상점'", "'📈 거래소'", '내 집 짓기', '이 집 방명록 쓰기', '오늘의 룰렛', '오늘의 보물 지도', '마피아 모집', '내 모닥불 끄기', '모닥불 피우기', '사진 찍기', '리스폰', "'⚙ 설정'"];
   const at = want.map((s) => { const i = menu.indexOf(s); assert.ok(i >= 0, s); return i; });
   for (let i = 1; i < at.length; i++) assert.ok(at[i] > at[i - 1], `${want[i - 1]} → ${want[i]}`);
   assert.ok(menu.trimEnd().endsWith('contextMenu(x, y, `${this.profile.nick} (나)`, items);'), '설정이 맨 끝이다 (그 뒤에 덧붙이는 줄이 없다)');

@@ -1,6 +1,8 @@
 // 화면이 부르는 일(액션) 목록. 주소는 POST /api/{이름}.
 // 액션을 부르기 전에 index.ts 가 로그인 증명서와 승인·이용 시간을 이미 확인했다. 여기서는 그 일 자체의 조건만 본다.
 // 새 콘텐츠의 검사는 여기에 액션으로 더한다 (보안 규칙 자리를 쓰지 않는다). 지킬 것은 worker/README.md.
+import { autoFill } from './auto';
+import { bdayBlow, bdayDrop, bdayOpen, bdaySet, bdayWish } from './bday';
 import { SERVER_TIME } from './rtdb';
 import { chatDelete } from './chat';
 import { duelAnswer, duelEnd, duelFish, duelOpen } from './duel';
@@ -76,4 +78,12 @@ export const ACTIONS: Record<string, Action> = {
   chatDelete,
   // 확성기: 정해 둔 대사를 접속한 모두에게. 설명은 mega.ts
   megaShout,
+  // 자동 낚시·자동 채집을 1시간까지 채우기: 모자란 분만큼만 판다. 설명은 auto.ts
+  autoFill,
+  // 생일: 등록(한 번만) · 내 파티 열기 · 축하 글 남기기 · 촛불 끄기(선물) · 축하 글 지우기. 설명은 bday.ts
+  bdaySet,
+  bdayOpen,
+  bdayWish,
+  bdayBlow,
+  bdayDrop,
 };

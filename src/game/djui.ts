@@ -16,12 +16,15 @@
 // - 모양(보통·최소화)은 이 브라우저에 기억한다. 자리와 크기는 전처럼 기억하지 않는다
 // 2026-12-23 (저장소 주인 요청. game/phone.ts): 창 하나로 셋을 본다. 클럽 방송과 다른 사람 영상은 조작 줄이 없고 정해진 지점에 맞춘다. 따로 보기는 유튜브의 조작 줄이 보이고
 //   지점을 맞추지 않는다: 내가 멈추고 넘긴 지점을 알리기만 한다 (onProgress). 예약해 둔 다음 영상은 창을 닫지 않고 같은 플레이어에 싣는다 (onNext, v108: 전체 화면이 풀리지 않고 폰에서 영상을 또 누르지 않아도 된다). 소리가 꺼진 영상은 창이 안 보이는 동안 브라우저가 멈췄다가 돌아오면 잇는다: 그동안은 같이 보는 화면도 멈춰 있다. 조작 줄은 플레이어를 만들 때만 정할 수 있어 둘 사이를 오가면 플레이어를 새로 만든다
+// 2026-12-28 (건의): 이 창 위에는 아무것도 겹치지 않는다 (유튜브 약관. shared/youtube.ts "유튜브 창을 가리지 않기"). 창(게시판·상점 …)이 떠 있는 동안 PC 는 창이 영상 옆으로 비키고,
+//   폰은 영상을 화면 위에 붙이고 창을 그 아래에 둔다. 폰에서 채팅을 치는 동안에는 키보드 위에 보이는 자리에 영상과 채팅을 같이 놓는다. 자리가 없으면(폰에서 게시판 글을 쓸 때 등) 그동안만 멈추고 치운다 (layout · hold)
+// - 영상 아래에 같이 보는 사람들의 닉네임 한 줄 (같은 날 건의. phone.ts mates)
 // 이 환경에서는 소리를 들어 볼 수 없다: 상태가 맞게 바뀌는지와 플레이어가 만들어지는지만 확인했다
 import { el } from '../shared/util';
 import { serverNow } from '../firebase/db';
 import { soundOn, soundPrefs, setMusicHold } from './audio';
 import type { DjState } from './dj';
-import { DJ_MIN_EDGE, DJ_PAD, sameSong, djFrameHeight, djClampWidth, djClampY, djDockFrame, djEnded, tvAt } from '../shared/youtube';
+import { DJ_MIN_EDGE, DJ_PAD, ROOM_GAP, ROOM_MIN_H, sameSong, djFrameHeight, djClampWidth, djClampY, djDockFrame, djEnded, djTypingFrame, roomBeside, tvAt, type Box } from '../shared/youtube';
 
 // 창에 띄울 영상. club 클럽 방송(모두 같은 지점) · own 내가 따로 보는 것 · with 남이 따로 보는 것을 같이 보기. p: 멈춰 있는 지점(초. 있으면 멈춘 채다) · r: 배속
 export interface TvState extends DjState { kind: 'club' | 'own' | 'with'; p?: number; r?: number }
@@ -71,10 +74,15 @@ export interface DjPanelHost {
   onSwitched?(v: string, title: string): void;      // 따로 보기: 창 안에서 다른 영상으로 넘어갔다
   phone?(): boolean;             // 마와폰이 있나: 예약 단추가 마와폰 단추(📱)가 된다
   alone?(): boolean;             // 나만 보기인가 (제목 줄에 적는다)
+  cover?(): 'none' | 'window' | 'all'; // 지금 화면에 떠 있는 것: 창 · 화면을 통째로 덮는 안내 (ui.ts cover)
+  mates?(): string[];            // 나와 같은 영상을 보고 있는 사람들의 닉네임
   onClose(): void;               // 닫기 단추: 내 화면에서 끈다 (Y 키와 같다)
   onReserve(): void;             // 예약 단추: 예약 창을 연다
   canReserve(): boolean;         // 지금 여기서 예약할 수 있나 (예약 단추를 보일지)
 }
+
+// 글자를 치는 칸인가 (누르면 폰의 키보드가 올라온다)
+const isTextBox = (e: Element | null): boolean => e instanceof HTMLElement && (e.isContentEditable || e.tagName === 'TEXTAREA' || (e.tagName === 'INPUT' && !/^(checkbox|radio|range|file|color|button|submit)$/.test((e as HTMLInputElement).type)));
 
 export class DjPanel {
   private root: HTMLElement | null = null;
@@ -82,6 +90,7 @@ export class DjPanel {
   private frame: HTMLElement | null = null;
   private title: HTMLElement | null = null;
   private note: HTMLElement | null = null;
+  private who: HTMLElement | null = null;   // 같이 보는 사람들 한 줄 (누르면 다 보인다)
   private minBtn: HTMLButtonElement | null = null;
   private maxBtn: HTMLButtonElement | null = null;
   private bookBtn: HTMLButtonElement | null = null;
@@ -92,6 +101,7 @@ export class DjPanel {
   private timer = 0;
   private mode: Mode = 'normal';
   private back: 'normal' | 'min' = 'normal'; // 전체 화면에서 돌아갈 모양
+  private maxAt = 0;         // 전체 화면을 누른 때 (performance.now)
   private error = '';
   private creating = false;  // 플레이어를 만드는 중 (유튜브 스크립트를 기다린다). 그동안 또 만들지 않는다
   private loadedId = '';     // 플레이어에 실려 있는 영상
@@ -105,7 +115,19 @@ export class DjPanel {
   private fw: number | null = null;
   private minPos: { x: number; y: number } | null = null;
   private dockH = 0; // 폰에서 위에 붙인 창의 높이 (게임 화면이 이만큼 내려가 있다. 0 = 안 붙임)
+  private held = false;      // 가려지지 않게 둘 자리가 없어서 멈추고 치워 둔 중
+  private resume = false;    // 치우기 전에 재생 중이었나 (내가 멈춰 둔 영상을 저절로 틀지 않게)
+  private late = false;      // 치워 둔 사이에 실어야 할 영상이 왔다
+  private calmTimer = 0;     // 창이 닫힌 뒤 원래 배치로 돌아가기까지
+  private typeSig = '';      // 채팅을 치는 배치로 맞춰 둔 자리
+  private typeTimer = 0;     // 글을 치는 동안 키보드를 살핀다 (알림이 안 오는 기기)
+  private focusAt = -1e9;    // 글 칸을 누른 때 (키보드는 조금 뒤에 올라온다)
   private onResize = (): void => this.layout();
+  private onFocus = (): void => {
+    if (!document.body.classList.contains('mobile')) return;
+    if (isTextBox(document.activeElement)) { this.focusAt = performance.now(); this.layout(); } else this.calm(); // 칸에서 칸으로 옮길 때는 떠남과 들어옴이 이어서 온다
+    if (!this.typeTimer) this.typeTimer = window.setInterval(() => { this.layout(); if (!isTextBox(document.activeElement)) { clearInterval(this.typeTimer); this.typeTimer = 0; } }, 300);
+  };
   // 브라우저가 전체 화면을 풀었다 (Esc 등): 창도 원래 모양으로
   private onFs = (): void => { if (this.mode === 'max' && this.root && document.fullscreenEnabled && document.fullscreenElement !== this.root) this.setMode(this.back); };
   constructor(private host: DjPanelHost) {
@@ -133,12 +155,17 @@ export class DjPanel {
   }
   close(): void {
     if (this.timer) { clearInterval(this.timer); this.timer = 0; }
+    clearTimeout(this.calmTimer); clearInterval(this.typeTimer); this.typeTimer = 0;
     window.removeEventListener('resize', this.onResize); document.removeEventListener('fullscreenchange', this.onFs);
+    for (const ev of ['focusin', 'focusout']) document.removeEventListener(ev, this.onFocus);
+    for (const ev of ['resize', 'scroll']) window.visualViewport?.removeEventListener(ev, this.onResize);
     if (document.fullscreenElement && this.root && document.fullscreenElement === this.root) void document.exitFullscreen().catch(() => {});
     if (this.mode === 'max') this.mode = this.back;
     this.dropPlayer();
-    this.root?.remove(); this.root = this.head = this.frame = this.title = this.note = null; this.minBtn = this.maxBtn = this.bookBtn = null;
-    this.dock(0);
+    this.root?.remove(); this.root = this.head = this.frame = this.title = this.note = this.who = null; this.minBtn = this.maxBtn = this.bookBtn = null;
+    this.held = this.late = false;
+    this.setRoom(null);
+    this.dock(0, this.setTyping(null));
     setMusicHold(false);
   }
   // 영상이 끝났다: 창을 닫고(같은 노래로는 다시 안 뜬다) 끌 수 있는 사람이면 서버에서도 지운다
@@ -163,11 +190,15 @@ export class DjPanel {
     this.frame = el('div', { class: 'dj-frame' });
     this.frame.addEventListener('pointerleave', () => this.unfocus());
     this.note = el('div', { class: 'dj-note' });
+    this.who = el('div', { class: 'tv-who', title: '누르면 모두 보여요', style: 'display:none' });
+    this.who.onclick = () => { this.who?.classList.toggle('open'); this.layout(); };
     const grip = el('div', { class: 'dj-grip', title: '끌어서 크기 바꾸기' });
-    this.root = el('div', { id: 'dj-panel' }, [this.head, this.frame, this.note, grip]);
-    (document.getElementById('app') || document.body).append(this.root);
+    this.root = el('div', { id: 'dj-panel' }, [this.head, this.frame, this.who, this.note, grip]);
+    document.body.append(this.root); // 게임 화면(#app) 밖에 둔다: 그 안에 있으면 창·메뉴(body 에 붙는다)보다 앞에 그릴 수 없다
     this.dragging(this.head, grip);
     window.addEventListener('resize', this.onResize); document.addEventListener('fullscreenchange', this.onFs);
+    for (const ev of ['focusin', 'focusout']) document.addEventListener(ev, this.onFocus);
+    for (const ev of ['resize', 'scroll']) window.visualViewport?.addEventListener(ev, this.onResize);
     this.timer = window.setInterval(() => this.tick(), 2000);
     this.layout();
   }
@@ -180,10 +211,13 @@ export class DjPanel {
     if (m !== 'max') { this.back = m; try { localStorage.setItem(MODE_KEY, m); } catch { /* ignore */ } } else if (was !== 'max') this.back = was;
     if (was === 'max' && document.fullscreenElement === root) void document.exitFullscreen().catch(() => {});
     // 아이폰은 브라우저가 전체 화면을 주지 않는다(fullscreenEnabled 가 없다): 그때는 CSS 로 페이지를 채운다
+    if (m === 'max') this.maxAt = performance.now();
     if (m === 'max' && document.fullscreenEnabled) void root.requestFullscreen?.().catch(() => {});
     this.paint();
     this.layout();
   }
+  // 전체 화면이 브라우저의 것이 아니라 페이지를 채운 것인가: 아이폰, 또는 브라우저가 거절했거나 1초가 지나도 답이 없을 때
+  private filled(): boolean { return document.fullscreenElement !== this.root && (!document.fullscreenEnabled || performance.now() - this.maxAt > 1000); }
   // 제목 줄을 끌면 옮기고, 손잡이를 끌면 크기를 바꾼다 (마우스·터치 공통). 위에 붙였거나 전체 화면이면 끌 수 없고, 크기는 보통 모양에서만 바꾼다
   private dragging(head: HTMLElement, grip: HTMLElement): void {
     let mode: 'move' | 'size' | null = null, sx = 0, sy = 0, ox = 0, oy = 0, ow = 0;
@@ -210,55 +244,121 @@ export class DjPanel {
     for (const t of [head, grip]) { t.addEventListener('pointermove', move); t.addEventListener('pointerup', end); t.addEventListener('pointercancel', end); }
   }
   // 폰에서 위에 붙인 창의 높이만큼 게임 화면(#app)을 내린다 (styles.css 의 body.dj-dock). 0 이면 되돌린다. 바뀌면 게임 화면이 새 크기로 다시 그리게 알린다
-  private dock(h: number): void {
+  private dock(h: number, moved = false): void {
     h = Math.round(h);
-    if (h === this.dockH) return;
+    if (h === this.dockH && !moved) return;
     this.dockH = h;
     document.body.classList.toggle('dj-dock', h > 0);
     document.body.style.setProperty('--dj-dock', `${h}px`);
     window.dispatchEvent(new Event('resize'));
   }
-  // 모양·자리·크기를 화면에 맞춰 적용한다. 손대지 않았으면 CSS 의 처음 자리 그대로
+  // 창(.modal-bg)이 비켜야 하는 너비를 네 변마다 알린다 (styles.css 의 --tv-…). null 이면 비킬 것이 없다
+  private setRoom(r: Box | null): void {
+    document.body.classList.toggle('tv-room', !!r);
+    for (const k of ['left', 'top', 'right', 'bottom'] as const) document.body.style.setProperty(`--tv-${k}`, `${r ? Math.ceil(r[k]) : 0}px`);
+  }
+  // 폰에서 채팅을 치는 동안의 배치 (styles.css 의 body.tv-typing): 키보드 위에 보이는 자리의 위쪽 끝과 높이. 달라졌으면 true
+  private setTyping(box: { top: number; height: number } | null): boolean {
+    const sig = box ? `${Math.round(box.top)}|${Math.round(box.height)}` : '';
+    if (sig === this.typeSig) return false;
+    this.typeSig = sig;
+    document.body.classList.toggle('tv-typing', !!box);
+    document.body.style.setProperty('--tt-top', `${box ? Math.round(box.top) : 0}px`);
+    document.body.style.setProperty('--tt-h', `${box ? Math.round(box.height) : 0}px`);
+    window.setTimeout(() => { const log = document.getElementById('chat-log'); if (log) log.scrollTop = log.scrollHeight; }, 0); // 채팅창의 높이가 달라졌다: 가장 새 글을 보여 준다
+    return true;
+  }
+  // 폰에서 글을 치는 중인가. chat: 게임 채팅칸 · other: 창 안의 칸, 또는 그림방의 채팅칸(그쪽이 화면을 다 쓴다: drawui.ts syncTyping). 키보드가 올라와 있지 않으면 null
+  private typingIn(): 'chat' | 'other' | null {
+    const a = document.activeElement, vv = window.visualViewport;
+    if (!vv || !isTextBox(a)) return null;
+    const up = window.innerHeight - vv.height * (vv.scale || 1) > 100;
+    if (a!.id === 'chat-input' && !document.body.classList.contains('in-draw')) return up ? 'chat' : null;
+    return up || performance.now() - this.focusAt < 1200 ? 'other' : null; // 키보드가 올라오기 전에 먼저 비킨다: 그래야 누른 칸이 제자리에서 보인다
+  }
+  /** 창이 뜨거나 닫혔다 (ui.ts onWindows). 뜬 것은 바로, 닫힌 것은 잠깐 뒤에 맞춘다 (창이 닫히고 바로 다음 창이 뜰 때 영상이 오르내리지 않게) */
+  windowsChanged(): void { if (this.host.cover?.() !== 'none') this.layout(); else this.calm(); }
+  private calm(): void { clearTimeout(this.calmTimer); this.calmTimer = window.setTimeout(() => this.layout(), 150); }
+  // 모양·자리·크기를 화면에 맞춰 적용한다. 손대지 않았으면 CSS 의 처음 자리 그대로.
+  // 창이 떠 있거나 폰에서 글을 치는 동안에는 영상이 가려지지 않는 배치로 바꾸고, 그럴 자리가 없으면 멈추고 치운다
   private layout(): void {
     const root = this.root, frame = this.frame;
     if (!root || !frame) return;
+    clearTimeout(this.calmTimer);
+    const mobile = document.body.classList.contains('mobile'), W = window.innerWidth, H = window.innerHeight, vv = window.visualViewport;
+    const cover = this.host.cover?.() ?? 'none', open = cover === 'window', max = this.mode === 'max', typing = mobile && !max ? this.typingIn() : null;
+    if (cover !== 'none' && max && this.filled()) { this.setMode(this.back); return; } // 페이지를 채운 전체 화면에서는 뜬 창이 영상 뒤에 숨는다: 원래 모양으로 돌아간다
     const headH = this.head?.getBoundingClientRect().height || 28;
-    // 폰에서 최소화: 화면 위에 붙이고 게임 화면을 내린다. 화면이 낮아 게임이 너무 좁아지면 붙이지 않고 떠 있는 가장 작은 창으로 둔다
-    const dock = this.mode === 'min' && document.body.classList.contains('mobile') ? djDockFrame(window.innerWidth, window.innerHeight, headH) : null;
+    let dock: { w: number; h: number } | null = null, room: Box | null = null, gone = !max && (cover === 'all' || typing === 'other');
+    if (typing === 'chat') { dock = gone ? null : djTypingFrame(W, vv!.height, headH); gone = !dock; }
+    // 폰에서 최소화했거나 창이 떠 있을 때: 화면 위에 붙이고 게임 화면을 내린다. 그 아래가 너무 좁아지면 붙이지 않고 떠 있는 창으로 둔다
+    else if (mobile && !max && !gone && (this.mode === 'min' || (open && W <= 700))) dock = djDockFrame(W, H, headH, open ? ROOM_MIN_H + ROOM_GAP * 2 : undefined);
     root.classList.toggle('dock', !!dock);
-    root.classList.toggle('max', this.mode === 'max');
-    root.classList.toggle('min', this.mode === 'min' && !dock);
-    const clear = (): void => { root.style.left = root.style.top = root.style.right = root.style.transform = ''; };
+    root.classList.toggle('max', max);
+    const moved = this.setTyping(dock && typing === 'chat' ? { top: vv!.offsetTop, height: vv!.height } : null);
     if (dock) {
-      clear(); root.style.width = '';
+      root.classList.toggle('min', false);
+      root.style.left = root.style.right = root.style.transform = root.style.width = '';
+      root.style.top = typing === 'chat' ? `${Math.round(vv!.offsetTop)}px` : '';
       frame.style.width = `${dock.w}px`; frame.style.height = `${dock.h}px`;
-      this.dock(root.getBoundingClientRect().height);
-      return;
+      const h = root.getBoundingClientRect().height;
+      this.dock(h, moved);
+      if (open) room = { left: 0, top: h, right: 0, bottom: 0 };
+    } else {
+      this.dock(0, moved);
+      frame.style.width = '';
+      if (max) { root.style.left = root.style.top = root.style.right = root.style.transform = root.style.width = frame.style.height = ''; }
+      else {
+        const at = this.float(this.mode === 'min');
+        if (open && !gone) {
+          room = roomBeside(at, W, H) ?? roomBeside(this.float(true, true), W, H); // 크게 키웠거나 가운데로 옮겨 둔 창: 떠 있는 동안만 가장 작게 처음 자리로
+          gone = !room;
+        }
+      }
     }
-    this.dock(0);
-    frame.style.width = '';
-    if (this.mode === 'max') { clear(); root.style.width = ''; frame.style.height = ''; return; }
-    const min = this.mode === 'min', want = min ? DJ_MIN_EDGE : this.fw, pos = min ? this.minPos : this.pos;
+    this.setRoom(room);
+    this.hold(gone);
+  }
+  // 떠 있는 창의 크기와 자리를 입힌다. small: 가장 작은 크기로 · corner: 끌어 옮긴 자리 대신 처음 자리에. 돌려주는 것: 놓인 자리
+  private float(small: boolean, corner = false): Box {
+    const root = this.root!, frame = this.frame!, headH = this.head?.getBoundingClientRect().height || 28;
+    root.classList.toggle('min', small);
+    const want = small ? DJ_MIN_EDGE : this.fw, pos = corner ? null : small ? this.minPos : this.pos;
     if (want !== null) {
       const w = djClampWidth(want, window.innerWidth, window.innerHeight, headH);
-      if (!min) this.fw = w;
+      if (!small) this.fw = w;
       root.style.width = `${w + PAD}px`;
       frame.style.height = `${djFrameHeight(w)}px`;
     } else { root.style.width = ''; frame.style.height = ''; }
-    if (!pos) { clear(); return; }
+    if (!pos) { root.style.left = root.style.top = root.style.right = root.style.transform = ''; return root.getBoundingClientRect(); }
     const r = root.getBoundingClientRect();
     // 위로는 화면 위 버튼 줄 아래까지만: 이 창은 다른 화면 요소보다 앞에 그려서(styles.css) 제목 줄이 가려지는 일은 없지만, 버튼 줄을 덮으면 그 버튼을 못 누른다.
     // 아래로는 영상의 절반이 화면 안에 남는 데까지 (djClampY)
     const top = (document.getElementById('topbar')?.getBoundingClientRect().bottom ?? 0) + 4;
     const p = { x: Math.max(0, Math.min(pos.x, window.innerWidth - Math.min(r.width, window.innerWidth))), y: djClampY(pos.y, window.innerHeight, headH, top, frame.getBoundingClientRect().height) };
-    if (min) this.minPos = p; else this.pos = p;
+    if (small) this.minPos = p; else this.pos = p;
     root.style.left = `${Math.round(p.x)}px`; root.style.top = `${Math.round(p.y)}px`;
     root.style.right = 'auto'; root.style.transform = 'none';
+    return root.getBoundingClientRect();
+  }
+  // 영상을 멈추고 치우거나(둘 자리가 없다), 다시 꺼내 이어 튼다. 클럽 방송과 다른 사람 영상은 지금 나와야 하는 지점으로 맞춘다
+  private hold(on: boolean): void {
+    if (!this.root || on === this.held) return;
+    this.held = on;
+    this.root.classList.toggle('away', on);
+    const p = this.player;
+    try {
+      if (on) { const st = p && this.ready ? p.getPlayerState() : -1; this.resume = st === 1 || st === 3; if (this.resume) p!.pauseVideo(); }
+      else if (this.late) { this.late = false; this.load(); }
+      else if (this.state?.kind !== 'own') this.sync(true);
+      else if (this.resume && p && this.ready) p.playVideo();
+    } catch { /* ignore */ }
   }
   private offset(): number { return this.state ? tvAt(this.state, serverNow()) : 0; }
   private load(): void {
     const st = this.state;
     if (!st || !this.frame) return;
+    if (this.held) { this.late = true; return; } // 치워 둔 채로는 틀지 않는다: 다시 꺼낼 때 싣는다 (hold)
     this.loadedAt = performance.now(); this.heldAt = -1; this.fresh = true;
     if (this.player && this.ready) { try { this.loadedId = st.v; this.player.loadVideoById({ videoId: st.v, startSeconds: this.offset() }); } catch { /* ignore */ } return; }
     if (this.player || this.creating) return; // 만드는 중: 준비되면 그때의 상태로 맞춘다 (onReady)
@@ -276,12 +376,13 @@ export class DjPanel {
           onReady: () => {
             if (this.player !== pl) return; // 만드는 사이에 치운 플레이어
             this.ready = true; this.volume(); this.captionsOff();
-            if (this.state && this.state.v !== this.loadedId) this.load(); // 만드는 사이에 노래가 바뀌었다
+            if (this.held) { this.resume = true; pl.pauseVideo(); } // 만드는 사이에 치워졌다
+            else if (this.state && this.state.v !== this.loadedId) this.load(); // 만드는 사이에 노래가 바뀌었다
             else if (this.state?.kind === 'own') pl.playVideo(); // 어디서부터 볼지는 만들 때(start) 정했다
             else if (this.state) this.sync(true);
             this.paint();
           },
-          onStateChange: (e: { data: number }) => { if (this.player !== pl) return; if (e.data === 0) this.ended(); else { this.fresh = false; if (e.data === 1) this.captionsOff(); if (this.state?.kind === 'with' && this.state.p !== undefined) this.sync(); this.settle(); this.paint(); } },
+          onStateChange: (e: { data: number }) => { if (this.player !== pl) return; if (this.held && (e.data === 1 || e.data === 3)) { this.resume = true; pl.pauseVideo(); return; } if (e.data === 0) this.ended(); else { this.fresh = false; if (e.data === 1) this.captionsOff(); if (this.state?.kind === 'with' && this.state.p !== undefined) this.sync(); this.settle(); this.paint(); } },
           onApiChange: () => this.captionsOff(), // 자막 모듈이 실렸다 (영상이 바뀔 때마다 다시 온다)
           onError: (e: { data: number }) => { if (this.player !== pl) return; this.error = ERR[e.data] || '재생하지 못했어요.'; this.host.onError(this.error, this.state?.u === this.host.myUid, e.data); this.paint(); },
         },
@@ -317,7 +418,7 @@ export class DjPanel {
   // 튼 시각에 맞춰 재생 지점을 맞춘다. force: 조금 어긋나 있어도 맞춘다. 따로 보는 영상은 맞추지 않는다 (내가 움직인다)
   private sync(force = false): void {
     const p = this.player, cur = this.state;
-    if (!p || !this.ready || !cur || this.error || cur.kind === 'own') return;
+    if (!p || !this.ready || !cur || this.error || this.held || cur.kind === 'own') return;
     try {
       const want = this.offset(), dur = p.getDuration(), st = p.getPlayerState();
       if (cur.kind === 'with') {
@@ -382,8 +483,9 @@ export class DjPanel {
       : st.kind === 'with' && st.p !== undefined ? `⏸ ${st.n} 님의 영상이 멈춰 있어요.`
       : at !== 1 && !(st.kind === 'own' && at === 2) && !(st.kind === 'with' && at === 0) ? '▶ 재생이 안 되면 영상을 한 번 눌러 주세요.'
       : quiet ? (st.kind === 'own' ? '🔇 영상의 소리 단추나 화면 위 🔇 버튼을 누르면 들려요.' : '🔇 게임 소리를 켜면 들려요 (화면 위 🔇 버튼).') : '';
-    if (!this.note || this.note.textContent === text) return;
-    this.note.textContent = text; this.note.style.display = text ? '' : 'none';
-    if (this.dockH) this.layout(); // 폰에서 위에 붙여 둔 창: 안내 한 줄이 생기고 없어진 만큼 게임 화면을 다시 내린다 (안 그러면 위쪽 버튼 줄이 가려진다)
+    const mates = this.host.mates?.() ?? [], who = mates.length ? `👥 같이 보는 사람 ${mates.length}명 · ${mates.join(', ')}` : '';
+    let changed = false;
+    for (const [e, t] of [[this.note, text], [this.who, who]] as const) if (e && e.textContent !== t) { e.textContent = t; e.style.display = t ? '' : 'none'; changed = true; }
+    if (changed && this.dockH) this.layout(); // 폰에서 위에 붙여 둔 창: 줄이 생기고 없어진 만큼 게임 화면을 다시 내린다 (안 그러면 위쪽 버튼 줄이 가려진다)
   }
 }

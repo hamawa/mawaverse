@@ -11,7 +11,7 @@
 // 멈추기·넘기기를 튼 사람만 하는 것은 창이 지킨다 (같이 보는 창에는 조작 줄이 없고, 멈춰도 다시 맞춘다: djui.ts).
 // 유튜브 약관은 그대로다 (djui.ts 머리말): 창을 닫으면 재생도 멈추고, 보이지 않는 채로 트는 길이 없다
 import { serverNow } from '../firebase/db';
-import { TV_Q_MAX, TV_TITLE_MAX, djCleanTitle, tvAdd, tvAt, tvQueue, tvShare, youtubeId, type TvEntry, type TvShare } from '../shared/youtube';
+import { TV_CLUB, TV_Q_MAX, TV_TITLE_MAX, tvWith, djCleanTitle, tvAdd, tvAt, tvQueue, tvShare, youtubeId, type TvEntry, type TvShare } from '../shared/youtube';
 import { videoInfo, type DjResult } from './dj';
 import type { TvState } from './djui';
 import type { World } from './world';
@@ -40,7 +40,7 @@ export class PhoneTv {
   private cast: TvShare | null = null; // 그 사람이 마지막으로 싣던 영상
   private on = false;                  // 지금 창에 보이는 중인가 (닫기·마피아·몰컴 모드로 가려지면 false)
   private back = false;                // 클럽 방송에서 넘어오기 전에 유튜브 화면을 꺼 두었었나 (끝나면 그대로 돌아간다)
-  private sent = 'null';               // 접속 표시에 실어 둔 것
+  private sent = '[null,null]';        // 접속 표시에 실어 둔 것 (따로 보는 영상 · 누구와 보나)
   private lastSec = -1;
   private timer = 0;
   private goneAt = 0;
@@ -64,6 +64,13 @@ export class PhoneTv {
     const out: { uid: string; nick: string; t: string }[] = [];
     for (const rp of this.w.players.values()) { const s = tvShare(rp.st.yt); if (s) out.push({ uid: rp.uid, nick: rp.st.n, t: s.t || '유튜브 영상' }); }
     return out.sort((a, b) => a.nick.localeCompare(b.nick, 'ko'));
+  }
+  /** 나와 같은 영상을 보고 있는 사람들의 닉네임 (나는 빼고. 다른 사람 영상이면 튼 사람이 맨 앞). 2026-12-28 건의. 이미 받은 접속 표시로 센다: 서버에 묻지 않는다 */
+  mates(): string[] {
+    const with_ = this.mode === 'club' ? TV_CLUB : this.mode === 'own' ? this.w.uid : this.host, out: string[] = [];
+    for (const rp of this.w.players.values()) if (rp.uid !== this.w.uid && rp.uid !== with_ && tvWith(rp.st.tw) === with_) out.push(rp.st.n);
+    out.sort((a, b) => a.localeCompare(b, 'ko'));
+    return this.mode === 'with' ? [this.hostNick, ...out] : out;
   }
   /** 클럽 방송을 켰을 때: 다른 보기도 있다고 세 번까지 알려 준다 (이 기기에서 골라 본 적이 있으면 그만) */
   hint(): void {
@@ -196,16 +203,16 @@ export class PhoneTv {
     if (msg && seen) this.w.toast(msg);
     this.emit();
   }
-  /** 창에 보이기 시작했거나 가려졌다 (닫기 · 마피아 · 몰컴 모드). 따로 보는 영상은 가려진 동안 멈춰 있고 남에게도 안 보인다. 다시 보이면 멈춘 데부터 이어진다 */
-  setOn(on: boolean): void {
+  /** club: 클럽 방송을 켜 두었다. on: 따로 보기·다른 사람 영상이 창에 보이기 시작했거나 가려졌다 (닫기 · 마피아 · 몰컴 모드). 따로 보는 영상은 가려진 동안 멈춰 있고 남에게도 안 보인다. 다시 보이면 멈춘 데부터 이어진다 */
+  setOn(on: boolean, club = false): void {
     const o = this.own, now = serverNow();
     if (o && !on && o.p === undefined) this.own = clip(o.v, o.t, o.at, tvAt(o, now));
     else if (o && on && !this.on && o.p !== undefined) this.own = clip(o.v, o.t, now - o.p * 1000);
     this.on = on;
-    // 남이 같이 볼 수 있게 접속 표시에 싣는다. 달라졌을 때만
-    const s = on && this.mode === 'own' && !this.alone ? this.own : null, key = JSON.stringify(s);
+    // 남이 같이 볼 수 있게 접속 표시에 싣는다. 클럽 방송이나 다른 사람 영상이면 누구와 보는지를 싣는다 (같이 보는 사람 목록). 달라졌을 때만
+    const s = on && this.mode === 'own' && !this.alone ? this.own : null, tw = club ? TV_CLUB : on && this.mode === 'with' ? this.host : null, key = JSON.stringify([s, tw]);
     if (key === this.sent) return;
     this.sent = key;
-    this.w.net.setTv(s);
+    this.w.net.setTv(s, tw);
   }
 }

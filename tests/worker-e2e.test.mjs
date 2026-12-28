@@ -30,6 +30,9 @@ const { DEPS } = await import('../worker/src/wire.ts');
 const { SELFTEST_PATH } = await import('../worker/src/actions.ts');
 const { STATE_PATH } = await import('../worker/src/signup.ts');
 const { crownKing } = await import('../worker/src/king.ts');
+const { openBirthdays, BDAY_HID, BDAY_MARK } = await import('../worker/src/bday.ts');
+const BD = await import('../src/shared/birthday.ts');
+const { kstParts } = await import('../src/shared/hours.ts');
 const { resetGate } = await import('../worker/src/gate.ts');
 const SL = await import('../src/shared/slots.ts');
 
@@ -458,6 +461,49 @@ test('DB(REST): 여러 경로를 한 번에 고치고, 서버가 채우는 값(�
   assert.ok(Math.abs(v.at - Date.now()) < 5000);
   assert.deepEqual(await db.get('ops/worker/t', { shallow: true }), { at: true, c: true, deep: true });
   await seed('ops/worker/t', null);
+});
+
+// 생일 파티 (2026-12-28, v113. worker/src/bday.ts)
+test('생일: 등록은 한꺼번에 불러도 하나만 되고, 오늘이 생일이면 바로 열린다. 촛불은 한 번만 꺼지고 축하 글이 그때 보인다', async () => {
+  const day = kstParts(Date.now()).day, md = BD.mdsOn(day)[0], other = md === '0615' ? '0616' : '0615';
+  await seed(`users/${user.uid}/nick`, '생일자'); await seed(`users/${boss.uid}/nick`, '축하객');
+  await seed(`wallet/${user.uid}`, { c: 10, e: 20 });
+  const ask = (a, who, body) => api(`/api/${a}`, { token: who.token, body });
+  const r = await quiet(async () => ({
+    set: await ask('bdaySet', user, { md }), again: await ask('bdaySet', user, { md: other }), bad: await ask('bdaySet', boss, { md: '0230' }),
+    race: await Promise.all(['0101', '0302', '0903', '1111'].map((x) => ask('bdaySet', boss, { md: x }))),
+    self: await ask('bdayWish', user, { to: user.uid, t: '나' }), wish: await ask('bdayWish', boss, { to: user.uid, t: '  생일\n축하해 ' }),
+  }));
+  assert.deepEqual([r.set.status, r.set.body, r.again.status, r.again.body.code, r.bad.body.code], [200, { ok: true, open: true }, 409, 'set', 'bad']);
+  assert.equal(r.race.filter((x) => x.body.ok).length, 1, '한꺼번에 네 번 불러도 하나만');
+  assert.deepEqual([r.self.body.code, r.wish.body], ['self', { ok: true }]);
+  assert.deepEqual(await peek(`users/${user.uid}/bday`), { md, d: day });
+  assert.deepEqual(await peek(`${BD.BDAY_PUB}/${user.uid}`), { n: '생일자', d: day, c: 1 }, '끄기 전에는 글이 없다');
+  assert.equal((await peek(`${BDAY_HID}/${user.uid}/${boss.uid}`)).t, '생일 축하해');
+  const blow = await quiet(() => Promise.all([1, 2, 3, 4].map(() => ask('bdayBlow', user, {}))));
+  assert.deepEqual(blow.map((x) => (x.body.ok ? 'ok' : x.body.code)).sort(), ['done', 'done', 'done', 'ok']);
+  assert.deepEqual(await peek(`wallet/${user.uid}`), { c: 100010, e: 100020 }, '선물은 한 번');
+  const p = BD.partyOf(user.uid, await peek(`${BD.BDAY_PUB}/${user.uid}`));
+  assert.ok(Math.abs(p.b - Date.now()) < 5000);
+  assert.deepEqual(p.w.map((w) => [w.uid, w.n, w.t]), [[boss.uid, '축하객', '생일 축하해']]);
+  const drop = await quiet(async () => [await ask('bdayDrop', user, { to: user.uid, w: boss.uid }), await ask('bdayOpen', user, {})]);
+  assert.deepEqual([drop.map((x) => x.body), await peek(`${BD.BDAY_PUB}/${user.uid}/c`), await peek(`${BDAY_HID}/${user.uid}`)], [[{ ok: true }, { ok: true, open: false }], 0, null]);
+});
+
+test('생일: 밤 12시에 생일인 사람만 걸러서 찾고(색인), 지난 파티를 치운다', async () => {
+  const db = makeDb(confOf(ENV), async () => 'owner', DEPS.fetch), at = (s) => () => Date.parse(`${s}+09:00`);
+  const people = { bdA: '0508', bdB: '0509', bdC: '0508' }; // C 는 승인되지 않은 사람
+  for (const [u, md] of Object.entries(people)) await seed(`users/${u}`, { id: u, nick: u, avatar: 'm-1', losses: 0, createdAt: 1, bday: { md } });
+  await seed('approved/bdA', true); await seed('approved/bdB', true); await seed('srv', null); await seed(BDAY_MARK, null);
+  assert.deepEqual(Object.keys(await db.get('users', { by: ['bday/md', '0509'] })), ['bdB'], '그 사람의 프로필만 받는다');
+  assert.equal(await openBirthdays(db, at('2027-05-08T00:05:00')), 'open');
+  assert.deepEqual(Object.keys(await peek(BD.BDAY_PUB)), ['bdA']);
+  assert.equal(await openBirthdays(db, at('2027-05-08T00:10:00')), 'skip');
+  assert.equal(await openBirthdays(db, at('2027-05-09T00:00:30')), 'open');
+  assert.deepEqual(Object.keys(await peek(BD.BDAY_PUB)).sort(), ['bdA', 'bdB']);
+  assert.equal(await openBirthdays(db, at('2027-05-15T00:00:30')), 'none');
+  assert.deepEqual(Object.keys(await peek(BD.BDAY_PUB)), ['bdB'], '7일이 지난 것을 치운다');
+  await db.update({ srv: null, [BDAY_MARK]: null, ...Object.fromEntries(Object.keys(people).flatMap((u) => [[`approved/${u}`, null], [`users/${u}`, null]])) });
 });
 
 // 강태공 (2026-12-23, v107. worker/src/king.ts): 밤 12시에 도는 일을 진짜 데이터베이스에 붙여 본다 (시각은 force 로 건너뛴다)

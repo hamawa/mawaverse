@@ -1,3 +1,4 @@
+import { dodgeVideo, type Box } from '../shared/youtube';
 import { el, escapeHtml, fmtTime, isMobile } from '../shared/util';
 import { APP_NAME, EMOTES } from '../shared/config';
 import type { Dir } from '../shared/types';
@@ -12,6 +13,30 @@ import type { Input } from './input';
 // 폰에서 다른 앱에 갔다 오면 타이머가 멈춰 있던 토스트가 한꺼번에 쏟아지던 문제(2026-11-09): 각 토스트에 만료 시각을 적어 두고,
 // 화면에 돌아올 때 만료된 것은 바로 지운다. 동시에 TOAST_MAX 개까지만 두고 넘치면 오래된 것부터 지운다
 const TOAST_MAX = 3;
+// ---- 유튜브 창 비키기 (2026-12-28, 건의. 까닭은 shared/youtube.ts "유튜브 창을 가리지 않기") ----
+// 창은 유튜브 창이 스스로 자리를 다시 잡으면서 비켜 준다 (djui.ts layout 이 cover 를 본다). 메뉴·알림은 여기서 영상의 자리를 보고 비킨다
+let covered = false;
+const windowWatch = new Set<() => void>();
+const tellWindows = (): void => { for (const f of windowWatch) f(); };
+export function onWindows(f: () => void): () => void { windowWatch.add(f); return () => { windowWatch.delete(f); }; }
+/** 지금 화면에 떠 있는 것. window: 창 · all: 화면을 통째로 덮는 안내 (폰의 버튼 설명) */
+export function cover(): 'none' | 'window' | 'all' { return covered ? 'all' : modalStack.length ? 'window' : 'none'; }
+export function coverScreen(on: boolean): void { if (covered !== on) { covered = on; tellWindows(); } }
+// 지금 보이는 유튜브 창의 자리 (없거나 치워 두었으면 null)
+function videoBox(): Box | null {
+  const e = document.getElementById('dj-panel');
+  if (!e || e.classList.contains('away')) return null;
+  const r = e.getBoundingClientRect();
+  return r.width > 0 && r.height > 0 ? { left: r.left, top: r.top, right: r.right, bottom: r.bottom } : null;
+}
+// 잠깐 뜨는 알림이 영상과 겹치면 영상 아래로 내린다. half: 세로 가운데를 기준으로 놓이는 것 (가운데 배너)
+function belowVideo(e: HTMLElement, half = false): void {
+  e.style.top = '';
+  const v = videoBox(), r = e.getBoundingClientRect();
+  if (!v || r.right <= v.left || r.left >= v.right || r.bottom <= v.top || r.top >= v.bottom) return;
+  e.style.top = `${Math.round(v.bottom + 8 + (half ? r.height * 0.6 : 0))}px`;
+}
+
 let toastRoot: HTMLElement | null = null;
 export function toast(msg: string, err = false): void {
   const root = toastHome();
@@ -20,6 +45,7 @@ export function toast(msg: string, err = false): void {
   t.dataset.until = String(Date.now() + life);
   root.append(t);
   pruneToasts(false);
+  belowVideo(root);
   setTimeout(() => fadeToast(t), life);
 }
 function toastHome(): HTMLElement {
@@ -48,6 +74,7 @@ export function banner(title: string, sub = '', ms = 4500): void {
   bannerEl.replaceChildren(el('div', { class: 'bb-title', text: title }), ...(sub ? [el('div', { class: 'bb-sub', text: sub })] : []));
   bannerEl.classList.remove('on');
   void bannerEl.offsetWidth;
+  belowVideo(bannerEl, true);
   bannerEl.classList.add('on');
   clearTimeout(bannerTimer);
   bannerTimer = window.setTimeout(() => bannerEl?.classList.remove('on'), ms);
@@ -65,6 +92,7 @@ export function catchNote(text: string): void {
   noteEl.textContent = text;
   noteEl.dataset.until = String(Date.now() + NOTE_MS); // 폰에서 다른 앱에 갔다 오면 타이머가 멈춰 있다: 돌아올 때 지난 것은 pruneToasts 가 지운다
   noteEl.remove(); root.prepend(noteEl); // 다시 끼워 넣어 등장 애니메이션을 처음부터
+  belowVideo(root);
   clearTimeout(noteTimer);
   noteTimer = window.setTimeout(() => noteEl?.remove(), NOTE_MS);
 }
@@ -84,6 +112,7 @@ export function modal(title: string, body: HTMLElement, actions: ModalAction[] =
     modalStack.splice(i, 1);
     bg.remove();
     document.removeEventListener('keydown', onKey, true);
+    tellWindows();
     onClose?.();
   };
   let enterBtn: HTMLButtonElement | null = null;
@@ -109,6 +138,7 @@ export function modal(title: string, body: HTMLElement, actions: ModalAction[] =
   bg.addEventListener('mousedown', (e) => { if (e.target === bg) close(); });
   document.body.append(bg);
   modalStack.push(bg);
+  tellWindows();
   document.addEventListener('keydown', onKey, true);
   return { close, root: box };
 }
@@ -196,6 +226,7 @@ export function closeMenu(): void { openMenu?.remove(); openMenu = null; }
 export function closeOverlays(): void {
   closeMenu();
   for (const bg of modalStack.splice(0)) bg.remove();
+  tellWindows();
   bannerEl?.classList.remove('on');
 }
 export function contextMenu(x: number, y: number, title: string, items: MenuItem[]): void {
@@ -209,8 +240,11 @@ export function contextMenu(x: number, y: number, title: string, items: MenuItem
   }
   document.body.append(m);
   const r = m.getBoundingClientRect();
-  m.style.left = Math.min(x, window.innerWidth - r.width - 8) + 'px';
-  m.style.top = Math.max(8, Math.min(y, window.innerHeight - r.height - 8)) + 'px'; // 화면보다 길면 위에 붙이고 메뉴 안에서 스크롤한다
+  let left = Math.min(x, window.innerWidth - r.width - 8), top = Math.max(8, Math.min(y, window.innerHeight - r.height - 8)); // 화면보다 길면 위에 붙이고 메뉴 안에서 스크롤한다
+  const v = videoBox();
+  if (v) { const d = dodgeVideo({ x: left, y: top, w: r.width, h: r.height }, v, window.innerWidth, window.innerHeight); left = d.x; top = d.y; m.style.maxHeight = `${Math.floor(d.maxH)}px`; }
+  m.style.left = `${left}px`;
+  m.style.top = `${top}px`;
   openMenu = m;
   setTimeout(() => {
     const off = (e: Event) => { if (!m.contains(e.target as Node)) { closeMenu(); document.removeEventListener('mousedown', off); document.removeEventListener('touchstart', off); } };

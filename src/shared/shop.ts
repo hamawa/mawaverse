@@ -198,6 +198,14 @@ export function autoItemMs(id: string): number | null {
   return tier ? tier.min * 60 * 1000 : null;
 }
 export function autoKindOf(id: string): 'fish' | 'bug' | null { return id.startsWith('autoreel') ? 'fish' : id.startsWith('autobug') ? 'bug' : null; }
+// 1시간까지 채우기 (2026-12-28, 건의 반영): 모자란 시간만 분 단위로 산다. 1분 값은 10분짜리의 값에서 나온다 (10분 100 → 1분 10).
+// 가격표에 없는 값이라 규칙이 견줄 수 없어 서버 도우미가 판다 (액션 autoFill: worker/src/auto.ts). 10분·30분·1시간짜리는 전처럼 지갑에 바로 쓴다
+export const AUTO_FILL_ITEM = { fish: 'autoreel', bug: 'autobug' } as const;
+// 1시간이 되려면 더해야 하는 분 (자투리는 1분으로 친다). 모자란 것이 1분이 안 되면 0: 방금 채운 사람에게 "1분 더 채우기"가 바로 다시 뜨지 않게
+export function autoFillMin(leftMs: number): number { const miss = AUTO_MAX_MS - Math.max(0, leftMs); return miss < 60000 ? 0 : Math.ceil(miss / 60000); }
+export function autoFillCost(min: number, price10: number): number { return Math.ceil((min * price10) / 10); }
+// min 분을 더할 수 있나: 자투리 때문에 1분 안쪽으로 넘는 것은 받는다 (1시간에서 자른다)
+export function autoFillOk(leftMs: number, min: number): boolean { return Number.isInteger(min) && min >= 1 && leftMs + min * 60000 < AUTO_MAX_MS + 60000; }
 
 export const BAIT_ICON = '🐛';
 export const FISH_GOODS: ShopItem[] = [

@@ -2021,5 +2021,43 @@ await root.ref().update({ 'board/comments': null, 'board/posts/p-junk/cc': 0 });
   await root.ref().update({ 'fish/week/W1': null, 'fish/contest/C1': null, 'bug/week/W1': null });
 }
 
+// ---- 생일 (2026-12-28, v113): 등록은 서버 도우미만 한다. 화면은 제 생일도 적거나 바꾸거나 지우지 못한다. 파티 자리는 읽기만, 촛불을 끄기 전의 축하 글은 아무도 못 읽는다 ----
+{
+  const TS = ServerValue.TIMESTAMP;
+  await setNow('2026-11-15 12:00:00');
+  await root.ref().update({ 'approved/OK': true, 'approved/OTHER': true, 'users/OK': profile('ok', '승인됨'), 'srv/pub/bday/OK': { n: '승인됨', d: 20700, c: 1 }, 'srv/bday/OK/OTHER': { n: '다른이', t: '축하해요', at: 1 } });
+  await expect('생일: 등록하기 전에 화면이 직접 적기', 'deny', () => ok.ref('users/OK/bday').set({ md: '0508' }));
+  await expect('생일: 등록하기 전에 날짜 칸만 적기', 'deny', () => ok.ref('users/OK/bday/md').set('0508'));
+  await expect('생일: 등록하기 전에 파티 날만 적기', 'deny', () => ok.ref('users/OK/bday/d').set(1));
+  await expect('생일: 등록하지 않은 사람의 보통 프로필 쓰기', 'allow', () => ok.ref('users/OK').update({ lastLoginAt: TS }));
+  await expect('생일: 가입하면서 끼워 넣기', 'deny', () => other.ref('users/OTHER').set({ ...profile('other', '새사람'), bday: { md: '0508' } }));
+  await root.ref('users/OK/bday').set({ md: '0508', d: 20700 });
+  await expect('생일: 다른 날로 바꾸기', 'deny', () => ok.ref('users/OK/bday/md').set('0509'));
+  await expect('생일: 지우기', 'deny', () => ok.ref('users/OK/bday').remove());
+  await expect('생일: 날짜 칸만 지우기', 'deny', () => ok.ref('users/OK/bday/md').remove());
+  await expect('생일: 마지막 파티 날 지우기 (다시 열려고)', 'deny', () => ok.ref('users/OK/bday/d').remove());
+  await expect('생일: 프로필을 통째로 다시 쓰며 빼기', 'deny', () => ok.ref('users/OK').set(profile('ok', '승인됨')));
+  await expect('생일: 프로필을 통째로 다시 쓰며 바꾸기', 'deny', () => ok.ref('users/OK').set({ ...profile('ok', '승인됨'), bday: { md: '0301', d: 20700 } }));
+  await expect('생일: 프로필을 통째로 다시 쓰되 그대로', 'allow', () => ok.ref('users/OK').set({ ...profile('ok', '승인됨'), bday: { md: '0508', d: 20700 } }));
+  await expect('생일: 등록한 사람의 위치 저장', 'allow', () => ok.ref('users/OK/lastPos').set({ x: 3, y: 4, d: 0 }));
+  await expect('생일: 등록한 사람의 닉네임 변경', 'allow', () => ok.ref('users/OK/nick').set('승인됨'));
+  await expect('생일: 본인이 읽기', 'allow', () => ok.ref('users/OK/bday').get());
+  await expect('생일: 남이 읽기', 'deny', () => other.ref('users/OK/bday').get());
+  await expect('생일: 관리자가 읽기', 'allow', () => admin.ref('users/OK/bday').get());
+  await expect('생일 파티: 승인된 사람이 읽기', 'allow', () => other.ref('srv/pub/bday').get());
+  await expect('생일 파티: 승인 전에 읽기', 'deny', () => pend.ref('srv/pub/bday').get());
+  await expect('생일 파티: 내 파티를 화면이 열기', 'deny', () => other.ref('srv/pub/bday/OTHER').set({ n: '새사람', d: 20700, c: 0 }));
+  await expect('생일 파티: 촛불을 화면이 끄기', 'deny', () => ok.ref('srv/pub/bday/OK/b').set(TS));
+  await expect('축하 글: 촛불을 끄기 전에 본인이 읽기', 'deny', () => ok.ref('srv/bday/OK').get());
+  await expect('축하 글: 촛불을 끄기 전에 쓴 사람이 읽기', 'deny', () => other.ref('srv/bday/OK/OTHER').get());
+  await expect('축하 글: 화면이 직접 적기', 'deny', () => other.ref('srv/bday/OK/OTHER').set({ n: '다른이', t: '고침', at: 2 }));
+  await expect('생일: 파티를 찾아본 날 읽기', 'deny', () => ok.ref('ops/bday').get());
+  const kept = (await root.ref('users/OK').get()).val(), old = (await root.ref().get()).val();
+  await root.ref().update({ 'ids/ok': 'OK', 'nicknames/승인됨': 'OK', 'signups/OK': { name: '김승인', reason: '친구 소개', at: 1 } });
+  await expect('생일: 등록한 사람의 탈퇴 (프로필을 통째로 지우기)', 'allow', () => ok.ref().update({ 'users/OK': null, 'ids/ok': null, 'nicknames/승인됨': null, 'signups/OK': null, 'approved/OK': null }));
+  await root.ref().update({ 'users/OK': kept, 'ids/ok': old.ids?.ok ?? null, 'nicknames/승인됨': old.nicknames?.['승인됨'] ?? null, 'signups/OK': old.signups?.OK ?? null, 'approved/OK': true });
+  await root.ref().update({ srv: null, 'users/OK/bday': null, 'approved/OTHER': null });
+}
+
 console.log(`규칙 시험: 통과 ${pass} · 실패 ${fail}`);
 process.exit(fail ? 1 : 0);

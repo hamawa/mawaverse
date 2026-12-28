@@ -51,7 +51,7 @@ export async function crownKing(db: Db, clock: () => number, force = false): Pro
 }
 
 /** 지금 게임을 할 수 있는 사람인가: 승인됐거나 관리자이고, 차단되지 않았다 */
-async function playing(db: Db, uid: string): Promise<boolean> {
+export async function playing(db: Db, uid: string): Promise<boolean> {
   const [ok, ban] = await Promise.all([db.get(`approved/${uid}`), db.get(`bans/${uid}`)]);
   return ban === null && (ok === true || (await db.get(`admins/${uid}`)) === true);
 }

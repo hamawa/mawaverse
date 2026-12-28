@@ -60,10 +60,11 @@
     },
     "users": {
       ".read": "auth != null && root.child('admins/' + auth.uid).val() === true",
+      ".indexOn": ["bday/md"],
       "$uid": {
         ".read": "auth != null && (auth.uid == $uid || root.child('admins/' + auth.uid).val() === true)",
         ".write": "auth != null && (root.child('admins/' + auth.uid).val() === true || (auth.uid == $uid && !newData.exists() && (!data.child('snowBrokenAt').isNumber() || data.child('snowBrokenAt').val() <= now - 1800000 || !newData.parent().parent().child('approved/' + $uid).exists())) || (auth.uid == $uid && ((!data.exists() && newData.child('losses').val() == 0) || newData.child('losses').val() == data.child('losses').val()) && (!data.child('snowBrokenAt').isNumber() || data.child('snowBrokenAt').val() <= now - 1800000 || newData.child('snowBrokenAt').val() >= data.child('snowBrokenAt').val())) || (newData.child('losses').val() == data.child('losses').val() + 1 && newData.child('lastLoss/room').isString() && root.child('rooms/' + newData.child('lastLoss/room').val() + '/result/loser').val() == $uid && root.child('rooms/' + newData.child('lastLoss/room').val() + '/round').val() == newData.child('lastLoss/round').val() && !(data.child('lastLoss/room').val() == newData.child('lastLoss/room').val() && data.child('lastLoss/round').val() == newData.child('lastLoss/round').val()) && newData.child('nick').val() == data.child('nick').val() && newData.child('id').val() == data.child('id').val() && newData.child('avatar').val() == data.child('avatar').val() && (!data.child('snowBrokenAt').isNumber() || data.child('snowBrokenAt').val() <= now - 1800000 || newData.child('snowBrokenAt').val() >= data.child('snowBrokenAt').val())))",
-        ".validate": "newData.hasChildren(['id', 'nick', 'avatar', 'losses'])",
+        ".validate": "newData.hasChildren(['id', 'nick', 'avatar', 'losses']) && newData.child('bday/md').val() == data.child('bday/md').val() && newData.child('bday/d').val() == data.child('bday/d').val()",
         "snowBrokenAt": { ".validate": "newData.isNumber() && (newData.val() == data.val() || (newData.val() == now && (!data.exists() || data.val() <= now - 10000)))" },
         "nick": {
           ".read": "auth != null",

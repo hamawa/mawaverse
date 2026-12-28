@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { DB, enter, field, pres, reset, settle } from './world-lib.mjs';
+import { DB, enter, field, pres, reset, settle, sleep } from './world-lib.mjs';
 
 const Y = await import('../src/shared/youtube.ts');
 const { DjPanel } = await import('../src/game/djui.ts');
@@ -309,6 +309,7 @@ class El {
   set innerHTML(_t) { this.children = []; }
   append(...kids) { for (const k of kids) { this.children.push(k); if (k instanceof El) k.parent = this; } }
   remove() { if (this.parent) this.parent.children = this.parent.children.filter((k) => k !== this); this.parent = null; }
+  get tagName() { return this.tag.toUpperCase(); }
   setAttribute() {} addEventListener(k, f) { (this.on[k] ||= []).push(f); } removeEventListener() {}
   contains(x) { return x === this || this.children.some((k) => k instanceof El && k.contains(x)); }
   getBoundingClientRect() { return { left: 0, top: 0, right: 300, bottom: 200, width: 300, height: 200 }; }
@@ -478,6 +479,228 @@ test('유튜브 창: 마우스가 영상을 벗어나면 키 입력을 게임으
   document.activeElement = chat;
   for (const f of panel.frame.on.pointerleave) f();
   assert.equal(document.activeElement, chat, '채팅을 치는 중이면 건드리지 않는다');
+});
+
+// ---------- 유튜브 창을 가리지 않기 (2026-12-28 건의) ----------
+const box = (left, top, w, h) => ({ left, top, right: left + w, bottom: top + h });
+test('영상 비키기: 창은 영상을 뺀 자리 가운데 가장 크게 들어가는 곳에, 메뉴는 가장 가까운 옆자리에', () => {
+  const corner = box(912, 58, 356, 261); // PC 의 처음 자리 (오른쪽 위)
+  assert.deepEqual(Y.roomBeside(corner, 1280, 800), { left: 0, top: 0, right: 368, bottom: 0 }, '왼쪽을 쓴다: 오른쪽 368 을 비운다');
+  assert.deepEqual(Y.roomBeside(box(10, 58, 356, 261), 1280, 800), { left: 366, top: 0, right: 0, bottom: 0 }, '왼쪽으로 옮겨 두었으면 오른쪽을');
+  assert.deepEqual(Y.roomBeside(box(94, 58, 214, 250), 402, 714), { left: 0, top: 308, right: 0, bottom: 0 }, '폰: 아래를');
+  assert.equal(Y.roomBeside(box(270, 58, 1000, 600), 1280, 800), null, '아주 크게 키웠으면 자리가 없다');
+  for (const [w, h] of [[1280, 800], [1920, 950], [1024, 700], [900, 600], [768, 1024]]) { // 어느 화면에서든 창이 놓이는 자리와 영상이 겹치지 않는다
+    const v = box(w - 368, 58, 356, 261), r = Y.roomBeside(v, w, h);
+    assert.ok(r.left >= v.right || w - r.right <= v.left || r.top >= v.bottom || h - r.bottom <= v.top, `${w}×${h}`);
+    assert.ok(w - r.left - r.right - 24 >= Y.ROOM_MIN_W && h - r.top - r.bottom - 24 >= Y.ROOM_MIN_H);
+  }
+  // 메뉴
+  assert.deepEqual(Y.dodgeVideo({ x: 300, y: 500, w: 160, h: 200 }, corner, 1280, 800), { x: 300, y: 500, maxH: 784 }, '안 겹치면 누른 자리 그대로');
+  assert.deepEqual(Y.dodgeVideo({ x: 1060, y: 50, w: 210, h: 620 }, corner, 1280, 800), { x: 696, y: 50, maxH: 784 }, 'PC 의 내 메뉴: 영상의 왼쪽');
+  assert.deepEqual(Y.dodgeVideo({ x: 184, y: 50, w: 210, h: 620 }, box(94, 58, 214, 250), 402, 714), { x: 184, y: 314, maxH: 392 }, '폰: 영상 아래에서 스크롤');
+  for (const m of [{ x: 940, y: 300, w: 180, h: 260 }, { x: 760, y: 200, w: 200, h: 150 }, { x: 1080, y: 20, w: 190, h: 60 }]) {
+    const d = Y.dodgeVideo(m, corner, 1280, 800), h = Math.min(m.h, d.maxH);
+    assert.ok(d.x + m.w <= corner.left || d.x >= corner.right || d.y + h <= corner.top || d.y >= corner.bottom, JSON.stringify(d));
+    assert.ok(d.x >= 8 && d.y >= 8 && d.x + m.w <= 1272 && d.y + h <= 792, JSON.stringify(d));
+  }
+  // 폰에서 채팅을 치는 동안: 영상은 200 보다 작아지지 않고(약관) 채팅이 두세 줄은 보인다. 그보다 낮으면 null
+  assert.deepEqual(Y.djTypingFrame(402, 380, 28), { w: 356, h: 200 }, '아이폰 17 프로의 키보드 위');
+  assert.equal(Y.djTypingFrame(375, 293, 28), null, '작은 아이폰');
+  for (let h = 200; h <= 900; h += 20) { const f = Y.djTypingFrame(402, h, 28); if (f) assert.ok(f.w >= 200 && f.h >= 200 && f.w <= 386 && h - 28 - 14 - f.h >= Y.CHAT_MIN_H, `${h}: ${JSON.stringify(f)}`); }
+  assert.deepEqual(Y.djDockFrame(375, 553, 28, Y.ROOM_MIN_H + 24), { w: 359, h: 202 }, '창을 띄우는 동안에는 게임 화면보다 낮아도 된다');
+});
+
+// 화면에 놓인 것처럼 자리를 재 주는 창 (처음 자리는 styles.css: PC 오른쪽 위 58·12, 폰 위 가운데). 돌려주는 at() 은 지금 놓인 자리
+const placed = async (W, H, { mobile = false, mode = 'normal', kind = 'own' } = {}) => {
+  const o = open(), { panel } = o, vals = {};
+  let up = 'none';
+  Object.assign(window, { innerWidth: W, innerHeight: H, dispatchEvent() {}, visualViewport: mobile ? { height: H, offsetTop: 0, scale: 1, addEventListener() {}, removeEventListener() {} } : undefined });
+  document.body.style = { setProperty: (k, v) => { vals[k] = parseFloat(v); } };
+  if (mobile) document.body.classList.add('mobile');
+  document.activeElement = document.body;
+  panel.host.cover = () => up;
+  panel.mode = panel.back = mode;
+  const pl = await show(panel, { kind, v: A, at: Date.now(), u: 'x', n: '하마' });
+  const num = (s) => (s ? parseFloat(s) : null);
+  const at = () => {
+    const { root, frame } = panel, dock = root.classList.contains('dock');
+    const w = dock ? W : num(root.style.width) ?? (mobile ? 214 : 356), h = (num(frame.style.height) ?? 200) + 34;
+    const left = dock ? 0 : num(root.style.left) ?? (mobile ? (W - w) / 2 : W - 12 - w), top = num(root.style.top) ?? (dock ? 0 : 58);
+    return { ...box(left, top, w, h), width: w, height: h };
+  };
+  panel.root.getBoundingClientRect = at;
+  panel.head.getBoundingClientRect = () => ({ height: 28 });
+  ready(panel, pl); panel.layout();
+  const win = async (v) => { up = v; panel.windowsChanged(); if (v === 'none') await sleep(200); }; // 닫힌 것은 잠깐 뒤에 맞춘다
+  const room = () => ['left', 'top', 'right', 'bottom'].map((k) => vals[`--tv-${k}`] || 0);
+  return { ...o, pl, vals, at, win, room, away: () => panel.root.classList.contains('away'), done: () => { panel.set(null); Object.assign(window, { innerWidth: 1280, innerHeight: 800, visualViewport: undefined }); } };
+};
+
+test('영상 비키기(PC): 창이 뜨면 그 창이 영상 옆으로 비키고 영상은 계속 나온다. 닫히면 원래대로', async () => {
+  const t = await placed(1280, 800), { panel, pl } = t;
+  assert.deepEqual([t.at().left, t.room()], [912, [0, 0, 0, 0]]);
+  await t.win('window');
+  assert.deepEqual([t.at().left, t.room(), document.body.classList.contains('tv-room')], [912, [0, 0, 368, 0], true], '영상은 제자리, 창은 왼쪽');
+  panel.pos = { x: 20, y: 100 }; panel.layout(); // 창이 떠 있는 동안 영상을 왼쪽으로 끌었다
+  assert.deepEqual([t.at().left, t.room()], [20, [376, 0, 0, 0]], '창이 반대쪽으로 비킨다');
+  await t.win('none');
+  assert.deepEqual([t.at().left, t.room(), document.body.classList.contains('tv-room')], [20, [0, 0, 0, 0], false]);
+  // 크게 키워 둔 영상: 창이 떠 있는 동안만 가장 작게 구석으로
+  panel.fw = 1100; panel.pos = { x: 60, y: 60 }; panel.layout();
+  const big = t.at();
+  await t.win('window');
+  assert.deepEqual([t.at().width, t.at().left, t.room()], [214, 1054, [0, 0, 226, 0]]);
+  await t.win('none');
+  assert.deepEqual(t.at(), big, '크기도 자리도 돌아온다');
+  assert.deepEqual([pl.calls, t.away()], [[], false], '그동안 한 번도 멈추지 않았다');
+  t.done();
+  // 화면이 너무 작아 어디에도 자리가 없으면 멈추고 치웠다가 이어 튼다
+  const s = await placed(420, 380);
+  await s.win('window');
+  assert.deepEqual([s.away(), s.pl.calls, s.room()], [true, ['pause'], [0, 0, 0, 0]], '창은 화면을 다 쓴다');
+  await s.win('none');
+  assert.deepEqual([s.away(), s.pl.calls], [false, ['pause', 'play']]);
+  s.done();
+});
+
+test('영상 비키기(폰): 창이 뜨면 영상을 화면 위에 붙이고 그 아래에 창을 둔다. 창 안에서 글을 쓰는 동안에는 멈추고 치운다', async () => {
+  const t = await placed(402, 714, { mobile: true }), { panel, pl } = t, dock = () => document.body.classList.contains('dj-dock');
+  assert.equal(dock(), false, '평소에는 떠 있는 작은 창');
+  await t.win('window');
+  assert.deepEqual([dock(), t.at().top, panel.frame.style.width, panel.frame.style.height, t.room()], [true, 0, '386px', '217px', [0, 251, 0, 0]]);
+  // 게시판 글 칸을 눌렀다: 키보드가 올라오기 전에 바로 비켜 준다
+  const area = new El('textarea');
+  document.activeElement = area; panel.onFocus();
+  assert.deepEqual([t.away(), dock(), t.room(), pl.calls], [true, false, [0, 0, 0, 0], ['pause']]);
+  window.visualViewport.height = 380; panel.onResize();
+  assert.equal(t.away(), true);
+  document.activeElement = document.body; panel.onFocus(); window.visualViewport.height = 714;
+  assert.equal(t.away(), true, '칸을 옮기는 중일 수 있어 잠깐 기다린다');
+  await sleep(200);
+  assert.deepEqual([t.away(), dock(), t.room(), pl.calls], [false, true, [0, 251, 0, 0], ['pause', 'play']], '다 쓰면 이어서 나온다');
+  await t.win('none');
+  assert.deepEqual([dock(), t.room()], [false, [0, 0, 0, 0]], '원래의 떠 있는 창으로');
+  // 내가 멈춰 둔 영상은 저절로 틀지 않는다
+  pl.st = 2; pl.calls.length = 0;
+  await t.win('all'); assert.equal(t.away(), true, '화면을 통째로 덮는 도움말');
+  await t.win('none');
+  assert.deepEqual([t.away(), pl.calls], [false, []]);
+  t.done();
+});
+
+test('영상 비키기(폰): 채팅을 치는 동안 키보드 위에 영상과 채팅이 같이 보인다. 자리가 없거나 그림방이면 멈추고 치운다', async () => {
+  const t = await placed(402, 714, { mobile: true, kind: 'club' }), { panel, pl } = t, chat = new El('input');
+  chat.id = 'chat-input';
+  document.activeElement = chat; panel.onFocus();
+  assert.deepEqual([document.body.classList.contains('tv-typing'), t.away()], [false, false], '키보드가 올라오기 전에는 그대로');
+  Object.assign(window.visualViewport, { height: 380, offsetTop: 334 }); panel.onResize(); // 아이폰: 화면이 위로 밀려 올라간다
+  assert.deepEqual([document.body.classList.contains('tv-typing'), t.at().top, panel.frame.style.height, t.vals['--tt-top'], t.vals['--tt-h']], [true, 334, '200px', 334, 380]);
+  assert.ok(t.vals['--tt-h'] - t.vals['--dj-dock'] >= Y.CHAT_MIN_H, '그 아래에 채팅이 들어간다');
+  assert.deepEqual([t.away(), pl.calls], [false, []], '끊기지 않는다');
+  window.visualViewport.height = 293; panel.onResize();
+  assert.deepEqual([t.away(), document.body.classList.contains('tv-typing'), document.body.classList.contains('dj-dock'), pl.calls], [true, false, false, ['pause']], '작은 폰');
+  panel.tick();
+  assert.deepEqual(pl.calls, ['pause'], '치워 둔 동안에는 지점을 맞추지도 틀지도 않는다');
+  document.activeElement = document.body; Object.assign(window.visualViewport, { height: 714, offsetTop: 0 }); panel.onResize();
+  assert.deepEqual([t.away(), pl.calls.at(-1)], [false, 'play'], '클럽 방송은 지금 나오는 지점부터');
+  // 그림방: 그림판이 화면을 다 쓴다 (drawui.ts syncTyping)
+  document.body.classList.add('in-draw'); document.activeElement = chat; panel.onFocus();
+  assert.equal(t.away(), true);
+  t.done();
+});
+
+test('영상 비키기: 치워 둔 사이에 온 영상은 다시 꺼낼 때 싣는다. 늦게 준비된 플레이어도 소리를 내지 않는다', async () => {
+  const t = await placed(402, 714, { mobile: true }), { panel, pl } = t;
+  await t.win('all'); pl.calls.length = 0;
+  panel.set({ kind: 'own', v: B, at: Date.now(), u: 'x', n: '하마' });
+  assert.deepEqual([pl.calls, pl.id], [[], A], '아직 싣지 않는다');
+  await t.win('none');
+  assert.deepEqual([pl.calls, pl.id], [[`load ${B}`], B]);
+  // 치워 둔 채로 창이 새로 떴다: 플레이어를 만들지도 않는다
+  await t.win('all'); panel.set(null); made.length = 0;
+  panel.set({ kind: 'club', v: C, at: Date.now() - 9000, u: 'x', n: '하마' }); await settle(2);
+  assert.deepEqual([panel.shown, made.length], [true, 0]);
+  await t.win('none'); await settle(2);
+  assert.deepEqual([made.length, made[0].opt.videoId, made[0].opt.playerVars.start], [1, C, 9]);
+  // 만드는 사이에 치워졌다
+  await t.win('all'); made[0].fire('onReady'); made[0].st = 1; made[0].fire('onStateChange', 1);
+  assert.ok(made[0].calls.length && made[0].calls.every((c) => c === 'pause'), made[0].calls.join());
+  await t.win('none');
+  assert.equal(made[0].calls.at(-1), 'play');
+  t.done();
+});
+
+test('영상 비키기: 아이폰의 전체 화면은 창이 뜨면 원래 모양으로. 브라우저가 준 전체 화면은 창이 덮지 않으므로 그대로', async () => {
+  const t = await placed(402, 714, { mobile: true }), { panel } = t;
+  panel.setMode('max'); assert.equal(panel.root.classList.contains('max'), true);
+  await t.win('window');
+  assert.deepEqual([panel.mode, panel.root.classList.contains('dock'), t.room()], ['normal', true, [0, 251, 0, 0]]);
+  await t.win('none');
+  // 전체 화면이 되는 브라우저인데 그 순간 거절했다 (누른 것으로 치지 않았거나 막혀 있다): 아이폰과 같은 길로 간다
+  await t.win('none'); document.fullscreenEnabled = true;
+  for (const answer of [async () => { throw new Error('refused'); }, () => new Promise(() => {})]) { // 거절하거나, 아무 답이 없거나
+    await t.win('none'); panel.root.requestFullscreen = answer;
+    panel.setMode('max'); await settle();
+    assert.equal(panel.mode, 'max', '창이 없으면 페이지를 채운 채로 둔다');
+    panel.maxAt -= 1100;
+    await t.win('window');
+    assert.notEqual(panel.mode, 'max', '창이 영상 뒤에 숨지 않게 돌아간다');
+  }
+  await t.win('none'); panel.root.requestFullscreen = async () => { document.fullscreenElement = panel.root; }; document.exitFullscreen = async () => { document.fullscreenElement = null; };
+  panel.setMode('max'); panel.maxAt -= 1100; await t.win('window');
+  assert.deepEqual([panel.mode, t.away()], ['max', false]);
+  t.done(); document.fullscreenEnabled = false; document.fullscreenElement = null;
+});
+
+test('영상 비키기: 창·메뉴·알림이 유튜브 창의 자리를 본다', () => {
+  const ui = read('../src/game/ui.ts'), css = read('../src/styles.css'), help = read('../src/game/helpui.ts'), world = read('../src/game/world.ts');
+  assert.equal((ui.match(/tellWindows\(\);/g) || []).length, 4, '창을 열 때 · 닫을 때 · 모두 내릴 때 · 화면을 덮는 안내');
+  assert.ok(ui.includes('const d = dodgeVideo({ x: left, y: top, w: r.width, h: r.height }, v, window.innerWidth, window.innerHeight);'), '메뉴');
+  assert.equal((ui.match(/  belowVideo\((root|bannerEl, true)\);/g) || []).length, 3, '알림 · 내 소식 한 줄 · 가운데 배너');
+  assert.ok(css.includes('padding: calc(12px + var(--tv-top, 0px)) calc(12px + var(--tv-right, 0px)) calc(12px + var(--tv-bottom, 0px)) calc(12px + var(--tv-left, 0px));'));
+  assert.ok(css.includes('max-height: min(90vh, 100%)') && css.includes('body.tv-room .modal.board { height: 100%; }'), '비킨 자리보다 높은 창은 안에서 스크롤한다');
+  assert.ok(help.indexOf('coverScreen(true);') < help.indexOf('const found:') && help.includes('coverScreen(false); }'), '버튼 자리를 재기 전에 치운다');
+  assert.ok(world.includes('this.offWindows = onWindows(() => this.djPanel?.windowsChanged());') && world.includes('this.offWindows?.(); this.offWindows = null; this.djPanel?.close();'));
+});
+
+// ---------- 같이 보는 사람들 (2026-12-28 건의) ----------
+test('같이 보는 사람: 클럽 방송 · 다른 사람 영상을 보는 사람의 닉네임이 서로의 창에 나온다. 나만 보고 있으면 안 나온다', async () => {
+  reset();
+  const f = field(), a = await person('a', f, 2, 2), b = await person('b', f, 4, 2), c = await person('c', f, 6, 2), d = await person('d', f, 8, 2);
+  for (const w of [a, b, c]) w.syncTv();
+  d.setTvOff(true); await settle();
+  assert.deepEqual([a, b, c].map((w) => pres(w.uid).tw), ['club', 'club', 'club']);
+  assert.equal(pres('d').tw, undefined, '유튜브 화면을 꺼 두었다');
+  assert.deepEqual([a.phone.mates(), b.phone.mates()], [['b', 'c'], ['a', 'c']]);
+  // a 가 따로 보고 b 가 따라 본다
+  await a.phone.watch(A); await settle();
+  b.phone.follow('a'); await settle();
+  assert.deepEqual([pres('a').tw, pres('b').tw, pres('c').tw], [undefined, 'a', 'club']);
+  assert.deepEqual([a.phone.mates(), b.phone.mates(), c.phone.mates()], [['b'], ['a'], []]);
+  c.phone.follow('a'); await settle();
+  assert.deepEqual([a.phone.mates(), b.phone.mates(), c.phone.mates()], [['b', 'c'], ['a', 'c'], ['a', 'b']], '다른 사람 영상이면 튼 사람이 맨 앞');
+  const n = DB.writes.length;
+  a.phone.progress(false, 30); await settle();
+  assert.ok(DB.writes.slice(n).every((w) => !Object.keys(w).some((k) => k.endsWith('/tw'))), '멈추고 넘길 때는 다시 보내지 않는다');
+  assert.equal(b.net.currentState().tw, 'a', '접속 표시를 통째로 다시 쓸 때도 싣는다');
+  a.phone.setAlone(true); await settle();
+  assert.deepEqual(a.phone.mates().length <= 2, true);
+  c.setTvOff(true); await settle();
+  assert.deepEqual([pres('c').tw, a.phone.mates()], [undefined, ['b']], '끄면 빠진다');
+  assert.equal(Y.tvWith({}), ''); assert.equal(Y.tvWith('x'.repeat(200)), '', '모양이 이상한 값은 없는 것으로 본다');
+});
+
+test('유튜브 창의 "같이 보는 사람" 줄: 몇 명인지와 닉네임. 아무도 없으면 줄도 없다. 누르면 다 펴진다', async () => {
+  const { panel } = open();
+  let who = [];
+  panel.host.mates = () => who;
+  await show(panel, { kind: 'club', v: A, at: Date.now(), u: 'dj', n: '디제이' });
+  assert.deepEqual([panel.who.textContent, panel.who.style.display], ['', undefined]);
+  who = ['하마', '펭귄']; panel.tick();
+  assert.deepEqual([panel.who.textContent, panel.who.style.display], ['👥 같이 보는 사람 2명 · 하마, 펭귄', '']);
+  panel.who.onclick(); assert.equal(panel.who.classList.contains('open'), true);
+  who = []; panel.tick();
+  assert.deepEqual([panel.who.textContent, panel.who.style.display], ['', 'none']);
 });
 
 // ---------- 마와폰 창의 따로 보기 탭 ----------

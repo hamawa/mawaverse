@@ -125,6 +125,7 @@ function world(root = {}) {
       if (method === 'GET') {
         let v = walk(segs);
         const headers = hdr.get('x-firebase-etag') === 'true' ? { ETag: etagOf(v) } : {};
+        if (u.searchParams.has('orderBy') && v && typeof v === 'object') { const by = JSON.parse(u.searchParams.get('orderBy')).split('/'), want = JSON.parse(u.searchParams.get('equalTo')); v = Object.fromEntries(Object.entries(v).filter(([, x]) => (by.reduce((o, k) => o?.[k], x) ?? null) === want)); }
         if (u.searchParams.get('shallow') === 'true' && v && typeof v === 'object') v = Object.fromEntries(Object.keys(v).map((k) => [k, true]));
         return new Response(JSON.stringify(v), { headers });
       }
@@ -2155,4 +2156,283 @@ test('확성기: 두 사람이 한꺼번에 외치면 둘 다 나가고 둘 다 
   assert.deepEqual(rs.map((r) => r.body.ok), [true, true]);
   assert.deepEqual(Object.keys(W.get(MG.MEGA_PATH).q).sort(), ['u1', 'u2']);
   assert.deepEqual([W.root.wallet.u1.c, W.root.wallet.u2.c], [100000 - MG.MEGA_PRICE, 0]);
+});
+
+// ───────────── 자동 낚시·자동 채집 채우기 (worker/src/auto.ts) ─────────────
+const SHOP = await import('../src/shared/shop.ts');
+const MIN = 60000;
+const fillWorld = (wallet, over = {}) => world({ approved: { u1: true }, config: { prices: { autoreel: 100, autobug: 100 } }, wallet: { u1: { c: 5000, e: 9000, sp: 100, b: 'autoreel', bait: 3, ...wallet } }, ...over });
+const fill = async (W, body) => call(W, 'autoFill', { token: await mint({}, { now: W.serverNow }), body });
+
+test('채우기 계산: 모자란 분(자투리는 1분으로)과 그만큼의 값', () => {
+  assert.deepEqual([0, 23, 59, 60, 61].map((m) => SHOP.autoFillMin(m * MIN)), [60, 37, 1, 0, 0]);
+  assert.deepEqual([SHOP.autoFillMin(23 * MIN + 1), SHOP.autoFillMin(22.5 * MIN), SHOP.autoFillMin(-5)], [37, 38, 60]);
+  assert.deepEqual([SHOP.autoFillCost(37, 100), SHOP.autoFillCost(60, 100), SHOP.autoFillCost(1, 100), SHOP.autoFillCost(7, 25)], [370, 600, 10, 18], '10분 값의 10분의 1씩. 나누어떨어지지 않으면 올린다');
+  assert.equal(SHOP.autoFillCost(60, SHOP.itemById('autoreel').price), SHOP.itemById('autoreel60').price, '처음부터 채우는 값은 1시간짜리와 같다');
+  assert.deepEqual([59 * MIN + 1, 59.5 * MIN, 60 * MIN - 1].map(SHOP.autoFillMin), [0, 0, 0], '1분도 안 모자라면 꽉 찬 것으로 본다');
+  for (const left of [0, 1, 23 * MIN + 1, 58.5 * MIN, 59 * MIN]) assert.ok(SHOP.autoFillOk(left, SHOP.autoFillMin(left)), `화면이 보여 준 분은 언제나 받는다: ${left}`);
+  assert.deepEqual([SHOP.autoFillOk(60 * MIN, 1), SHOP.autoFillOk(50 * MIN, 12), SHOP.autoFillOk(0, 61), SHOP.autoFillOk(0, 0), SHOP.autoFillOk(0, 1.5)], [false, false, false, false, false]);
+});
+
+test('채우기: 보여 준 분만큼 값을 빼고 1시간까지 늘린다. 자동 채집은 제 칸만', async () => {
+  fresh();
+  const W = fillWorld({ ar: NOW + 23 * MIN, ab: NOW + 5 * MIN });
+  await quiet(async () => {
+    const r = await fill(W, { k: 'fish', n: 37 });
+    assert.deepEqual([r.status, r.body.ok, r.body.until], [200, true, NOW + 60 * MIN]);
+  });
+  assert.deepEqual(W.root.wallet.u1, { c: 5000 - 370, e: 9000, sp: 470, b: 'autoreel', bait: 3, ar: NOW + 60 * MIN, ab: NOW + 5 * MIN }, '누적 획득과 다른 칸은 그대로');
+  await quiet(() => fill(W, { k: 'bug', n: 55 }));
+  assert.deepEqual([W.root.wallet.u1.c, W.root.wallet.u1.ab, W.root.wallet.u1.ar], [5000 - 370 - 550, NOW + 60 * MIN, NOW + 60 * MIN]);
+  // 꺼져 있거나 지난 시각이 남아 있으면 지금부터. 자투리로 1시간을 넘지 않는다
+  for (const [ar, n, until] of [[undefined, 60, 60], [NOW - 9 * MIN, 60, 60], [NOW + 59.5 * MIN, 1, 60], [NOW + 10 * MIN, 20, 30]]) {
+    const P = fillWorld(ar === undefined ? {} : { ar });
+    await quiet(() => fill(P, { k: 'fish', n }));
+    assert.deepEqual([P.root.wallet.u1.ar, P.root.wallet.u1.c], [NOW + until * MIN, 5000 - n * 10], `${ar} + ${n}분`);
+  }
+});
+
+test('채우기: 틀린 값 · 이미 찬 것 · 모자란 돈은 거절하고 아무것도 바뀌지 않는다. 값은 가격표를 따른다', async () => {
+  fresh();
+  const W = fillWorld({ ar: NOW + 50 * MIN });
+  const before = structuredClone(W.root.wallet.u1);
+  await quiet(async () => {
+    for (const body of [{}, { k: 'fish' }, { k: 'fish', n: 0 }, { k: 'fish', n: 61 }, { k: 'fish', n: 1.5 }, { k: 'fish', n: '10' }, { k: 'c', n: 10 }, { k: 'fish', n: -10 }]) assert.deepEqual((await fill(W, body)).body, { ok: false, code: 'bad' }, JSON.stringify(body));
+    assert.deepEqual((await fill(W, { k: 'fish', n: 37 })).body, { ok: false, code: 'full' }, '그 사이에 다른 화면이 채웠다');
+    assert.deepEqual(W.root.wallet.u1, before);
+    W.root.wallet.u1.c = 99;
+    assert.deepEqual((await fill(W, { k: 'fish', n: 10 })).body, { ok: false, code: 'coins' });
+  });
+  assert.deepEqual([W.root.wallet.u1.c, W.root.wallet.u1.ar, W.root.wallet.u1.sp], [99, NOW + 50 * MIN, 100]);
+  fresh();
+  const P = fillWorld({ ar: NOW + 40 * MIN }, { config: { prices: { autoreel: 250 } } });
+  await quiet(() => fill(P, { k: 'fish', n: 20 }));
+  assert.equal(P.root.wallet.u1.c, 5000 - 500);
+  fresh();
+  const Q = fillWorld({}, { config: {} });
+  await quiet(() => fill(Q, { k: 'bug', n: 60 }));
+  assert.equal(Q.root.wallet.u1.c, 5000 - SHOP.itemById('autobug60').price, '가격표에 값이 없으면 처음 값');
+});
+
+test('채우기: 한꺼번에 여러 번 눌러도 한 번만 나가고, 끝내 못 적으면 돈을 도로 넣는다', async () => {
+  fresh();
+  const W = fillWorld({ ar: NOW + 23 * MIN });
+  const token = await mint({}, { now: W.serverNow });
+  const { value: rs } = await quiet(() => Promise.all(Array.from({ length: 3 }, () => call(W, 'autoFill', { token, body: { k: 'fish', n: 37 } }))));
+  assert.deepEqual([rs.filter((r) => r.body.ok).length, rs.filter((r) => r.body.code === 'full').length], [1, 2]);
+  assert.deepEqual([W.root.wallet.u1.c, W.root.wallet.u1.e, W.root.wallet.u1.ar], [5000 - 370, 9000, NOW + 60 * MIN], '한 번 값만 나갔고 누적 획득은 그대로다');
+  fresh();
+  const P = fillWorld({ ar: NOW + 23 * MIN });
+  let n = 0;
+  P.beforeWrite = (path) => { if (path === 'wallet/u1/ar') P.root.wallet.u1.ar = NOW + 23 * MIN + ++n; }; // 쓸 때마다 다른 화면이 먼저 고친다
+  const { value: r } = await quiet(() => fill(P, { k: 'fish', n: 37 }));
+  assert.equal(r.body.ok, false);
+  assert.ok(n >= 5, `${n}번 다시 해 봤다`);
+  assert.deepEqual([P.root.wallet.u1.c, P.root.wallet.u1.sp], [5000, 100]);
+});
+
+// ───────────── 생일 파티 (worker/src/bday.ts) ─────────────
+const BD = await import('../src/shared/birthday.ts');
+const { openBirthdays, BDAY_HID, BDAY_MARK } = await import('../worker/src/bday.ts');
+const { dayNumberOf } = await import('../src/shared/hours.ts');
+const MAY8 = at('2027-05-08T00:03:00'), D8 = dayNumberOf('2027-05-08');
+const bdayWorld = (over = {}) => {
+  const W = world({
+    approved: { u1: true, u2: true, u3: true, u4: true }, admins: { boss: true },
+    users: { u1: { nick: '하나', bday: { md: '0508' } }, u2: { nick: '둘' }, u3: { nick: '셋', bday: { md: '0509' } }, u4: { nick: '넷' }, boss: { nick: '관리자' } },
+    wallet: { u1: { c: 500, e: 700, b: 'rod2' }, u2: { c: 1, e: 1 } }, ...over,
+  });
+  W.serverNow = MAY8;
+  return W;
+};
+const dbFor = (W) => makeDb(confOf(ENV), async () => 'tok1', W.fetch);
+const night = (W) => openBirthdays(dbFor(W), () => W.serverNow);
+const act = async (W, action, body = {}, sub = 'u2') => (await call(W, action, { token: await mint({ sub, user_id: sub }, { now: W.serverNow }), body })).body;
+
+test('생일 계산: 있는 날짜만 받고, 2월 29일생은 그날이 없는 해에 28일에 축하한다', () => {
+  assert.deepEqual([BD.mdOf(5, 8), BD.mdOf(12, 31), BD.mdOf(2, 29), BD.mdOf(2, 30), BD.mdOf(13, 1), BD.mdOf(0, 1), BD.mdOf(4, 31), BD.mdOf(1.5, 1)], ['0508', '1231', '0229', null, null, null, null, null]);
+  for (const bad of ['508', '0230', '1301', '05-08', '', null, 508, '05080']) assert.equal(BD.isMd(bad), false, String(bad));
+  assert.equal(BD.mdText('0508'), '5월 8일');
+  assert.deepEqual([BD.mdsOn(dayNumberOf('2027-02-28')), BD.mdsOn(dayNumberOf('2028-02-28')), BD.mdsOn(dayNumberOf('2028-02-29')), BD.mdsOn(D8)], [['0228', '0229'], ['0228'], ['0229'], ['0508']]);
+  assert.equal(BD.dayText(D8), '5월 8일');
+  assert.deepEqual([BD.partyDue({ md: '0508' }, D8), BD.partyDue({ md: '0508', d: D8 }, D8), BD.partyDue({ md: '0508', d: D8 - 365 }, D8), BD.partyDue({ md: '0509' }, D8), BD.partyDue({}, D8)], [true, false, true, false, false], '1년에 한 번');
+  assert.deepEqual([BD.cleanWish('  생일\n\t축하해  '), BD.cleanWish('가'.repeat(80)).length, BD.cleanWish(' \n '), BD.cleanWish(5)], ['생일 축하해', 60, '', '']);
+  assert.deepEqual([BD.namesText(['가']), BD.namesText(['가', '나']), BD.namesText(['가', '나', '다', '라'])], ['가 님', '가 · 나 님', '가 · 나 외 2명']);
+});
+
+test('생일 등록: 한 번만 된다. 다시 부르거나 한꺼번에 불러도 먼저 적힌 날짜 하나만 남는다', async () => {
+  fresh();
+  const W = bdayWorld();
+  await quiet(async () => {
+    for (const md of [undefined, null, '0230', '5월 8일', 508, { a: 1 }]) assert.deepEqual(await act(W, 'bdaySet', { md }), { ok: false, code: 'bad' }, String(md));
+    assert.deepEqual(await act(W, 'bdaySet', { md: '0615' }), { ok: true, open: false });
+    assert.deepEqual(W.get('users/u2/bday'), { md: '0615' });
+    for (const md of ['0616', '0615', '0508']) assert.deepEqual(await act(W, 'bdaySet', { md }), { ok: false, code: 'set' });
+    assert.deepEqual([W.get('users/u2/bday'), W.get('users/u2/nick'), W.get(BD.BDAY_PUB)], [{ md: '0615' }, '둘', null]);
+    const rs = await Promise.all(['0101', '0302', '0903'].map((md) => act(W, 'bdaySet', { md }, 'u4')));
+    assert.equal(rs.filter((r) => r.ok).length, 1, JSON.stringify(rs));
+  });
+});
+
+test('생일 등록: 오늘이 생일이면 바로 파티가 열린다. 촛불을 끄고 다시 열 수는 없다', async () => {
+  fresh();
+  const W = bdayWorld();
+  await quiet(async () => {
+    assert.deepEqual(await act(W, 'bdaySet', { md: '0508' }), { ok: true, open: true });
+    assert.deepEqual([W.get(`${BD.BDAY_PUB}/u2`), W.get('users/u2/bday')], [{ n: '둘', d: D8, c: 0 }, { md: '0508', d: D8 }]);
+    assert.equal((await act(W, 'bdayBlow')).ok, true);
+    assert.deepEqual(await act(W, 'bdayOpen'), { ok: true, open: false }, '같은 해에 다시 열리지 않는다');
+    assert.deepEqual(await act(W, 'bdayBlow'), { ok: false, code: 'done' });
+  });
+  assert.equal(W.root.wallet.u2.c, 1 + BD.BDAY_GIFT, '선물은 한 번');
+});
+
+test('생일 파티 열기: 밤 12시가 지나면 오늘이 생일인 사람을 찾아 연다. 하루에 한 번, 그 사람의 프로필만 받는다', async () => {
+  const W = bdayWorld();
+  W.root.users.u4.bday = { md: '0508', d: D8 - 100 }; // 1년이 안 됐다
+  W.root.users.gone = { nick: '미승인', bday: { md: '0508' } };
+  assert.equal(await night(W), 'open');
+  assert.deepEqual(W.get(BD.BDAY_PUB), { u1: { n: '하나', d: D8, c: 0 } });
+  assert.deepEqual([W.get('users/u1/bday'), W.get('users/u4/bday/d'), W.get(BDAY_MARK)], [{ md: '0508', d: D8 }, D8 - 100, D8]);
+  const q = W.calls.db.find((c) => c.path === 'users');
+  assert.deepEqual([q.q.orderBy, q.q.equalTo], ['"bday/md"', '"0508"']);
+  assert.ok(JSON.parse(read('../database.rules.json')).rules.users['.indexOn'].includes('bday/md'), '규칙에 이 칸의 색인이 있어야 거를 수 있다');
+  W.calls.db.length = 0; W.serverNow += 5 * 60000;
+  assert.equal(await night(W), 'skip');
+  assert.deepEqual(W.calls.db.map((c) => c.path), [BDAY_MARK], '오늘 찾아봤으면 더 읽지 않는다');
+  W.calls.db.length = 0; W.serverNow = at('2027-05-08T01:00:00');
+  assert.equal(await night(W), 'skip');
+  assert.equal(W.calls.db.length, 0, '0시대가 아니면 읽지 않는다');
+  W.serverNow = at('2027-05-09T00:00:10');
+  assert.equal(await night(W), 'open');
+  assert.deepEqual(Object.keys(W.get(BD.BDAY_PUB)), ['u1', 'u3'], '어제의 파티는 남아 있다 (촛불을 아직 끌 수 있다)');
+  W.serverNow = at('2027-05-12T00:00:10');
+  assert.equal(await night(W), 'none');
+});
+
+test('생일 파티 열기: 7일이 지난 파티와 탈퇴한 사람의 파티를 숨은 축하 글까지 치운다', async () => {
+  const W = bdayWorld({ srv: { pub: { bday: { u1: { n: '하나', d: D8, c: 1 }, u4: { n: '넷', d: D8 + 6, c: 0 }, left: { n: '떠난이', d: D8 + 6, c: 0 } }, mega: { at: 1 } }, bday: { u1: { u2: { n: '둘', t: '축하', at: 1 } }, left: { u2: { n: '둘', t: 'x', at: 1 } } } } });
+  W.serverNow = MAY8 + 6 * 86400000;
+  await night(W);
+  assert.deepEqual(Object.keys(W.get(BD.BDAY_PUB)).sort(), ['u1', 'u4'], '7일째까지는 둔다');
+  W.serverNow = MAY8 + 7 * 86400000;
+  await night(W);
+  assert.deepEqual([Object.keys(W.get(BD.BDAY_PUB)), W.get(`${BDAY_HID}/u1`), W.get(`${BDAY_HID}/left`), W.get('srv/pub/mega')], [['u4'], null, null, { at: 1 }]);
+});
+
+test('축하 글: 촛불을 끄기 전에는 몇 개인지만 보이고, 끄면 글과 선물을 한꺼번에 받는다', async () => {
+  fresh();
+  const W = bdayWorld();
+  await night(W);
+  await quiet(async () => {
+    assert.deepEqual(await act(W, 'bdayWish', { to: 'u1', t: '  생일\n축하해! ' }), { ok: true });
+    assert.deepEqual(await act(W, 'bdayWish', { to: 'u1', t: '두 번째 사람' }, 'u3'), { ok: true });
+    assert.deepEqual(await act(W, 'bdayWish', { to: 'u1', t: '고쳐 쓴 글' }), { ok: true });
+    assert.deepEqual(W.get(`${BD.BDAY_PUB}/u1`), { n: '하나', d: D8, c: 2 }, '모두가 보는 곳에는 글이 없다. 고쳐 써도 한 사람에 하나');
+    assert.deepEqual(W.get(`${BDAY_HID}/u1/u2`), { n: '둘', t: '고쳐 쓴 글', at: MAY8 });
+    for (const [body, sub, code] of [[{ to: 'u1', t: ' ' }, 'u2', 'bad'], [{ to: 'u1', t: 5 }, 'u2', 'bad'], [{ to: '../x', t: 'a' }, 'u2', 'bad'], [{ t: 'a' }, 'u2', 'bad'], [{ to: 'u1', t: '나에게' }, 'u1', 'self'], [{ to: 'u4', t: '생일 아님' }, 'u2', 'over']]) assert.deepEqual(await act(W, 'bdayWish', body, sub), { ok: false, code }, JSON.stringify(body));
+    assert.deepEqual(await act(W, 'bdayBlow', {}, 'u2'), { ok: false, code: 'over' }, '남의 촛불은 못 끈다');
+    assert.deepEqual(await act(W, 'bdayBlow', {}, 'u1'), { ok: true, gift: 100000 });
+  });
+  const p = BD.partyOf('u1', W.get(`${BD.BDAY_PUB}/u1`));
+  assert.deepEqual([p.b, p.c, p.w.map((w) => [w.n, w.t])], [MAY8, 2, [['둘', '고쳐 쓴 글'], ['셋', '두 번째 사람']]]);
+  assert.deepEqual(W.root.wallet.u1, { c: 100500, e: 100700, b: 'rod2' });
+  // 끈 뒤에 온 글은 바로 보인다
+  await quiet(async () => { await act(W, 'bdayWish', { to: 'u1', t: '늦었지만 축하!' }, 'u4'); await act(W, 'bdayWish', { to: 'u1', t: '또 고침' }); });
+  const q = BD.partyOf('u1', W.get(`${BD.BDAY_PUB}/u1`));
+  assert.deepEqual([q.c, q.w.map((w) => w.t).sort()], [3, ['늦었지만 축하!', '두 번째 사람', '또 고침'].sort()]);
+});
+
+test('촛불 끄기: 한꺼번에 여러 번 눌러도 선물은 한 번. 못 줬으면 다시 끌 수 있게 되돌린다', async () => {
+  fresh();
+  const W = bdayWorld();
+  await night(W);
+  const { value: rs } = await quiet(() => Promise.all(Array.from({ length: 4 }, () => act(W, 'bdayBlow', {}, 'u1'))));
+  assert.deepEqual([rs.filter((r) => r.ok).length, rs.filter((r) => r.code === 'done').length, W.root.wallet.u1.c], [1, 3, 100500]);
+  const P = bdayWorld();
+  await night(P);
+  P.patchFails = 1;
+  const { value: r } = await quiet(() => act(P, 'bdayBlow', {}, 'u1'));
+  assert.deepEqual([r.ok, P.root.wallet.u1.c, P.get(`${BD.BDAY_PUB}/u1/b`)], [false, 500, null]);
+  assert.equal((await quiet(() => act(P, 'bdayBlow', {}, 'u1'))).value.ok, true);
+  assert.equal(P.root.wallet.u1.c, 100500);
+});
+
+test('촛불 끄기: 그날 못 들어왔어도 7일 안에는 끌 수 있다. 축하 글은 그날에만 남긴다', async () => {
+  fresh();
+  const W = bdayWorld();
+  await night(W);
+  W.serverNow = MAY8 + 6 * 86400000;
+  await quiet(async () => {
+    assert.deepEqual(await act(W, 'bdayWish', { to: 'u1', t: '지난 생일 축하' }), { ok: false, code: 'over' });
+    assert.equal((await act(W, 'bdayBlow', {}, 'u1')).ok, true);
+  });
+  const P = bdayWorld();
+  await night(P);
+  P.serverNow = MAY8 + 7 * 86400000;
+  assert.deepEqual((await quiet(() => act(P, 'bdayBlow', {}, 'u1'))).value, { ok: false, code: 'over' });
+});
+
+test('축하 글: 촛불을 끄는 순간에 적은 글도 빠지지 않는다', async () => {
+  fresh();
+  const W = bdayWorld();
+  await night(W);
+  // 글쓴이가 파티를 읽은 뒤(아직 안 껐다) 적기 직전에 촛불이 꺼지고 숨은 글도 이미 옮겨졌다
+  const real = W.fetch;
+  let once = true;
+  W.deps.fetch = async (url, init = {}) => {
+    if (once && init.method === 'PATCH' && String(init.body).includes(`${BDAY_HID}/u1/u2`)) { once = false; W.root.srv.pub.bday.u1.b = MAY8; }
+    return real(url, init);
+  };
+  const { value: r } = await quiet(() => act(W, 'bdayWish', { to: 'u1', t: '아슬아슬' }));
+  assert.deepEqual([r.ok, W.get(`${BD.BDAY_PUB}/u1/w/u2/t`)], [true, '아슬아슬']);
+  // 껐다고 적은 뒤 옮기기 전에 바로 적힌 글을 덮지 않는다
+  const P = bdayWorld();
+  await night(P);
+  await quiet(() => act(P, 'bdayWish', { to: 'u1', t: '먼저 쓴 글' }));
+  const back = P.fetch;
+  P.deps.fetch = async (url, init = {}) => {
+    if (init.method === 'PATCH' && String(init.body).includes('wallet/u1/c')) P.root.srv.pub.bday.u1.w = { u3: { n: '셋', t: '방금', at: MAY8 } };
+    return back(url, init);
+  };
+  await quiet(() => act(P, 'bdayBlow', {}, 'u1'));
+  assert.deepEqual(BD.partyOf('u1', P.get(`${BD.BDAY_PUB}/u1`)).w.map((w) => w.t).sort(), ['먼저 쓴 글', '방금']);
+});
+
+test('축하 글 지우기: 쓴 사람 · 생일인 사람 · 관리자만. 끄기 전의 글도 지운다', async () => {
+  fresh();
+  const W = bdayWorld();
+  await night(W);
+  await quiet(async () => {
+    await act(W, 'bdayWish', { to: 'u1', t: '하나' }); await act(W, 'bdayWish', { to: 'u1', t: '둘' }, 'u3'); await act(W, 'bdayWish', { to: 'u1', t: '셋' }, 'u4');
+    assert.deepEqual(await act(W, 'bdayDrop', { to: 'u1', w: 'u3' }), { ok: false, code: 'admin' }, '남의 글');
+    assert.deepEqual(await act(W, 'bdayDrop', { to: 'u1', w: 'u2' }), { ok: true });
+    assert.deepEqual([W.get(`${BD.BDAY_PUB}/u1/c`), W.get(`${BDAY_HID}/u1/u2`)], [2, null]);
+    await act(W, 'bdayDrop', { to: 'u1', w: 'u2' });
+    assert.equal(W.get(`${BD.BDAY_PUB}/u1/c`), 2, '없는 글을 또 지워도 수는 그대로');
+    await act(W, 'bdayBlow', {}, 'u1');
+    assert.equal((await act(W, 'bdayDrop', { to: 'u1', w: 'u3' }, 'boss')).ok, true);
+    assert.equal((await act(W, 'bdayDrop', { to: 'u1', w: 'u4' }, 'u1')).ok, true);
+  });
+  assert.deepEqual([W.get(`${BD.BDAY_PUB}/u1/c`), BD.partyOf('u1', W.get(`${BD.BDAY_PUB}/u1`)).w], [0, []]);
+});
+
+test('생일: 예약 실행이 부르고 기록에 아무것도 남지 않는다. 놓쳤으면 본인의 화면이 연다', async () => {
+  fresh();
+  const W = bdayWorld();
+  const { value, out } = await quiet(() => cron({ ...ENV }, W.deps));
+  assert.deepEqual([value.sweep, !!W.get(`${BD.BDAY_PUB}/u1`), out.join('')], ['ok', true, '']);
+  const P = bdayWorld();
+  P.serverNow = at('2027-05-08T09:30:00');
+  assert.deepEqual((await quiet(() => act(P, 'bdayOpen', {}, 'u1'))).value, { ok: true, open: true });
+  assert.deepEqual((await quiet(() => act(P, 'bdayOpen', {}, 'u3'))).value, { ok: true, open: false }, '내일이 생일');
+  assert.deepEqual(Object.keys(P.get(BD.BDAY_PUB)), ['u1']);
+});
+
+test('생일: 화면이 받은 값의 모양이 이상하면 뺀다', () => {
+  assert.deepEqual(BD.partiesOf({ a: null, b: 'x', c: { n: '', d: 1 }, d: { n: '가', d: 1.5 }, e: { n: '나', d: 3, c: -2, b: 'x', w: { q: { n: '다', t: 5, at: 1 }, r: { n: '라', t: '글', at: 2 }, s: null } } }),
+    [{ uid: 'e', n: '나', d: 3, c: 0, b: 0, w: [{ uid: 'r', n: '라', t: '글', at: 2 }] }]);
+  assert.deepEqual([BD.partiesOf(null), BD.partiesOf('x'), BD.bdayOf({ md: '9999', d: 'x' })], [[], [], {}]);
+  const p = { uid: 'e', n: '나', d: 10, c: 0, b: 0, w: [] };
+  assert.deepEqual([9, 10, 11, 16, 17].map((d) => [BD.partyOn(p, d), BD.partyKept(p, d)]), [[false, false], [true, true], [false, true], [false, true], [false, false]]);
 });

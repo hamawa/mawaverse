@@ -26,8 +26,8 @@ export const increment = (n: number) => ({ '.sv': { increment: n } });
 export type CasStep<T> = { value: unknown; result: T } | { abort: T };
 
 export interface Db {
-  /** 한 경로 읽기. shallow 면 자식의 열쇠만 받는다(값은 true) */
-  get(path: string, opt?: { shallow?: boolean }): Promise<unknown>;
+  /** 한 경로 읽기. shallow 면 자식의 열쇠만 받는다(값은 true). by: 자식 가운데 그 칸의 값이 같은 것만 받는다 ([칸, 값]. 규칙에 그 칸의 .indexOn 이 있어야 한다) */
+  get(path: string, opt?: { shallow?: boolean; by?: [child: string, value: string] }): Promise<unknown>;
   /** 한 경로를 표(ETag)와 함께 읽기 */
   read(path: string): Promise<{ value: unknown; etag: string }>;
   /** 한 경로 덮어쓰기 (null 이면 지운다) */
@@ -69,7 +69,7 @@ export function makeDb(conf: Conf, token: () => Promise<string>, fetcher: Fetche
     stats,
     async get(path, opt = {}) {
       stats.reads++;
-      const r = await reach(fetcher, `DB 읽기 실패 (${top(path)})`, at(path, opt.shallow ? { shallow: 'true' } : {}), { headers: await auth() });
+      const r = await reach(fetcher, `DB 읽기 실패 (${top(path)})`, at(path, opt.by ? { orderBy: JSON.stringify(opt.by[0]), equalTo: JSON.stringify(opt.by[1]) } : opt.shallow ? { shallow: 'true' } : {}), { headers: await auth() });
       if (!r.ok) fail('DB 읽기 실패', path, r);
       return r.json();
     },

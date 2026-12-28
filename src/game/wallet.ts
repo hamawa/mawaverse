@@ -134,6 +134,12 @@ export class WalletMgr {
       return n;
     }).then((ok) => (ok ? 'ok' : 'coins'));
   }
+  // 1시간까지 채우기 (2026-12-28, 건의 반영): 모자란 분만큼만 산다. 서버 도우미가 값을 빼고 끝나는 시각을 고친다 (worker/src/auto.ts). lost: 응답을 못 받았다 (됐는지 모른다)
+  async fillAuto(kind: 'fish' | 'bug', min: number): Promise<'ok' | 'coins' | 'full' | 'lost' | 'fail'> {
+    const r = await callServer('autoFill', { k: kind, n: min });
+    if (r.ok) return 'ok';
+    return r.code === 'coins' || r.code === 'full' ? r.code : r.code === 'offline' ? 'lost' : 'fail';
+  }
   // (슬롯 방의 즉석 게임은 2026-12-21 에 서버 도우미로 옮겼다: 화면은 지갑에 쓰지 않는다. worker/src/slots.ts · game/slotui.ts)
   // (1:1 내기의 판돈·정산은 2026-12-21 에 서버 도우미로 옮겼다: 화면은 지갑에 쓰지 않는다. worker/src/duel.ts · game/duel.ts)
   // ---- 낚시 대회 상금 (2026-11-23. shared/contest.ts 머리말) ----

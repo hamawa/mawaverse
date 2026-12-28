@@ -370,7 +370,7 @@ test('낚시 대회: 상금·참가상 계산과 순위 순서, 규칙의 숫자
   assert.ok(line.includes('!data.exists() && newData.exists()'), '한 번만 받는다 (지울 수도 없다)');
   // 화면: 상금은 지갑과 받았다는 표시를 쓰기 한 번에, 이름표의 메달은 1~3등
   assert.ok(read('../src/game/wallet.ts').includes('[`${W}/c`]: increment(amount), [`${W}/e`]: increment(amount), [`fish/cprize/${key}/${uid}`]: amount'));
-  assert.ok(read('../src/game/world.ts').includes('const m = this.contest.medal(uid) + this.weekTop.marks(uid);'));
+  assert.ok(read('../src/game/world.ts').includes('const m = this.bday.mark(uid) + this.contest.medal(uid) + this.weekTop.marks(uid);'));
   const mgr = read('../src/game/contest.ts');
   assert.ok(mgr.includes('get(ref(db, `fish/contest/${win.key}/${uid}/c`))'), '마릿수는 받기 직전에 다시 읽는다');
   assert.ok(mgr.includes('if (win.key < CONTEST_PRIZE_FROM || this.claiming.has(win.key)) return;'), '시작 날짜 앞의 대회는 건너뛴다');
@@ -441,7 +441,7 @@ test('별가루·눈송이·선물 뿌리기: 낮밤 덧칠 뒤에 한 번 더 �
   const glow = cos.slice(cos.indexOf('export function drawFxGlow'), cos.indexOf('// 펫에게 모자·안경을 입혀 본 그림'));
   assert.equal(glow.split('${0.4 * a})').length - 1, 2, '둘레 빛의 세기는 별가루와 눈송이가 같다');
   assert.ok(glow.includes("Math.sin((now - p.born) / 140 + p.hue) * 2.5") && cos.split("Math.sin((now - p.born) / 140 + p.hue) * 2.5").length - 1 === 2, '눈송이는 낮의 그림과 같은 자리에 얹는다 (살랑이는 식이 같다)');
-  assert.ok(/drawNight\(eng, map, vis, st\.night, st\.fires, xmasLights, treeGlow\); drawFxGlow\(ctx, st\.now, eng\.cam\.x, eng\.cam\.y, eng\.scale \* eng\.dpr, st\.night\.lamp\);/.test(render), '덧칠 바로 뒤');
+  assert.ok(/drawNight\(eng, map, vis, st\.night, st\.fires, xmasLights, treeGlow, candles\); drawFxGlow\(ctx, st\.now, eng\.cam\.x, eng\.cam\.y, eng\.scale \* eng\.dpr, st\.night\.lamp\);/.test(render), '덧칠 바로 뒤');
   // 선물 뿌리기 (저장소 주인 요청: 은은하게, 빨강·초록으로): 둘레 빛은 별가루보다 약하고, 상자마다 빨강·초록이 번갈아 나온다
   const gift = glow.slice(glow.indexOf("if (p.kind === 'giftfx') {"), glow.indexOf("if (p.kind === 'snowfx') {"));
   assert.ok(gift.length > 0, '눈송이 갈래보다 앞에서 가른다');
@@ -847,7 +847,10 @@ test('DJ 창: 다른 화면 요소보다 앞에 그리고, 위쪽 버튼 줄 아
   const css = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8');
   const z = (sel) => { const i = css.indexOf(`\n${sel} {`); assert.ok(i >= 0, sel); return Number(/z-index: (\d+)/.exec(css.slice(i, css.indexOf('}', i)))[1]); };
   assert.ok(z('#dj-panel') > z('#hud') && z('#dj-panel') > z('#mafia-invite'), `DJ ${z('#dj-panel')} > HUD ${z('#hud')}`);
-  assert.ok(z('#dj-panel') < z('#toasts') && z('#dj-panel') < z('.modal-bg'), '알림·창보다는 뒤');
+  // 2026-12-28 부터는 창·메뉴·알림·밝기 막보다도 앞이다 (유튜브 약관: 플레이어 앞에 아무것도 겹치지 않는다). 비키는 것은 그쪽이다
+  for (const m of css.matchAll(/\n([^\n{}]+) \{[^}]*z-index: (\d+)/g)) if (!m[1].includes('#dj-panel')) assert.ok(Number(m[2]) < z('#dj-panel'), `${m[1]} 가 영상보다 앞에 있다`);
+  assert.ok(!/#dj-panel\.[a-z]+ \{[^}]*z-index/.test(css), '최소화·전체 화면도 같은 자리');
+  assert.ok(readFileSync(new URL('../src/game/djui.ts', import.meta.url), 'utf8').includes('document.body.append(this.root);'), '게임 화면(#app) 안에 있으면 z-index 가 창에 닿지 않는다');
   assert.equal(djClampY(0, 768, 28, 43), 43, '위로는 버튼 줄 아래까지');
   assert.equal(djClampY(-500, 768, 28, 43), 43);
   assert.equal(djClampY(300, 768, 28, 43), 300);
@@ -871,7 +874,7 @@ test('유튜브 창: 폰에서 최소화하면 위에 붙이고 게임 화면을
   const ui = read('../src/game/djui.ts'), css = read('../src/styles.css');
   // 화면 밖에서 재생하는 길을 만들지 않는다: 접기(가린 채 재생)·화면 밖 자리는 없다. 닫으면 플레이어를 없앤다
   assert.ok(!ui.includes('folded') && !css.includes('#dj-panel.fold'), '접기는 없앴다');
-  assert.ok(ui.includes("this.dock(root.getBoundingClientRect().height);") && ui.includes("document.body.style.setProperty('--dj-dock', `${h}px`);"), '붙인 높이를 알린다');
+  assert.ok(ui.includes("const h = root.getBoundingClientRect().height;") && ui.includes("this.dock(h, moved);") && ui.includes("document.body.style.setProperty('--dj-dock', `${h}px`);"), '붙인 높이를 알린다');
   assert.ok(css.includes('body.dj-dock #app, body.dj-dock #casino { top: var(--dj-dock, 0px); }'), '게임 화면이 그만큼 내려간다');
   assert.ok(ui.includes("djClampY(pos.y, window.innerHeight, headH, top, frame.getBoundingClientRect().height)"), '끌어도 영상의 절반은 남는다');
   assert.ok(ui.includes("if (m === 'max' && document.fullscreenEnabled) void root.requestFullscreen?.()"), '전체 화면은 창 전체(제목 줄 포함)');

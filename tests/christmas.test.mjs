@@ -717,9 +717,9 @@ test('큰 트리: 장식 자리는 종류마다 정해진 수이고 모두 나�
 test('큰 트리: 철 동안 분수 대신 그리고, 내가 가지 뒤에 서면 비치게 그린다 (작은 트리 그림은 없다)', async () => {
   const { readFileSync } = await import('node:fs');
   const render = readFileSync(new URL('../src/game/render.ts', import.meta.url), 'utf8').split('\r').join('');
-  assert.ok(render.includes('if (tv && x >= tv.x && x < tv.x + TREE_SIZE && y >= tv.y && y < tv.y + TREE_SIZE) continue;'), '분수 네 칸은 그리지 않는다');
+  assert.ok(render.includes('big = tv ?? cake;') && render.includes('if (big && x >= big.x && x < big.x + TREE_SIZE && y >= big.y && y < big.y + TREE_SIZE) continue;'), '분수 네 칸은 그리지 않는다 (생일 케이크도 같다)');
   assert.ok(render.includes('drawBigTree(ctx, (tv.x + TREE_SIZE / 2) * TILE, (tv.y + TREE_SIZE) * TILE - 1, tv.mats, tv.stage, st.now, XMAS_COLORS, XMAS_DIM, xmasLights);'));
-  assert.ok(render.includes('if (behind) ctx.globalAlpha = 0.4;'));
+  assert.ok(render.includes('const behind = hidesMe(st, tv, BIG_TREE_ROWS, BIG_TREE_HALF_COLS);') && render.includes('if (behind) ctx.globalAlpha = 0.4;'));
   assert.equal(render.includes('function drawXmasTree('), false);
 });
 

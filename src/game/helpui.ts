@@ -4,7 +4,7 @@
 // 전부터 있던 긴 글 목록(낚시·채집 방법, 이모트 목록)은 "자세히 보기"로 남겼다 (ui.ts openKeyGuide).
 import { el } from '../shared/util';
 import { EMOTES } from '../shared/config';
-import { modal, modalOpen, withCloseX, openKeyGuide } from './ui';
+import { modal, modalOpen, withCloseX, openKeyGuide, coverScreen } from './ui';
 
 // ── PC: 키보드 그림 ──
 export type KeyGroup = 'move' | 'run' | 'act' | 'fight' | 'chat' | 'emote' | 'view';
@@ -111,7 +111,7 @@ export function coachPlace(r: Box, sides: Side[], size: { w: number; h: number }
 }
 
 let coach: HTMLElement | null = null;
-function closeCoach(): void { coach?.remove(); coach = null; window.removeEventListener('resize', closeCoach); }
+function closeCoach(): void { if (!coach) return; coach.remove(); coach = null; window.removeEventListener('resize', closeCoach); coverScreen(false); }
 function shownBox(sel: string): Box | null {
   const e = document.querySelector<HTMLElement>(sel);
   if (!e) return null;
@@ -121,6 +121,7 @@ function shownBox(sel: string): Box | null {
 }
 function openCoach(): void {
   if (coach) return;
+  coverScreen(true); // 유튜브를 보고 있었으면 잠깐 멈추고 치운다 (화면을 통째로 덮는다). 버튼 자리를 재기 전에: 위에 붙여 둔 영상이 치워지면 버튼들이 올라간다
   const vw = window.innerWidth, vh = window.innerHeight, dpr = Math.min(2, window.devicePixelRatio || 1);
   const root = el('div', { id: 'coach' });
   const cv = document.createElement('canvas');

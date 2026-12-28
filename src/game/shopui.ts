@@ -4,7 +4,7 @@ import { getSprite, FRAME_W, FRAME_H } from './sprites';
 import { spriteTop, drawLabel, drawBubble } from './render';
 import { drawHat, hatBehind, hatPadX, nameStyle, titleStyle, petCanvas, petLookCanvas } from './cosmetics';
 import {
-  HATS, PINS, WINGS, HANDS, NAME_COLORS, FX, TITLES, BUBBLES, VOICES, MEGAPHONE, GOLD_COST, PET_GOODS, PET_HATS, PET_GLASSES, FISH_GOODS, PUSH_GOODS, GEAR_GOODS, ROD_GOODS, NET_GOODS, TOGGLE_KEY, SKI_GLOVES, SKI_GLOVES_EQ, GIFT_MSG_MAX, priceOf, fmtCoins, autoItemMs, autoKindOf, type ShopItem, type CosmeticKind,
+  HATS, PINS, WINGS, HANDS, NAME_COLORS, FX, TITLES, BUBBLES, VOICES, MEGAPHONE, GOLD_COST, PET_GOODS, PET_HATS, PET_GLASSES, FISH_GOODS, PUSH_GOODS, GEAR_GOODS, ROD_GOODS, NET_GOODS, TOGGLE_KEY, SKI_GLOVES, SKI_GLOVES_EQ, GIFT_MSG_MAX, priceOf, fmtCoins, autoItemMs, autoKindOf, AUTO_MAX_MS, autoFillMin, autoFillCost, type ShopItem, type CosmeticKind,
   PET_FOOD, PET_RANGE_LEVEL, PET_GUARD_LEVEL, PET_SPEED_PER_LEVEL, PET_LEVEL_XP, petLevel, petNextXp, petScale, petGuard, foodPrice, foodCost, SCROLL, ROD_MAX_STARS, enhanceChance, starFactor,
   itemById, BAT, DARK_BAT, KICK_GEAR, kickCostText, AVATAR_TICKET, NICK_TICKET, ICE_ROD, KING_ROD_ID, KING_CRAFT_GOLD, KING_ENHANCE_GOLD, KING_NEED_STARS, KING_BASE_STARS, KING_MAX_STARS, kingChance, AWAKEN_MAX, AWAKEN_ICON, awakenItem, awakenEffectText, isXmasItem, isNewYearItem, TITLE_NEEDS, SELL_PCT, sellPrice, CUSTOM_TITLE_ID, TITLE_NAME_FEE, titleSub,
 } from '../shared/shop';
@@ -203,6 +203,7 @@ export function openShop(h: ShopHost): void {
     return [...now, ...rest, ...items.filter((i) => offSeason(i.id) && h.wallet.owns(i.id))];
   };
   let tab: Tab = 'hat';
+  let filling: 'fish' | 'bug' | '' = ''; // 1시간까지 채우는 중 (서버 도우미를 다녀오는 동안 또 누르지 않게)
   const tabBtns = new Map<Tab, HTMLButtonElement>();
   for (const t of TABS) {
     const b = el('button', {}, [el('span', { class: 'tab-ic', text: t.icon + ' ' }), t.label]);
@@ -470,6 +471,26 @@ export function openShop(h: ShopHost): void {
           if (r === 'ok') h.toast(`${first.icon} ${what} ${label} ${active ? '연장!' : '시작!'} ${hint}`);
           else if (r === 'full') h.toast('남은 시간을 더하면 1시간을 넘어 살 수 없어요.', true);
           else h.toast('와가 모자랍니다.', true);
+          render();
+        };
+        btns.append(b);
+      }
+      // 1시간까지 채우기 (2026-12-28, 건의 반영): 켜져 있을 때만. 모자란 분만큼만 산다 (꺼져 있으면 1시간짜리와 같다)
+      const min = autoFillMin(AUTO_MAX_MS - room);
+      if (active) {
+        const cost = autoFillCost(min, priceOf(first, prices));
+        const b = el('button', { class: 'btn small auto-fill', text: filling === kind ? '채우는 중…' : min ? `1시간까지 채우기 ${fmtCoins(cost)}` : '1시간 꽉 참' });
+        b.dataset.fill = kind;
+        b.disabled = !min || filling !== '' || h.wallet.balance < cost;
+        if (min && h.wallet.balance < cost) b.title = '와가 모자랍니다';
+        b.onclick = async () => {
+          b.disabled = true;
+          if (!(await confirmModal(`${fmtCoins(cost)}로 ${what}${kind === 'fish' ? '를' : '을'} ${min}분 더해서 1시간까지 채울까요?`))) { b.disabled = false; return; }
+          filling = kind; render();
+          const r = await h.wallet.fillAuto(kind, min);
+          filling = '';
+          h.toast(r === 'ok' ? `${first.icon} ${what} ${min}분을 더해 1시간까지 채웠어요!` : r === 'coins' ? '와가 모자랍니다.' : r === 'full' ? '이미 1시간 가까이 차 있어요.'
+            : r === 'lost' ? '응답을 받지 못했어요. 남은 시간이 늘었는지 확인한 뒤 다시 해 주세요.' : '채우지 못했습니다. 잠시 후 다시 시도하세요.', r !== 'ok');
           render();
         };
         btns.append(b);
