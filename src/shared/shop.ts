@@ -116,6 +116,17 @@ export const PET_GOODS: ShopItem[] = [
   { id: 'petpenguin', kind: 'pet', name: '펭귄', price: 5000, icon: '🐧', desc: PET_DESC },
   { id: 'petraccoon', kind: 'pet', name: '너구리', price: 5000, icon: '🦝', desc: PET_DESC },
   { id: 'petbat', kind: 'pet', name: '박쥐', price: 5000, icon: '🦇', desc: PET_DESC },
+  // 2026-12-28 저장소 주인 요청 열 마리 (로봇 셋과 나머지 아홉의 그림을 보고 고른 것: 로봇 하나 + 아홉 전부)
+  { id: 'petrobot', kind: 'pet', name: '로봇', price: 5000, icon: '🤖', desc: PET_DESC },
+  { id: 'petghost', kind: 'pet', name: '유령', price: 5000, icon: '👻', desc: PET_DESC },
+  { id: 'petdragon', kind: 'pet', name: '아기 용', price: 5000, icon: '🐲', desc: PET_DESC },
+  { id: 'petpanda', kind: 'pet', name: '판다', price: 5000, icon: '🐼', desc: PET_DESC },
+  { id: 'petfox', kind: 'pet', name: '여우', price: 5000, icon: '🦊', desc: PET_DESC },
+  { id: 'petoctopus', kind: 'pet', name: '문어', price: 5000, icon: '🐙', desc: PET_DESC },
+  { id: 'petbee', kind: 'pet', name: '꿀벌', price: 5000, icon: '🐝', desc: PET_DESC },
+  { id: 'petfrog', kind: 'pet', name: '개구리', price: 5000, icon: '🐸', desc: PET_DESC },
+  { id: 'petsheep', kind: 'pet', name: '양', price: 5000, icon: '🐑', desc: PET_DESC },
+  { id: 'petowl', kind: 'pet', name: '부엉이', price: 5000, icon: '🦉', desc: PET_DESC },
   { id: 'petginger', kind: 'pet', name: '진저브레드', price: 20000, icon: '🍪', desc: PET_DESC + ' 크리스마스 한정.' }, // 2026-12-01 (XMAS_IDS. 저장소 주인이 직접 그린 그림. 지갑 px·규칙 생성기 PET_IDS)
 ];
 // 펫 꾸미기 (2026-11-20 건의): 펫 모자(착용 칸 ph)·펫 안경(pg). 데리고 다니는 펫이 쓴다. 그림은 cosmetics.ts drawPetHat·drawPet

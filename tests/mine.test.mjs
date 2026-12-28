@@ -371,7 +371,8 @@ test('펫 목록이 규칙 생성기와 같고, 햄스터 캐릭터는 기존 �
   assert.ok(PET_IDS.includes('petginger') && rules.includes("px/petginger"), '진저브레드도 규칙 원본에 들어 있어야 한다');
   // 2026-12-10 건의 반영 다섯 마리: 목록 · 값(보통 펫과 같다) · 규칙 원본 · 그림(눈이 가장 어두운 빛깔이고 한 줄에 둘: 안경·모자 자리의 기준)
   const cos = readFileSync(new URL('../src/game/cosmetics.ts', import.meta.url), 'utf8').replace(/\r/g, '');
-  for (const id of ['petmole', 'pethedgehog', 'petpenguin', 'petraccoon', 'petbat']) {
+  const NEW10 = ['petrobot', 'petghost', 'petdragon', 'petpanda', 'petfox', 'petoctopus', 'petbee', 'petfrog', 'petsheep', 'petowl']; // 2026-12-28 저장소 주인 요청
+  for (const id of ['petmole', 'pethedgehog', 'petpenguin', 'petraccoon', 'petbat', ...NEW10]) {
     assert.ok(PET_IDS.includes(id) && itemById(id)?.kind === 'pet' && itemById(id).price === 5000, id);
     assert.ok(rules.includes(`px/${id}`), `${id}: 규칙 원본에 없다 (node tools/gen-rules.cjs final)`);
     const from = cos.indexOf(`  ${id}: { pal: {`); assert.ok(from > 0, `${id}: 그림이 없다`);
