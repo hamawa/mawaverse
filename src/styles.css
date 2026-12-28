@@ -947,6 +947,11 @@ body.mobile .shop .auto-fill { flex: 1 0 100%; }
 .bday .bd-row b { flex: none; max-width: 36%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--accent2); }
 .bday .bd-row span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .bday .bd-row .btn { flex: none; }
+.bday .bd-days { max-height: 180px; font-size: 13px; }
+.bday .bd-days b { flex: 1; min-width: 0; max-width: none; }
+.bday .bd-days span, .bday .bd-days small { flex: none; }
+.bday .bd-days small { width: 58px; text-align: right; }
+.bday .set-row { margin-top: 8px; }
 .bday .bd-blow { width: 100%; padding: 12px; font-size: 15px; margin: 4px 0; }
 .bday .bd-tree { width: 100%; margin-top: 10px; }
 .bday .bd-write, .bday .bd-pick { display: flex; gap: 8px; margin-top: 12px; }

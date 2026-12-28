@@ -1,11 +1,11 @@
 // 생일 파티의 화면 쪽 (2026-12-28, v113. 설계는 shared/birthday.ts 머리말): 오늘의 파티를 구독해 광장의 케이크 · 이름 앞의 🎂 · 알림 · 폭죽을 낸다. 창은 bdayui.ts.
 //  - 케이크가 놓였는지는 화면마다 서버 시각의 한국 날짜로 본다: 밤 12시가 지나면 저절로 치워진다
 //  - 등록·축하 글·촛불 끄기는 서버 도우미에 청하고, 바뀐 것은 구독으로 받는다
-import { ref, onValue } from 'firebase/database';
+import { ref, get, onValue } from 'firebase/database';
 import { db } from '../firebase/app';
 import { serverNow } from '../firebase/db';
 import { callServer } from '../firebase/server';
-import { BDAY_PUB, BDAY_SHOW_MS, bdayOf, mdText, namesText, partiesOf, partyDue, partyKept, partyOn, type Party } from '../shared/birthday';
+import { BDAY_LIST, BDAY_PUB, BDAY_SHOW_MS, bdayOf, isMd, mdText, namesText, openDaysOf, partiesOf, partyDue, partyKept, partyOn, type OpenDay, type Party } from '../shared/birthday';
 import { nearTree, type TreeSpot } from '../shared/christmas';
 import { kstParts } from '../shared/hours';
 import { MAIN_MAP_ID } from '../shared/maps';
@@ -99,13 +99,29 @@ export class BdayMgr {
     openMyBday(this.w); // 생일에 못 들어왔다: 지금이라도 촛불을 끈다
   }
 
+  // ---- 공개한 생일 (v114): 볼 때 한 번 읽는다 ----
+  /** 이 사람이 공개한 생일. 공개하지 않았으면(또는 못 읽었으면) null */
+  async openDay(uid: string): Promise<string | null> {
+    const md: unknown = await get(ref(db, `${BDAY_LIST}/${uid}`)).then((s) => s.val() as unknown, () => null);
+    return isMd(md) ? md : null;
+  }
+  /** 생일을 공개한 사람들 (다가오는 순서). 못 읽었으면 null. 탈퇴한 사람은 닉네임이 없어서 빠진다 */
+  async openDays(): Promise<(OpenDay & { n: string })[] | null> {
+    try {
+      const rows = openDaysOf((await get(ref(db, BDAY_LIST))).val(), this.day), names = await Promise.all(rows.map((r) => this.w.nickNow(r.uid)));
+      return rows.flatMap((r, i) => { const n = names[i]; return n ? [{ ...r, n }] : []; });
+    } catch { return null; }
+  }
+
   // ---- 서버 도우미에 청하는 것 (돌려주는 값: 'ok' 또는 까닭) ----
-  async register(md: string): Promise<string> {
-    const r = await callServer<{ open: boolean }>('bdaySet', { md });
+  async register(md: string, show = false): Promise<string> {
+    const r = await callServer<{ open: boolean; show?: boolean }>('bdaySet', show ? { md, show } : { md });
     if (!r.ok) return r.code;
     this.w.toast(r.open ? '🎂 생일 축하해요! 광장에 케이크가 놓였어요.' : `🎂 생일을 등록했어요. ${mdText(md)}에 광장에 케이크가 놓여요.`);
+    if (show && !r.show) this.w.toast('생일 공개는 켜지 못했어요. 한 번 더 눌러 주세요.', true);
     return 'ok';
   }
+  async setShow(on: boolean): Promise<string> { const r = await callServer('bdayShow', { on }); return r.ok ? 'ok' : r.code; }
   async wish(to: string, t: string): Promise<string> { const r = await callServer('bdayWish', { to, t }); return r.ok ? 'ok' : r.code; }
   async blow(): Promise<string> { const r = await callServer('bdayBlow'); return r.ok ? 'ok' : r.code; }
   async drop(to: string, w: string): Promise<string> { const r = await callServer('bdayDrop', { to, w }); return r.ok ? 'ok' : r.code; }

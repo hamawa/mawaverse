@@ -4,7 +4,7 @@
 //  - 촛불은 b 를 조건부 쓰기로 먼저 잡은 요청 하나만 끈다: 선물이 두 번 나가지 않는다.
 //  - 촛불을 끄는 순간에 온 축하 글도 빠지지 않는다: 글은 "숨은 곳에 적고 → 촛불을 다시 보고 → 꺼졌으면 모두가 보는 곳에도 적는다", 촛불은 "껐다고 적고 → 숨은 곳을 읽어 옮긴다".
 // 기록(콘솔)에는 아무것도 찍지 않는다.
-import { BDAY_GIFT, BDAY_PUB, bdayOf, cleanWish, isMd, mdsOn, partiesOf, partyDue, partyKept, partyOf, partyOn } from '../../src/shared/birthday';
+import { BDAY_GIFT, BDAY_LIST, BDAY_PUB, bdayOf, cleanWish, isMd, mdsOn, partiesOf, partyDue, partyKept, partyOf, partyOn } from '../../src/shared/birthday';
 import type { Bday, Party } from '../../src/shared/birthday';
 import { kstParts } from '../../src/shared/hours';
 import { attempt, gain } from './coins';
@@ -29,6 +29,11 @@ export async function openBirthdays(db: Db, clock: () => number): Promise<'skip'
   const upd: Record<string, unknown> = { [BDAY_MARK]: day };
   const old = partiesOf(await db.get(BDAY_PUB));
   for (const p of old) if (!partyKept(p, day) || !nickOf(await db.get(`users/${p.uid}/nick`))) upd[`${BDAY_PUB}/${p.uid}`] = upd[`${BDAY_HID}/${p.uid}`] = null;
+  const list = (await db.get(BDAY_LIST)) as Record<string, unknown> | null;
+  if (list) { // 탈퇴한 사람을 공개한 생일의 목록에서 뺀다 (한 사람씩 읽지 않고 프로필의 열쇠만 한 번에 받는다: 한 번 도는 동안 보낼 수 있는 요청 수가 정해져 있다)
+    const alive = ((await db.get('users', { shallow: true })) || {}) as Record<string, unknown>;
+    for (const uid of Object.keys(list)) if (!(uid in alive)) upd[`${BDAY_LIST}/${uid}`] = null;
+  }
   let n = 0;
   for (const md of mdsOn(day)) {
     const found = (await db.get('users', { by: ['bday/md', md] })) as Record<string, { nick?: unknown; bday?: unknown }> | null;
@@ -64,7 +69,7 @@ async function openMine(c: Ctx, b: Bday, nick: unknown): Promise<boolean> {
   return true;
 }
 
-/** 생일 등록 ({ md: '0508' }). 한 번만 된다: 이미 등록했으면 set 으로 거절한다. 오늘이 생일이면 그 자리에서 파티를 연다. 돌려주는 것: { open } */
+/** 생일 등록 ({ md: '0508', show? 공개하나 }). 한 번만 된다: 이미 등록했으면 set 으로 거절한다. 오늘이 생일이면 그 자리에서 파티를 연다. 돌려주는 것: { open, show? } */
 export const bdaySet: Action = {
   async run(c) {
     const md = c.body.md;
@@ -78,7 +83,19 @@ export const bdaySet: Action = {
       return { value: mine, result: true };
     });
     if (!committed) throw new ActionError('set', 409);
-    return { open: await openMine(c, mine, nick) };
+    const show = c.body.show === true && (await attempt(() => c.db.put(`${BDAY_LIST}/${c.uid}`, md)).then(() => true, () => false)); // 등록은 이미 됐다: 공개를 못 적었어도 등록은 된 것으로 답한다
+    return { open: await openMine(c, mine, nick), ...(show ? { show } : {}) };
+  },
+};
+
+/** 내 생일 공개를 켜고 끈다 ({ on }). 언제든 바꿀 수 있다. 거절: bad 값이 이상하거나 등록한 생일이 없다 */
+export const bdayShow: Action = {
+  async run(c) {
+    if (typeof c.body.on !== 'boolean') throw new ActionError('bad');
+    const { md } = bdayOf(await c.db.get(`users/${c.uid}/bday`));
+    if (!md) throw new ActionError('bad');
+    await c.db.put(`${BDAY_LIST}/${c.uid}`, c.body.on ? md : null);
+    return {};
   },
 };
 

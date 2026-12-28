@@ -2274,6 +2274,34 @@ test('생일 등록: 한 번만 된다. 다시 부르거나 한꺼번에 불러�
   });
 });
 
+test('생일 공개: 본인이 켜고 끈다. 등록하면서 켤 수도 있고, 등록하지 않았으면 켤 수 없다', async () => {
+  fresh();
+  const W = bdayWorld(), list = () => W.get(BD.BDAY_LIST);
+  await quiet(async () => {
+    for (const on of [undefined, null, 1, 'true']) assert.deepEqual(await act(W, 'bdayShow', { on }, 'u1'), { ok: false, code: 'bad' }, String(on));
+    assert.deepEqual([await act(W, 'bdayShow', { on: true }), list()], [{ ok: false, code: 'bad' }, null], '등록한 생일이 없다');
+    assert.deepEqual([await act(W, 'bdayShow', { on: true }, 'u1'), list()], [{ ok: true }, { u1: '0508' }]);
+    assert.deepEqual([await act(W, 'bdayShow', { on: true, uid: 'u3', md: '0101' }, 'u1'), list()], [{ ok: true }, { u1: '0508' }], '남의 것이나 다른 날짜는 적지 못한다');
+    assert.deepEqual([await act(W, 'bdayShow', { on: false }, 'u1'), W.get(`${BD.BDAY_LIST}/u1`), W.get('users/u1/bday')], [{ ok: true }, null, { md: '0508' }]);
+    assert.deepEqual([await act(W, 'bdaySet', { md: '0615', show: true }), list()], [{ ok: true, open: false, show: true }, { u2: '0615' }]);
+    assert.deepEqual([await act(W, 'bdaySet', { md: '0616', show: true }), list()], [{ ok: false, code: 'set' }, { u2: '0615' }], '이미 등록했으면 공개하는 날짜도 바뀌지 않는다');
+    assert.deepEqual([await act(W, 'bdaySet', { md: '0616', show: 'yes' }, 'u4'), list()], [{ ok: true, open: false }, { u2: '0615' }]);
+  });
+});
+
+test('생일 공개: 다가오는 순서와 남은 날. 탈퇴한 사람은 밤 12시에 목록에서 빠진다 (프로필의 열쇠만 한 번에 읽는다)', async () => {
+  assert.deepEqual(BD.openDaysOf({ a: '0507', b: '0510', c: '0508', d: '0230', e: 5 }, D8), [{ uid: 'c', md: '0508', left: 0 }, { uid: 'b', md: '0510', left: 2 }, { uid: 'a', md: '0507', left: 365 }], '2028년 2월은 29일까지 있다');
+  assert.deepEqual([BD.daysLeft('0229', dayNumberOf('2027-02-27')), BD.daysLeft('0229', dayNumberOf('2028-02-27')), BD.daysLeft('0301', dayNumberOf('2027-02-28')), BD.openDaysOf(null, D8)], [1, 2, 1, []]);
+  assert.deepEqual([0, 1, 2, 364].map(BD.leftText), ['오늘', '내일', '2일 뒤', '364일 뒤']);
+  const W = bdayWorld({ srv: { pub: { bdayList: { u1: '0508', u3: '0509', left1: '0101', left2: '0102' } } } });
+  assert.equal(await night(W), 'open');
+  assert.deepEqual(W.get(BD.BDAY_LIST), { u1: '0508', u3: '0509' });
+  assert.equal(W.calls.db.filter((c) => c.path === 'users' && c.q.shallow === 'true').length, 1);
+  const X = bdayWorld();
+  await night(X);
+  assert.equal(X.calls.db.filter((c) => c.path === 'users' && c.q.shallow === 'true').length, 0, '공개한 사람이 없으면 프로필의 열쇠도 읽지 않는다');
+});
+
 test('생일 등록: 오늘이 생일이면 바로 파티가 열린다. 촛불을 끄고 다시 열 수는 없다', async () => {
   fresh();
   const W = bdayWorld();

@@ -42,7 +42,7 @@ MawaVerse 는 서버 코드 없이 브라우저와 Firebase 만으로 돕니다.
 | `src/chat.ts` | 채팅 지우기: `chatDelete`. 설계는 `src/shared/erase.ts` |
 | `src/king.ts` | 강태공: 밤 12시(한국 시각)가 지나면 하루에 한 번 모두의 도감을 세서 낚시 누적 1등의 보관함에 칭호를 넣고 전 사람의 것을 내린다. 1등은 `fish/king` 에 적는다. 설계는 `src/shared/fishtitle.ts` |
 | `src/auto.ts` | 자동 낚시·자동 채집을 1시간까지 채우기: `autoFill`. 모자란 분만큼만 값을 받는다. 계산은 `src/shared/shop.ts` 의 `autoFill…` |
-| `src/bday.ts` | 생일 파티: 등록 `bdaySet`(한 번만), 축하 글 `bdayWish`·`bdayDrop`, 촛불 끄기와 선물 `bdayBlow`, 밤 12시가 지나면 하루에 한 번 파티 열기 `openBirthdays`(놓쳤으면 본인의 화면이 `bdayOpen`). 설계는 `src/shared/birthday.ts` |
+| `src/bday.ts` | 생일 파티: 등록 `bdaySet`(한 번만), 공개 켜고 끄기 `bdayShow`(언제든), 축하 글 `bdayWish`·`bdayDrop`, 촛불 끄기와 선물 `bdayBlow`, 밤 12시가 지나면 하루에 한 번 파티 열기 `openBirthdays`(놓쳤으면 본인의 화면이 `bdayOpen`). 설계는 `src/shared/birthday.ts` |
 | `src/mega.ts` | 확성기: `megaShout`. 값을 빼고 방송 자리 `srv/pub/mega` 를 고친다. 설계와 대사 목록은 `src/shared/mega.ts` |
 | `src/coins.ts` | 코인을 빼고(조건부 쓰기) 주는(더하기) 공용 조각 |
 | `src/cache.ts` | 자주 안 바뀌는 설정값을 60초 기억하기 |

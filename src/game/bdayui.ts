@@ -1,6 +1,6 @@
 // 생일 창 둘 (2026-12-28, v113): 광장의 케이크 앞에서 F(축하 글 남기기 · 내 케이크면 촛불 끄기)와 내 메뉴의 "생일 등록 · 내 생일". 판정은 서버 도우미가 한다 (shared/birthday.ts)
 import { el } from '../shared/util';
-import { BDAY_GIFT, BDAY_KEEP_DAYS, BDAY_WISH_MAX, bdayOf, cleanWish, dayText, daysIn, mdOf, mdText, type Party } from '../shared/birthday';
+import { BDAY_GIFT, BDAY_KEEP_DAYS, BDAY_WISH_MAX, bdayOf, cleanWish, dayText, daysIn, leftText, mdOf, mdText, type OpenDay, type Party } from '../shared/birthday';
 import { confirmModal, modal, withCloseX } from './ui';
 import type { World } from './world';
 
@@ -85,24 +85,50 @@ export function openCake(w: World): void {
   draw();
 }
 
-/** 내 메뉴의 생일 등록 · 내 생일 */
+// 생일을 공개한 사람들 (다가오는 순서)
+function dayList(w: World, list: readonly (OpenDay & { n: string })[]): HTMLElement {
+  if (!list.length) return muted('아직 생일을 공개한 사람이 없어요.');
+  return el('div', { class: 'bd-list bd-days' }, list.map((x) => el('div', { class: 'bd-row' }, [el('b', { text: x.uid === w.uid ? `${x.n} (나)` : x.n }), el('span', { text: mdText(x.md) }), el('small', { class: 'muted', text: leftText(x.left) })])));
+}
+
+/** 내 메뉴의 생일 등록 · 내 생일. 그 아래에 공개를 켜고 끄는 단추와, 누구나 똑같이 보는 공개한 생일의 목록 */
 export function openMyBday(w: World): void {
-  const body = el('div', { class: 'bday' });
-  const m = modal('🎂 내 생일', body, [], false, () => { off(); offProfile(); });
+  const main = el('div'), all = el('div'), sw = el('button', { class: 'btn small set-toggle' });
+  const body = el('div', { class: 'bday' }, [main, el('div', { class: 'set-row' }, [el('div', { class: 'set-label' }, [el('div', { text: '내 생일 공개' }), el('div', { class: 'muted', text: '켜면 누구나 내 생일을 볼 수 있어요. 언제든 바꿀 수 있어요.' })]), sw]), all]);
+  let shown = '', closed = false;
+  const m = modal('🎂 생일', body, [], false, () => { closed = true; off(); offProfile(); });
   withCloseX(m);
-  let shown = '';
+  // 공개를 켰나. 등록하기 전에는 등록할 때 같이 보낼 값이고, 등록한 뒤에는 서버에 적힌 값이다 (목록을 읽기 전에는 몰라서 못 누른다)
+  let had = !!bdayOf(w.profile.bday).md, show = false, ready = !had, turn = 0;
+  const paint = (): void => { sw.textContent = show ? '켜짐' : '꺼짐'; sw.className = `btn small set-toggle${show ? ' primary' : ''}`; sw.disabled = !ready; };
+  const load = async (): Promise<void> => {
+    const my = ++turn, list = await w.bday.openDays();
+    if (closed || my !== turn) return; // 그 사이에 다시 읽기 시작했다
+    if (list && bdayOf(w.profile.bday).md) { show = list.some((x) => x.uid === w.uid); ready = true; }
+    paint();
+    all.replaceChildren(el('div', { class: 'bd-head', text: '공개한 생일' }), list ? dayList(w, list) : muted('목록을 읽지 못했어요. 창을 닫았다가 다시 열어 주세요.'));
+  };
+  sw.onclick = async () => {
+    if (!bdayOf(w.profile.bday).md) { show = !show; paint(); return; }
+    ready = false; paint();
+    const r = await w.bday.setShow(!show);
+    if (r === 'ok') { show = !show; w.toast(show ? '🎂 이제 누구나 내 생일을 볼 수 있어요.' : '🎂 내 생일을 더는 공개하지 않아요.'); } else w.toast(failText(r === 'bad' ? '' : r), true);
+    await load(); // 응답을 못 받았어도 여기서 서버에 적힌 대로 맞춰진다
+  };
   const draw = (): void => {
     const md = bdayOf(w.profile.bday).md, p = w.bday.mine(), sig = JSON.stringify([md, p]);
     if (sig === shown) return; // 고르던 날짜가 남의 소식에 처음으로 돌아가지 않게
     shown = sig;
-    if (!md) { body.replaceChildren(...registerPart(w)); return; }
-    body.replaceChildren(el('div', { class: 'bd-title', text: p ? (p.d && !p.b ? `${dayText(p.d)} 생일을 축하해요!` : '생일 축하해요!') : `내 생일은 ${mdText(md)}이에요` }),
+    if (!md) { main.replaceChildren(...registerPart(w, () => show, () => void load())); return; }
+    if (!had) { had = true; ready = false; paint(); void load(); } // 방금 등록했다: 이제부터 단추는 서버에 적힌 값이다
+    main.replaceChildren(el('div', { class: 'bd-title', text: p ? (p.d && !p.b ? `${dayText(p.d)} 생일을 축하해요!` : '생일 축하해요!') : `내 생일은 ${mdText(md)}이에요` }),
       ...(p ? minePart(w, p) : [muted('그날이 되면 하루 동안 광장에 내 생일 케이크가 놓여요. 다른 사람들이 축하 글을 남길 수 있고, 촛불을 끄면 축하 글과 선물을 받아요.')]));
   };
   const off = w.bday.listen(draw), offProfile = w.events.on('profile', draw);
-  draw();
+  draw(); paint(); void load();
 }
-function registerPart(w: World): HTMLElement[] {
+// show: 공개를 켜 두었나 · done: 등록이 끝난 뒤에 할 일 (공개를 적는 것까지 끝나 있다)
+function registerPart(w: World, show: () => boolean, done: () => void): HTMLElement[] {
   const month = el('select'), day = el('select'), go = el('button', { class: 'btn primary', text: '등록' });
   const opt = (v: number, text: string): HTMLElement => el('option', { value: String(v), text });
   month.append(opt(0, '월'), ...Array.from({ length: 12 }, (_, i) => opt(i + 1, `${i + 1}월`)));
@@ -119,15 +145,16 @@ function registerPart(w: World): HTMLElement[] {
     const md = mdOf(Number(month.value), Number(day.value));
     if (!md) return;
     go.disabled = true;
-    if (!(await confirmModal(`내 생일을 ${mdText(md)}로 등록할까요? 한 번 등록하면 바꿀 수 없어요.`, '등록', false))) { go.disabled = false; return; }
-    const r = await w.bday.register(md);
-    if (r !== 'ok') { go.disabled = false; w.toast(failText(r === 'bad' ? '' : r), true); }
+    if (!(await confirmModal(`내 생일을 ${mdText(md)}로 등록할까요? 한 번 등록하면 바꿀 수 없어요.${show() ? ' 내 생일은 누구나 볼 수 있게 공개돼요.' : ''}`, '등록', false))) { go.disabled = false; return; }
+    const r = await w.bday.register(md, show());
+    if (r === 'ok') { done(); return; }
+    go.disabled = false; w.toast(failText(r === 'bad' ? '' : r), true);
   };
   return [
     el('div', { class: 'bd-title', text: '생일을 등록해 주세요' }),
     muted(`생일이 되면 하루 동안 광장에 내 생일 케이크가 놓여요. 다른 사람들이 축하 글을 남길 수 있고, 촛불을 끄면 광장에 폭죽이 터지면서 축하 글과 선물 ${GIFT}를 받아요.`),
     el('div', { class: 'bd-pick' }, [month, day, go]),
     el('div', { class: 'bd-warn', text: '한 번 등록하면 바꿀 수 없어요.' }),
-    muted('태어난 해는 묻지 않아요. 내 생일은 그날이 되기 전에는 다른 사람에게 보이지 않고, 생일이 되면 모두에게 알려져요.'),
+    muted('태어난 해는 묻지 않아요. 공개를 켜지 않으면 그날이 되기 전에는 다른 사람에게 보이지 않아요. 생일이 되면 모두에게 알려져요.'),
   ];
 }

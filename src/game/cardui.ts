@@ -19,6 +19,7 @@ import { CARD_BGS, CARD_FRAMES, CARD_POSES, CARD_BADGE_MAX, cardBg, cardFrame, c
 import { itemById, priceOf, fmtCoins, rodTierOf, ROD_GOODS, awakenLevelOf, AWAKEN_ICON, petLevel, petGuard, petScale, cleanPetName, titleWords, CUSTOM_TITLE_ID } from '../shared/shop';
 import { FISH_TITLE_ID } from '../shared/fishtitle';
 import { homeTier } from '../shared/home';
+import { mdText } from '../shared/birthday';
 import { fishSummaryOf } from './fishui';
 import type { World } from './world';
 
@@ -104,10 +105,11 @@ export async function openProfile(w: World, uid: string): Promise<void> {
   const st: Partial<PlayerState> | undefined = mine ? w.net.selfLook() : w.players.get(uid)?.st;
   const nick = w.nickOf(uid);
   // 낚싯대 종류는 보유 목록(누구나 읽을 수 있다), 성은 접속 표시의 rs, 집은 homes 의 단계
-  const [fish, own, ht] = await Promise.all([
+  const [fish, own, ht, bday] = await Promise.all([
     fishSummaryOf(uid),
     mine ? Promise.resolve((w.profile.own || {}) as Record<string, boolean>) : get(ref(db, `users/${uid}/own`)).then((s) => (s.val() || {}) as Record<string, boolean>).catch(() => ({} as Record<string, boolean>)),
     mine ? Promise.resolve(w.home.tier as unknown) : get(ref(db, `homes/${uid}/t`)).then((s) => s.val() as unknown).catch(() => null),
+    w.bday.openDay(uid), // 공개한 사람만 (2026-12-28)
   ]);
   if (w.gone()) return;
   const view = mine ? cardOf(w.profile.card, w.profile.ach, own) : cardAllowed(decodeCard(st?.cd), own);
@@ -124,6 +126,7 @@ export async function openProfile(w: World, uid: string): Promise<void> {
   if (st?.pa || st?.ta) rows.push(['갑옷', [st?.pa ? '🛡 철벽' : '', st?.ta ? '🧥 푹신' : ''].filter(Boolean).join(' · ')]);
   rows.push(['낚시', fish.fish]);
   if (fish.bug) rows.push(['곤충', fish.bug]);
+  if (bday) rows.push(['생일', `🎂 ${mdText(bday)}`]);
 
   const body = el('div', { class: 'pc' });
   const stage = document.createElement('canvas'); stage.className = 'pc-stage';

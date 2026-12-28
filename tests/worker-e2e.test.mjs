@@ -476,6 +476,8 @@ test('생일: 등록은 한꺼번에 불러도 하나만 되고, 오늘이 생�
   }));
   assert.deepEqual([r.set.status, r.set.body, r.again.status, r.again.body.code, r.bad.body.code], [200, { ok: true, open: true }, 409, 'set', 'bad']);
   assert.equal(r.race.filter((x) => x.body.ok).length, 1, '한꺼번에 네 번 불러도 하나만');
+  const show = await quiet(async () => [await ask('bdayShow', user, { on: true }), await peek(BD.BDAY_LIST), await ask('bdayShow', user, { on: false }), await peek(BD.BDAY_LIST)]);
+  assert.deepEqual([show[0].body, show[1], show[2].body, show[3]], [{ ok: true }, { [user.uid]: md }, { ok: true }, null], '공개를 켜고 끈다');
   assert.deepEqual([r.self.body.code, r.wish.body], ['self', { ok: true }]);
   assert.deepEqual(await peek(`users/${user.uid}/bday`), { md, d: day });
   assert.deepEqual(await peek(`${BD.BDAY_PUB}/${user.uid}`), { n: '생일자', d: day, c: 1 }, '끄기 전에는 글이 없다');
@@ -496,7 +498,9 @@ test('생일: 밤 12시에 생일인 사람만 걸러서 찾고(색인), 지난 
   for (const [u, md] of Object.entries(people)) await seed(`users/${u}`, { id: u, nick: u, avatar: 'm-1', losses: 0, createdAt: 1, bday: { md } });
   await seed('approved/bdA', true); await seed('approved/bdB', true); await seed('srv', null); await seed(BDAY_MARK, null);
   assert.deepEqual(Object.keys(await db.get('users', { by: ['bday/md', '0509'] })), ['bdB'], '그 사람의 프로필만 받는다');
+  await seed(BD.BDAY_LIST, { bdA: '0508', gone: '0101' });
   assert.equal(await openBirthdays(db, at('2027-05-08T00:05:00')), 'open');
+  assert.deepEqual(await peek(BD.BDAY_LIST), { bdA: '0508' }, '탈퇴한 사람은 공개한 생일의 목록에서 빠진다');
   assert.deepEqual(Object.keys(await peek(BD.BDAY_PUB)), ['bdA']);
   assert.equal(await openBirthdays(db, at('2027-05-08T00:10:00')), 'skip');
   assert.equal(await openBirthdays(db, at('2027-05-09T00:00:30')), 'open');

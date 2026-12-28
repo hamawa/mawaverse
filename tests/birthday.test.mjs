@@ -14,6 +14,7 @@ registerHooks({
 });
 const { DB, M, reset, field, enter, settle } = await import('./world-lib.mjs');
 const { openCake, openMyBday } = await import('../src/game/bdayui.ts');
+const { openProfile } = await import('../src/game/cardui.ts');
 const { modalOpen, closeOverlays } = await import('../src/game/ui.ts');
 const { cakeBuf, CAKE_W, CAKE_H } = await import('../src/game/cake.ts');
 const B = await import('../src/shared/birthday.ts');
@@ -33,6 +34,8 @@ class El {
   replaceChildren(...ns) { this.kids = []; this.own = ''; this.append(...ns); }
   remove() { if (this.parent) this.parent.kids = this.parent.kids.filter((k) => k !== this); this.parent = null; }
   addEventListener(k, f) { this.on[k] = f; }
+  get classList() { const all = () => this.className.split(' ').filter(Boolean); return { add: (...c) => { this.className = [...new Set([...all(), ...c])].join(' '); }, remove: (...c) => { this.className = all().filter((x) => !c.includes(x)).join(' '); } }; }
+  getContext() { return null; } // 그림은 그리지 않는다
   contains(n) { return n === this || this.kids.some((k) => k instanceof El && k.contains(n)); }
   all(pred, out = []) { for (const k of this.kids) if (k instanceof El) { if (pred(k)) out.push(k); k.all(pred, out); } return out; }
   btn(text) { return this.all((e) => e.tag === 'button' && e.textContent.includes(text))[0] ?? null; }
@@ -70,7 +73,7 @@ async function join(uid, map, x, y, more = {}) {
   const w = await enter(uid, map, x, y, 0, { more: structuredClone(DB.data.users[uid]) });
   w.christmas = { blocks: () => false, near: () => false, view: () => null, interact: () => { w.said.push('트리 창'); return true; } };
   const own = asServer(uid);
-  for (const k of ['register', 'wish', 'blow', 'drop']) { const f = w.bday[k].bind(w.bday); w.bday[k] = (...a) => { globalThis.__server = own; return f(...a); }; }
+  for (const k of ['register', 'setShow', 'wish', 'blow', 'drop']) { const f = w.bday[k].bind(w.bday); w.bday[k] = (...a) => { globalThis.__server = own; return f(...a); }; }
   const late = w.bday.late.bind(w.bday);
   w.bday.late = () => { globalThis.__server = own; late(); };
   w.bday.start();
@@ -107,7 +110,74 @@ test('생일 등록: 창에서 월·일을 고르고 한 번 더 확인하면 �
   assert.deepEqual(at('users/a/bday'), { md: '0508' });
   closeOverlays();
   openMyBday(a);
-  assert.equal(win().all((e) => e.tag === 'select' || e.tag === 'button' && e.className.includes('btn')).length, 0, '바꾸거나 지우는 단추도 없다');
+  await settle();
+  assert.deepEqual([win().all((e) => e.tag === 'select').length, win().all((e) => e.tag === 'button' && e.className.includes('btn')).map((b) => b.textContent)], [0, ['꺼짐']], '날짜를 바꾸거나 지우는 단추는 없다 (공개를 켜고 끄는 단추뿐)');
+});
+
+const sw = () => win().all((e) => e.className.includes('set-toggle'))[0];
+const days = () => win().all((e) => e.className === 'bd-row').map((r) => r.kids.map((k) => k.textContent));
+const profileOf = async (w, uid) => { closeOverlays(); await openProfile(w, uid); await settle(); const t = win().all((e) => e.tag === 'dl')[0].textContent; closeOverlays(); return t; };
+
+test('생일 공개: 처음에는 꺼져 있다. 등록한 뒤에도 언제든 켜고 끌 수 있고, 날짜는 그대로다', async () => {
+  const m = start('2027-05-01T12:00:00');
+  const a = await join('a', m, 2, 2), b = await join('b', m, 8, 2);
+  openMyBday(a); await settle();
+  assert.deepEqual([sw().textContent, sw().disabled, win().textContent.includes('아직 생일을 공개한 사람이 없어요.')], ['꺼짐', false, true]);
+  const [month, day] = win().all((e) => e.tag === 'select');
+  month.value = '5'; month.onchange(); day.value = '8'; day.onchange();
+  await press('꺼짐'); await press('켜짐');
+  assert.deepEqual([asks, month.value, day.value], [[], '5', '8'], '등록하기 전에 눌러 보는 것은 이 창 안의 일이고, 고르던 날짜도 그대로다');
+  await press('등록');
+  assert.ok(!win().textContent.includes('공개돼요'));
+  await press('등록');
+  assert.deepEqual([asks, at(B.BDAY_LIST), sw().textContent, sw().disabled], [['a:bdaySet'], null, '꺼짐', false], '켜지 않고 등록했다');
+  assert.ok(!(await profileOf(b, 'a')).includes('생일'), '공개하지 않은 사람의 프로필에는 생일이 없다');
+  openMyBday(b); await settle();
+  assert.deepEqual(days(), []);
+  closeOverlays(); openMyBday(a);
+  assert.equal(sw().disabled, true, '서버에 적힌 값을 읽기 전에는 못 누른다');
+  await settle(); asks = [];
+  await press('꺼짐');
+  assert.deepEqual([asks, at(B.BDAY_LIST), sw().textContent, sw().className.includes('primary'), a.said.at(-1)], [['a:bdayShow'], { a: '0508' }, '켜짐', true, '🎂 이제 누구나 내 생일을 볼 수 있어요.']);
+  assert.deepEqual(days(), [['a (나)', '5월 8일', '7일 뒤']]);
+  assert.ok((await profileOf(b, 'a')).includes('🎂 5월 8일') && (await profileOf(a, 'a')).includes('🎂 5월 8일'), '남이 보는 프로필과 내가 보는 내 프로필');
+  openMyBday(b); await settle();
+  assert.deepEqual([days(), sw().textContent, b.bday.menuText()], [[['a', '5월 8일', '7일 뒤']], '꺼짐', '🎂 생일 등록'], '등록하지 않은 사람도 본다');
+  closeOverlays(); openMyBday(a); await settle();
+  assert.equal(sw().textContent, '켜짐', '창을 다시 열어도 그대로');
+  await press('켜짐');
+  assert.deepEqual([at(B.BDAY_LIST), sw().textContent, days(), a.said.at(-1)], [null, '꺼짐', [], '🎂 내 생일을 더는 공개하지 않아요.']);
+  assert.ok(!(await profileOf(b, 'a')).includes('생일'));
+  assert.deepEqual(at('users/a/bday'), { md: '0508' }, '날짜는 그대로');
+});
+
+test('생일 공개: 켜고 등록하면 한 번에 공개된다. 목록은 다가오는 순서이고 접속하지 않은 사람도 나온다', async () => {
+  const m = start('2027-05-08T12:00:00');
+  const a = await join('a', m, 2, 2), b = await join('b', m, 8, 2);
+  await update(ref(null), { 'users/x': { nick: '모레' }, 'users/y': { nick: '어제' }, [B.BDAY_LIST]: { x: '0510', y: '0507', gone: '0101', odd: '1332' } });
+  openMyBday(a); await settle();
+  await press('꺼짐');
+  const [month, day] = win().all((e) => e.tag === 'select');
+  month.value = '5'; month.onchange(); day.value = '9'; day.onchange();
+  await press('등록');
+  assert.ok(win().textContent.includes('내 생일을 5월 9일로 등록할까요? 한 번 등록하면 바꿀 수 없어요. 내 생일은 누구나 볼 수 있게 공개돼요.'));
+  await press('등록');
+  assert.deepEqual([asks, at(`${B.BDAY_LIST}/a`), at('users/a/bday'), sw().textContent], [['a:bdaySet'], '0509', { md: '0509' }, '켜짐']);
+  assert.deepEqual(days(), [['a (나)', '5월 9일', '내일'], ['모레', '5월 10일', '2일 뒤'], ['어제', '5월 7일', '365일 뒤']], '탈퇴한 사람과 모양이 이상한 것은 없다');
+  clock('2027-05-09T00:00:30'); closeOverlays(); openMyBday(b); await settle();
+  assert.deepEqual(days()[0], ['a', '5월 9일', '오늘']);
+});
+
+test('생일 공개: 서버 도우미의 응답을 못 받으면 알리고, 단추는 서버에 적힌 대로 돌아온다', async () => {
+  const m = start('2027-05-01T12:00:00');
+  const a = await join('a', m, 2, 2, { bday: { md: '0508' } });
+  openMyBday(a); await settle();
+  down = true;
+  await press('꺼짐');
+  assert.deepEqual([sw().textContent, sw().disabled, at(B.BDAY_LIST), a.said.at(-1)], ['꺼짐', false, null, '응답을 받지 못했어요. 됐는지 확인한 뒤 다시 해 주세요.']);
+  down = false;
+  await press('꺼짐');
+  assert.deepEqual([sw().textContent, at(B.BDAY_LIST)], ['켜짐', { a: '0508' }]);
 });
 
 test('생일 등록: 오늘이 생일이면 바로 케이크가 놓인다', async () => {
