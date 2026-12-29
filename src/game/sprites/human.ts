@@ -134,28 +134,42 @@ export function drawHuman(p: HumanParams, dir: Dir, frame: number, pose: Pose): 
   const hy = 3 + bob;
   b.rect(10, hy + 12, 4, 1, p.skin);
   b.rrect(6, hy, 12, 12, 3, p.skin);
+  if (p.hair === 18) { if (side) b.rrect(6, hy + 2, 12, 10, 2, p.skin); else b.rrect(5, hy + 1, 14, 11, 2, p.skin); } // 납작 머리: 얼굴이 네모나다 (앞·뒤는 양옆으로 한 칸씩 넓다)
   b.rect(5, hy + 6, 1, 2, p.skin);
   b.rect(18, hy + 6, 1, 2, p.skin);
   if (front) {
     drawEyes(b, 8, hy + 6, 14, p.eye, face, p.female);
+    if (p.acc === 10) tallEyes(b, [8, 14], hy + 5, p.eye, face);
     if (face === 'laugh') { b.rect(10, hy + 9, 4, 2, skinD); b.rect(11, hy + 10, 2, 1, '#e86a6a'); }
     else if (face === 'yawn') { b.rect(11, hy + 9, 2, 3, skinD); }
     else if (face === 'angry' || face === 'cry') { b.px(10, hy + 10, skinD); b.px(11, hy + 9, skinD); b.px(12, hy + 9, skinD); b.px(13, hy + 10, skinD); }
+    else if (p.brow) b.hline(11, hy + 10, 2, p.brow); // 눈썹이 두꺼운 얼굴은 입도 또렷한 한 줄
     else { b.px(11, hy + 9, skinD); b.px(12, hy + 9, skinD); }
     if (p.female || face === 'heart') { b.px(7, hy + 8, '#f7a1a1'); b.px(16, hy + 8, '#f7a1a1'); }
+    if (p.blush) { b.hline(5, hy + 9, 3, '#f39a94'); b.hline(16, hy + 9, 3, '#f39a94'); }
+    if (p.brow) { const an = face === 'angry' ? 1 : 0; b.hline(7, hy + 3 - an, 3 - an, p.brow); b.hline(14 + an, hy + 3 - an, 3 - an, p.brow); if (an) { b.hline(9, hy + 3, 2, p.brow); b.hline(13, hy + 3, 2, p.brow); } }
     if (face === 'heart') { b.px(6, hy + 8, '#f7a1a1'); b.px(17, hy + 8, '#f7a1a1'); }
   } else if (side) {
     drawEyes(b, 7, hy + 6, -1, p.eye, face, p.female);
+    if (p.acc === 10) tallEyes(b, [7], hy + 5, p.eye, face);
     b.px(5, hy + 8, p.skin);
     b.px(7, hy + 9, skinD);
     b.rect(15, hy + 6, 2, 2, skinD);
     if (p.female || face === 'heart') b.px(7, hy + 8, '#f7a1a1');
+    if (p.blush) b.rect(8, hy + 9, 2, 1, '#f39a94');
+    if (p.brow) b.hline(6, hy + 3, 3, p.brow);
   }
 
   drawHair(b, p, d, hy);
   drawAcc(b, p, d, hy);
   for (const f of late) f();
   return b;
+}
+
+// 동그란 안경 속의 눈: 보통 눈(2×2)보다 한 줄 높다. 감은 눈은 그대로 둔다
+function tallEyes(b: PixelBuf, xs: number[], y: number, eye: string, face: Pose): void {
+  if (face === 'sleep' || face === 'yawn' || face === 'laugh') return;
+  for (const x of xs) { b.rect(x, y, 2, 3, eye); b.px(x, y, '#ffffff'); }
 }
 
 // 카드 포즈의 팔 조각 (drawHuman 의 segs 가 그린다)
@@ -194,6 +208,13 @@ function drawHair(b: PixelBuf, p: HumanParams, d: Dir, hy: number): void {
     if (!back) b.rrect(6, hy + 3, 12, 8, 3, p.skin); // 얼굴 다시 노출
     if (back) b.circle(12, hy + 5, 8, c);
     if (side) { b.circle(13, hy + 3, 8, c); b.rrect(6, hy + 4, 8, 7, 2, p.skin); }
+    return;
+  }
+  if (style === 18) { // 납작 머리 (2026-12-29): 얼굴보다 한 칸씩 넓은 네모난 띠. 윗면에 옅은 윤기
+    b.rrect(4, hy - 2, 16, 4, 1, c);
+    if (back) b.rrect(5, hy, 14, 9, 2, c);
+    if (side) b.rrect(12, hy, 7, 8, 1, c);
+    b.hline(7, hy - 1, 7, shade(c, 0.16));
     return;
   }
   // 기본 캡
@@ -301,5 +322,11 @@ function drawAcc(b: PixelBuf, p: HumanParams, d: Dir, hy: number): void {
     case 9: // 베레모
       b.ellipse(12, hy - 2, 8, 3, c); b.px(14, hy - 5, cd); b.hline(6, hy, 12, cd);
       break;
+    case 10: { // 동그란 안경 (2026-12-29): 눈을 감싸는 5×5 고리 둘과 가운데 다리
+      const ring = (x: number) => { b.hline(x + 1, hy + 4, 3, c); b.hline(x + 1, hy + 8, 3, c); b.vline(x, hy + 5, 3, c); b.vline(x + 4, hy + 5, 3, c); };
+      if (front) { ring(6); ring(13); b.hline(11, hy + 6, 2, c); }
+      if (side) { ring(5); b.hline(10, hy + 6, 4, c); }
+      break;
+    }
   }
 }

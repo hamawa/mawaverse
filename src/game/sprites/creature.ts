@@ -773,6 +773,25 @@ export function drawCreature(p: CreatureParams, dir: Dir, frame: number, pose: P
       cheek = hy + 17; blush(hy + 17);
       break;
     }
+    case 'bee': {
+      // 꿀벌 (2026-12-29 저장소 주인 요청): 둥근 머리에 더듬이 둘, 줄무늬 몸, 투명한 날개, 작은 침. 걸을 때 날개를 퍼덕인다. c1 몸 · c2 날개 · c3 줄무늬·더듬이·발
+      const up = step ? -2 : 0, vein = shade(c2, -0.14);
+      const wing = (cx: number, cy: number, rx: number, ry: number) => { b.ellipse(cx, cy + up, rx, ry, c2); b.vline(cx, cy + up - 1, 3, vein); };
+      const stripes = (x0: number, x1: number) => { for (const y of [by + 4, by + 5, by + 8, by + 9]) for (let x = x0; x <= x1; x++) if (b.get(x, y) === c1) b.px(x, y, c3); };
+      const feeler = (x: number, s: number) => { b.px(x, hy + 2, c3); b.px(x + s, hy + 1, c3); b.rect(x + s * 2 - (s < 0 ? 1 : 0), hy - 1, 2, 2, c3); };
+      feet(c3);
+      if (side) b.rect(19, by + 7, 3, 1, c3);
+      if (front) { wing(4, by + 4, 3, 4); wing(19, by + 4, 3, 4); }
+      b.ellipse(side ? 13 : 12, by + 6, 6.5, 6, c1);
+      stripes(4, 20);
+      if (back) { wing(6, by + 5, 3.5, 4.5); wing(17, by + 5, 3.5, 4.5); b.rect(11, by + 12, 2, 2, c3); }
+      if (side) { wing(17, by + 3, 4, 3); }
+      b.circle(12, hy + 9, 7, c1);
+      if (side) { feeler(9, -1); feeler(13, -1); } else { feeler(9, -1); feeler(14, 1); }
+      eyes(9, hy + 8, 14, '#222'); mouth(11, hy + 12, c3); blush(hy + 11);
+      cheek = hy + 11;
+      break;
+    }
     default: {
       headBody(); feet(c1); eyes(9, hy + 7, 14); mouth(11, hy + 11, c1d);
     }

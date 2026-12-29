@@ -108,6 +108,7 @@ import { ACH_TOTAL } from '../shared/achieve';
 import { weatherLevel } from '../shared/weather';
 import { snowSeason, treeLook, xmasSeason, xmasEvent, arborDay, type TreeLook } from '../shared/season';
 import { dayTint, isNight, kstMinuteOfDay, type DayTint } from '../shared/daylight';
+import { petTrait, petClock, dropCrumbs, type Crumb } from '../shared/pettrait';
 import { HomePets, ownedPets, type RoamPet } from './homepets';
 import { startWakeLock } from './wakelock';
 import { openHelp, toggleHelp } from './helpui';
@@ -263,9 +264,10 @@ export class World implements WorldCtx {
   catchNote(kind: 'fish' | 'bug' | 'etc', text: string): void { catchNote(text); this.catchLog.add(kind, text); }
   fishCaught(size: number): void { this.duel.onCatch(size); this.home.onCatch(); this.petCheerAt = performance.now(); }
   fishBooked(): void { this.ach.onFish(); this.fishTitle.onFish(); }
-  // 펫 꾸미기·고유 동작 (2026-11-20, cosmetics.ts PetLook). 고유 동작은 보는 재미뿐이고 서버로 가는 것이 없다: 남의 펫은 이 화면에서 알 수 있는 것(멈춰 있음·맞음)에만 반응하고,
-  // 낚았을 때의 반응(강아지 멍!·햄스터 볼 빵빵)은 내 펫만 내 화면에서 한다 (남이 낚은 것은 전송되지 않는다)
+  // 펫 꾸미기·특성 (2026-11-20, cosmetics.ts PetLook. 언제 무엇을 하는지는 shared/pettrait.ts). 특성은 보는 재미뿐이고 서버로 가는 것이 없다: 남의 펫은 이 화면에서 알 수 있는 것(멈춰 있음·맞음)에만 반응하고,
+  // 낚았을 때의 반응(강아지 멍!·햄스터 볼 빵빵·너구리 냠냠)은 내 펫만 내 화면에서 한다 (남이 낚은 것은 전송되지 않는다)
   private petIdle = new Map<string, number>();
+  private petCrumbs = new Map<string, Crumb[]>(); // 진저브레드가 떨어뜨린 과자 부스러기 (사람마다)
   private petCheerAt = -1e9;
   private petLook(e: Entity, now: number): import('./cosmetics').PetLook {
     const p = e.pet!, mine = e.uid === this.uid, st = mine ? null : this.players.get(e.uid)?.st;
@@ -276,12 +278,13 @@ export class World implements WorldCtx {
       name: (mine ? cleanPetName(eq?.pns?.[p.id]) : cleanPetName(st?.pn)) || null,
     };
     if (e.moving || !this.petIdle.has(e.uid)) this.petIdle.set(e.uid, now);
-    const idle = now - (this.petIdle.get(e.uid) ?? now), cheer = mine ? now - this.petCheerAt : 1e9, hit = Math.min(now - e.hitAt, now - e.pushAt);
-    if (p.id === 'petcat') look.sleep = idle > 6000;                        // 주인이 가만히 있으면 존다
-    else if (p.id === 'petturtle') look.hide = hit >= 0 && hit < 2500;      // 주인이 맞으면 등껍질 속으로
-    else if (p.id === 'pethamster') look.puff = cheer >= 0 && cheer < 3000; // 주인이 낚으면 볼 빵빵
-    else if (p.id === 'petdog') { if (cheer >= 0 && cheer < 1200) { look.say = '멍!'; if (cheer < 350) p.hopAt = this.petCheerAt; } } // 주인이 낚으면 폴짝
-    else if (p.id === 'petchick') { let hsh = 0; for (let i = 0; i < e.uid.length; i++) hsh = (hsh * 31 + e.uid.charCodeAt(i)) % 11000; if (!e.moving && (now + hsh) % 11000 < 1200) look.say = '삐약'; } // 가끔 삐약
+    const cheer = mine ? now - this.petCheerAt : 1e9;
+    Object.assign(look, petTrait(p.id, {
+      idle: now - (this.petIdle.get(e.uid) ?? now), hit: Math.min(now - e.hitAt, now - e.pushAt), block: now - e.blockAt, cheer, moving: e.moving, perch: !!e.sit, clock: petClock(e.uid, now),
+      night: isNight(kstMinuteOfDay(serverNow())), rain: this.raining() && !this.snowing(),
+    }));
+    if (p.id === 'petdog' && cheer >= 0 && cheer < 350) p.hopAt = this.petCheerAt; // 주인이 낚으면 폴짝
+    if (p.id === 'petginger') { const c = dropCrumbs(this.petCrumbs.get(e.uid) ?? [], p.x, p.y, p.moving, now); this.petCrumbs.set(e.uid, c); look.crumbs = c; }
     return look;
   }
   note(text: string): void { catchNote(text); } // 한 줄 알림만 (기록 없음): 말랑이 결과 등
@@ -1580,7 +1583,7 @@ export class World implements WorldCtx {
     this.waterHoldUntil = 0;
     this.resetWinter(); // 눈덩이는 맵을 나가면 사라지고 들어올 때 새로 놓인다
     this.fishing.cancel(); // 맵을 읽는 사이 자동 낚시가 옛 맵 물에 다시 던졌을 수 있다
-    this.bugs.clear(); this.toss.clear(); this.pets.forget(this.uid); this.mine.left(); this.home.entered(id); this.farm.entered(id); this.christmas.enterMap(id, map); this.trees.watch(id); this.campfire.watch(id); this.snowmen.watch(id);
+    this.bugs.clear(); this.toss.clear(); this.pets.forget(this.uid); this.petCrumbs.clear(); this.petIdle.delete(this.uid); this.mine.left(); this.home.entered(id); this.farm.entered(id); this.christmas.enterMap(id, map); this.trees.watch(id); this.campfire.watch(id); this.snowmen.watch(id);
     for (const rp of this.players.values()) rp.bubble = null;
     // lastHint 는 그대로 둔다: 여기서 비우면 화면의 '이동 중…' 안내와 어긋나, 도착한 칸에 안내가 없을 때 그 문구가 지워지지 않는다. 다음 프레임의 updateHint 가 새 맵 기준으로 맞춘다
     this.events.emit('players');

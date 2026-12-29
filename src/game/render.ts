@@ -26,6 +26,7 @@ import { LABEL_FADE, standsBelow, inRowBelow } from '../shared/overlap';
 import { hasBubbleSkin, paintBubble } from './bubbles';
 import { drawFireworks } from './fireworks';
 import { drawHat, hatAbove, hatBehind, nameStyle, titleStyle, isLabelFlow, labelFlow, spawnFx, drawFx, drawFxGlow, drawPet, drawAfterimages, AFTERIMAGE_FX } from './cosmetics';
+import { petGlows } from './petart';
 
 export type BubbleKind = 'near' | 'all' | 'w';
 export interface Bubble { text: string; kind: BubbleKind; at: number; id?: string } // id: 그 글의 열쇠 (글을 지우면 떠 있던 말풍선도 내린다)
@@ -164,7 +165,7 @@ export function spriteTop(cv: HTMLCanvasElement): number {
 export function render(eng: Engine, st: RenderState): void {
   const { ctx } = eng;
   const { map } = st;
-  rodGlows.length = 0;
+  rodGlows.length = 0; petGlows.length = 0;
   eng.clear('#12201a');
   eng.beginWorld();
   const vis = eng.visibleTiles(map.w, map.h);
@@ -474,7 +475,7 @@ export function render(eng: Engine, st: RenderState): void {
   // 큰 트리의 밤 불빛은 나무가 화면 바로 밖에 있어도 넘어 들어온다 (그리는 판정보다 넉넉히 본다)
   const treeGlow = tv && eng.isTileVisible(tv.x + 0.5, tv.y - 1.5, TILE * 9) ? { x: (tv.x + TREE_SIZE / 2) * TILE, y: (tv.y + TREE_SIZE) * TILE } : null;
   const candles = cake?.lit && eng.isTileVisible(cake.x + 0.5, cake.y - 0.5, TILE * 7) ? { x: (cake.x + TREE_SIZE / 2) * TILE, y: (cake.y + TREE_SIZE) * TILE } : null; // 생일 케이크의 촛불
-  if (st.night && st.night.a > 0.005) { drawNight(eng, map, vis, st.night, st.fires, xmasLights, treeGlow, candles); drawFxGlow(ctx, st.now, eng.cam.x, eng.cam.y, eng.scale * eng.dpr, st.night.lamp); drawRodGlow(ctx, eng.cam.x, eng.cam.y, eng.scale * eng.dpr, st.night.lamp); } // 별가루는 밤에 빛난다 (덧칠 뒤에 한 번 더)
+  if (st.night && st.night.a > 0.005) { drawNight(eng, map, vis, st.night, st.fires, xmasLights, treeGlow, candles); drawFxGlow(ctx, st.now, eng.cam.x, eng.cam.y, eng.scale * eng.dpr, st.night.lamp); rodGlows.push(...petGlows); drawRodGlow(ctx, eng.cam.x, eng.cam.y, eng.scale * eng.dpr, st.night.lamp); } // 별가루는 밤에 빛난다 (덧칠 뒤에 한 번 더)
   if (st.club) drawClubLights(eng, st.club, st.now);
   // 새해 불꽃놀이 (2026-12-07)와 생일 폭죽 (2026-12-28): 낮밤 덧칠 뒤에 월드 좌표로 그린다 (밤에도 제 빛깔로 밝다). 이름표·말풍선보다는 아래
   if (st.fireworks) { eng.beginWorld(); drawFireworks(ctx, st.fireworks.at, st.fireworks.x * TILE, st.fireworks.y * TILE, TILE, st.fireworks.level, st.night?.lamp ?? 0); }

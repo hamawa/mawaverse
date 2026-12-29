@@ -18,8 +18,10 @@ export interface HumanParams {
   bottom: number;     // 0 바지 1 반바지 2 치마 3 긴치마
   bottomColor: string;
   shoe: string;
-  acc: number;        // 0 없음 1 안경 2 캡모자 3 리본 4 비니 5 헤드폰 6 선글라스 7 머리띠 8 꽃 9 베레모
+  acc: number;        // 0 없음 1 안경 2 캡모자 3 리본 4 비니 5 헤드폰 6 선글라스 7 머리띠 8 꽃 9 베레모 10 동그란 안경
   accColor: string;
+  brow?: string;      // 두꺼운 눈썹의 빛깔 (없으면 그리지 않는다)
+  blush?: boolean;    // 늘 볼이 발그레하다
 }
 
 export interface CreatureParams {
