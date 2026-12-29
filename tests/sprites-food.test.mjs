@@ -131,7 +131,7 @@ test('꿀벌 (2026-12-29): 모든 방향·걸음·포즈를 그리고, 칸 밖�
   assert.notEqual(sig(one(0, 0)), sig(drawCreature({ ...p.params, species: '-' }, 0, 0, 'none')));
 });
 
-test('빨간 안경 (2026-12-29): 사람 그림이라 카드 포즈까지 그리고, 안경은 앞·옆에만, 눈을 감아도 안경은 남는다', () => {
+test('현규 (2026-12-29): 사람 그림이라 카드 포즈까지 그리고, 안경은 앞·옆에만, 눈을 감아도 안경은 남는다', () => {
   const p = presetById('x105'), one = (dir, frame, pose = 'none') => drawHuman(p.params, dir, frame, pose), red = p.params.accColor;
   assert.equal(p.params.kind, 'human');
   const count = (b, c) => b.data.filter((x) => x === c).length;

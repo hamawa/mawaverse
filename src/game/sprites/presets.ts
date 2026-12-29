@@ -167,9 +167,10 @@ const SEA: [string, string, [string, string, string]][] = [
   ['whale', '고래', ['#4a7fc8', '#eef5fb', '#bfe8fb']],
 ];
 SEA.forEach(([species, name, [c1, c2, c3]], i) => PRESETS.push({ id: `x${102 + i}`, group: 'x', name, params: { kind: 'creature', species, c1, c2, c3, eye: '#2b2b2b' } }));
-// 빨간 안경 · 꿀벌 (2026-12-29 저장소 주인 요청). 위와 같은 이유로 맨 뒤에 새 id(x105~)로 붙인다.
-// 빨간 안경은 사람 그림(human.ts)이라 카드 포즈의 팔·다리도 그대로 쓴다: 납작 머리(18) · 동그란 안경(10) · 두꺼운 눈썹 · 후드티
-PRESETS.push({ id: 'x105', group: 'x', name: '빨간 안경', params: { kind: 'human', female: false, skin: '#f0c59a', hair: 18, hairColor: '#2f2c30', eye: '#1c1a1e', top: 2, topColor: '#3b9a72', topColor2: '#ffffff', bottom: 0, bottomColor: '#37476b', shoe: '#f3f3f3', acc: 10, accColor: '#d62a45', brow: '#2a262a', blush: true } });
+// 현규 · 꿀벌 (2026-12-29 저장소 주인 요청). 위와 같은 이유로 맨 뒤에 새 id(x105~)로 붙인다.
+// 현규는 남자 탭에 나온다: 탭은 id 의 앞 글자가 아니라 group 이 정한다 (id 를 바꾸면 이미 고른 사람의 캐릭터가 바뀐다).
+// 사람 그림(human.ts)이라 카드 포즈의 팔·다리도 그대로 쓴다: 납작 머리(18) · 동그란 안경(10) · 두꺼운 눈썹 · 후드티
+PRESETS.push({ id: 'x105', group: 'm', name: '현규', params: { kind: 'human', female: false, skin: '#f0c59a', hair: 18, hairColor: '#2f2c30', eye: '#1c1a1e', top: 2, topColor: '#3b9a72', topColor2: '#ffffff', bottom: 0, bottomColor: '#37476b', shoe: '#f3f3f3', acc: 10, accColor: '#d62a45', brow: '#2a262a', blush: true } });
 PRESETS.push({ id: 'x106', group: 'x', name: '꿀벌', params: { kind: 'creature', species: 'bee', c1: '#ffcf3a', c2: '#dcf0fb', c3: '#4a3020', eye: '#2b2b2b' } });
 
 const byId = new Map(PRESETS.map((p) => [p.id, p]));
