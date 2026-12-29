@@ -1,0 +1,76 @@
+# 배포가 끝난 뒤의 일 둘을 손으로 돌린다(Run workflow): 접속 중인 옛 화면 새로고침 · 게시판 패치 노트.
+# 하는 일은 tools/admin-cli.mjs 의 min-version · patch-note 다.
+# 쓰는 Secrets: FIREBASE_SERVICE_ACCOUNT, VITE_FIREBASE_DATABASE_URL (배포와 같은 것).
+# 저장소가 공개라 실행 기록도 공개다: 닉네임·아이디·키를 찍지 말 것.
+name: Release ops
+
+on:
+  workflow_dispatch:
+    inputs:
+      refresh:
+        description: 접속 중인 옛 화면을 새로고침 (최소 버전을 지금 배포된 버전으로)
+        type: boolean
+        default: false
+      note_title:
+        description: 패치 노트 제목 (60자까지. 비우면 올리지 않는다)
+        type: string
+        default: ''
+      note_body:
+        description: 패치 노트 본문 (2000자까지)
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: release-ops
+  cancel-in-progress: false
+
+jobs:
+  ops:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      DATABASE_URL: ${{ secrets.VITE_FIREBASE_DATABASE_URL }}
+    steps:
+      # 이 커밋의 배포가 성공으로 끝났을 때만 한다 (배포 전에 최소 버전을 올리면 아무도 못 들어온다)
+      - name: Check that this commit is deployed
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ok=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/deploy.yml/runs?head_sha=$GITHUB_SHA&branch=main&status=success" --jq '.total_count')
+          if [ "$ok" = "0" ]; then echo "::error::이 커밋의 배포가 아직 끝나지 않았습니다"; exit 1; fi
+
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - run: npm ci
+
+      - name: Refresh open clients
+        if: inputs.refresh
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: |
+          trap 'rm -f "$RUNNER_TEMP/sa.json"' EXIT
+          printf '%s' "$FIREBASE_SERVICE_ACCOUNT" > "$RUNNER_TEMP/sa.json"
+          SERVICE_ACCOUNT="$RUNNER_TEMP/sa.json" node tools/admin-cli.mjs min-version
+
+      # 입력은 환경 변수로만 넘긴다 (명령에 바로 끼워 넣으면 글이 명령으로 실행될 수 있다)
+      - name: Post patch note
+        if: inputs.note_title != ''
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          NOTE_TITLE: ${{ inputs.note_title }}
+          NOTE_BODY: ${{ inputs.note_body }}
+        run: |
+          trap 'rm -f "$RUNNER_TEMP/sa.json"' EXIT
+          printf '%s' "$FIREBASE_SERVICE_ACCOUNT" > "$RUNNER_TEMP/sa.json"
+          printf '%s' "$NOTE_BODY" > "$RUNNER_TEMP/note.txt"
+          SERVICE_ACCOUNT="$RUNNER_TEMP/sa.json" node tools/admin-cli.mjs patch-note "$NOTE_TITLE" "$RUNNER_TEMP/note.txt"

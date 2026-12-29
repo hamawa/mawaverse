@@ -11,6 +11,7 @@
 //   node tools/admin-cli.mjs delete-user <아이디>
 //   node tools/admin-cli.mjs list-users
 //   node tools/admin-cli.mjs patch-note <제목> <본문 파일> [작성자 아이디]   (게시판 '패치 노트' 글 + 접속자 알림. 작성자를 안 적으면 관리자가 한 명일 때 그 계정)
+//   node tools/admin-cli.mjs min-version [버전]   (접속 중인 옛 화면을 새로고침시킨다. 안 적으면 코드의 CLIENT_VERSION. 배포가 끝난 뒤에. 마피아·그림 퀴즈 판이 도는 중이면 올리지 않고 멈춘다)
 //   node tools/admin-cli.mjs deploy-rules-check   (규칙 파일 JSON 검사)
 
 import { readFileSync, existsSync } from 'node:fs';
@@ -39,7 +40,7 @@ const databaseURL = process.env.DATABASE_URL || env.VITE_FIREBASE_DATABASE_URL;
 const saPath = process.env.SERVICE_ACCOUNT || resolve(rootDir, 'serviceAccount.json');
 
 function usage() {
-  console.log(readFileSync(new URL(import.meta.url)).toString().split('\n').slice(1, 15).map((l) => l.replace(/^\/\/ ?/, '')).join('\n'));
+  console.log(readFileSync(new URL(import.meta.url)).toString().split('\n').slice(1, 16).map((l) => l.replace(/^\/\/ ?/, '')).join('\n'));
 }
 
 // 클라이언트(src/firebase/auth.ts)와 동일한 파생 규칙
@@ -136,6 +137,21 @@ async function main() {
       const key = db.ref('board/posts').push().key;
       await db.ref().update({ [`board/posts/${key}`]: { title, body, u: uid, n: nick, ts: { '.sv': 'timestamp' }, cc: 0, cat: 'patch' }, 'config/patchNote': { id: key, t: title } });
       console.log(`패치 노트를 올렸습니다: ${key} (${body.length}자)`);
+      break;
+    }
+    case 'min-version': {
+      const code = Number(/CLIENT_VERSION = (\d+)/.exec(readFileSync(resolve(rootDir, 'src/shared/config.ts'), 'utf8'))?.[1]);
+      const want = args[0] ? Number(args[0]) : code;
+      // 배포된 화면보다 높은 값을 넣으면 새 화면도 들어오지 못한다
+      if (!Number.isInteger(want) || want < 1 || !(want <= code)) throw new Error(`버전을 확인하세요 (${args[0] ?? '없음'}, 코드는 ${code})`);
+      const now = Number((await db.ref('config/minVersion').get()).val()) || 0;
+      if (now >= want) { console.log(`이미 ${now} 입니다. 바꾸지 않았습니다.`); break; }
+      const mafia = (await db.ref('mafia/game/st').get()).val();
+      const draw = (await db.ref('draw/o/g/st').get()).val();
+      const busy = [mafia === 'play' && '마피아', draw === 'play' && '그림 퀴즈'].filter(Boolean);
+      if (busy.length) throw new Error(`${busy.join(' · ')} 판이 진행 중이라 올리지 않았습니다. 끝난 뒤에 다시 돌려 주세요.`);
+      await db.ref('config/minVersion').set(want);
+      console.log(`최소 버전을 올렸습니다: ${now} → ${want}`);
       break;
     }
     case 'list-users': {
