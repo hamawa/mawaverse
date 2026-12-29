@@ -158,7 +158,7 @@ body.mobile #casino.draw.mine .dscores, body.mobile #casino.draw.mine .dhint { d
 /* 폰에서 정답을 치는 동안 (2026-12-16 건의: 키보드를 열면 그림이 안 보인다. drawui.ts syncTyping). 게임 화면을 키보드 위에 보이는 자리(--ty-top · --ty-h)에 맞추고
    제시어 줄 · 그림판 · 채팅 두 줄 · 입력칸만 남긴다. 그림판은 남는 높이에 맞춰 4:3 그대로 줄어든다. 채팅 두 줄에는 방 채팅과 귓속말만 보인다 (키보드를 닫으면 전부 돌아온다) */
 body.mobile.draw-typing #app { top: var(--ty-top); bottom: auto; height: var(--ty-h); }
-body.mobile.draw-typing #topbar, body.mobile.draw-typing #mega, body.mobile.draw-typing #announce, body.mobile.draw-typing #duel-bar, body.mobile.draw-typing #stock-mini, body.mobile.draw-typing #contest-board { display: none !important; }
+body.mobile.draw-typing #topbar, body.mobile.draw-typing #mega, body.mobile.draw-typing #announce, body.mobile.draw-typing #duel-bar, body.mobile.draw-typing #stock-mini, body.mobile.draw-typing #minimap, body.mobile.draw-typing #contest-board { display: none !important; }
 body.mobile.draw-typing #casino.draw { top: var(--ty-top); bottom: auto; height: var(--ty-h); box-sizing: border-box; padding: 6px 12px 104px; display: flex; flex-direction: column; overflow: hidden; }
 body.mobile.draw-typing #casino.draw .ch { position: absolute; top: 7px; right: 12px; }
 body.mobile.draw-typing #casino.draw .ch > :not(.time) { display: none; }
@@ -743,6 +743,16 @@ body.mobile #use-panel .up-head .btn { min-width: 34px; padding: 6px 8px; }
 #use-panel .up-cnt { flex: none; color: #cfe9dc; font-size: 12px; font-variant-numeric: tabular-nums; }
 #use-panel .up-foot { margin-top: 4px; padding-top: 4px; border-top: 1px solid rgba(255, 255, 255, 0.15); color: #cfd8d2; font-size: 11px; text-align: center; }
 /* 거래소 시세 창 (마와폰. 2026-11-30 건의): 점수판과 같은 비치는 판. 누르면 거래소가 열린다. PC 는 제목 줄을 끌어 옮긴다 */
+/* 광장의 미니맵 (minimap.ts, 2026-12-29). 누르는 것은 그대로 통과한다. PC 는 오른쪽 아래, 폰은 오른쪽 위(버튼 열의 왼쪽) */
+#minimap { position: absolute; right: 12px; bottom: 12px; padding: 4px; background: rgba(6, 12, 8, 0.5); border: 1px solid rgba(255, 255, 255, 0.25); border-radius: 8px; pointer-events: none; opacity: 0; visibility: hidden; transition: opacity 0.25s, visibility 0.25s; }
+#minimap.on { opacity: 0.88; visibility: visible; }
+#minimap canvas { display: block; border-radius: 4px; }
+#minimap .mm-label { margin-top: 3px; color: #ffe9a8; font-size: 11px; line-height: 1.2; text-align: right; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.9); }
+body.mobile #minimap { right: 74px; bottom: auto; top: 84px; }
+body.dj-dock #minimap { right: 120px; top: 78px; }
+/* 폰에서 같은 자리에 다른 판이 떠 있으면 비킨다: 시세 띠와 마피아 바(구경할 때)는 그 아래로 내리고, 점수판·사용 설정 판은 닫힐 때까지 숨긴다 */
+body.mobile #hud:has(#stock-mini) #minimap, body.mobile:has(#mafia-bar) #minimap { top: 142px; }
+body.mobile #hud:has(#contest-board, #use-panel) #minimap { display: none; }
 #stock-mini { position: absolute; top: 84px; left: 12px; z-index: 24; width: 218px; background: rgba(6, 12, 8, 0.5); border: 1px solid rgba(255, 255, 255, 0.2); border-radius: 10px; padding: 5px 8px 6px; color: #fff; font-size: 13px; text-shadow: 0 1px 2px #000; pointer-events: auto; cursor: pointer; user-select: none; -webkit-user-select: none; }
 #stock-mini .sm-head { display: flex; align-items: center; gap: 6px; cursor: move; touch-action: none; }
 #stock-mini .sm-title { color: #ffe9a8; font-weight: bold; white-space: nowrap; }
@@ -776,7 +786,7 @@ body.dj-dock #big-banner { top: calc(var(--dj-dock, 0px) + 22%); }
 /* 폰에서 유튜브를 켜 둔 채 채팅을 치는 동안 (2026-12-28 건의. djui.ts typingIn): 키보드 위에 보이는 자리(--tt-top · --tt-h)의 맨 위에 영상, 그 아래에 채팅. 전에는 키보드가 영상을 화면 밖으로 밀어냈는데 소리만 계속 나왔다 */
 body.mobile.tv-typing #app { top: calc(var(--tt-top) + var(--dj-dock)); bottom: auto; height: calc(var(--tt-h) - var(--dj-dock)); }
 body.mobile.tv-typing #casino { top: calc(var(--tt-top) + var(--dj-dock)); }
-body.mobile.tv-typing #topbar, body.mobile.tv-typing #mobile, body.mobile.tv-typing #hint, body.mobile.tv-typing #mega, body.mobile.tv-typing #announce, body.mobile.tv-typing #duel-bar, body.mobile.tv-typing #stock-mini, body.mobile.tv-typing #contest-board, body.mobile.tv-typing #use-panel { display: none !important; }
+body.mobile.tv-typing #topbar, body.mobile.tv-typing #mobile, body.mobile.tv-typing #hint, body.mobile.tv-typing #mega, body.mobile.tv-typing #announce, body.mobile.tv-typing #duel-bar, body.mobile.tv-typing #stock-mini, body.mobile.tv-typing #minimap, body.mobile.tv-typing #contest-board, body.mobile.tv-typing #use-panel { display: none !important; }
 body.mobile.tv-typing #chat { bottom: 5px; }
 body.mobile.tv-typing #chat-log { height: calc(var(--tt-h) - var(--dj-dock) - 56px); padding: 3px 10px; }
 body.mobile.tv-typing #toasts { top: calc(var(--tt-top) + var(--dj-dock) + 4px); }
@@ -851,6 +861,13 @@ body.mobile .settings .set-sec { margin-bottom: 5px; }
 .set-slider { display: flex; align-items: center; gap: 6px; flex: 0 0 170px; }
 .set-slider input { flex: 1; min-width: 0; }
 .set-val { width: 36px; text-align: right; }
+/* 미니맵 줄이 늘어서(2026-12-29) 설정 창이 스크롤 없이 들어가게 줄 사이를 좁힌다 */
+.settings .set-row { padding: 1px 0; min-height: 29px; }
+body.mobile .settings .set-row { padding: 0; min-height: 28px; }
+.settings .set-label { line-height: 1.25; }
+.settings .set-sec h4 { margin: 5px 0 2px; padding-bottom: 2px; }
+.settings .set-btns { padding: 3px 0 0; }
+.settings .set-note { margin-top: 3px; }
 .set-toggle { min-width: 56px; }
 .set-swatches { display: flex; gap: 4px; flex-wrap: wrap; justify-content: flex-end; }
 .set-swatch { color: #fff; border: 2px solid rgba(255, 255, 255, 0.25); border-radius: 8px; padding: 4px 7px; font-size: 11px; }
@@ -861,7 +878,7 @@ body.mobile .settings .set-sec { margin-bottom: 5px; }
 /* ── 몰컴 모드 (stealth.ts. PC 만): 채팅창과 그 위의 작은 판만 남긴다. 게임은 그대로 돈다 ── */
 body.stealth #app { background: #14161a; }
 body.stealth #game { visibility: hidden; }
-body.stealth #topbar, body.stealth #hint, body.stealth #announce, body.stealth #toasts, body.stealth #big-banner, body.stealth #contest-board, body.stealth #mega, body.stealth #stock-mini, body.stealth #dj-panel, body.stealth #duel-bar, body.stealth #mafia-invite { display: none !important; }
+body.stealth #topbar, body.stealth #hint, body.stealth #announce, body.stealth #toasts, body.stealth #big-banner, body.stealth #contest-board, body.stealth #mega, body.stealth #stock-mini, body.stealth #minimap, body.stealth #dj-panel, body.stealth #duel-bar, body.stealth #mafia-invite { display: none !important; }
 /* 몰컴 모드에서 채팅창을 숨기면 채팅 기록과 입력칸만 감추고 위의 작은 판은 남긴다 (💬 단추 위로 올린다) */
 body.stealth #chat.hidden { display: flex; bottom: 60px; }
 body.stealth #chat.hidden #chat-log-wrap, body.stealth #chat.hidden #chat-input-row { display: none; }

@@ -4,7 +4,7 @@
 // 창은 한 번 그려 두고 값이 바뀐 단추의 글만 고친다: 통째로 다시 그리면 끌고 있던 막대가 손에서 떨어진다.
 import { el } from '../shared/util';
 import { modal, withCloseX } from './ui';
-import { prefs, setPrefs, BRIGHT_MIN, BRIGHT_MAX, CHAT_COLORS } from './prefs';
+import { prefs, setPrefs, BRIGHT_MIN, BRIGHT_MAX, CHAT_COLORS, MINIMAP_MODES } from './prefs';
 import { sfx, soundOn, soundPrefs, setVolume } from './audio';
 import { hushMega, hushVoices } from './voice';
 import { wakeLockSupported, wakeLockOn, setWakeLock } from './wakelock';
@@ -48,6 +48,17 @@ export function openSettings(h: SettingsHost): void {
   const screen = section('화면');
   screen.append(row('화면 밝기', slider(BRIGHT_MIN, BRIGHT_MAX, p.bright, '%', (v) => { setPrefs({ bright: v }); }), '창도 함께 어두워져요. (유튜브 영상은 그대로)'));
   screen.append(row('낮밤 효과', toggle(() => !h.dayOff(), (on) => { h.setDayOff(!on); }), '끄면 언제나 낮처럼 보이고 비·눈도 그리지 않아요.'));
+  // 미니맵 (2026-12-29): 셋 중 하나
+  const mini = el('div', { class: 'set-swatches' });
+  const paintMini = (): void => { for (const b of Array.from(mini.children) as HTMLElement[]) b.classList.toggle('primary', b.dataset.id === prefs().minimap); };
+  for (const m of MINIMAP_MODES) {
+    const b = el('button', { class: 'btn small', text: m.name });
+    b.dataset.id = m.id;
+    b.onclick = () => { setPrefs({ minimap: m.id }); paintMini(); };
+    mini.append(b);
+  }
+  paintMini();
+  screen.append(row(h.mobile ? '미니맵' : '미니맵 (M)', mini));
   if (wakeLockSupported()) {
     screen.append(row('화면 꺼짐 방지', toggle(() => wakeLockOn(), async (on) => {
       const ok = await setWakeLock(on);

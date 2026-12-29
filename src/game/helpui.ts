@@ -17,7 +17,7 @@ export const KEY_ROWS: KeyCap[][] = [
   [{ k: 'Esc', w: 1.4, g: 'chat', cap: '닫기' }, ...emote('123456789'), { k: '0' }, { k: '', w: 1.6 }],
   [{ k: 'Tab', w: 1.6, g: 'view', cap: '점수판·설정' }, { k: 'Q' }, { k: 'W', g: 'move', cap: '위' }, { k: 'E', g: 'fight', cap: '밀치기' }, { k: 'R', g: 'fight', cap: '끌기' }, { k: 'T', g: 'fight', cap: '말랑이' }, { k: 'Y', g: 'view', cap: '유튜브' }, ...plain('UIOP'), { k: '', w: 1.4 }],
   [{ k: 'Caps', w: 1.9 }, { k: 'A', g: 'move', cap: '왼쪽' }, { k: 'S', g: 'move', cap: '아래' }, { k: 'D', g: 'move', cap: '오른쪽' }, { k: 'F', g: 'act', cap: '상호작용' }, { k: 'G', g: 'fight', cap: '말랑이' }, ...plain('HJKL'), { k: 'Enter', w: 2.1, g: 'chat', cap: '채팅' }],
-  [{ k: 'Shift', w: 2.4, g: 'run', cap: '달리기' }, ...plain('ZXCV'), { k: 'B', g: 'fight', cap: '빠따' }, ...plain('NM'), { k: '', w: 1.6 }, { k: '↑', g: 'move' }, { k: '', w: 1 }],
+  [{ k: 'Shift', w: 2.4, g: 'run', cap: '달리기' }, ...plain('ZXCV'), { k: 'B', g: 'fight', cap: '빠따' }, { k: 'N' }, { k: 'M', g: 'view', cap: '미니맵' }, { k: '', w: 1.6 }, { k: '↑', g: 'move' }, { k: '', w: 1 }],
   [{ k: 'Ctrl', w: 1.4 }, { k: 'Alt', w: 1.4, g: 'chat', cap: '+2 귓속말' }, { k: 'Space', w: 5.4, g: 'view', cap: '이 도움말' }, { k: '', w: 1.8 }, { k: '←', g: 'move' }, { k: '↓', g: 'move' }, { k: '→', g: 'move' }],
 ];
 // 키 묶음마다의 설명 (키보드 그림 아래)
@@ -28,7 +28,7 @@ export const KEY_HELP: { g: KeyGroup; keys: string; text: string }[] = [
   { g: 'fight', keys: 'E · R · T (G) · B', text: '밀치기 · 끌기 · 말랑이 던지기 (T 와 G 둘 다 돼요) · 쓸 빠따 바꾸기' },
   { g: 'chat', keys: 'Enter · Esc · Alt+2', text: '채팅 열기 · 닫기 · 귓속말' },
   { g: 'emote', keys: '1 ~ 9', text: '이모트 · 꾹 누르면 고정돼요 (같은 숫자를 다시 누르거나 움직이면 풀려요)' },
-  { g: 'view', keys: 'Y · Tab · Space', text: '유튜브 화면 · 낚시 대회 점수판 (대회가 아닐 때는 미끼·빠따·날라차기 설정) · 이 도움말' },
+  { g: 'view', keys: 'Y · M · Tab · Space', text: '유튜브 화면 · 미니맵 계속 보기 (광장) · 낚시 대회 점수판 (대회가 아닐 때는 미끼·빠따·날라차기 설정) · 이 도움말' },
 ];
 
 let help: { close: () => void } | null = null;

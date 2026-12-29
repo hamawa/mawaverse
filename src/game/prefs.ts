@@ -19,8 +19,11 @@ export const CHAT_COLORS: readonly ChatColor[] = [
 export const CHAT_CLEAR_DEFAULT = 62;
 
 // voice: 목소리 팩을 쓰는 사람의 채팅 목소리를 들을까 · mega: 확성기를 목소리로 들을까 (글은 언제나 보인다). 처음에는 둘 다 듣는다 (게임 소리가 켜져 있을 때만 난다)
-export interface Prefs { bright: number; chatColor: string; chatClear: number; stealth: boolean; voice: boolean; mega: boolean }
-export const DEFAULT_PREFS: Readonly<Prefs> = { bright: BRIGHT_MAX, chatColor: CHAT_COLORS[0].id, chatClear: CHAT_CLEAR_DEFAULT, stealth: false, voice: true, mega: true };
+// minimap: 광장의 미니맵 (minimap.ts). walk 걸을 때만 · on 계속 · off 끄기
+export type MinimapMode = 'walk' | 'on' | 'off';
+export const MINIMAP_MODES: readonly { id: MinimapMode; name: string }[] = [{ id: 'walk', name: '걸을 때만' }, { id: 'on', name: '계속' }, { id: 'off', name: '끄기' }];
+export interface Prefs { bright: number; chatColor: string; chatClear: number; stealth: boolean; voice: boolean; mega: boolean; minimap: MinimapMode }
+export const DEFAULT_PREFS: Readonly<Prefs> = { bright: BRIGHT_MAX, chatColor: CHAT_COLORS[0].id, chatClear: CHAT_CLEAR_DEFAULT, stealth: false, voice: true, mega: true, minimap: 'walk' };
 
 const clamp = (v: unknown, lo: number, hi: number, d: number): number => (typeof v === 'number' && Number.isFinite(v) ? Math.max(lo, Math.min(hi, Math.round(v))) : d);
 // 저장된 글자에서 설정을 읽는다: 모양이 이상한 값은 처음 값으로 돌린다 (손으로 고친 값·옛 값)
@@ -34,6 +37,7 @@ export function parsePrefs(raw: string | null | undefined): Prefs {
     stealth: v.stealth === true,
     voice: v.voice !== false,
     mega: v.mega !== false,
+    minimap: MINIMAP_MODES.some((m) => m.id === v.minimap) ? (v.minimap as MinimapMode) : DEFAULT_PREFS.minimap,
   };
 }
 // 화면에 입힐 값 (CSS): 밝기 막의 진하기 · 채팅창 바탕의 빛깔과 진하기

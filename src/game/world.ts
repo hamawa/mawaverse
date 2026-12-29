@@ -74,6 +74,7 @@ import { PONDS, pondThemeAt, prankAt, grudgeAt, grudgeHint } from '../shared/pon
 import { trophyView } from '../shared/trophy';
 import { fmtGold } from '../shared/mine';
 import { openDigMap } from './digui';
+import { MiniMap, type MiniView } from './minimap';
 import { fmtLeft } from '../shared/contest';
 import { openShop } from './shopui';
 import { fishDuelMarked } from '../shared/duel';
@@ -229,6 +230,7 @@ export class World implements WorldCtx {
   private lastUiSync = 0;
   private board: ContestBoard | null = null; // 낚시 대회 점수판 (TAB · 🏁 버튼)
   private usePanel: UsePanel | null = null; // 사용 설정 판: 미끼·빠따 자동 사용 · 날라차기 장착 (대회 중이 아닐 때의 TAB. usepanel.ts)
+  private minimap: MiniMap | null = null; // 광장의 미니맵 (minimap.ts)
   private stockMini: StockMini | null = null; // 거래소 시세 창 (마와폰. 거래소 판의 단추로 켠다)
   // 유튜브 화면을 꺼 두었나 (Y 키 · 📺 버튼 · 창의 닫기. 이 브라우저에 기억한다). 켜 두면 클럽에서, 마와폰이 있으면 어디서나 노래가 나올 때 창이 뜬다
   tvOff = ((): boolean => { try { return localStorage.getItem('mv-tv-off') === '1'; } catch { return false; } })();
@@ -367,6 +369,7 @@ export class World implements WorldCtx {
     this.mafia.listen(() => this.syncTv());  // 마피아 게임이 시작됐다 (참가 중에는 못 본다)
     // 거래소 시세 창 (2026-11-30): 마와폰이 있고 켜 두었으면 뜬다. 마피아 게임에 낀 동안에는 유튜브 화면처럼 숨긴다
     this.stockMini = new StockMini({ stock: this.stock, mobile: this.hud.mobile, owns: () => this.wallet.owns(MAWAPHONE_ID), usable: () => !this.stopped && this.wallet.owns(MAWAPHONE_ID) && !this.tvBlocked(), open: () => this.openStock() });
+    this.minimap = new MiniMap(this.hud.mobile, () => this.miniView());
     this.wallet.listen(() => this.stockMini?.sync());
     this.mafia.listen(() => this.stockMini?.sync());
     this.stockMini.sync();
@@ -500,6 +503,7 @@ export class World implements WorldCtx {
       if (a === 'toss') { this.throwToss(); return; }
       if (a === 'tv') { this.toggleTv(); return; }
       if (a === 'bat') { void this.cycleBat(); return; }
+      if (a === 'minimap') { this.toggleMinimap(); return; }
       if (typeof a === 'object' && 'board' in a) { this.tabKey(a.board); return; }
       if (a === 'help') { toggleHelp(this.hud.mobile); return; }
       if (typeof a === 'object' && 'chatPrefix' in a) { this.hud.focusChat(a.chatPrefix); return; }
@@ -572,6 +576,7 @@ export class World implements WorldCtx {
     this.contest.tick(now);
     this.bugs.tick(now);
     this.dig.tick(now);
+    this.minimap?.tick(now, me.moving);
     this.mine.tick(now);
     this.home.tick(now);
     this.syncCasinoPanel();
@@ -2152,6 +2157,19 @@ export class World implements WorldCtx {
   }
   // 사용 설정 판 켜고 끄기 (PC 는 TAB, 폰은 빠따 버튼을 길게). 다른 창이 떠 있으면 새로 열지 않는다
   private toggleUse(): void { if (this.usePanel && (this.usePanel.shown || !modalOpen())) this.usePanel.toggle(); }
+  // 미니맵 (2026-12-29, v118): 광장에서만. 카지노 방 안 · 몰컴 모드 · 마피아 게임에 낀 동안에는 숨기고, 구경하는 사람에게는 참가자의 점을 뺀다
+  private miniView(): MiniView | null {
+    if (this.mapId !== MAIN_MAP_ID || this.me.roomId || this.tvBlocked() || stealthOn()) return null;
+    const others = [...this.players.values()].filter((rp) => rp.uid !== this.uid && this.onMyMap(rp.st) && !this.inMafia(rp.uid)).map((rp) => ({ x: rp.x, y: rp.y }));
+    return { map: this.mainMap, me: { x: this.me.dispX, y: this.me.dispY }, others, spots: this.dig.spots, dug: this.dig.dug };
+  }
+  // M 키: 계속 보기를 켜고 끈다. 지금 안 보이는 곳이면 까닭을 알린다
+  private toggleMinimap(): void {
+    if (!this.minimap || stealthOn()) return;
+    const mode = this.minimap.toggle();
+    const why = this.tvBlocked() ? ' (마피아 게임 중에는 안 보여요)' : this.mapId !== MAIN_MAP_ID ? ' (광장에서만 보여요)' : '';
+    this.toast(mode === 'on' ? `🗺 미니맵을 계속 켜 둬요.${why}` : mode === 'walk' ? '🗺 미니맵은 걸을 때만 보여요.' : '🗺 미니맵을 껐어요.');
+  }
   // 쓸 빠따 바꾸기 (2026-12-22, v104): 폰의 빠따 버튼을 짧게 · PC 의 B 키. 빠따 → 어둠의 빠따 → 안 쓰기 (다 떨어진 종류는 건너뛴다)
   private batBusy = false;
   private async cycleBat(): Promise<void> {
@@ -2480,7 +2498,7 @@ export class World implements WorldCtx {
     clearInterval(this.hoursTimer); this.hoursUnsub?.(); this.hoursUnsub = null;
     this.derbyLeave();
     this.engine.stop();
-    this.ach.stop(); this.fishTitle.stop(); this.mega.stop(); this.bday.stop(); hushVoices(); this.phone.stop(); this.chat.stop(); this.roomMgr.stop(); this.fishing.stop(); this.home.stop(); this.farm.stop(); this.christmas?.stop(); this.trees.stop(); this.campfire?.stop(); this.snowmen?.stop(); this.wallet.stop(); this.give.stop(); this.stock.stop(); this.dj.stop(); this.offWindows?.(); this.offWindows = null; this.djPanel?.close(); this.board?.dispose(); this.usePanel?.close(); this.stockMini?.dispose(); this.contest.stop(); this.weekTop.stop(); this.snowPenalty.stop(); this.bugs.stop(); this.dig.stop(); this.duel.stop(); this.slotPanel.hide(); this.pokerPanel.hide(); this.drawPanel.hide(); this.mafia.stop(); this.mafiaHud.clear(); this.rouletteUnsub?.();
+    this.ach.stop(); this.fishTitle.stop(); this.mega.stop(); this.bday.stop(); hushVoices(); this.phone.stop(); this.chat.stop(); this.roomMgr.stop(); this.fishing.stop(); this.home.stop(); this.farm.stop(); this.christmas?.stop(); this.trees.stop(); this.campfire?.stop(); this.snowmen?.stop(); this.wallet.stop(); this.give.stop(); this.stock.stop(); this.dj.stop(); this.offWindows?.(); this.offWindows = null; this.djPanel?.close(); this.board?.dispose(); this.usePanel?.close(); this.minimap?.dispose(); this.stockMini?.dispose(); this.contest.stop(); this.weekTop.stop(); this.snowPenalty.stop(); this.bugs.stop(); this.dig.stop(); this.duel.stop(); this.slotPanel.hide(); this.pokerPanel.hide(); this.drawPanel.hide(); this.mafia.stop(); this.mafiaHud.clear(); this.rouletteUnsub?.();
     if (this.me.roomId && !replaced) await this.roomMgr.leave(this.me.roomId).catch(() => {});
     await this.net.leave(replaced);
     document.body.classList.remove('mobile');

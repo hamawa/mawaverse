@@ -2,13 +2,13 @@ import type { Dir } from '../shared/types';
 
 // tv: 유튜브 화면 켜고 끄기 (Y). bat: 쓸 빠따 바꾸기 (B). board: 낚시 대회 점수판 (TAB 을 눌렀다 true / 뗐다 false)
 // emoteUp: 이모트의 숫자 키를 뗐다 (0 이면 창이 뒤로 가서 뗀 것을 못 받는다). 고정될 만큼 오래 눌렀는지는 world.emoteKey 가 본다
-export type Action = 'interact' | 'chat' | 'escape' | 'toss' | 'help' | 'tv' | 'bat' | { emote: number } | { emoteUp: number } | { chatPrefix: string } | { board: boolean };
+export type Action = 'interact' | 'chat' | 'escape' | 'toss' | 'help' | 'tv' | 'bat' | 'minimap' | { emote: number } | { emoteUp: number } | { chatPrefix: string } | { board: boolean };
 
 // 방향키와 WASD. e.code 기준이라 한/영 입력 상태와 무관하게 동작한다
 const CODE_DIR: Record<string, Dir> = { ArrowDown: 0, ArrowLeft: 1, ArrowRight: 2, ArrowUp: 3, KeyS: 0, KeyA: 1, KeyD: 2, KeyW: 3 };
 const KEY_EMOTE: Record<string, number> = { '1': 1, '2': 2, '3': 3, '4': 4, '5': 5, '6': 6, '7': 7, '8': 8, '9': 9 }; // 0 은 옛 밀치기 키였다: 2026-12-21 에 없앴다 (저장소 주인 요청. 밀치기는 E)
 // 밀치기 E · 끌기 R · 말랑이 T (2026-11-12. 그 전엔 0 · R · G 라 손이 흩어졌다). e.code 기준이라 한/영 입력 상태와 무관하다. G 도 말랑이 키다 (옛 키. 2026-12-21 부터 도움말에도 적는다)
-const CODE_ACT: Record<string, Action> = { KeyE: { emote: 10 }, KeyR: { emote: 14 }, KeyT: 'toss', KeyG: 'toss', KeyY: 'tv', KeyB: 'bat' }; // Y: 유튜브 화면 (2026-11-24). B: 쓸 빠따 바꾸기 (2026-12-22)
+const CODE_ACT: Record<string, Action> = { KeyE: { emote: 10 }, KeyR: { emote: 14 }, KeyT: 'toss', KeyG: 'toss', KeyY: 'tv', KeyB: 'bat', KeyM: 'minimap' }; // M: 미니맵 계속 보기 (2026-12-29). Y: 유튜브 화면 (2026-11-24). B: 쓸 빠따 바꾸기 (2026-12-22)
 // Alt+2 → 채팅 입력창에 귓속말 프리픽스(/w)를 채워서 연다. (전체 채팅 채널은 없어져 Alt+1 을, 파티가 없어져 Alt+3 을 뺐다)
 // Ctrl+1/2/3 은 Chrome/Edge 가 "N번째 탭으로 이동"으로 예약해 페이지에 전달하지 않지만, 전달되는 브라우저에서는 같이 동작한다.
 const CODE_PREFIX: Record<string, string> = { Digit2: '/w ' };
@@ -76,7 +76,7 @@ export class Input {
     if (e.ctrlKey || e.altKey || e.metaKey) return; // Ctrl+R(새로고침)·Ctrl+T(새 탭) 같은 브라우저 단축키는 건드리지 않는다
     // TAB: 낚시 대회 점수판 (2026-11-24). 브라우저의 포커스 옮기기를 막고 가져온다. 채팅 입력 중·창이 떠 있을 때는 여기까지 오지 않는다 (Alt+Tab 은 위에서 걸러진다)
     if (e.code === 'Tab') { e.preventDefault(); if (!e.repeat) this.onAction?.({ board: true }); return; }
-    if (e.code in CODE_ACT) { const a = CODE_ACT[e.code]; if (a !== 'bat' || !e.repeat) this.onAction?.(a); return; } // B 는 누르고 있어 반복된 것이면 넘긴다 (빠따가 빙글빙글 바뀐다)
+    if (e.code in CODE_ACT) { const a = CODE_ACT[e.code]; if ((a !== 'bat' && a !== 'minimap') || !e.repeat) this.onAction?.(a); return; } // B·M 은 누르고 있어 반복된 것이면 넘긴다 (빠따가 빙글빙글 바뀐다)
     if (e.key in KEY_EMOTE && !e.repeat) this.onAction?.({ emote: KEY_EMOTE[e.key] }); // 누르고 있으면 한 번만 보내고, 꾹 누르면 고정한다 (world.emoteKey). 전에는 키 반복마다 서버에 보냈다
   }
   private keyup(e: KeyboardEvent): void {
