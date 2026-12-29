@@ -1,7 +1,7 @@
 // 곤충 채집 데이터. 게임과 관리자 페이지가 같이 쓴다 (DOM/Firebase 의존 없음)
 // 종류 목록은 DB `bug/defs` 가 우선이고 비어 있으면 DEFAULT_BUGS. 공용 로직은 collection.ts
-import { Collection, RARITY_POINTS, MYTHIC, type CollDef } from './collection';
-import { xmasEvent } from './season';
+import { Collection, RARITY_POINTS, MYTHIC, TIME_LABEL, type CollDef, type DefTime } from './collection';
+import { xmasEvent, xmasSeason } from './season';
 
 // 잠자리채를 휘둘렀을 때 잡힐 확률 (등급별). 꽝은 항상. 신화는 절반 (황금 잠자리채면 무조건)
 export const CATCH_CHANCE = [1, 0.7, 0.5, 0.35, 0.5] as const;
@@ -33,7 +33,7 @@ export const DEFAULT_BUGS: CollDef[] = [
   // 전설
   { id: 'goldbug', name: '황금 무당벌레', icon: '🌟', rarity: 3, min: 6, max: 9, w: 0.5, desc: '등딱지가 진짜 금이라는 소문. 보면 소원을 빌자.' },
   { id: 'ghostmoth', name: '유령 나방', icon: '👻', rarity: 3, min: 90, max: 130, w: 0.4, time: 'night', desc: '밤에만 나타나는 반투명 나방. 잡아도 믿어주지 않는다.' },
-  // 눈 오는 날 한정 (2026-11-23, 건의 반영): 눈이 오는 동안에만 풀밭에 나타난다 (눈 오는 철 11/15~1/31 의 비 = 전체 시간의 약 15%).
+  // 눈 오는 날 한정 (2026-11-23, 건의 반영): 눈이 오는 동안에만 풀밭에 나타난다 (전체 시간의 약 15%). 크리스마스 철에만이다 (2026-12-30, 아래 bugSnow)
   //  가중치는 같은 등급의 기존 종과 같게 했다 (썰매 = 호랑나비, 루돌프 = 황금 무당벌레, 산타 = 요정). 채집은 수입이 낚시의 100분의 1쯤이라(2026-11-23 라이브 주간 기록) 코인 걱정은 없다. 크기는 mm
   { id: 'snowsled', name: '빈 썰매', icon: '🛷', rarity: 1, min: 900, max: 1500, w: 6, time: 'snow', desc: '눈 오는 날에만 미끄러져 온다. 주인은 어디 갔지?' },
   { id: 'snowdeer', name: '루돌프', icon: '🦌', rarity: 3, min: 1100, max: 1600, w: 0.5, time: 'snow', desc: '코가 빨갛다. 눈 오는 날 길을 잃고 풀밭에 내려왔다.' },
@@ -50,8 +50,12 @@ export const DEFAULT_BUGS: CollDef[] = [
 ];
 
 export const bugColl = new Collection(DEFAULT_BUGS);
+// 눈 한정 곤충(빈 썰매·루돌프·산타)은 크리스마스 철(12/1~12/25, 한국 날짜)에 눈이 올 때만 나온다 (2026-12-30, 저장소 주인 결정: 12월 25일이 지났는데 산타가 잡혔다는 제보).
+//  전에는 눈 오는 철 내내(11/15~1/31) 나왔다. 물고기의 눈 한정은 그대로 눈 오는 철을 따른다 (지금 목록에는 없다)
+export function bugSnow(serverMs: number, snowing: boolean): boolean { return snowing && xmasSeason(serverMs); }
+export const BUG_TIME_LABEL: Record<DefTime, string> = { ...TIME_LABEL, snow: '12월 1~25일 눈이 오는 동안에만' };
 // 크리스마스 이틀(12/24~25)의 산타 (2026-12-21, 저장소 주인 요청: "크리스마스에는 산타 확률 진짜 많이").
-//  평소에는 눈 오는 날 벌레 5만 7천 마리에 한 번 나타난다. 그 이틀에는 눈이 하루 종일 오고, 새로 나타나는 벌레 XMAS_SANTA_ONE_IN 마리에 한 번이 산타다.
+//  크리스마스 철의 다른 날에는 눈이 올 때 벌레 5만 7천 마리에 한 번 나타난다. 그 이틀에는 눈이 하루 종일 오고, 새로 나타나는 벌레 XMAS_SANTA_ONE_IN 마리에 한 번이 산타다.
 //  잡은 수로는 300번에 한 번쯤이다: 나타난 신화가 잡힐 확률은 보통 절반·황금 잠자리채는 전부이고, 휘둘러 잡히는 평균이 0.92 라서 황금 잠자리채면 약 230번, 아니면 약 460번에 한 번.
 //  그날 라이브(2026-12-21): 채집은 주 19만 번(하루 2만 7천 번), 가장 많이 잡는 사람이 하루 7천 번. 산타 한 마리는 신화 보상 10,000코인이라 이틀 동안 200만 코인 안팎이 풀린다.
 //  수를 바꿀 때는 이 숫자로 다시 계산할 것. 화면이 정하는 값이다 (채집 기록의 규칙은 한 마리 점수 한도만 본다)

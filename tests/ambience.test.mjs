@@ -379,7 +379,7 @@ test('낚시 대회: 상금·참가상 계산과 순위 순서, 규칙의 숫자
 
 test('눈 오는 날 한정 채집: 눈이 올 때만 풀에 들어오고, 규칙이 그 시간대를 받는다', async () => {
   const { timeActive, DEF_TIMES, TIME_LABEL } = await import('../src/shared/collection.ts');
-  const { DEFAULT_BUGS, bugColl } = await import('../src/shared/bugs.ts');
+  const { DEFAULT_BUGS, bugColl, bugSnow, BUG_TIME_LABEL } = await import('../src/shared/bugs.ts');
   const at = new Date(2026, 10, 23, 15, 0, 0);
   assert.deepEqual([timeActive('snow', at), timeActive('snow', at, false, true), timeActive('snow', at, false, true, true)], [false, false, true]);
   assert.equal(timeActive('rain', at, false, true, true), true, '비 한정은 눈이 올 때도 나온다');
@@ -393,9 +393,18 @@ test('눈 오는 날 한정 채집: 눈이 올 때만 풀에 들어오고, 규�
   for (let i = 0; i < 4000; i++) assert.notEqual(bugColl.pick(rnd, at, { rain: true }).time, 'snow', '눈이 아니면 나오지 않는다');
   let got = 0; for (let i = 0; i < 4000; i++) if (bugColl.pick(rnd, at, { rain: true, snow: true }).time === 'snow') got++;
   assert.ok(got > 50, '눈이 오면 나온다');
+  // 곤충의 눈 한정은 크리스마스 철(12/1~12/25, 한국 날짜)에만이다 (2026-12-30). 진짜로 벌레를 나타나게 해 보는 시험은 tests/stay.test.mjs
+  const kst = (m, d, h = 0, mi = 0, s = 0) => Date.UTC(m === 1 ? 2027 : 2026, m - 1, d, h - 9, mi, s);
+  for (const [t, want] of [[kst(11, 15, 12), false], [kst(11, 30, 23, 59, 59), false], [kst(12, 1), true], [kst(12, 25, 23, 59, 59), true], [kst(12, 26), false], [kst(12, 30, 1), false], [kst(1, 31, 12), false]]) {
+    assert.equal(bugSnow(t, true), want, new Date(t).toISOString()); assert.equal(bugSnow(t, false), false, '눈이 안 오면 언제든 없다');
+  }
+  // 도감에 적히는 말이 그 기간과 같다. 다른 시간대는 물고기와 같은 말
+  const [, m, from, to] = /^(\d+)월 (\d+)~(\d+)일 눈이 오는 동안에만$/.exec(BUG_TIME_LABEL.snow).map(Number);
+  assert.deepEqual([kst(m, from) - 1, kst(m, from), kst(m, to + 1) - 1, kst(m, to + 1)].map((t) => bugSnow(t, true)), [false, true, true, false]);
+  for (const t of DEF_TIMES) if (t !== 'snow') assert.equal(BUG_TIME_LABEL[t], TIME_LABEL[t]);
   // 화면: 벌레를 뽑을 때 날씨를 넘긴다. 눈 = 눈 오는 철의 비
   const read = (p) => readFileSync(new URL(p, import.meta.url), 'utf8');
-  assert.ok(read('../src/game/bugs.ts').includes('bugColl.pick(undefined, undefined, { rain: this.w.raining(), snow: this.w.snowing() })'));
+  assert.ok(read('../src/game/bugs.ts').includes('bugColl.pick(undefined, undefined, { rain: this.w.raining(), snow: bugSnow(serverNow(), this.w.snowing()) })'));
   assert.ok(read('../src/game/world.ts').includes('snowing(): boolean { return this.raining() && snowSeason(serverNow()); }'));
   // 규칙: 곤충 목록의 시간대에 snow 가 있다 (없으면 관리자 화면의 첫 저장이 통째로 거부된다: 2026-11-05 에 겪은 일)
   const rules = read('../database.rules.json');

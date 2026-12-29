@@ -571,6 +571,31 @@ test('도움말: B 키와 빠따 버튼, 이모트 고정이 적혀 있다', asy
   assert.ok(read('../src/styles.css').includes('white-space: pre; line-height: 1.4;'), '설명 글은 두 줄일 수 있다');
 });
 
+test('눈 한정 곤충: 빈 썰매·루돌프·산타는 크리스마스 철(12/1~12/25)에 눈이 올 때만 나타난다 (2026-12-30, 제보: 12월 25일이 지났는데 산타가 잡혔다)', async () => {
+  const { DEFAULT_BUGS, bugColl } = await import('../src/shared/bugs.ts'), W = await import('../src/shared/weather.ts');
+  const IDS = ['snowsled', 'snowdeer', 'snowsanta'];
+  assert.deepEqual(DEFAULT_BUGS.filter((f) => f.time === 'snow').map((f) => f.id), IDS, '눈 한정 곤충은 이 셋뿐이다');
+  reset();
+  const a = await enter('a', field(), 6, 4), real = Date.now;
+  const kst = (y, m, d) => Date.UTC(y, m - 1, d, -9);
+  const find = (from, to, wet) => { for (let t = from; t < to; t += 300000) if (wet ? W.weatherLevel(t) > 0.3 : W.weatherLevel(t) === 0) return t; throw new Error('못 찾음'); };
+  // 셋의 가중치만 크게 올려 놓고 (산타는 원래 5만 7천 번에 한 번이라 이 횟수로는 안 보인다) 진짜로 벌레를 1,500번 나타나게 해 본다
+  const seen = () => { const ids = new Set(); for (let i = 0; i < 1500; i++) { a.bugs.clear(); a.bugs.trySpawn(0); for (const b of a.bugs.alive) ids.add(b.def.id); } assert.ok(ids.size > 5, '벌레가 나타나기는 한다'); return IDS.filter((id) => ids.has(id)); };
+  try {
+    bugColl.set(DEFAULT_BUGS.map((f) => (IDS.includes(f.id) ? { ...f, w: 10 } : f)));
+    for (const [name, from, to, want] of [
+      ['11월의 눈', kst(2026, 11, 15), kst(2026, 12, 1), []], ['12월 1~23일의 눈', kst(2026, 12, 1), kst(2026, 12, 24), IDS], ['크리스마스 이틀', kst(2026, 12, 24), kst(2026, 12, 26), IDS],
+      ['12월 26일 뒤의 눈', kst(2026, 12, 26), kst(2027, 1, 1), []], ['1월의 눈', kst(2027, 1, 1), kst(2027, 2, 1), []],
+    ]) {
+      const t = find(from, to, true); Date.now = () => t; // 시계를 세워 둔다
+      assert.equal(a.snowing(), true, `${name}: 눈은 전처럼 온다`);
+      assert.deepEqual(seen(), want, name);
+    }
+    const dry = find(kst(2026, 12, 1), kst(2026, 12, 24), false); Date.now = () => dry;
+    assert.equal(a.snowing(), false); assert.deepEqual(seen(), [], '크리스마스 철이라도 눈이 안 오면 없다');
+  } finally { Date.now = real; bugColl.set(null); }
+});
+
 test('집 앞마당의 눈·비: 방 앞벽 아래부터만 내린다. 눈·비 한정 곤충은 전처럼 앞마당에 없다', async () => {
   const { FLOORS, HOME_TIERS } = await import('../src/shared/home.ts');
   const GRASS = new Set([G.GRASS, G.GRASS2, G.FLOWER]);

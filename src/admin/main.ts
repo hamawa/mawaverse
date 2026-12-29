@@ -22,7 +22,7 @@ import { DUEL_FEE_DEFAULT } from '../shared/duel';
 import { DEFAULT_CONTEST, WEEKDAY_NAME } from '../shared/contest';
 import { TILE } from '../shared/config';
 import { fishColl, weekKey, fmtSize } from '../shared/fish';
-import { bugColl, fmtBugSize } from '../shared/bugs';
+import { bugColl, fmtBugSize, BUG_TIME_LABEL } from '../shared/bugs';
 import { RARITY_NAME, RARITY_POINTS, TIME_LABEL, type Collection, type CollDef, type CollDefRecord, type DefTime, type Rarity, type WeekEntry, type BestEntry } from '../shared/collection';
 
 const root = document.getElementById('app')!;
@@ -628,7 +628,7 @@ function collDefsSection(main: HTMLElement, spec: CollSpec): void {
     const max = el('input', { type: 'number', min: '0', step: '0.1', value: String(f?.max ?? 20) });
     const w = el('input', { type: 'number', min: '0', step: 'any', value: String(f?.w ?? 5) }); // 신화는 0.001 같은 작은 값을 쓴다
     const time = el('select');
-    const times: [string, string][] = [['', '상시'], ['lunch', TIME_LABEL.lunch], ['night', TIME_LABEL.night], ['dawn', TIME_LABEL.dawn], ['rain', TIME_LABEL.rain], ['snow', TIME_LABEL.snow]];
+    const times: [string, string][] = [['', '상시'], ['lunch', TIME_LABEL.lunch], ['night', TIME_LABEL.night], ['dawn', TIME_LABEL.dawn], ['rain', TIME_LABEL.rain], ['snow', (base === 'bug' ? BUG_TIME_LABEL : TIME_LABEL).snow]];
     if (spec.contestTime) times.push(['contest', TIME_LABEL.contest]);
     for (const [v, t] of times) time.append(el('option', { value: v, text: t }));
     time.value = f?.time || '';
@@ -700,7 +700,7 @@ function collDefsSection(main: HTMLElement, spec: CollSpec): void {
       tr.append(
         el('td', {}, [on]), el('td', { text: f.icon }), el('td', { text: f.name + (f.junk ? ' (꽝)' : '') + (coll.isDefault(f.id) ? '' : ' ·추가') }),
         el('td', { text: f.junk ? '-' : RARITY_NAME[f.rarity] }), el('td', { text: f.junk ? '-' : `${f.min}~${f.max}${spec.unitName}` }),
-        el('td', { text: f.time ? ({ lunch: '점심', night: '야근', contest: '대회', dawn: '새벽', rain: '비', snow: '눈' } as Record<string, string>)[f.time] : '상시' }), el('td', {}, [w]), el('td', { text: chance }),
+        el('td', { text: f.time ? ({ lunch: '점심', night: '야근', contest: '대회', dawn: '새벽', rain: '비', snow: base === 'bug' ? '눈 (12/1~25)' : '눈' } as Record<string, string>)[f.time] : '상시' }), el('td', {}, [w]), el('td', { text: chance }),
       );
       const td = el('td');
       const ed = el('button', { class: 'btn small', text: '수정' }); ed.onclick = () => editModal(f); td.append(ed, ' ');

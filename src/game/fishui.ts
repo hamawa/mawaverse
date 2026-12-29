@@ -6,7 +6,7 @@ import { serverNow } from '../firebase/db';
 import { RARITY_NAME, RARITY_COLOR, RARITY_POINTS, MYTHIC, TIME_LABEL, type CollDef, type Collection, type BookEntry, type WeekEntry, type BestEntry } from '../shared/collection';
 import { fishColl, fmtSize, weekKey, fishById as normalFishById } from '../shared/fish';
 import { PONDS, POND_THEMES, pondThemeAt, pondOfFish, pondFishById, pondBook, isGrudge, kingEligibleFish } from '../shared/pond';
-import { bugColl, fmtBugSize } from '../shared/bugs';
+import { bugColl, fmtBugSize, BUG_TIME_LABEL } from '../shared/bugs';
 import { prevContestWindow, type ContestEntry, type ContestResult } from '../shared/contest';
 import type { ContestMgr } from './contest';
 import type { TossWeekEntry } from './toss';
@@ -99,7 +99,7 @@ export function openFishBook(user: FishUser): void {
       const card = el('div', { class: 'fish-card' + (mine ? '' : ' locked') + (off ? ' off' : '') });
       const nm = el('div', { class: 'nm' + (!f.junk && f.rarity >= MYTHIC ? ' myth-text' : ''), text: f.name, style: `color:${f.junk ? 'var(--muted)' : RARITY_COLOR[f.rarity]}` }); // 신화는 무지개 반짝임
       const pond = pondOfFish(f.id), grudge = !!pond && isGrudge(f.id); // 따지러 온 신화: 크기와 최고 기록이 없고, 언제 나오는지를 적는다
-      const sub = (pond ? `${PONDS[pond].name} 전용 · ` : '') + (f.junk ? '꽝' : `${RARITY_NAME[f.rarity]} · ${RARITY_POINTS[f.rarity]}점${f.time ? ' · ' + TIME_LABEL[f.time] : ''}`);
+      const sub = (pond ? `${PONDS[pond].name} 전용 · ` : '') + (f.junk ? '꽝' : `${RARITY_NAME[f.rarity]} · ${RARITY_POINTS[f.rarity]}점${f.time ? ' · ' + (isFish ? TIME_LABEL : BUG_TIME_LABEL)[f.time] : ''}`);
       card.append(el('div', { class: 'ic', text: f.icon }), nm, el('div', { class: 'meta', text: sub }));
       if (grudge) card.append(el('div', { class: 'meta when', text: `${PONDS[pond!].prank.after} 30분 동안만 나와요` }));
       if (mine) card.append(el('div', { class: 'meta', text: f.junk ? `${mine.c}개` : grudge ? `${mine.c}번 만났어요` : `${mine.c}마리 · 내 최대 ${k.unit(mine.m)}` }));

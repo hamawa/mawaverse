@@ -10,7 +10,8 @@ export const MYTHIC: Rarity = 4;
 // 코인 보상 1000(대회 2000)은 지갑 규칙의 md 분기(하루 한 번, 10분 창 상한 제외)로 지급된다 (tools/gen-rules.cjs)
 
 // dawn·rain (2026-11-18): 새벽(5시~7시 반: 낮밤 효과에서 동이 트는 시간)과 비 오는 동안(shared/weather.ts)
-// snow (2026-11-23, 건의 반영): 눈이 오는 동안. 눈 오는 철(shared/season.ts snowSeason)의 비가 눈이다. 비 한정(rain)은 눈이 올 때도 나오지만 눈 한정은 눈일 때만 나온다
+// snow (2026-11-23, 건의 반영): 눈이 오는 동안. 눈 오는 철(shared/season.ts snowSeason)의 비가 눈이다. 비 한정(rain)은 눈이 올 때도 나오지만 눈 한정은 눈일 때만 나온다.
+// 곤충의 눈 한정은 그 가운데 크리스마스 철에만 나온다 (2026-12-30, bugs.ts bugSnow)
 export type DefTime = 'lunch' | 'night' | 'contest' | 'dawn' | 'rain' | 'snow';
 export const TIME_LABEL: Record<DefTime, string> = { lunch: '점심시간(12~13시)에만', night: '퇴근 후(18시 이후)에만', contest: '낚시 대회 중에만', dawn: '새벽(5시~7시 반)에만', rain: '비·눈이 오는 동안에만', snow: '눈이 오는 동안에만' };
 export const DEF_TIMES: readonly DefTime[] = ['lunch', 'night', 'contest', 'dawn', 'rain', 'snow'];
