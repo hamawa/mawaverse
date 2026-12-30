@@ -120,6 +120,7 @@ export interface WorldCtx {
   snowing(): boolean;                        // 그 비가 눈인가 (눈 오는 철. 눈 한정 종이 나온다)
   sprout(): 0 | 1 | 2;                       // 접속 표시에 싣는 🌱 (처음 온 사람. game/first.ts)
   sitting(): boolean;                        // 벤치·의자·소파에 앉아 있나
+  typing(): boolean;                         // 채팅을 치는 중인가 (막 닫은 뒤 잠깐도. ui.ts Hud.typing): 직접 낚시의 입질이 기다린다
   heldEmote(): number;                       // 고정해 둔 이모트 (없으면 0. 2026-12-22)
   forceLogout(reason: string, replaced?: boolean): void;
   isTileVisible(x: number, y: number): boolean;

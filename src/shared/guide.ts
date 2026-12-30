@@ -25,7 +25,7 @@ import { FISH_STAGES } from './fishtitle';
 import { PICK_MAX } from './mine';
 
 /** 이 버전까지의 바뀐 점을 글에 반영했다 */
-export const GUIDE_REVIEWED = 119;
+export const GUIDE_REVIEWED = 120;
 
 export type GuideCat = 'new' | 'fish' | 'coin' | 'up' | 'pet' | 'home' | 'play' | 'etc';
 export const GUIDE_CATS: readonly { id: GuideCat; name: string }[] = [
@@ -64,6 +64,7 @@ export const GUIDE: readonly GuideEntry[] = [
   { id: 'bait', cat: 'fish', q: '미끼는 어떻게 써요?', key: '지렁이 떡밥 자동 사용 끄기 아끼기', a: (c) => `가지고 있으면 던질 때마다 하나씩 저절로 써요. 희귀 등급 이상만 물어요. 아끼고 싶으면 ${c.touch ? '오른쪽 아래의 🐛(빠따가 있으면 🏏) 버튼을 꾹 눌러' : 'Tab 을 눌러'} 꺼 두세요.` },
   { id: 'rod', cat: 'fish', q: '어떤 낚싯대부터 사요?', key: '추천 순서 좋은 명품 장비 낚시대', a: (c) => `좋은 낚싯대(${won(c, 'rod1')}) → 명품 낚싯대(${won(c, 'rod2')}) → 명품을 ★${KING_NEED_STARS} 까지 강화 → 킹 낚싯대 순서예요. 상점의 장비 탭에 있어요.` },
   { id: 'auto', cat: 'fish', q: '자동 낚시는 어떻게 해요?', key: '오토 방치 잠수 자리비움 자동낚시 로봇', a: (c) => `상점의 용품 탭에서 사면 켜져요(10분 ${won(c, 'autoreel')}, 최대 1시간까지 이어 붙이기). 물가에 서 있기만 하면 알아서 낚아요. PC 는 다른 창을 봐도 계속되고, 폰은 화면을 켜 둬야 해요.` },
+  { id: 'fishchat', cat: 'fish', q: '낚시하면서 채팅해도 돼요?', key: '대화 수다 끊김 끊겨요 취소', a: (c) => `네, 채팅을 치는 동안에는 찌가 그대로 있고 입질이 기다려 줘요. ${c.touch ? 'F 버튼을 누르면 채팅칸이 닫히고' : '채팅칸을 닫으면'} 곧 입질이 와요. 자동 낚시는 채팅을 치는 동안에도 계속 낚아요.` },
   { id: 'mythic', cat: 'fish', q: '신화 등급은 얼마나 나와요?', key: '용 전설 확률 희귀 영웅 점수', a: () => `몇만 번에 한 번이라 아주 드물어요. 잡으면 ${n(RARITY_POINTS[4])}와예요. 미끼나 강화로는 확률이 안 오르고, 킹 낚싯대를 각성해야 올라요.` },
   { id: 'contest', cat: 'fish', q: '낚시 대회는 언제예요?', key: '대회 시간 상금 두배 2배 트로피 점수판', a: (c) => (c.contest.on ? `매주 ${fmtContestWhen(c.contest)}에 열려요. 그동안 점수와 와가 ${CONTEST_MULT}배예요. 1~3등은 ${CONTEST_PRIZES.map(n).join(' · ')}와, ${CONTEST_JOIN_MIN}마리 이상 낚은 사람은 모두 ${n(CONTEST_JOIN_PRIZE)}와를 받아요.` : '지금은 쉬고 있어요. 다시 열리면 채팅창에 알려 드려요.') },
   { id: 'kingsize', cat: 'fish', q: '킹 사이즈가 뭐예요?', key: '왕관 거대 큰 물고기 도감', a: () => '킹 낚싯대로 낚을 때 가끔 그 물고기의 최대 크기를 훌쩍 넘는 것이 나와요. 와는 똑같고, 도감에 👑 로 남아요.' },
@@ -105,7 +106,7 @@ export const GUIDE: readonly GuideEntry[] = [
   { id: 'bat', cat: 'play', q: '빠따가 뭐예요?', key: '방어 깨기 깨짐 어둠 배트 방망이', a: (c) => `상대의 방어를 깨는 소모품이에요(1개 ${won(c, 'bat')}). 밀치기 · 끌기 · 말랑이가 막힐 때 저절로 하나씩 써요. 맞은 사람은 ${GUARD_BREAK_MS / 1000}초 동안 방어가 깨져요(이름 옆 💥).` },
   { id: 'kick', cat: 'play', q: '날라차기는 어떻게 해요?', key: '발차기 이단옆차기 농사 포인트', a: () => `상점의 장비 탭에서 장착하면 밀치기가 날라차기로 바뀌어요. 사람을 찰 때마다 농사 포인트 ${KICK_SPEND_POINTS}P 가 들어요. 농사 포인트는 밭에서 수확하면 모여요.` },
   { id: 'whisper', cat: 'play', q: '귓속말은 어떻게 해요?', key: '귓말 비밀 채팅 디엠 1대1', a: (c) => `${pick(c)} "귓속말"을 고르면 입력칸 앞에 받는 사람이 떠요. 그동안 쓴 글은 그 사람에게만 보여요. ✕ 를 누르면 모두에게로 돌아가요.` },
-  { id: 'erase', cat: 'play', q: '보낸 채팅을 지우고 싶어요', key: '삭제 채팅 지우기 취소 실수', a: () => '채팅창에서 내가 보낸 글을 누르고 "모두의 화면에서 지우기"를 고르세요.' },
+  { id: 'erase', cat: 'play', q: '보낸 채팅을 지우고 싶어요', key: '삭제 채팅 지우기 취소 실수', a: () => '채팅창에서 내가 보낸 글을 누르고 "모두의 화면에서 지우기"를 고르세요. 정말 지울지 한 번 더 물어봐요. 지운 글은 되돌릴 수 없어요.' },
   { id: 'mafia', cat: 'play', q: '마피아는 어떻게 해요?', key: '어몽어스 추리 시민 투표 모집', a: () => `내 메뉴 → 마피아 모집에서 시작해요. ${MAFIA_MIN}명부터 ${MAFIA_MAX}명까지 해요. 시민은 미션을 하며 마피아를 찾아내고, 마피아는 들키지 않게 시민을 없애요.` },
   { id: 'draw', cat: 'play', q: '그림 퀴즈는 어디서 해요?', key: '그림 맞히기 그림방 그리기', a: () => `광장 위쪽 커피 거리의 그림방이에요. ${DRAW_MIN}명부터 할 수 있어요. 맞히면 ${n(DRAW_COIN_GUESS)}와, 한 판 1등은 ${n(DRAW_COIN_TOP)}와를 받아요.` },
   { id: 'poker', cat: 'play', q: '포커는 어떻게 해요?', key: '인디언 포커 카드 도박', a: () => '커피 거리의 포커 방에서 둘이 해요. 상대 카드만 보이고 내 카드는 안 보여요. 숫자가 큰 쪽이 이겨요.' },

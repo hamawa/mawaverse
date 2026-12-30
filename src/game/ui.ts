@@ -1,12 +1,12 @@
 import { dodgeVideo, type Box } from '../shared/youtube';
-import { el, escapeHtml, fmtTime, isMobile } from '../shared/util';
+import { el, escapeHtml, fmtTime, isMobile, keyboardUp } from '../shared/util';
 import { APP_NAME, EMOTES } from '../shared/config';
 import type { Dir } from '../shared/types';
 import { PRESETS, getThumb, GROUP_NAMES, type Preset } from './sprites';
 import type { LogEntry } from './state';
 import type { ChatStop, Partner } from './chat';
 import type { BatBtn } from '../shared/shop';
-import { eraseLabel, erasedText } from '../shared/erase';
+import { eraseAsk, eraseLabel, erasedText } from '../shared/erase';
 import { PressCue, pinLearned, eraseHint, eraseLearned, LONG_PRESS_MS, PIN_TIP, PICK_TIP, DRAWER_FOOT } from './pressui';
 import type { Input } from './input';
 
@@ -88,6 +88,8 @@ let noteEl: HTMLElement | null = null;
 let noteTimer = 0;
 const ASK_ENTER_MS = 400;  // 채팅의 물음이 뜨고 이만큼 지나야 Enter 를 대답으로 친다 (한글 조합 중의 Enter 는 두 번 올 때가 있다)
 const ASK_FLASH_MS = 2500;
+const TYPING_IDLE_MS = 5000;  // 폰: 키보드가 안 보이는데 채팅칸이 열려 있으면 마지막으로 친 뒤 이만큼만 치는 중으로 본다 (Hud.typing)
+const TYPING_REST_MS = 1200;  // 채팅칸을 닫은 뒤 이만큼은 아직 치는 중으로 본다: 손이 F 로 돌아올 틈
 const NOTE_MS = 2500;
 export function catchNote(text: string): void {
   const root = toastHome();
@@ -495,9 +497,7 @@ export class Hud {
     const toggle = el('button', { id: 'chat-toggle', class: 'btn small', text: '?' });
     toggle.onclick = () => h.help();
     const hide = el('button', { id: 'chat-hide', class: 'btn small', text: '▾', title: '채팅창 숨기기' });
-    let typing = false; // 글을 치던 중에 잘못 눌렀나
-    hide.addEventListener('pointerdown', () => { typing = this.isChatFocused(); });
-    hide.onclick = () => void this.askHideChat(typing);
+    hide.onclick = () => this.setChatHidden(true); // 묻지 않는다 (v119 에 넣었던 확인 창은 v120 에 뺐다: 저장소 주인이 말한 것은 보낸 글을 지울 때였다)
     row.append(this.chatTo, this.chatInput, hide, toggle);
     this.chatBox.append(logWrap, this.chatAsk, row);
     this.chatShow = el('button', { id: 'chat-show', class: 'btn small', title: '채팅창 보기' });
@@ -510,6 +510,7 @@ export class Hud {
     this.root.append(this.chatBox);
     this.chatInput.addEventListener('focus', () => { h.input.enabled = false; h.input.releaseAll(); });
     this.chatInput.addEventListener('blur', () => { h.input.enabled = true; });
+    for (const t of ['focus', 'input', 'keydown', 'blur']) this.chatInput.addEventListener(t, () => { this.typedAt = performance.now(); });
     this.chatInput.addEventListener('input', (e) => {
       this.hideAsk(); // 글을 고쳤으면 앞의 물음은 지난 이야기다
       const rest = (e as InputEvent).isComposing ? null : h.chatTyped(this.chatInput.value); // 한글을 조합하는 중에는 입력칸을 건드리지 않는다
@@ -725,16 +726,17 @@ export class Hud {
     if (!this.isChatFocused()) this.focusChat();
   }
   isChatFocused(): boolean { return document.activeElement === this.chatInput; }
+  // 글을 치는 중인가 (2026-12-30, v120): 직접 낚시할 때 그동안 입질이 기다린다 (fishing.ts bite). PC 는 채팅칸이 열려 있는 동안이다.
+  // 폰은 글을 보낸 뒤에도 칸이 열려 있고, 게임 화면을 누르거나 안드로이드에서 키보드만 내려서는 칸이 닫히지 않는다: 키보드가 올라와 있는지로 본다 (그대로 두면 입질이 영영 안 온다).
+  // 키보드를 재지 못하는 기기(앱 속 브라우저 등)를 위해 방금까지 쳤으면 치는 중으로 본다
+  private typedAt = -1e9;
+  typing(): boolean {
+    const since = performance.now() - this.typedAt;
+    return this.isChatFocused() ? !this.mobile || keyboardUp() || since < TYPING_IDLE_MS : since < TYPING_REST_MS;
+  }
 
   // 채팅창 숨기기/보이기 (폰과 PC 모두: 2026-12-21). 숨긴 동안 온 메시지 수는 💬 버튼의 배지로
   chatHidden(): boolean { return this.chatBox.classList.contains('hidden'); }
-  // 숨기기 전에 한 번 묻는다 (2026-12-30, 저장소 주인 요청: 입력칸 바로 옆이라 실수로 누르는 일이 잦다). 다시 펴는 것은 묻지 않는다.
-  // Enter 로는 숨기지 않는다: 잘못 누른 줄 모르고 채팅을 열려고 Enter 를 치면 그대로 숨겨진다. 그만두면 치던 자리로 돌아간다 (치던 글은 그대로 있다)
-  private async askHideChat(typing: boolean): Promise<void> {
-    this.chatInput.blur();
-    const ok = await confirmModal(`채팅창을 숨길까요? 💬 버튼${this.mobile ? '을 누르면' : '이나 Enter 를 누르면'} 다시 볼 수 있어요.`, '숨기기', false);
-    if (ok) this.setChatHidden(true); else if (typing) this.chatInput.focus();
-  }
   setChatHidden(on: boolean): void {
     this.chatBox.classList.toggle('hidden', on);
     this.chatShow.classList.toggle('on', on);
@@ -797,12 +799,17 @@ export class Hud {
       if (d.classList.contains('gone') || d.classList.contains('going')) return;
       eraseLearned();
       const short = e.text.length > 16 ? `${e.text.slice(0, 16)}…` : e.text;
-      contextMenu(ev.clientX, ev.clientY, `“${short}”`, [{ label: eraseLabel(e), danger: true, onClick: () => {
-        d.classList.add('going'); // 서버를 다녀오는 동안 흐리게
-        void this.h.eraseChat(e).finally(() => d.classList.remove('going'));
-      } }]);
+      contextMenu(ev.clientX, ev.clientY, `“${short}”`, [{ label: eraseLabel(e), danger: true, onClick: () => void this.eraseAsked(d, e) }]);
     };
     d.onclick = open; d.oncontextmenu = open;
+  }
+  // 지우기 전에 한 번 묻는다 (2026-12-30, v120, 저장소 주인 요청: 실수로 누르는 일이 잦다. 되돌릴 수 없다)
+  private async eraseAsked(d: HTMLElement, e: LogEntry): Promise<void> {
+    this.chatInput.blur(); // 폰의 키보드를 내린다 (묻는 창을 가린다). 치던 글은 그대로 있다
+    if (!(await confirmModal(eraseAsk(e), '지우기'))) return;
+    if (d.classList.contains('gone') || d.classList.contains('going')) return; // 묻는 사이에 지워졌다
+    d.classList.add('going'); // 서버를 다녀오는 동안 흐리게
+    void this.h.eraseChat(e).finally(() => d.classList.remove('going'));
   }
   // 글이 지워졌다: 그 줄의 글을 바꾼다. 쓴 사람이 다르면 건드리지 않는다 (까닭은 shared/erase.ts)
   eraseLog(id: string, uid: string, admin: boolean): void {

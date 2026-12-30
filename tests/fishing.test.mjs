@@ -53,7 +53,7 @@ function setup({ auto = false } = {}) {
     me: { x: 6, y: 5, dir: 1, moving: false, locked: false, roomId: null },
     wallet: { bait: 0, baitOn: false, kingStars: 0, autoReelActive: () => auto, fishStarsFor: () => 0, shownStarsFor: () => 0, takeBait: async () => {}, earn: async () => {} },
     contest: { active: () => null, multiplier: () => 1 },
-    toast: () => {}, catchNote: () => {}, fishCaught: () => {}, fishBooked: () => {}, banner: () => {}, catchLog: { add: () => {} }, raining: () => false, snowing: () => false,
+    typing: () => false, events: { emit() {} }, toast: () => {}, catchNote: () => {}, fishCaught: () => {}, fishBooked: () => {}, banner: () => {}, catchLog: { add: () => {} }, raining: () => false, snowing: () => false,
   };
   // 가짜 Net: 쓴 찌를 기록하고, echo 가 켜져 있으면 서버에도 그대로 올라간 것으로 보여 준다
   const net = {
@@ -138,4 +138,51 @@ test('자동 낚시: 제자리에서는 찌를 다시 쓰지 않고, 밀려난 �
   assert.deepEqual(net.sets, ['5,5', null]);
   tick(10);
   assert.deepEqual(net.sets, ['5,5', null], '물가가 아니면 다시 던지지 않는다');
+});
+
+// 2026-12-30 제보: 직접 낚시하다 채팅을 켜면 낚시가 끊긴다 (찌를 거두던 world 쪽은 tests/stay.test.mjs)
+const half = (t) => { const r = Math.random; Math.random = () => 0.5; t.after(() => { Math.random = r; }); t.mock.timers.enable({ apis: ['setTimeout'] }); return (ms) => t.mock.timers.tick(ms); }; // 입질은 던지고 6.5초 뒤
+test('글을 치는 동안에는 찌가 떠 있는 채로 입질이 기다린다. 다 치면 1초 안에 오고 그때 당기면 낚인다', async (t) => {
+  const wait = half(t), { f, w, net } = setup();
+  let typing = false, caught = 0;
+  w.typing = () => typing; w.fishCaught = () => { caught++; };
+  assert.equal(f.cast(), true);
+  wait(1000); typing = true; wait(60_000);
+  assert.equal(f.view().bite, false, '1분을 쳐도 그대로 기다린다'); assert.equal(net.seen, '5,5', '남에게도 낚는 중으로 보인다');
+  typing = false; wait(1000);
+  assert.equal(f.view().bite, true);
+  f.fish = { id: 'x', name: 'x', icon: '', rarity: 0, min: 10, max: 20, w: 1 }; // 꽝이 아닌 것으로
+  f.reel();
+  assert.equal(caught, 1); assert.equal(f.active, false);
+});
+
+test('채팅을 닫으려고 누른 F 는 일찍 당긴 것으로 치지 않는다 (폰은 F 버튼을 눌러야 채팅칸이 닫힌다). 그 뒤의 F 는 전처럼 취소된다', (t) => {
+  half(t);
+  const { f, w } = setup(), said = [];
+  let typing = true;
+  w.typing = () => typing; w.toast = (s) => said.push(s);
+  f.cast(); T += 2000;
+  f.reel(); assert.equal(f.active, true); assert.deepEqual(said, []);
+  typing = false; f.reel(); assert.equal(f.active, false); assert.match(said[0], /너무 일찍/);
+});
+
+test('글을 쳤다고 입질이 빨라지지는 않는다. 입질이 온 뒤에 채팅을 켜면 전처럼 시간 안에 당기지 못한 것이다', (t) => {
+  const wait = half(t), { f, w, net } = setup(), notes = [];
+  let typing = true;
+  w.typing = () => typing; w.catchNote = (_k, s) => notes.push(s);
+  f.cast(); wait(2000); typing = false; wait(4400);
+  assert.equal(f.view().bite, false, '던지고 6.4초'); wait(100); assert.equal(f.view().bite, true, '던지고 6.5초');
+  typing = true; wait(3000);
+  assert.equal(f.active, false); assert.equal(net.seen, null); assert.match(notes.at(-1), /놓쳤다/);
+});
+
+test('자동 낚시는 글을 치는 동안에도 계속 낚는다', (t) => {
+  half(t);
+  const { f, w, tick } = setup({ auto: true });
+  let caught = 0;
+  w.typing = () => true; w.fishCaught = () => { caught++; };
+  tick(); f.fish = { id: 'x', name: 'x', icon: '', rarity: 0, min: 10, max: 20, w: 1 };
+  tick(15);
+  assert.equal(caught, 1);
+  f.cancel();
 });

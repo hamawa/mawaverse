@@ -596,6 +596,45 @@ test('눈 한정 곤충: 빈 썰매·루돌프·산타는 크리스마스 철(12
   } finally { Date.now = real; bugColl.set(null); }
 });
 
+test('직접 낚시하다 채팅을 켜도 찌가 그대로 있다 (2026-12-30 제보). 밀리거나 걷거나 다른 창이 입력을 막으면 전처럼 거둔다', async () => {
+  reset();
+  const m = field([]); m.ground[4 * m.w + 5] = M.G.WATER;
+  const w = await enter('a', m, 4, 4, 2), STOP = new Error('여기까지');
+  let chat = false;
+  w.hud.isChatFocused = () => chat; w.hud.typing = () => chat;
+  w.contest.tick = () => { throw STOP; }; // 한 프레임 가운데 걸음과 낚시를 보는 데까지만 진짜로 돌린다
+  const frame = () => assert.throws(() => w.tick(16, performance.now()), STOP);
+  const open = (on) => { chat = on; w.input.enabled = !on; };
+  assert.ok(w.fishing.cast()); frame(); assert.ok(w.fishing.active);
+  open(true); frame(); frame(); await settle();
+  assert.ok(w.fishing.active, '채팅을 켰다'); assert.ok(pres('a').f, '남에게도 낚는 중으로 보인다');
+  open(false); frame(); assert.ok(w.fishing.active, '채팅을 닫았다');
+  open(true); w.me.moving = true; w.me.moveStart = performance.now(); w.me.moveDur = 1000; frame();
+  assert.ok(!w.fishing.active, '글을 치는 중에 밀렸다');
+  Object.assign(w.me, { moving: false }); open(false);
+  assert.ok(w.fishing.cast()); w.input.enabled = false; frame();
+  assert.ok(!w.fishing.active, '채팅이 아닌 창이 입력을 막았다 (행선지 고르기 등)');
+});
+
+test('채팅을 치는 중인가: PC 는 채팅칸이 열려 있는 동안, 폰은 키보드가 올라와 있는 동안(재지 못하면 마지막으로 친 뒤 5초). 막 닫은 뒤 잠깐도 그렇다', async () => {
+  const { Hud } = await import('../src/game/ui.ts');
+  const hud = Object.assign(Object.create(Hud.prototype), { chatInput: {}, typedAt: -1e9, mobile: false }), now = performance.now, act = document.activeElement;
+  const kb = (h) => { window.visualViewport = { height: window.innerHeight - h, scale: 1 }; };
+  let T = 1e6; performance.now = () => T;
+  const open = (on) => { document.activeElement = on ? hud.chatInput : null; hud.typedAt = T; };
+  try {
+    assert.equal(hud.typing(), false);
+    open(true); T += 600_000; assert.equal(hud.typing(), true, 'PC: F 가 글자로 들어가는 동안');
+    open(false); T += 1100; assert.equal(hud.typing(), true, '손이 F 로 돌아올 틈'); T += 200; assert.equal(hud.typing(), false);
+    hud.mobile = true;
+    kb(320); open(true); T += 600_000; assert.equal(hud.typing(), true, '폰: 키보드가 올라와 있다');
+    kb(0); assert.equal(hud.typing(), false, '키보드만 내렸다 (채팅칸은 열려 있다)');
+    delete window.visualViewport; assert.equal(hud.typing(), false);
+    hud.typedAt = T; T += 4900; assert.equal(hud.typing(), true, '키보드를 재지 못해도 방금까지 쳤다'); T += 200; assert.equal(hud.typing(), false);
+  } finally { performance.now = now; document.activeElement = act; delete window.visualViewport; }
+  assert.ok(read('../src/game/ui.ts').includes("for (const t of ['focus', 'input', 'keydown', 'blur']) this.chatInput.addEventListener(t, () => { this.typedAt = performance.now(); });"));
+});
+
 test('집 앞마당의 눈·비: 방 앞벽 아래부터만 내린다. 눈·비 한정 곤충은 전처럼 앞마당에 없다', async () => {
   const { FLOORS, HOME_TIERS } = await import('../src/shared/home.ts');
   const GRASS = new Set([G.GRASS, G.GRASS2, G.FLOWER]);

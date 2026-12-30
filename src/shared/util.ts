@@ -101,6 +101,8 @@ export function $<T extends HTMLElement = HTMLElement>(sel: string, root: Parent
   return e as T;
 }
 
+// 폰의 화면 키보드가 올라와 있나: 실제로 보이는 높이가 창보다 100px 넘게 낮다 (유튜브 창의 자리 · 글을 치는 중인지)
+export const keyboardUp = (): boolean => { const v = window.visualViewport; return !!v && window.innerHeight - v.height * (v.scale || 1) > 100; };
 export function isMobile(): boolean {
   return matchMedia('(pointer: coarse)').matches || /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
 }

@@ -33,6 +33,12 @@ export function canErase(e: { id?: string; channel: Channel; self?: boolean }, a
 export const eraseLabel = (e: { channel: Channel; self?: boolean }): string =>
   e.channel === 'w' ? '상대 화면에서도 지우기' : e.self ? '모두의 화면에서 지우기' : '모두의 화면에서 지우기 (관리자)';
 
+/** 정말 지울지 묻는 글 (2026-12-30, v120. 관리자 페이지의 물음과 같은 모양) */
+export function eraseAsk(e: { channel: Channel; self?: boolean; from: string; text: string }): string {
+  const t = [...e.text], quote = `“${t.length > 40 ? `${t.slice(0, 40).join('')}…` : e.text}”`;
+  return `${quote} ${e.channel === 'w' ? '귓속말을 상대 화면에서도' : `${e.self ? '' : `(${e.from}) `}글을 모두의 화면에서`} 지울까요? 되돌릴 수 없어요.`;
+}
+
 const FAIL_TEXT: Record<string, string> = {
   offline: '지워졌는지 확인하지 못했어요. 잠시 뒤에 다시 눌러 주세요.', // 요청이 닿은 뒤에 응답만 못 받았을 수 있다 (또 눌러도 두 번 지워지지 않는다)
   gone: '오래된 글이라 지울 수 없어요.',

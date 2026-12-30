@@ -13,7 +13,7 @@ registerHooks({ // 서버 도우미를 부르는 곳을 이 파일의 server() �
   },
 });
 const { DB, reset, field, enter, settle } = await import('./world-lib.mjs');
-const { Hud, closeMenu } = await import('../src/game/ui.ts');
+const { Hud, closeMenu, closeOverlays, enterTaken } = await import('../src/game/ui.ts');
 const { MafiaHud } = await import('../src/game/mafiaui.ts');
 const { ERASE_HINT } = await import('../src/game/pressui.ts');
 const E = await import('../src/shared/erase.ts');
@@ -40,6 +40,8 @@ const body = new Node('body');
 Object.assign(globalThis.document, { body, createElement: (t) => new Node(t), createTextNode: (s) => new Node('', s) });
 const click = (el, on = el) => { let stop = false; const ev = { target: on, clientX: 5, clientY: 5, preventDefault() {}, stopPropagation() { stop = true; } }; if (on !== el) on.onclick?.(ev); if (!stop) el.onclick?.(ev); };
 const menu = () => body.children.find((n) => n.cls.has('ctx-menu')) ?? null;
+const dialog = () => body.children.find((n) => n.cls.has('modal-bg')) ?? null; // 정말 지울지 묻는 창
+const buttons = (n) => (n.tag === 'button' ? [n] : n.children.flatMap(buttons));
 
 // ── 서버 도우미: 진짜 액션을 메모리 데이터베이스에 ──
 const at = (p) => p.split('/').reduce((o, k) => (o && typeof o === 'object' ? o[k] : undefined), DB.data) ?? null;
@@ -61,7 +63,7 @@ async function join(uid, map, x, admin = false) {
   if (admin) { w.isAdmin = true; ADMINS.add(uid); }
   w.isTileVisible = () => true;
   const hud = Object.create(Hud.prototype);
-  Object.assign(hud, { chatLog: new Node('div'), chatNew: new Node('div'), chatBox: new Node('div'), chatNewCount: 0, chatNewId: '', unread: 0, focusChat() {},
+  Object.assign(hud, { chatLog: new Node('div'), chatNew: new Node('div'), chatBox: new Node('div'), chatNewCount: 0, chatNewId: '', unread: 0, chatInput: { blur() {} }, focusChat() {},
     h: { chatTo: (to) => w.chat.setPartner(to), canErase: (e) => w.chat.canErase(e), eraseChat: (e) => { globalThis.__server = asServer(uid); return w.chat.erase(e); } } });
   w.hud = hud;
   w.mafiaHud = Object.assign(Object.create(MafiaHud.prototype), { bubbles: new Map(), meet: null });
@@ -74,7 +76,7 @@ async function join(uid, map, x, admin = false) {
   return w;
 }
 async function room() {
-  reset(); ADMINS.clear(); asks = []; closeMenu();
+  reset(); ADMINS.clear(); asks = []; closeOverlays();
   localStorage.setItem('mv-erase-hint', '9'); // 안내는 따로 본다
   const m = field([]);
   const a = await join('a', m, 2), b = await join('b', m, 4), boss = await join('boss', m, 6, true);
@@ -82,7 +84,9 @@ async function room() {
   return { a, b, boss, all: [a, b, boss] };
 }
 const say = async (w, text) => { w.chat.lastSent = 0; await w.chat.send(text); await settle(); };
-const pick = async () => { const b = menu().children.find((n) => n.tag === 'button'); b.onclick(); await settle(); };
+const choose = async () => { const b = menu().children.find((n) => n.tag === 'button'); b.onclick(); await settle(); }; // 메뉴에서 고른다
+const answer = async (label) => { buttons(dialog()).find((b) => b.textContent === label).onclick(); await settle(); };
+const pick = async () => { await choose(); await answer('지우기'); };
 const keyOf = (text) => Object.keys(at('logs/chat')).find((k) => at(`logs/chat/${k}`).t === text);
 
 test('내가 보낸 글: 눌러서 지우면 모두의 화면에서 "삭제된 메시지입니다."가 되고 말풍선도 내려간다', async () => {
@@ -109,6 +113,36 @@ test('내가 보낸 글: 눌러서 지우면 모두의 화면에서 "삭제된 �
   await say(b, '네?');
   for (const w of all) assert.deepEqual(w.shown(), ['a: 삭제된 메시지입니다.', 'b: 네?']);
   assert.equal(b.me.bubble.text, '네?');
+});
+
+test('지우기 전에 한 번 묻는다 (2026-12-30, 저장소 주인 요청: 실수로 누르는 일이 잦다). 그만두면 글이 그대로 남고 아무것도 보내지 않는다', async () => {
+  const { a, boss, all } = await room();
+  await say(a, '지우면 안 되는 글');
+  const line = a.line('지우면 안 되는 글');
+  click(line); await choose();
+  assert.ok(dialog().textContent.includes('“지우면 안 되는 글” 글을 모두의 화면에서 지울까요? 되돌릴 수 없어요.'), dialog().textContent);
+  assert.ok(enterTaken(), '다른 확인 창처럼 Enter 는 "지우기"다 (채팅이 열리지 않는다)');
+  assert.ok(!line.cls.has('going')); assert.equal(asks.length, 0, '묻는 동안에는 보내지 않는다');
+  await answer('취소');
+  assert.equal(dialog(), null); assert.equal(asks.length, 0);
+  for (const w of all) assert.deepEqual(w.shown(), ['a: 지우면 안 되는 글']);
+
+  // 그만뒀어도 다시 지울 수 있다. 묻는 사이에 관리자가 먼저 지웠으면 또 보내지 않는다
+  click(line); await choose();
+  const k = keyOf('지우면 안 되는 글');
+  globalThis.__server = asServer('boss'); await boss.chat.erase({ id: k, channel: 'near', uid: 'a', from: 'a', text: '' }); await settle();
+  assert.ok(line.cls.has('gone')); const n = asks.length;
+  await answer('지우기');
+  assert.equal(asks.length, n); assert.deepEqual(a.shown(), ['a: 관리자가 삭제한 메시지입니다.']);
+});
+
+test('묻는 글: 무엇이 누구의 화면에서 지워지는지 적고, 긴 글은 앞부분만 보인다', () => {
+  const ask = (more) => E.eraseAsk({ channel: 'near', self: true, from: 'a', text: '안녕', ...more });
+  assert.equal(ask(), '“안녕” 글을 모두의 화면에서 지울까요? 되돌릴 수 없어요.');
+  assert.equal(ask({ channel: 'w' }), '“안녕” 귓속말을 상대 화면에서도 지울까요? 되돌릴 수 없어요.');
+  assert.equal(ask({ self: false }), '“안녕” (a) 글을 모두의 화면에서 지울까요? 되돌릴 수 없어요.');
+  assert.ok(ask({ text: '😀'.repeat(41) }).startsWith(`“${'😀'.repeat(40)}…” `), '그림 글자가 반으로 잘리지 않는다');
+  assert.ok(ask({ text: '가'.repeat(40) }).startsWith(`“${'가'.repeat(40)}” `));
 });
 
 test('남의 글: 보통 사람은 누를 수 없고, 요청을 만들어 보내도 서버 도우미가 거절한다. 이름을 누르면 전처럼 귓속말이다', async () => {

@@ -626,7 +626,9 @@ export class World implements WorldCtx {
       }
     }
     this.checkSeat();
-    if (me.moving || (this.fishing.active && !this.input.enabled && !this.wallet.autoReelActive())) this.fishing.cancel(); // 밀려났거나 채팅창을 열면 취소 (자동 회수 중엔 채팅해도 유지)
+    // 밀려났으면 거둔다. 채팅칸을 여는 것으로는 거두지 않는다 (2026-12-30, v120, 제보: 직접 낚시하다 채팅을 켜면 끊긴다): 글을 치는 동안 입질이 기다린다 (fishing.ts bite).
+    // 그 밖에 키 입력을 막는 창(행선지 고르기 등)이 뜨면 전처럼 거둔다 (자동 낚시 중에는 그대로)
+    if (me.moving || (this.fishing.active && !this.input.enabled && !this.hud.isChatFocused() && !this.wallet.autoReelActive())) this.fishing.cancel();
     this.contest.tick(now);
     this.bugs.tick(now);
     this.dig.tick(now);
@@ -868,6 +870,7 @@ export class World implements WorldCtx {
   guardBroken(): boolean { return serverNow() < this.guardUntil || this.snowPenaltyActive(); }
   // 이름표 앞의 표시: 낚시 대회 우승 🏆 · 지난 주 랭킹 1위 🎣🐛🧸 (2026-11-21. 여럿이면 붙여 쓰고 한 칸 띈다)
   sprout(): 0 | 1 | 2 { return this.first.sprout(); }
+  typing(): boolean { return this.hud.typing(); }
   quietNow(): boolean { return this.tvBlocked(); } // 마피아 게임에 낀 동안에는 첫걸음을 숨긴다
   // 첫걸음의 화살표 (2026-12-30). 화면 밖이면 가장자리에 그리는데, 위쪽 카드와 아래쪽 채팅·버튼에 가리지 않게 여백을 넘긴다
   private guideView(): import('./render').RenderState['guide'] {

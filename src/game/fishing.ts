@@ -172,9 +172,14 @@ export class Fishing {
 
   private bite(): void {
     if (this.state !== 'cast' || !this.fish) return;
+    clearTimeout(this.timer);
+    const auto = this.w.wallet.autoReelActive();
+    // 글을 치는 동안에는 입질이 기다린다 (2026-12-30, v120, 제보: 직접 낚시하다 채팅을 켜면 끊긴다. 그동안에는 F 가 글자로 들어가서 전에는 찌를 아예 거뒀다).
+    // 다 치면 1~2초 뒤에 온다. 더 빨리 낚이지는 않는다: 던질 때 정한 시간이 지난 뒤부터 기다리는 것이다
+    if (!auto && this.w.typing()) { this.timer = window.setTimeout(() => this.bite(), 250 + Math.random() * 750); return; }
     this.state = 'bite';
     // 자동 회수 버프: 입질 직후 알아서 당긴다
-    if (this.w.wallet.autoReelActive()) { this.catchAt = performance.now() + 250; this.timer = window.setTimeout(() => { void this.catchFish(); }, 250); return; }
+    if (auto) { this.catchAt = performance.now() + 250; this.timer = window.setTimeout(() => { void this.catchFish(); }, 250); return; }
     sfx('bite');
     this.timer = window.setTimeout(() => this.miss(), reactWindowMs(this.fish));
   }
@@ -183,7 +188,7 @@ export class Fishing {
   reel(): void {
     if (this.state === 'bite') { void this.catchFish(); return; }
     if (this.state === 'cast') {
-      if (performance.now() - this.castAt < 400) return; // 연타 방지
+      if (performance.now() - this.castAt < 400 || this.w.typing()) return; // 연타 방지 · 폰에서 채팅칸을 닫으려고 누른 F (일찍 당긴 것으로 치지 않는다. 2026-12-30)
       this.cancel();
       this.w.toast('너무 일찍 당겼어요. 찌가 흔들릴 때(!) F 를 누르세요.', true);
     }

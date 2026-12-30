@@ -20,7 +20,7 @@
 //   폰은 영상을 화면 위에 붙이고 창을 그 아래에 둔다. 폰에서 채팅을 치는 동안에는 키보드 위에 보이는 자리에 영상과 채팅을 같이 놓는다. 자리가 없으면(폰에서 게시판 글을 쓸 때 등) 그동안만 멈추고 치운다 (layout · hold)
 // - 영상 아래에 같이 보는 사람들의 닉네임 한 줄 (같은 날 건의. phone.ts mates)
 // 이 환경에서는 소리를 들어 볼 수 없다: 상태가 맞게 바뀌는지와 플레이어가 만들어지는지만 확인했다
-import { el } from '../shared/util';
+import { el, keyboardUp } from '../shared/util';
 import { serverNow } from '../firebase/db';
 import { soundOn, soundPrefs, setMusicHold } from './audio';
 import type { DjState } from './dj';
@@ -272,7 +272,7 @@ export class DjPanel {
   private typingIn(): 'chat' | 'other' | null {
     const a = document.activeElement, vv = window.visualViewport;
     if (!vv || !isTextBox(a)) return null;
-    const up = window.innerHeight - vv.height * (vv.scale || 1) > 100;
+    const up = keyboardUp();
     if (a!.id === 'chat-input' && !document.body.classList.contains('in-draw')) return up ? 'chat' : null;
     return up || performance.now() - this.focusAt < 1200 ? 'other' : null; // 키보드가 올라오기 전에 먼저 비킨다: 그래야 누른 칸이 제자리에서 보인다
   }
