@@ -5,7 +5,7 @@ import { changeNick, changePassword, logout, idPathKey, withdraw } from '../fire
 import { hoursState, clientBlocked, WARN_MESSAGE } from '../shared/hours';
 import { HOLIDAYS, BREAKS, BLOCK_MESSAGE } from '../shared/schedule';
 import { planKick, kickBlock, kickWaveTargets, KICK_SPEND_POINTS, KICK_EMOTE, type KickTile, type KickState, type KickPlan } from '../shared/flyingkick';
-import { TILE, STEP_MS, HOOK_SLIDE_MS, PUSH_COOLDOWN_MS, PUSH_STUN_MS, WATER_TURN_HOLD_MS, DEFAULT_CONFIG, normalizeRaceHours, raceHoursOf } from '../shared/config';
+import { TILE, STEP_MS, HOOK_SLIDE_MS, BELL_COOLDOWN_MS, PUSH_COOLDOWN_MS, PUSH_STUN_MS, WATER_TURN_HOLD_MS, DEFAULT_CONFIG, normalizeRaceHours, raceHoursOf } from '../shared/config';
 import type { RaceHours } from '../shared/derby/time';
 import type { Dir, PlayerState, UserProfile, ServerConfig, RoomState } from '../shared/types';
 import { randomId, el, lerp } from '../shared/util';
@@ -55,7 +55,7 @@ import { openHome, openFurniturePicker, openFurnitureEdit, openGuestbook } from 
 import { FarmMgr } from './farm';
 import { farmInteract } from './farmui';
 import { ChristmasMgr, treeTaken, fountainSpot } from './christmas';
-import { BELL_EMOTE, BELL_COOLDOWN_MS, bellSpot, inBell, nearBell, bellCenter, bellVolume, WAVE_MS, WAVE_MAX, type BellView } from './bell';
+import { BELL_EMOTE, bellSpot, inBell, nearBell, bellCenter, bellVolume, WAVE_MS, WAVE_MAX, type BellView } from './bell';
 import { openChristmasPanel } from './christmasui';
 import { StockMgr } from './stock';
 import { DjMgr } from './dj';
@@ -1823,7 +1823,7 @@ export class World implements WorldCtx {
     if (tree) return { x: tree.x, y: tree.y, text: arborDay(serverNow()) ? '🌱 오늘은 식목일' : `F 나무 캐기 (${CHOP_SWINGS}번)`, kind: 'chop' };
     const seat = this.seatAhead();
     if (seat) return { x: seat.x, y: seat.y, text: 'F 앉기', kind: 'sit' };
-    if (nearBell(this.map, this.mapId, me.x, me.y)) return { x: me.x, y: me.y - 1, text: 'F 종 치기', kind: 'bell' }; // 맨 마지막: 옆의 벤치에 앉기 등 다른 F 를 가리지 않게
+    if (!this.mafia.isGhost(this.uid) && nearBell(this.map, this.mapId, me.x, me.y)) return { x: me.x, y: me.y - 1, text: 'F 종 치기', kind: 'bell' }; // 맨 마지막: 옆의 벤치에 앉기 등 다른 F 를 가리지 않게
     return null;
   }
   // ---- 광장의 종 (bell.ts) ----
@@ -1832,7 +1832,7 @@ export class World implements WorldCtx {
     const s = bellSpot(this.map, this.mapId);
     return s && { x: s.x, y: s.y, since: now - (this.bellHits.at(-1) ?? -1e9), waves: this.bellHits.map((t) => now - t).filter((t) => t < WAVE_MS) };
   }
-  bellHeard(x: number, y: number): void { if (nearBell(this.map, this.mapId, x, y)) this.bellRang(); } // 종 옆에서 친 것만
+  bellHeard(uid: string, x: number, y: number): void { if (!this.mafia.isGhost(uid) && nearBell(this.map, this.mapId, x, y)) this.bellRang(); } // 종 옆에서 친 것만. 유령이 친 것은 받는 쪽에서도 버린다 (죽는 순간에 친 것)
   private bellRang(): void {
     const s = bellSpot(this.map, this.mapId);
     if (!s) return;
@@ -1841,8 +1841,8 @@ export class World implements WorldCtx {
     sfx('bell', { vol: bellVolume(Math.hypot(this.me.x - c.x, this.me.y - c.y)) });
   }
   private ringBell(): void {
-    const now = performance.now();
-    if (now - this.bellMine < BELL_COOLDOWN_MS) return;
+    const now = performance.now(), left = this.bellMine + BELL_COOLDOWN_MS - now;
+    if (left > 0) { this.toast(`🔔 종은 ${Math.ceil(left / 1000)}초 후에 다시 칠 수 있어요.`, true); return; }
     this.bellMine = now;
     this.doEmote(BELL_EMOTE);
     this.bellRang();

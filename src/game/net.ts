@@ -311,7 +311,7 @@ export class Net {
         if (st.e && (!prev.e || st.e.at !== prev.e.at) && (st.e.h || serverNow() - st.e.at < 4000)) { // h: 이어지는 이모트는 오래전에 시작한 것이라도 보인다
           rp.pose = poseForEmote(st.e.t); rp.poseAt = now; rp.emoteId = st.e.t;
           const snd = EMOTE_SFX[st.e.t]; if (snd && w.onMyMap(st)) sfxAt(snd, Math.abs(st.x - w.me.x) + Math.abs(st.y - w.me.y)); // 가까이서 난 남의 동작은 작게 들린다
-          if (st.e.t === BELL_EMOTE && w.onMyMap(st)) w.bellHeard(st.x, st.y);
+          if (st.e.t === BELL_EMOTE && w.onMyMap(st)) w.bellHeard(uid, st.x, st.y);
         }
         if (st.f && (!prev.f || prev.f.x !== st.f.x || prev.f.y !== st.f.y)) rp.fishAt = now; // 찌 던지는 동작 재생용
         if (st.toss && (!prev.toss || st.toss.t !== prev.toss.t) && serverNow() - st.toss.t < 5000 && w.onMyMap(st)) w.events.emit('toss', uid, st.toss); // 말랑이가 날아간다 (내 맵에서만)

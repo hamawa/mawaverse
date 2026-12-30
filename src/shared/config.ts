@@ -10,6 +10,7 @@ export const PUSH_COOLDOWN_MS = 10000;
 export const PUSH_STUN_MS = 500;    // 밀치기·끌기를 당한 사람은 도착한 뒤 이만큼 못 움직인다 (😵)
 export const WATER_TURN_HOLD_MS = 400; // 물가에서 물 쪽으로 돌아선 뒤 이만큼 계속 누르고 있어야 물로 들어간다 (짧게 누르면 바라보기만, 2026-11-09)
 export const HOOK_SLIDE_MS = 90;    // 갈고리에 끌려올 때 한 칸당 시간
+export const BELL_COOLDOWN_MS = 5000; // 광장의 종: 한 사람이 다시 칠 수 있을 때까지 (2026-12-30 저장소 주인 결정)
 export const ALL_COOLDOWN_MS = 10000;
 export const MSG_MIN_INTERVAL_MS = 400;
 export const HEARTBEAT_MS = 45000;  // presence 하트비트 주기

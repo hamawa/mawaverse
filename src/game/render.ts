@@ -16,7 +16,7 @@ import type { TreeView } from './christmas';
 import { drawBigTree, BIG_TREE_ROWS, BIG_TREE_HALF_COLS } from './xmastree';
 import type { CakeView } from './birthday';
 import { drawCake, CAKE_ROWS, CAKE_HALF_COLS } from './cake';
-import { drawBell, drawBellWaves, drawBellMotes, BELL_ROWS, BELL_HALF_COLS, type BellView } from './bell';
+import { drawBell, drawBellWarp, drawBellMotes, drawBellWord, BELL_ROWS, BELL_HALF_COLS, type BellView } from './bell';
 import { TREE_SIZE } from '../shared/christmas';
 import type { BugView } from './bugs';
 import type { TossView } from './toss';
@@ -210,7 +210,6 @@ export function render(eng: Engine, st: RenderState): void {
   }
 
   const bell = st.bell, bellX = bell ? (bell.x + TREE_SIZE / 2) * TILE : 0, bellY = bell ? (bell.y + TREE_SIZE) * TILE - 10 : 0;
-  if (bell) drawBellWaves(ctx, bellX, bellY, bell.waves);
   // ---- 오브젝트 + 캐릭터 (y 정렬) ----
   const items: Drawable[] = [];
   const xmasLights: XmasLight[] = []; // 이번 프레임에 켜져 있는 소나무 전구·별 (밤에 둘레를 밝힌다)
@@ -493,10 +492,11 @@ export function render(eng: Engine, st: RenderState): void {
   const candles = cake?.lit && eng.isTileVisible(cake.x + 0.5, cake.y - 0.5, TILE * 7) ? { x: (cake.x + TREE_SIZE / 2) * TILE, y: (cake.y + TREE_SIZE) * TILE } : null; // 생일 케이크의 촛불
   if (st.night && st.night.a > 0.005) { drawNight(eng, map, vis, st.night, st.fires, xmasLights, treeGlow, candles); drawFxGlow(ctx, st.now, eng.cam.x, eng.cam.y, eng.scale * eng.dpr, st.night.lamp); rodGlows.push(...petGlows); drawRodGlow(ctx, eng.cam.x, eng.cam.y, eng.scale * eng.dpr, st.night.lamp); } // 별가루는 밤에 빛난다 (덧칠 뒤에 한 번 더)
   if (st.club) drawClubLights(eng, st.club, st.now);
-  if (bell?.waves.length) { // 종의 파동: 밤에는 덧칠에 묻히므로 어둠 위에 옮게 한 번 더 그린다
+  if (bell?.waves.length) { // 종의 파동: 여기까지 그린 화면이 통째로 일그러진다 (이름표·말풍선은 이 뒤에 그려서 그대로다)
+    drawBellWarp(eng, bellX, bellY, bell.waves, st.now, st.night?.lamp ?? 0);
     eng.beginWorld();
-    if (st.night && st.night.lamp > 0) { ctx.save(); ctx.globalAlpha = 0.45 * st.night.lamp; drawBellWaves(ctx, bellX, bellY, bell.waves); ctx.restore(); }
     drawBellMotes(ctx, bellX, bellY, bell.waves);
+    drawBellWord(ctx, bellX, (bell.y + TREE_SIZE) * TILE - 1, bell.since);
   }
   // 새해 불꽃놀이 (2026-12-07)와 생일 폭죽 (2026-12-28): 낮밤 덧칠 뒤에 월드 좌표로 그린다 (밤에도 제 빛깔로 밝다). 이름표·말풍선보다는 아래
   if (st.fireworks) { eng.beginWorld(); drawFireworks(ctx, st.fireworks.at, st.fireworks.x * TILE, st.fireworks.y * TILE, TILE, st.fireworks.level, st.night?.lamp ?? 0); }
