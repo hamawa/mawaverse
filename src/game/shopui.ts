@@ -1,5 +1,6 @@
 import { el } from '../shared/util';
 import { modal, withCloseX, confirmModal } from './ui';
+import { showBuy } from './firstui';
 import { getSprite, FRAME_W, FRAME_H } from './sprites';
 import { spriteTop, drawLabel, drawBubble } from './render';
 import { drawHat, hatBehind, hatPadX, nameStyle, titleStyle, petCanvas, petLookCanvas } from './cosmetics';
@@ -469,6 +470,7 @@ export function openShop(h: ShopHost): void {
         const price = priceOf(it, prices), ms = autoItemMs(it.id) || 0;
         const label = it.name.replace(/^자동 (낚시|채집) /, '');
         const b = el('button', { class: 'btn small' + (it === first ? ' primary' : ''), text: `${label} ${fmtCoins(price)}` });
+        b.dataset.auto = it.id;
         if (h.wallet.balance < price) { b.disabled = true; b.title = '와가 모자랍니다'; }
         else if (ms > room + 1000) { b.disabled = true; b.title = '남은 시간을 더하면 1시간을 넘어요'; }
         b.onclick = async () => {
@@ -854,6 +856,7 @@ export function openShop(h: ShopHost): void {
     subs.innerHTML = ''; subs.style.display = subList ? '' : 'none';
     for (const s of subList || []) {
       const sb = el('button', { class: s.id === sub ? 'active' : '', text: s.label });
+      sb.dataset.sub = `${tab}-${s.id}`; // 첫걸음 2단계가 가리킨다 (styles.css 의 data-first)
       sb.onclick = () => { subAt.set(tab, s.id); render(); };
       subs.append(sb);
     }
@@ -880,6 +883,7 @@ export function openShop(h: ShopHost): void {
     }
     const at = tab + '/' + sub; // 같은 탭·같은 하위 탭을 다시 그릴 때만 스크롤을 되살린다
     if (lastTab === at) for (const [k, top] of scrollers) { const t = k === 'grid' ? pane.querySelector<HTMLElement>('.shop-grid, .mega-list') : k; if (t) t.scrollTop = top; }
+    if (lastTab !== at) showBuy(); // 첫걸음 2단계: 살 것이 아래쪽에 있으면 거기까지 내린다
     lastTab = at;
     if (focusSel) pane.querySelector<HTMLElement>(focusSel)?.focus({ preventScroll: true });
   };

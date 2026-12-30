@@ -1,13 +1,15 @@
 // 첫걸음의 진행 (2026-12-30, v119. 할 일과 설계는 shared/first.ts, 카드는 firstui.ts, 보상은 서버 도우미 worker/src/first.ts)
 //  - 처음 온 사람('new'): 끝낸 것을 서버 도우미에 알려 보상을 받는다. 못 알렸으면 30초마다, 다음에 들어왔을 때도 다시 알린다 (끝낸 것은 이 기기에도 적어 둔다).
 //  - 연습('try'): 전부터 있던 사람이 도움말에서 연 것. 이 화면에서만 세고 아무것도 보내지 않는다.
+//  - 첫걸음을 다 하면 처음 온 사람은 2단계 "장비 갖추기"로 이어진다 (2026-12-30, v120): 끝낸 창에서 고를 때까지 접어 두고, 이미 첫걸음을 끝낸 사람은 들어올 때 카드가 뜬다. 연습에는 2단계가 없다.
 //  - 어디로 갈지(goal)는 게임 화면의 노란 화살표와 미니맵의 점으로, 무엇을 누를지(glow)는 그 단추의 노란 테두리로 알린다.
 import { get, ref } from 'firebase/database';
 import { db } from '../firebase/app';
 import { serverNow } from '../firebase/db';
 import { callServer } from '../firebase/server';
 import { MAIN_MAP_ID } from '../shared/maps';
-import { firstPath, isNewcomer, nextStep, stepsDone, FIRST_TITLE_ID, SPROUT_MS, STEPS, type Step, type StepId } from '../shared/first';
+import { firstPath, isNewcomer, nextStep, stepsDone, FIRST_TITLE_ID, GEAR, SPROUT_MS, STAGES, STEPS, type Step, type StepId } from '../shared/first';
+import { itemById, priceOf, rodTierOf } from '../shared/shop';
 import type { Deed } from '../shared/mission';
 import { fishSpots, isFishable, isWater, type MapData } from './map';
 import { DIG_HINT_RADIUS } from './dig';
@@ -17,13 +19,16 @@ import type { World } from './world';
 const TICK_MS = 250, RETRY_MS = 30000, CHEER_MS = 1800; // CHEER_MS: 끝낸 것을 "잘했어요!"로 잠깐 보여 준다
 export interface Goal { x: number; y: number; label: string } // 화살표가 가리킬 칸
 export interface FirstView {
-  no: number; title: string; how: string; count: string; // no: 몇 번째를 하고 있나 (1부터)
+  icon: string; label: string; // 지금 단계의 그림과 이름
+  no: number; total: number; title: string; how: string; count: string; // no: 몇 번째를 하고 있나 (1부터)
   marks: ('on' | 'now' | '')[]; cheer: boolean; folded: boolean; tryout: boolean;
 }
-type Glow = '' | 'walk' | 'buy' | 'chat' | 'f';
+type Glow = '' | 'walk' | 'buy' | 'chat' | 'f' | `buy-${string}`; // buy-…: 2단계에서 살 것 (styles.css 가 상점의 어느 단추인지 안다)
+const LOOK = [{ icon: '🌱', label: '첫걸음' }, { icon: '🛡', label: '장비 갖추기' }] as const;
 
 export class FirstMgr {
   private mode: 'off' | 'new' | 'try' = 'off';
+  private stage: 0 | 1 = 0;          // 0 첫걸음 · 1 장비 갖추기 (처음 온 사람만)
   private got = new Set<StepId>();   // 서버가 받았다고 적은 것
   private did = new Set<StepId>();   // 이 기기에서 끝낸 것
   private n = 0;                     // 세고 있는 것 (물고기 3마리)
@@ -50,7 +55,8 @@ export class FirstMgr {
       const v = JSON.parse(localStorage.getItem(this.key) || 'null') as { s?: unknown; n?: unknown; f?: unknown } | null;
       this.did = new Set(stepsDone(v)); this.n = typeof v?.n === 'number' && v.n > 0 ? v.n : 0; this.folded = v?.f === true;
     } catch { /* ignore */ }
-    if (this.got.size < STEPS.length) this.mode = 'new';
+    this.stage = STEPS.every((s) => this.got.has(s.id)) ? 1 : 0;
+    if (this.left()) this.mode = 'new';
   }
   start(): void {
     this.offs.push(this.w.events.on('did', (deed, n) => this.deed(deed, n)));
@@ -62,7 +68,7 @@ export class FirstMgr {
 
   /** 도움말의 "첫걸음 해 보기": 하던 것이 있으면 펴고, 없으면 연습을 시작한다 */
   open(): void {
-    if (this.mode === 'off') { this.mode = 'try'; this.did.clear(); this.got.clear(); this.n = 0; this.from = undefined; }
+    if (this.mode === 'off') { this.mode = 'try'; this.stage = 0; this.did.clear(); this.got.clear(); this.n = 0; this.from = undefined; }
     this.fold(false);
   }
   /** 접기 · 펴기. 연습은 접으면 그만둔다 */
@@ -74,28 +80,42 @@ export class FirstMgr {
   /** 다른 것 먼저 */
   skip(): void { const s = this.step(); if (s) { this.from = s.id; this.tick(); } }
 
-  /** 하고 있는 중인가 (접어 두면 아니다): 룰렛 창을 저절로 띄우지 않는다 */
-  get busy(): boolean { return this.mode !== 'off' && !this.folded; }
-  get newcomer(): boolean { return this.mode === 'new'; }
+  /** 첫걸음을 하고 있는 중인가 (접어 두면 아니다): 룰렛 창을 저절로 띄우지 않는다. 2단계는 와를 모아 가며 하는 것이라 막지 않는다 */
+  get busy(): boolean { return this.mode !== 'off' && this.stage === 0 && !this.folded; }
+  get newcomer(): boolean { return this.mode === 'new' && this.stage === 0; }
   /** 접속 표시에 싣는 🌱: 0 없음 · 1 아직 인사 전 · 2 인사했음 */
   sprout(): 0 | 1 | 2 {
-    if (this.mode !== 'new' || serverNow() - Number(this.w.profile.createdAt) > SPROUT_MS) return 0;
+    if (!this.newcomer || serverNow() - Number(this.w.profile.createdAt) > SPROUT_MS) return 0;
     return this.done().includes('chat') ? 2 : 1;
   }
   view(): FirstView | null {
     if (this.mode === 'off') return null;
     const c = this.cheer, s = c?.step ?? this.step();
     if (!s) return null;
-    const done = this.done();
+    const done = this.done(), list = this.list;
     return {
-      no: Math.min(STEPS.length, done.length + (c ? 0 : 1)), title: c ? `${c.step.name} 끝!` : s.title, how: c ? '잘했어요!' : this.how(s), count: !c && s.goal > 1 ? `${Math.min(this.n, s.goal)}/${s.goal}` : '',
-      marks: STEPS.map((x) => (done.includes(x.id) ? 'on' : x.id === s.id ? 'now' : '')), cheer: !!c, folded: this.folded, tryout: this.mode === 'try',
+      ...LOOK[this.stage], no: Math.min(list.length, done.length + (c ? 0 : 1)), total: list.length, title: c ? `${c.step.name} 끝!` : s.title, how: c ? '잘했어요!' : this.how(s), count: c ? '' : this.count(s),
+      marks: list.map((x) => (done.includes(x.id) ? 'on' : x.id === s.id ? 'now' : '')), cheer: !!c, folded: this.folded, tryout: this.mode === 'try',
     };
   }
 
   private get key(): string { return `mv-first-${this.w.uid}`; }
-  private done(): StepId[] { return STEPS.map((x) => x.id).filter((id) => this.got.has(id) || this.did.has(id)); }
-  private step(): Step | null { return nextStep(this.done(), this.from); }
+  private get list(): readonly Step[] { return STAGES[this.stage]; }
+  private left(): boolean { return this.list.some((s) => !this.got.has(s.id)); } // 이 단계에서 아직 안 받은 것이 있나
+  private done(): StepId[] { return this.list.map((x) => x.id).filter((id) => this.got.has(id) || this.did.has(id)); }
+  private step(): Step | null { return nextStep(this.done(), this.from, this.list); }
+  private count(s: Step): string {
+    if (s.goal > 1) return `${Math.min(this.n, s.goal)}/${s.goal}`;
+    const c = this.cost(s), n = (v: number): string => v.toLocaleString('ko-KR');
+    return c ? (c.lack ? `${n(this.w.wallet.balance)}/${n(c.price)}와` : `${n(c.price)}와`) : '';
+  }
+  // 2단계에서 살 것의 값과 모자란 와. 살 것이 없는 할 일이거나 이미 샀으면 null
+  private cost(s: Step): { price: number; lack: number } | null {
+    const it = s.item ? itemById(s.item) : undefined, w = this.w;
+    if (!it || (s.id === 'auto' ? w.wallet.autoReelActive() : w.wallet.owns(it.id))) return null;
+    const price = priceOf(it, w.config.prices);
+    return { price, lack: Math.max(0, price - w.wallet.balance) };
+  }
   private keep(): void {
     if (this.mode !== 'new') return;
     try { localStorage.setItem(this.key, JSON.stringify({ s: [...this.did].join(','), n: this.n, f: this.folded })); } catch { /* ignore */ }
@@ -108,8 +128,9 @@ export class FirstMgr {
   }
 
   private deed(deed: Deed, n: number): void {
-    const s = STEPS.find((x) => x.deed === deed);
+    const s = this.list.find((x) => x.deed === deed);
     if (this.mode === 'off' || !s || this.done().includes(s.id)) return;
+    if (s.id === 'auto' && !this.w.wallet.autoReelActive()) return; // 자동 낚시로 낚인 것만
     if (s.goal > 1) { this.n += n; this.keep(); if (this.n < s.goal) { this.tick(); return; } }
     this.finish(s);
   }
@@ -119,7 +140,7 @@ export class FirstMgr {
     this.cheer = { step: s, until: performance.now() + CHEER_MS };
     if (s.id === 'chat') this.w.net.syncSprout();
     if (this.mode === 'new') void this.claim(s);
-    else { sfx('on'); if (this.done().length === STEPS.length) this.end(false); }
+    else { sfx('on'); if (this.done().length === this.list.length) this.end(false); }
     this.tick();
   }
   // 보상을 청한다. 몇 번을 청해도 한 번만 들어온다 (서버 도우미가 받은 것을 적는다)
@@ -129,17 +150,20 @@ export class FirstMgr {
     const r = await callServer<{ c: number; fin: boolean }>('firstStep', { s: s.id });
     this.asking.delete(s.id);
     if (this.gone || this.mode !== 'new') return;
-    if (r.ok) { sfx('win', { k: r.fin ? 2 : 0 }); this.w.toast(`🌱 ${s.name}! +${r.c.toLocaleString('ko-KR')}와`); }
+    if (r.ok) { sfx('win', { k: r.fin ? 2 : 0 }); this.w.toast(`${LOOK[this.stage].icon} ${s.name}! +${r.c.toLocaleString('ko-KR')}와`); }
     if (r.ok || r.code === 'done') this.got.add(s.id);
     else if (r.code === 'old' || r.code === 'bad') { this.mode = 'off'; this.w.net.syncSprout(); this.changed(); return; } // 받을 수 없는 사람
     else { this.retryAt = performance.now() + RETRY_MS; return; }
-    if (this.got.size === STEPS.length) this.end(true);
+    if (!this.left()) this.end(true);
   }
   private end(gift: boolean): void {
-    this.mode = 'off'; this.cheer = null; this.goal = null; this.glow = '';
-    if (gift) { this.w.net.syncSprout(); void this.wear(); }
+    const stage = this.stage;
+    this.cheer = null; this.goal = null; this.glow = '';
+    if (gift && stage === 0) { this.stage = 1; this.from = undefined; this.folded = true; } // 2단계는 끝낸 창에서 고를 때까지 접어 둔다
+    if (!gift || stage === 1 || !this.left()) this.mode = 'off'; else this.keep();
+    if (gift && stage === 0) { this.w.net.syncSprout(); void this.wear(); }
     this.changed();
-    this.w.firstEnd(gift);
+    this.w.firstEnd(gift, stage, this.mode === 'new');
   }
   // 새내기 칭호: 아무 칭호도 안 달았으면 달아 준다 (보관함에 들어온 것을 구독으로 받은 뒤에)
   private async wear(): Promise<void> {
@@ -154,14 +178,20 @@ export class FirstMgr {
     const now = performance.now();
     if (this.cheer && now > this.cheer.until) this.cheer = null;
     const done = this.done();
-    if (!done.includes('walk') && !this.w.me.moving && this.byWater()) { this.finish(STEPS[0]); return; }
+    if (this.stage === 0 && !done.includes('walk') && !this.w.me.moving && this.byWater()) { this.finish(STEPS[0]); return; }
+    // 2단계: 낚싯대는 좋은 것부터 하나라도 있으면, 갑옷은 입고 있으면 끝난 것이다 (전에 샀거나 선물 받은 것도). "잘했어요!"를 볼 틈을 두고 하나씩
+    const own = this.stage === 1 && !this.cheer ? GEAR.find((x) => !done.includes(x.id) && (x.id === 'rod' ? rodTierOf(this.w.profile.own) > 0 : x.id === 'armor' && this.w.wallet.armorOn('pa'))) : undefined;
+    if (own) { this.finish(own); return; }
     if (this.mode === 'try' && !done.includes('dig') && this.w.dig.spots.length > 0 && this.w.dig.dug.size >= this.w.dig.spots.length) { this.finish(STEPS.find((x) => x.id === 'dig')!); return; } // 오늘 것을 벌써 다 판 사람의 연습
-    if (this.mode === 'new' && now >= this.retryAt) for (const s of STEPS) if (this.did.has(s.id) && !this.got.has(s.id)) void this.claim(s);
+    if (this.mode === 'new' && now >= this.retryAt) for (const s of this.list) if (this.did.has(s.id) && !this.got.has(s.id)) void this.claim(s);
     const s = this.cheer || this.folded || this.w.quietNow() ? null : this.step();
     this.goal = s ? this.aim(s) : null;
-    this.glow = !s ? '' : s.id === 'walk' || s.id === 'buy' || s.id === 'chat' ? s.id : this.w.fReady() ? 'f' : '';
+    this.glow = !s ? '' : s.item ? this.shopGlow(s) : s.id === 'walk' || s.id === 'buy' || s.id === 'chat' ? s.id : this.w.fReady() ? 'f' : '';
     this.changed();
   }
+
+  // 살 수 있거나(와가 충분하다) 사 놓고 안 입은 갑옷이면 상점의 그 단추까지 빛난다
+  private shopGlow(s: Step): Glow { const c = this.cost(s); return (c ? !c.lack : s.id === 'armor') ? `buy-${s.id}` : ''; }
 
   // 물을 낚을 수 있는 자리에 서 있나
   private byWater(): boolean {
@@ -184,7 +214,7 @@ export class FirstMgr {
   private aim(s: Step): Goal | null {
     const w = this.w, me = w.me;
     if (me.roomId) return null;
-    if (s.id === 'walk' || s.id === 'fish') { if (this.byWater()) return null; const p = this.water(); return p ? { x: p.x, y: p.y, label: '물가' } : this.portal('광장으로'); }
+    if (s.id === 'walk' || s.id === 'fish' || (s.id === 'auto' && w.wallet.autoReelActive())) { if (this.byWater()) return null; const p = this.water(); return p ? { x: p.x, y: p.y, label: '물가' } : this.portal('광장으로'); }
     if (s.id === 'bug') { const b = this.near(w.bugs.views().filter((v) => v.state === 'idle')); return b && { x: b.x, y: b.y, label: '벌레' }; }
     if (s.id === 'trip') return this.portal('포탈');
     if (s.id !== 'dig') return null;
@@ -196,6 +226,12 @@ export class FirstMgr {
   }
   private how(s: Step): string {
     const w = this.w, touch = w.hud.mobile, f = touch ? 'F 버튼' : 'F';
+    if (s.item) {
+      const c = this.cost(s);
+      if (c?.lack) return `${c.lack.toLocaleString('ko-KR')}와만 더 모으면 살 수 있어요. 낚시나 위쪽 📋 미션으로 모아 보세요.`;
+      if (!c && s.id === 'auto') return this.byWater() ? '켜졌어요! 물을 보고 서 있기만 하면 알아서 낚아요.' : '켜졌어요! 화살표를 따라 물가로 가서 물을 보고 서 있으면 알아서 낚아요.';
+      if (!c && s.id === 'armor') return '상점 → 장비 → 밀치기·고급 장비에서 철벽 갑옷의 "입기"를 누르세요.';
+    }
     if (s.id === 'fish') {
       const v = w.fishing.view();
       if (v) return v.bite ? `지금이에요! ${f}` : `찌를 보고 기다려요. ! 하고 흔들리면 바로 ${f}`;

@@ -2585,6 +2585,20 @@ test('첫걸음 보상: 처음 온 사람만, 한 가지에 한 번. 일곱째�
   });
 });
 
+test('첫걸음 2단계 보상: 넷을 하나에 1,000와씩, 마지막에 10,000와를 더. 칭호는 다시 주지 않고, 못 줬으면 무른다', async () => {
+  fresh();
+  const seven = FS.STEPS.map((s) => s.id).join(','), W = misWorld({ srv: { u: { u1: { st: { s: seven } } } } }), G = FS.GEAR.map((s) => s.id);
+  const c0 = W.get('wallet/u1/c') ?? 0;
+  await quiet(async () => {
+    assert.deepEqual(await act(W, 'firstStep', { s: 'auto' }), { ok: false, code: 'old' }, '전부터 있던 사람');
+    const two = await Promise.all([1, 2].map(() => act(W, 'firstStep', { s: 'armor' }, 'u1'))); assert.deepEqual(two.map((r) => r.ok).sort(), [false, true]);
+    W.patchFails = 1; assert.equal((await act(W, 'firstStep', { s: 'auto' }, 'u1')).ok, false); assert.deepEqual(FS.stepsDone(W.get(FS.firstPath('u1'))), [...FS.STEPS.map((s) => s.id), 'armor'], '첫걸음의 기록은 그대로다');
+    for (const s of G.filter((x) => x !== 'armor')) assert.deepEqual(await act(W, 'firstStep', { s }, 'u1'), s === 'bat' ? { ok: true, c: 11000, fin: true } : { ok: true, c: 1000, fin: false });
+    assert.deepEqual([W.get('wallet/u1/c') - c0, W.get(`users/u1/own/${FS.FIRST_TITLE_ID}`)], [14000, null]);
+    for (const s of [...FS.STEPS, ...FS.GEAR]) assert.deepEqual(await act(W, 'firstStep', { s: s.id }, 'u1'), { ok: false, code: 'done' });
+  });
+});
+
 test('밤 12시의 치우기: 탈퇴한 사람의 받은 기록만 지우고, 하루에 한 번만 본다. 사람 목록이 비어 오면 지우지 않는다', async () => {
   const NIGHT = at('2026-12-31T00:03:00'), W = misWorld({ srv: { u: { u1: { st: { s: 'walk' } }, gone: { mi: { sp: 1 } } }, pub: { mega: 1 } } }, NIGHT), run = (t) => tidyGone(dbFor(W), () => t);
   assert.equal(await run(at('2026-12-31T01:00:00')), -1); assert.ok(W.get('srv/u/gone'));

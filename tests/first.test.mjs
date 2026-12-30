@@ -27,11 +27,11 @@ async function player(uid, more, x = 3, y = 3, map = pond()) {
     asked.push(b.s); if (reply.next) { const r = reply.next; reply.next = null; return r; }
     const f = F.finishStep(DB.data.srv?.u?.[uid]?.st, b.s); if (!f) return { ok: false, code: 'done' };
     await globalThis.__rtdb.set({ path: F.firstPath(uid) }, f.next);
-    if (f.fin) await globalThis.__rtdb.set({ path: `users/${uid}/own/${F.FIRST_TITLE_ID}` }, true);
+    if (f.title) await globalThis.__rtdb.set({ path: `users/${uid}/own/${F.FIRST_TITLE_ID}` }, true);
     return { ok: true, c: f.coins, fin: f.fin };
   };
   const w = await enter(uid, map, x, y, 0, { more });
-  w.dig.spots = [{ i: 0, x: 5, y: 6, cx: 6, cy: 6, box: false }]; w.ended = []; w.firstEnd = (g) => w.ended.push(g); w.fReady = () => false; w.forceLogout = () => {}; // 같은 사람이 다시 들어오면 앞 화면은 나간다
+  w.dig.spots = [{ i: 0, x: 5, y: 6, cx: 6, cy: 6, box: false }]; w.ended = []; w.ends = []; w.firstEnd = (g, stage, more) => { w.ended.push(g); w.ends.push([stage, more]); }; w.fReady = () => false; w.forceLogout = () => {}; // 같은 사람이 다시 들어오면 앞 화면은 나간다
   await w.first.load(); await w.net.join(x, y, 0); w.first.start(); await settle();
   return { w, f: w.first, asked, reply, tick: async () => { w.first.tick(); await settle(); } };
 }
@@ -42,7 +42,7 @@ test('할 일: 일곱 가지, 다 하면 17,000와. 받은 기록은 순서와 �
   assert.deepEqual(F.STEPS.map((s) => s.id), ['walk', 'fish', 'buy', 'bug', 'chat', 'dig', 'trip']);
   let v = null, sum = 0, fin = 0;
   for (const id of ['chat', 'trip', 'walk', 'dig', 'bug', 'buy', 'fish']) { const f = F.finishStep(v, id); sum += f.coins; fin += +f.fin; v = f.next; assert.equal(F.finishStep(v, id), null, id); }
-  assert.deepEqual([sum, fin], [17000, 1]); assert.equal(F.finishStep(null, 'nope'), null);
+  assert.deepEqual([sum, fin], [17000, 1]); assert.equal(F.finishStep(null, 'nope'), null); assert.equal(F.finishStep({ s: 'walk,fish,buy,bug,chat,dig' }, 'trip').title, true);
   assert.deepEqual(F.stepsDone({ s: 'chat,evil,walk' }), ['walk', 'chat']); for (const x of [null, 3, 'walk', { s: 5 }]) assert.deepEqual(F.stepsDone(x), []);
   assert.equal(F.nextStep(['walk']).id, 'fish'); assert.equal(F.nextStep(['walk'], 'fish').id, 'buy'); assert.equal(F.nextStep(['walk', 'fish', 'buy'], 'trip').id, 'bug'); assert.equal(F.nextStep(F.STEPS.map((s) => s.id)), null);
   assert.ok(!F.isNewcomer(undefined) && !F.isNewcomer(F.FIRST_FROM - 1) && F.isNewcomer(F.FIRST_FROM));
@@ -63,7 +63,7 @@ test('순서와 상관없이 센다. 첫인사를 하면 🌱 가 바뀌고, 다
   await did(w, 'chat'); assert.equal(pres('a').nb, 2); late(w); assert.equal(f.view().no, 2); assert.equal(f.view().title, F.STEPS[0].title);
   for (const [d, n] of [['travel', 1], ['dig', 1], ['bug', 1], ['buy', 1], ['fish', 3]]) await did(w, d, n);
   assert.deepEqual(w.ended, []); w.me.x = 7; w.first.tick(); await settle();
-  assert.deepEqual(w.ended, [true]); assert.deepEqual([f.view(), f.busy, pres('a').nb ?? null], [null, false, null]);
+  assert.deepEqual([w.ended, w.ends], [[true], [[0, true]]]); assert.deepEqual([f.view().label, f.view().folded, f.busy, f.newcomer, pres('a').nb ?? null], ['장비 갖추기', true, false, false, null], '2단계는 접힌 채로 이어진다');
   assert.equal(new Set(asked).size, 7); w.profile.own = { ...w.profile.own, [F.FIRST_TITLE_ID]: true };
   await new Promise((r) => setTimeout(r, 600)); await settle(); assert.equal(DB.data.users.a.eq?.tt, F.FIRST_TITLE_ID); f.stop();
 });
@@ -83,6 +83,60 @@ test('전부터 있던 사람: 아무것도 뜨지 않고, 도움말에서 열�
   assert.equal(f.sprout(), 0); w.mapId = MAIN_MAP_ID; w.dig.dug.add(0); late(w); await settle(); // 오늘 보물을 다 판 사람은 그 할 일을 끝낸 것으로 친다
   assert.deepEqual([w.ended, asked, DB.data.srv], [[false], [], undefined]);
   f.open(); f.fold(true); assert.equal(f.view(), null, '연습은 접으면 그만둔다'); f.stop();
+});
+
+// ── 2단계 "장비 갖추기" (2026-12-30, v120) ──
+const ALL7 = F.STEPS.map((s) => s.id).join(',');
+async function geared(uid, wallet, more = {}) { // 첫걸음을 이미 끝낸 처음 온 사람이 들어온다
+  reset(); DB.data = { srv: { u: { [uid]: { st: { s: ALL7 } } } } };
+  const p = await player(uid, { ...NEW, ...more }); Object.assign(p.w.wallet.wallet, wallet); late(p.w); return p;
+}
+
+test('2단계의 셈: 살 것 넷의 값이 첫걸음에서 받는 와 안에 들고, 하나에 1,000와 · 다 하면 10,000와. 칭호는 첫걸음에서만', () => {
+  assert.deepEqual(F.GEAR.map((s) => s.id), ['auto', 'rod', 'armor', 'bat']);
+  const items = F.GEAR.map((s) => S.itemById(s.item)), first = F.STEPS.length * F.STEP_GIFT + F.FINISH_GIFT;
+  assert.ok(items.every(Boolean)); assert.ok(items.reduce((t, i) => t + i.price, 0) <= first, '값이 올랐으면 할 일이나 보상을 다시 정한다');
+  let v = { s: ALL7 }, sum = 0; const out = [];
+  for (const id of ['bat', 'armor', 'auto', 'rod']) { const f = F.finishStep(v, id); sum += f.coins; out.push([f.fin, f.title]); v = f.next; assert.equal(F.finishStep(v, id), null, id); }
+  assert.deepEqual([sum, out], [14000, [[false, false], [false, false], [false, false], [true, false]]]);
+  assert.deepEqual(F.finishStep({ s: 'auto,rod,armor' }, 'bat').fin, true, '단계마다 따로 센다'); assert.equal(F.finishStep({ s: `${ALL7.replace('walk,', '')},auto,rod,armor,bat` }, 'walk').title, true);
+  assert.deepEqual(F.undoStep({ s: `${ALL7},auto` }, 'auto'), { s: ALL7 }); assert.equal(F.nextStep(['auto'], undefined, F.GEAR).id, 'rod'); assert.equal(F.nextStep(['auto'], 'bat', F.GEAR).id, 'rod');
+});
+
+test('2단계: 사야 할 것의 값과 상점의 단추를 알려 주고, 사면 저절로 넘어간다. 다 하면 카드가 사라진다', async () => {
+  const { w, f, asked, tick } = await geared('a', { c: 17000 });
+  assert.deepEqual([f.view().icon, f.view().no, f.view().total, f.view().title, f.view().count, f.glow, f.goal], ['🛡', 1, 4, F.GEAR[0].title, '100와', 'buy-auto', null]);
+  assert.deepEqual([f.busy, f.sprout(), pres('a').nb ?? null], [false, 0, null], '룰렛을 막지 않고 🌱 도 없다');
+  await did(w, 'fish', 5); late(w); assert.equal(f.view().no, 1, '손으로 낚은 것은 세지 않는다');
+  w.wallet.wallet.ar = Date.now() + 600000; late(w);
+  assert.match(f.view().how, /켜졌어요! 화살표를 따라/); assert.deepEqual([f.view().count, f.glow, f.goal.label], ['', '', '물가']);
+  w.me.x = 7; late(w); assert.match(f.view().how, /서 있기만 하면/); assert.equal(f.goal, null);
+  await did(w, 'fish'); assert.equal(f.view().title, '자동 낚시 켜기 끝!'); late(w); assert.deepEqual([f.view().no, f.view().count, f.glow], [2, '5,000와', 'buy-rod']);
+  w.profile.own = { rod1: true, pusharmor: true }; await tick(); assert.equal(f.view().title, '좋은 낚싯대 사기 끝!'); late(w);
+  assert.match(f.view().how, /"입기"를 누르세요/); assert.deepEqual([f.view().no, f.glow], [3, 'buy-armor'], '선물 받아 안 입은 갑옷: 입어야 끝난다');
+  w.profile.eq = { ...w.profile.eq, pa: true }; await tick(); late(w); assert.deepEqual([f.view().no, f.glow, f.view().title], [4, 'buy-bat', F.GEAR[3].title]);
+  await did(w, 'bat'); assert.deepEqual([w.ended, w.ends, f.view()], [[true], [[1, false]], null]);
+  assert.deepEqual(asked, ['auto', 'rod', 'armor', 'bat']); assert.ok(w.said.includes('🛡 빠따 사기! +11,000와')); assert.equal(DB.data.srv.u.a.st.s, `${ALL7},auto,rod,armor,bat`); f.stop();
+  const again = await player('a', NEW); assert.equal(again.f.view(), null, '다시 들어와도 뜨지 않는다'); again.f.stop();
+});
+
+test('2단계: 와가 모자라면 얼마가 모자란지 알려 주고 단추를 가리키지 않는다. 다른 것부터 할 수 있고, 접어 두어도 산 것은 센다', async () => {
+  const { w, f, asked, tick } = await geared('a', { c: 3200, ar: Date.now() + 600000 });
+  await did(w, 'fish'); late(w); assert.deepEqual([f.view().count, f.glow], ['3,200/5,000와', '']); assert.match(f.view().how, /^1,800와만 더 모으면/);
+  f.skip(); f.skip(); assert.deepEqual([f.view().title, f.view().count, f.glow], [F.GEAR[3].title, '1,000와', 'buy-bat']);
+  f.fold(true); assert.deepEqual([f.view().folded, f.glow, f.goal], [true, '', null]); w.profile.own = { rod1: true }; await tick(); assert.deepEqual(asked, ['auto', 'rod']); f.stop();
+});
+
+test('2단계: 더 좋은 낚싯대를 선물 받은 사람에게 좋은 낚싯대를 사라고 하지 않는다', async () => {
+  const { w, f, asked, tick } = await geared('a', { c: 100 }, { own: { rod2: true } }); await tick(); assert.deepEqual(asked, ['rod']); late(w); assert.equal(f.view().no, 2); f.stop();
+});
+
+test('2단계는 처음 온 사람만: 전부터 있던 사람의 연습에는 첫걸음만 있다. 카드가 가리키는 단추는 상점에 정말 있다', async () => {
+  reset(); const { w, f } = await player('a', { createdAt: 1 }); f.open(); assert.equal(f.view().total, 7); f.stop(); void w;
+  const css = read('../src/styles.css'), shop = read('../src/game/shopui.ts');
+  for (const x of ['data-tab="fish"', 'data-tab="gear"', 'data-sub="fish-fish"', 'data-sub="fish-bat"', 'data-sub="gear-fish"', 'data-sub="gear-fight"', 'data-auto="autoreel"', 'data-gear="rod1"', 'data-gear="pusharmor"', 'data-bat="1"']) assert.ok(css.includes(`[${x}]:not(`), x);
+  for (const x of ['sb.dataset.sub = `${tab}-${s.id}`;', 'b.dataset.auto = it.id;', 'b.dataset.gear = it.id;', 'b.dataset.bat = String(n);', "el('button', { 'data-tab': t.id }"]) assert.ok(shop.includes(x), x);
+  const { SHOP_SUBS } = await import('../src/game/shopui.ts'); for (const [t, s] of [['fish', 'fish'], ['fish', 'bat'], ['gear', 'fish'], ['gear', 'fight']]) assert.ok(SHOP_SUBS[t].some((x) => x.id === s), `${t}-${s}`);
 });
 
 test('갈 곳: 남이 서 있는 자리로 부르지 않고, 보물은 처음 온 사람에게만 정확한 칸을 알려 준다', async () => {

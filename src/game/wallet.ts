@@ -282,7 +282,7 @@ export class WalletMgr {
   // 지금 쓸 수 있는 빠따 수 (자동 사용을 꺼 두었으면 0). 쓰는 것은 Net 의 밀치기·말랑이·끌기 쓰기가 같은 쓰기에서 bt 를 줄인다
   batsReady(): number { return this.batOn ? this.bats : 0; }
   buyBats(price: number, n = 1): Promise<boolean> {
-    return this.spend('bat', price * n, (c) => ({ ...c, bt: (c.bt || 0) + n }));
+    return this.spend('bat', price * n, (c) => ({ ...c, bt: (c.bt || 0) + n })).then((ok) => { if (ok) this.w.events.emit('did', 'bat', 1); return ok; }); // 첫걸음 2단계 (2026-12-30)
   }
   setBatUse(on: boolean): Promise<boolean> {
     return this.tx((c) => ({ ...c, bo: on }));

@@ -12,8 +12,8 @@
 import { kstParts } from './hours';
 
 // 센 것들. 일어난 자리에서 events.emit('did', 무엇, 몇 개) 를 부른다 (튜토리얼도 같은 소식을 듣는다: shared/first.ts)
-export type Deed = 'fish' | 'rare' | 'bug' | 'dig' | 'wood' | 'gold' | 'mole' | 'toss' | 'chat' | 'travel' | 'photo' | 'buy';
-export const DEEDS: readonly Deed[] = ['fish', 'rare', 'bug', 'dig', 'wood', 'gold', 'mole', 'toss', 'chat', 'travel', 'photo', 'buy'];
+export type Deed = 'fish' | 'rare' | 'bug' | 'dig' | 'wood' | 'gold' | 'mole' | 'toss' | 'chat' | 'travel' | 'photo' | 'buy' | 'bat'; // buy: 미끼를 샀다 · bat: 빠따를 샀다 (둘은 첫걸음만 쓴다)
+export const DEEDS: readonly Deed[] = ['fish', 'rare', 'bug', 'dig', 'wood', 'gold', 'mole', 'toss', 'chat', 'travel', 'photo', 'buy', 'bat'];
 export interface Gift { c?: number; bait?: number; bat?: number; spin?: number } // 와 · 미끼 · 빠따 · 룰렛 한 번 더
 export interface Mission { id: string; deed: Deed | 'daily'; goal: number; icon: string; text: string; tip: string; gift: Gift }
 

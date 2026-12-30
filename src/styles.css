@@ -1023,9 +1023,9 @@ body.mobile .shop .auto-fill { flex: 1 0 100%; }
 .bday .bd-write input:focus, .bday .bd-pick select:focus { border-color: var(--accent2); }
 .bday .bd-write .btn, .bday .bd-pick .btn { flex: none; }
 
-/* 첫걸음 (2026-12-30. game/firstui.ts): 위쪽 가운데의 할 일 카드. 하던 일을 막지 않는다. --first 는 카드의 높이 */
+/* 첫걸음 (2026-12-30. game/firstui.ts): 위쪽 가운데의 할 일 카드. 하던 일을 막지 않는다. --first-top 은 위쪽 버튼 줄의 아래, --first 는 카드의 높이 */
 #first-card { display: none; }
-#first-card.on { display: block; position: absolute; top: 48px; left: 8px; right: 8px; margin: 0 auto; max-width: 430px; z-index: 26; pointer-events: auto; background: rgba(12, 24, 17, 0.92); border: 1px solid #5fd3a0; border-radius: 12px; padding: 8px 12px 10px; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35); }
+#first-card.on { display: block; position: absolute; top: var(--first-top, 48px); left: 8px; right: 8px; margin: 0 auto; max-width: 430px; z-index: 26; pointer-events: auto; background: rgba(12, 24, 17, 0.92); border: 1px solid #5fd3a0; border-radius: 12px; padding: 8px 12px 10px; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35); }
 #first-card.cheer { border-color: #ffd84d; }
 #first-card.fold { background: none; border: none; box-shadow: none; padding: 0; margin: 0; right: auto; }
 #first-card.fold .pill { color: #9fe8c4; cursor: pointer; font-family: inherit; }
@@ -1042,16 +1042,23 @@ body.mobile .shop .auto-fill { flex: 1 0 100%; }
 #first-card .p i.on { background: #5fd3a0; }
 #first-card .p i.now { background: #ffd84d; }
 /* 카드가 있는 동안 위쪽에 뜨는 것들은 그 아래로 */
-body.first-on #announce, body.first-on #big-banner.top { top: calc(48px + var(--first)); }
+body.first-on #announce, body.first-on #big-banner.top { top: calc(var(--first-top, 48px) + var(--first)); }
 body.first-on:not(.mobile) #toasts { max-width: calc(50vw - 235px); min-width: 210px; }
-body.mobile.first-on #toasts { top: calc(48px + var(--first)); }
-body.mobile.first-on #minimap { top: calc(48px + var(--first)); }
-body.mobile.first-on #stock-mini, body.mobile.first-on #use-panel, body.mobile.first-on #contest-board { top: calc(48px + var(--first)); }
+body.first-fold:not(.mobile) #toasts { top: calc(var(--first-top, 48px) + var(--first)); max-width: 60vw; min-width: 0; } /* 접은 알약은 알림이 뜨는 왼쪽 위에 있다 */
+body.mobile.first-on #toasts { top: calc(var(--first-top, 48px) + var(--first)); }
+body.mobile.first-on #minimap { top: calc(var(--first-top, 48px) + var(--first)); }
+body.mobile.first-on #stock-mini, body.mobile.first-on #use-panel, body.mobile.first-on #contest-board { top: calc(var(--first-top, 48px) + var(--first)); }
 body.stealth #first-card, body.mobile.tv-typing #first-card, body.mobile.draw-typing #first-card { display: none; }
 /* 지금 누르면 되는 것 */
 @keyframes first-glow { 50% { box-shadow: 0 0 0 3px #ffd84d, 0 0 0 9px rgba(255, 216, 77, 0.3); } }
 body[data-first="walk"] #joy, body[data-first="f"] #mbtns button[title="상호작용"], body[data-first="buy"] .pill.coin, body[data-first="chat"] #chat-input, body[data-first="chat"] #chat-show,
 body[data-first="buy"] .shop-tabs button[data-tab="fish"]:not(.active), body[data-first="buy"] [data-bait="5"]:not(:disabled) { box-shadow: 0 0 0 3px #ffd84d, 0 0 0 6px rgba(255, 216, 77, 0.35); animation: first-glow 1.1s ease-in-out infinite; }
+/* 2단계 "장비 갖추기" (2026-12-30): 💰 → 탭 → 하위 탭 → 살 것의 단추를 차례로 */
+body[data-first^="buy-"] .pill.coin,
+body[data-first="buy-auto"] .shop-tabs button[data-tab="fish"]:not(.active), body[data-first="buy-auto"] .subtabs button[data-sub="fish-fish"]:not(.active), body[data-first="buy-auto"] [data-auto="autoreel"]:not(:disabled),
+body[data-first="buy-rod"] .shop-tabs button[data-tab="gear"]:not(.active), body[data-first="buy-rod"] .subtabs button[data-sub="gear-fish"]:not(.active), body[data-first="buy-rod"] [data-gear="rod1"]:not(:disabled),
+body[data-first="buy-armor"] .shop-tabs button[data-tab="gear"]:not(.active), body[data-first="buy-armor"] .subtabs button[data-sub="gear-fight"]:not(.active), body[data-first="buy-armor"] [data-gear="pusharmor"]:not(:disabled),
+body[data-first="buy-bat"] .shop-tabs button[data-tab="fish"]:not(.active), body[data-first="buy-bat"] .subtabs button[data-sub="fish-bat"]:not(.active), body[data-first="buy-bat"] [data-bat="1"]:not(:disabled) { box-shadow: 0 0 0 3px #ffd84d, 0 0 0 6px rgba(255, 216, 77, 0.35); animation: first-glow 1.1s ease-in-out infinite; }
 /* 다 했을 때의 창 */
 .first-end { display: flex; flex-direction: column; gap: 7px; }
 .first-end .big { font-size: 38px; text-align: center; line-height: 1.1; }
@@ -1059,6 +1066,8 @@ body[data-first="buy"] .shop-tabs button[data-tab="fish"]:not(.active), body[dat
 .first-end .rw span { background: rgba(0, 0, 0, 0.28); border: 1px solid rgba(255, 216, 77, 0.5); border-radius: 10px; padding: 7px 11px; font-size: 13px; color: #ffe9a8; }
 .first-end .nx { background: rgba(0, 0, 0, 0.22); border: 1px solid var(--border); border-radius: 10px; padding: 8px 11px; }
 .first-end .nx b { display: block; font-size: 13.5px; color: #9fe8c4; }
+.first-end .nx.go { border-color: #ffd84d; background: rgba(255, 216, 77, 0.1); }
+.first-end .nx.go b { color: #ffd84d; }
 .first-end .nx small { font-size: 12px; color: var(--muted); line-height: 1.4; word-break: keep-all; }
 
 /* 궁금해요 (2026-12-30. game/guideui.ts) */

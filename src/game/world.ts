@@ -892,10 +892,10 @@ export class World implements WorldCtx {
     this.chat.systemMessage(`❔ ${found[0].q} ${found[0].a(c)}${found.length > 1 ? ` 비슷한 질문이 ${Math.min(9, found.length - 1)}개 더 있어요(❔ 버튼).` : ''} 이 답은 나에게만 보여요.`);
     return true;
   }
-  // 첫걸음을 다 했다. 처음 온 사람은 창을 닫으면 오늘의 룰렛이 뜬다 (하는 동안에는 띄우지 않았다)
-  firstEnd(gift: boolean): void {
+  // 첫걸음(stage 0)이나 장비 갖추기(1)를 다 했다. 처음 온 사람은 창을 닫으면 오늘의 룰렛이 뜬다 (첫걸음을 하는 동안에는 띄우지 않았다). more: 2단계가 이어진다
+  firstEnd(gift: boolean, stage: 0 | 1 = 0, more = false): void {
     this.input.releaseAll();
-    openFirstEnd(gift, () => this.openGuide(), () => { if (gift && !this.wallet.rouletteDoneToday()) window.setTimeout(() => { if (!this.stopped && !stealthOn()) this.openRoulette(); }, 600); });
+    openFirstEnd({ gift, stage, prices: this.config.prices, more: more ? () => this.first.fold(false) : null, faq: () => this.openGuide(), closed: () => { if (gift && !this.wallet.rouletteDoneToday()) window.setTimeout(() => { if (!this.stopped && !stealthOn()) this.openRoulette(); }, 600); } });
   }
   private nickMarks(uid: string): string { const m = ((uid === this.uid ? this.sprout() : this.players.get(uid)?.st.nb) ? '🌱' : '') + this.bday.mark(uid) + this.contest.medal(uid) + this.weekTop.marks(uid); return m ? `${m} ` : ''; } // 오늘 생일 🎂 + 대회 1~3등 🏆 · 🥈 · 🥉 + 주간 1위
   breakGuard(byNick: string, dark = false): void {
