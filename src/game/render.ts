@@ -22,7 +22,7 @@ import type { TossView } from './toss';
 import type { SnowView } from './winterplay';
 import { snowActive } from '../shared/snowpenalty';
 import { prankAt } from '../shared/pond';
-import { LABEL_FADE, standsBelow, inRowBelow } from '../shared/overlap';
+import { LABEL_FADE, standsBelow, inRowBelow, rayStop, covered, type Rect } from '../shared/overlap';
 import { hasBubbleSkin, paintBubble } from './bubbles';
 import { drawFireworks } from './fireworks';
 import { drawHat, hatAbove, hatBehind, nameStyle, titleStyle, isLabelFlow, labelFlow, spawnFx, drawFx, drawFxGlow, drawPet, drawAfterimages, AFTERIMAGE_FX } from './cosmetics';
@@ -109,7 +109,7 @@ export interface RenderState {
   marks?: { spots: TaskMark[]; mine: boolean } | null; // 마피아 미션 자리
   fires?: { x: number; y: number }[];                  // 불 (모닥불·마피아 사보타지. 타일 좌표). 밤에는 둘레가 밝다
   noPetNames?: boolean; // 집 안을 돌아다니는 펫의 이름도 숨긴다 (이름표를 끄거나 누를 때만 볼 때)
-  guide?: { x: number; y: number; label: string; pad: { t: number; r: number; b: number; l: number } } | null; // 첫걸음의 화살표 (2026-12-30): 화면 안이면 그 칸 위에서 까딱이고, 밖이면 가장자리에. pad: 카드·버튼에 가리지 않을 여백
+  guide?: { x: number; y: number; label: string; avoid: Rect[] } | null; // 첫걸음의 화살표 (2026-12-30): 화면 안이면 그 칸 위에서 까딱이고, 밖이면 가장자리에. pad: 카드·버튼에 가리지 않을 여백
   alerts?: { x: number; y: number; label: string }[];  // 급한 자리 (마피아의 불): 화면 밖이면 가장자리 화살표, 안이면 그 위에 이름
   fog?: { x: number; y: number; r: number } | null;    // 마피아 안개: 내 캐릭터(타일 좌표) 둘레 r 칸만 보인다
   snow?: SnowView[];  // 겨울의 수상한 낚시터의 눈덩이·눈사람
@@ -531,8 +531,8 @@ export function render(eng: Engine, st: RenderState): void {
   // 첫걸음: 갈 곳 (2026-12-30)
   if (st.guide) {
     const g = st.guide, [gx, gy] = eng.worldToScreen((g.x + 0.5) * TILE, g.y * TILE);
-    if (gx > 8 && gx < eng.w - 8 && gy > g.pad.t - 30 && gy < eng.h - 60) drawDownArrow(ctx, gx, gy - 6 + Math.sin(st.now / 180) * 4);
-    else drawEdgeArrow(eng, (g.x + 0.5) * TILE, (g.y + 0.5) * TILE, g.label, st.now, g.pad);
+    if (gx > 8 && gx < eng.w - 8 && gy > 60 && gy < eng.h - 20 && !covered(gx - eng.w / 2, gy - 12 - eng.h / 2, g.avoid)) drawDownArrow(ctx, gx, gy - 6 + Math.sin(st.now / 180) * 4);
+    else drawEdgeArrow(eng, (g.x + 0.5) * TILE, (g.y + 0.5) * TILE, g.label, st.now, { t: 66, r: 28, b: 28, l: 28 }, g.avoid); // 버튼·조이스틱·카드에 가려진 칸도 그 앞에서 가리킨다
   }
   // 집 벽의 박제 이름: 액자 바로 아래 (2026-11-18 사용자 요청. 전에는 맵과 함께 확대돼 글자가 컸다). 옆 칸에 붙어 걸린 것은 한 줄 내려 겹치지 않게.
   // 그 액자를 눌렀을 때만 잠깐 그린다 (show. 2026-11-20 사용자 요청: 늘 떠 있으면 벽 아래에 선 캐릭터를 가린다)
@@ -1028,14 +1028,14 @@ function drawDownArrow(ctx: CanvasRenderingContext2D, x: number, y: number): voi
   ctx.stroke(); ctx.fill();
 }
 // 화면 밖 목표(월드 px)를 가리키는 가장자리 화살표 + 이름표. 화면 중심에서 목표로 향하는 선이 화면 테두리(여백 안쪽)와 만나는 점에 그린다
-function drawEdgeArrow(eng: Engine, wx: number, wy: number, label: string, now: number, pad = { t: 26, r: 26, b: 26, l: 26 }): void {
+function drawEdgeArrow(eng: Engine, wx: number, wy: number, label: string, now: number, pad = { t: 26, r: 26, b: 26, l: 26 }, avoid: readonly Rect[] = []): void {
   const { ctx } = eng;
   const [tx, ty] = eng.worldToScreen(wx, wy);
   const cx = eng.w / 2, cy = eng.h / 2;
   const dx = tx - cx, dy = ty - cy;
   if (!dx && !dy) return;
   const hw = eng.w / 2 - (dx < 0 ? pad.l : pad.r), hh = eng.h / 2 - (dy < 0 ? pad.t : pad.b); // 테두리 여백
-  const k = Math.min(hw / Math.abs(dx || 1e-6), hh / Math.abs(dy || 1e-6)); // 테두리까지의 비율
+  const k = rayStop(dx, dy, hw, hh, avoid); // 테두리까지의 비율
   const ax = cx + dx * k, ay = cy + dy * k;
   const ang = Math.atan2(dy, dx);
   const bob = Math.sin(now / 180) * 3; // 살짝 들썩

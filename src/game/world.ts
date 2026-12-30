@@ -872,7 +872,11 @@ export class World implements WorldCtx {
   // 첫걸음의 화살표 (2026-12-30). 화면 밖이면 가장자리에 그리는데, 위쪽 카드와 아래쪽 채팅·버튼에 가리지 않게 여백을 넘긴다
   private guideView(): import('./render').RenderState['guide'] {
     const g = this.first.goal;
-    return g && !this.photoHide ? { ...g, pad: this.hud.mobile ? { t: 175, r: 84, b: g.x < this.me.x ? 345 : 235, l: 30 } : { t: 170, r: 40, b: 60, l: 40 } } : null; // 폰의 왼쪽 아래에는 조이스틱이 있다
+    if (!g || this.photoHide) return null;
+    // 화살표가 비켜 갈 것들: 카드 · 채팅창 · 폰의 조이스틱과 버튼 (화면 가운데에서 잰 자리에 여유 16px)
+    const c = this.engine.canvas.getBoundingClientRect(), cx = c.left + c.width / 2, cy = c.top + c.height / 2;
+    const avoid = ['first-card', 'chat', 'joy', 'mbtns', 'mbtn-emote', 'mbtn-bat'].flatMap((id) => { const r = document.getElementById(id)?.getBoundingClientRect(); return r?.width && r.height ? [{ l: r.left - cx - 16, t: r.top - cy - 16, r: r.right - cx + 16, b: r.bottom - cy + 16 }] : []; });
+    return { ...g, avoid };
   }
   fReady(): boolean { return !!this.canvasHint()?.text; } // 지금 F 를 누르면 되는 것이 있나
   // 자주 묻는 질문 (2026-12-30. shared/guide.ts)

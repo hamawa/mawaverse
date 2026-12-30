@@ -939,6 +939,21 @@ await root.ref().update({ 'board/comments': null, 'board/posts/p-junk/cc': 0 });
   await expect('확성기: 관리자 화면이 바로 쓰기', 'deny', () => admin.ref('srv/pub/mega').set({ at: 2, u: 'ADM', n: '나', l: 0, v: 0 }));
   await expect('확성기: 기다리는 시간 지우기', 'deny', () => ok.ref('srv/pub/mega/q/OTHER').remove());
   await expect('서버 도우미 자리 통째로 읽기', 'deny', () => ok.ref('srv').get());
+  // 미션 · 첫걸음에서 받은 기록 (2026-12-30, v119): 그 사람만 읽고, 쓰는 것은 서버 도우미뿐이다
+  await root.ref('srv/u').set({ OK: { mi: { d: 20816, x: { fish: 1 } }, st: { walk: 1 } }, OTHER: { mi: { d: 20816, sp: 1 } }, NEWOFF: { st: { walk: 1 } } });
+  await expect('받은 기록: 내 것 읽기', 'allow', () => ok.ref('srv/u/OK').get());
+  await expect('받은 기록: 내 미션만 읽기', 'allow', () => ok.ref('srv/u/OK/mi').get());
+  await expect('받은 기록: 남의 것 읽기', 'deny', () => ok.ref('srv/u/OTHER').get());
+  await expect('받은 기록: 모두의 것 읽기', 'deny', () => ok.ref('srv/u').get());
+  await expect('받은 기록: 승인 안 된 사람이 제 것 읽기', 'deny', () => as('NEWOFF').ref('srv/u/NEWOFF').get());
+  await expect('받은 기록: 로그인 없이 읽기', 'deny', () => anon.ref('srv/u/OK').get());
+  await expect('받은 기록: 미션을 지워 다시 받기', 'deny', () => ok.ref('srv/u/OK/mi').remove());
+  await expect('받은 기록: 룰렛 한 번 더 늘리기', 'deny', () => ok.ref('srv/u/OK/mi/sp').set(9));
+  await expect('받은 기록: 첫걸음을 지워 다시 받기', 'deny', () => ok.ref('srv/u/OK/st').remove());
+  await expect('받은 기록: 관리자 화면이 바로 쓰기', 'deny', () => admin.ref('srv/u/OK/st/walk').set(1));
+  // 새내기 칭호는 가격표에 값이 없어 살 수 없고, 화면이 스스로 보관함에 넣을 수도 없다
+  await root.ref('config/prices/tt-first').remove();
+  await expect('새내기 칭호: 화면이 보관함에 넣기', 'deny', () => ok.ref('users/OK/own/tt-first').set(true));
   await root.ref('srv').remove();
   await expect('앉기 표시', 'allow', () => ok.ref('players/OK/si').set(true));
   await expect('앉기 표시에 다른 값', 'deny', () => ok.ref('players/OK/si').set(3));

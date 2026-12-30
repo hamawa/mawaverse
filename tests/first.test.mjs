@@ -104,3 +104,12 @@ test('새내기 칭호는 사고팔 수 없고, 달성 칭호 탭에 받은 사�
   const it = S.itemById(F.FIRST_TITLE_ID); assert.equal(it.name, '새내기'); assert.ok(S.PRIZE_IDS.has(it.id) && !S.canSell(it)); assert.equal(S.titleSub(it.id), 'ach');
   assert.match(read('../src/game/shopui.ts'), /i\.id !== FIRST_TITLE_ID \|\| h\.wallet\.owns\(i\.id\)/);
 });
+
+test('화살표: 테두리까지 가되 버튼·조이스틱·카드에 들어가기 직전에 멈춘다', async () => {
+  const { rayStop, covered } = await import('../src/shared/overlap.ts'), near = (a, b, m) => assert.ok(Math.abs(a - b) < 1e-9, `${m}: ${a} ≠ ${b}`);
+  near(rayStop(300, 0, 170, 300), 170 / 300, '옆 테두리'); near(rayStop(0, 600, 170, 300), 0.5, '아래 테두리');
+  const joy = { l: -200, t: 45, r: -50, b: 200 }; // 폰의 왼쪽 아래
+  near(rayStop(-448, 288, 173, 290, [joy]), 45 / 288, '왼쪽 아래: 조이스틱 바로 위에서 멈춘다'); near(rayStop(-20, 400, 173, 290, [joy]), 290 / 400, '거의 아래: 조이스틱 옆을 지나간다');
+  near(rayStop(-448, -10, 173, 290, [joy]), 173 / 448, '왼쪽'); near(rayStop(448, -288, 173, 290, [joy]), 173 / 448, '반대쪽의 네모는 상관없다'); near(rayStop(0, 500, 173, 290, [{ l: -170, t: 120, r: 170, b: 300 }]), 120 / 500, '바로 아래의 채팅창');
+  assert.deepEqual([covered(-100, 100, [joy]), covered(0, 100, [joy])], [true, false]);
+});

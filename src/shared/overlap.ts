@@ -19,6 +19,21 @@ export function inRowBelow(mx: number, my: number, tx: number, ty: number): bool
   return dy > 0.5 && dy < 1.5 && Math.abs(tx - mx) < 1.5;
 }
 
+// ---- 화면 밖을 가리키는 화살표가 멈출 곳 (2026-12-30, 첫걸음) ----
+// 화면 가운데에서 (dx, dy) 쪽으로 나아가다 테두리(hw, hh)에 닿거나 피할 네모(버튼 · 조이스틱 · 카드 · 채팅창)에 들어가기 직전까지의 배수. 네모의 좌표도 화면 가운데에서 잰다.
+// 여백만 두면 폰에서는 왼쪽 아래의 조이스틱을 피하느라 화살표가 내 캐릭터 위로 올라왔다
+export interface Rect { l: number; t: number; r: number; b: number }
+export function rayStop(dx: number, dy: number, hw: number, hh: number, avoid: readonly Rect[] = []): number {
+  let k = Math.min(hw / Math.abs(dx || 1e-6), hh / Math.abs(dy || 1e-6));
+  const span = (d: number, lo: number, hi: number): [number, number] => (d ? [Math.min(lo / d, hi / d), Math.max(lo / d, hi / d)] : lo < 0 && hi > 0 ? [-Infinity, Infinity] : [1, 0]);
+  for (const q of avoid) {
+    const x = span(dx, q.l, q.r), y = span(dy, q.t, q.b), into = Math.max(x[0], y[0]);
+    if (into > 0 && into < Math.min(x[1], y[1])) k = Math.min(k, into);
+  }
+  return k;
+}
+export const covered = (x: number, y: number, avoid: readonly Rect[]): boolean => avoid.some((q) => x > q.l && x < q.r && y > q.t && y < q.b);
+
 // ---- 이름표 줄이기 (2026-12-30, v119, 저장소 주인 요청: "사람들이 겹쳐 있으면 자동 낚시 표시·닉네임·칭호 때문에 캐릭터도 안 보이고 지저분하다"). 고르는 것은 설정의 "이름표" (prefs.ts names) ----
 // "자동"의 판정: 옆 칸(대각선 포함)에 붙어 선 사람들을 한 무리로 보고, 무리의 크기로 줄이는 정도를 정한다. 한산한 곳(둘까지)에서는 전부 보인다.
 //  1 = 이름만 (자동 낚시 표시 · 칭호 · 벌칙 칭호 · 펫 이름을 숨긴다) · 2 = 이름도 숨긴다 (나와 내가 고른 사람은 남긴다: world.ts)
