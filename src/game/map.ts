@@ -263,6 +263,14 @@ export function findFreeTile(m: MapData, sx: number, sy: number, occupied: (x: n
   return { x: sx, y: sy };
 }
 
+// 분수(2×2)의 왼쪽 위 칸. 분수 네 칸이 제 모양으로 놓인 곳을 맵에서 찾는다: 없으면 null.
+// 라이브 기본 맵은 관리자 편집본이라 좌표를 코드에 적지 않는다 (분수를 옮기면 큰 트리·케이크·종도 따라간다)
+export function fountainSpot(map: MapData): { x: number; y: number } | null {
+  for (let y = 0; y < map.h - 1; y++) for (let x = 0; x < map.w - 1; x++) {
+    if (objectAt(map, x, y) === O.FOUNTAIN_TL && objectAt(map, x + 1, y) === O.FOUNTAIN_TR && objectAt(map, x, y + 1) === O.FOUNTAIN_BL && objectAt(map, x + 1, y + 1) === O.FOUNTAIN_BR) return { x, y };
+  }
+  return null;
+}
 // 앉을 수 있는 가구인가 (벤치 · 의자 · 소파)
 export function isSeatAt(m: MapData, x: number, y: number): boolean { const o = objectAt(m, x, y); return o === O.BENCH || o === O.CHAIR || o === O.SOFA; }
 

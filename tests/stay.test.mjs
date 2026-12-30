@@ -37,7 +37,7 @@ test('접속할 때 서는 자리: 의자였으면 그 의자에 다시 앉고, 
     assert.ok(n >= 2, g.id);
   }
   const world = read('../src/game/world.ts');
-  assert.ok(world.includes('const spawn = startSpot(this.map, lastHere, (x, y) => occupied.has(`${x},${y}`) || tree(x, y));'));
+  assert.ok(world.includes('const spawn = startSpot(this.map, lastHere, (x, y) => occupied.has(`${x},${y}`) || tree(x, y) || inBell(this.map, this.mapId, x, y));'));
   assert.ok(world.indexOf('this.sitAt = spawn.sit ? { x: spawn.x, y: spawn.y } : null;') < world.indexOf('await this.net.join(spawn.x, spawn.y, dir);'), '앉은 표시를 접속 표시에 같이 싣는다');
 });
 

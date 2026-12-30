@@ -16,6 +16,7 @@ import type { TreeView } from './christmas';
 import { drawBigTree, BIG_TREE_ROWS, BIG_TREE_HALF_COLS } from './xmastree';
 import type { CakeView } from './birthday';
 import { drawCake, CAKE_ROWS, CAKE_HALF_COLS } from './cake';
+import { drawBell, drawBellWaves, drawBellMotes, BELL_ROWS, BELL_HALF_COLS, type BellView } from './bell';
 import { TREE_SIZE } from '../shared/christmas';
 import type { BugView } from './bugs';
 import type { TossView } from './toss';
@@ -118,6 +119,7 @@ export interface RenderState {
   roamers?: PetView[]; // 집 안을 돌아다니는 펫 (homepets.ts)
   crops?: CropView[];  // 앞마당 밭의 간 흙·작물 (farm.ts views)
   xmasTree?: TreeView | null; // 광장의 크리스마스 공용 트리 (christmas.ts view. 철 동안 분수 대신 그린다)
+  bell?: BellView | null; // 광장의 종 (bell.ts)
   cake?: CakeView | null; // 광장의 생일 케이크 (2026-12-28. birthday.ts view. 생일 하루 동안 분수 대신 그린다. 크리스마스 철에는 큰 트리 앞에)
   night?: DayTint | null; // 낮밤 덧칠 (바깥 맵만. shared/daylight.ts)
   fireworks?: { x: number; y: number; level: number; at: number }; // 새해 불꽃놀이 (광장만. x·y 쏘아 올리는 칸, level 세기, at 서버 시각. shared/newyear.ts)
@@ -129,7 +131,7 @@ export interface RenderState {
   derby?: DerbyFrame | null; // 경마공원 쇼 (derbyshow.ts 가 계산한 말·기수·게이트 그림. 유저 칸을 차지하지 않는다) // 클럽: 춤추는 바닥의 자리, 박자, 춤추는 펫 (어둡게 깔고 색 조명을 돌린다)
 }
 
-const EMOTE_ICON: Record<number, string> = { 1: '👋', 2: '', 3: '😆', 4: '💧', 5: '💤', 6: '🥱', 7: '💢', 8: '❤', 9: '♪', 10: '💥', 11: '🥅', 12: '🧸', 13: '⛏', 14: '🧲', 15: '🐤' }; // 16(날라차기)은 아이콘 대신 발밑 불꽃 알갱이(아래 spawnFx 'fire'). 15: 삐약 (예전 병아리 스킬. 이모트 자리는 남겨 둔다)
+const EMOTE_ICON: Record<number, string> = { 1: '👋', 2: '', 3: '😆', 4: '💧', 5: '💤', 6: '🥱', 7: '💢', 8: '❤', 9: '♪', 10: '💥', 11: '🥅', 12: '🧸', 13: '⛏', 14: '🧲', 15: '🐤', 17: '🔔' }; // 16(날라차기)은 아이콘 대신 발밑 불꽃 알갱이(아래 spawnFx 'fire'). 15: 삐약 (예전 병아리 스킬. 이모트 자리는 남겨 둔다)
 // 이모트 자리(머리 위)에 그릴 그림. 점프(2)와 클럽의 춤(1~9)은 그림 없이 몸만 움직이는데, 숫자 키를 누르는 동안의 고리와 고정해 둔 📌 는 이 그림 둘레에 붙는다.
 // 그래서 그동안에만 내 화면에 그림을 띄운다 (2026-12-22 제보: 2번 이모트만 고리가 안 보인다). 남의 화면과 톡 쳤을 때는 전처럼 그림이 없다
 export function emoteIcon(e: Pick<Entity, 'emoteId' | 'dance' | 'isMe' | 'hold' | 'holdP'>): string {
@@ -137,7 +139,7 @@ export function emoteIcon(e: Pick<Entity, 'emoteId' | 'dance' | 'isMe' | 'hold' 
 }
 
 export function poseForEmote(id: number): Pose {
-  return (['none', 'wave', 'jump', 'laugh', 'cry', 'sleep', 'yawn', 'angry', 'heart', 'dance', 'push', 'push', 'push', 'push', 'push', 'dance', 'push'] as Pose[])[id] || 'none'; // 11 = 잠자리채 휘두르기, 12 = 말랑이 던지기, 13 = 삽질, 14 = 끌기, 15 = 삐약 합창
+  return (['none', 'wave', 'jump', 'laugh', 'cry', 'sleep', 'yawn', 'angry', 'heart', 'dance', 'push', 'push', 'push', 'push', 'push', 'dance', 'push', 'push'] as Pose[])[id] || 'none'; // 11 = 잠자리채 휘두르기, 12 = 말랑이 던지기, 13 = 삽질, 14 = 끌기, 15 = 삐약 합창, 17 = 종 치기
 }
 
 interface Drawable { sortY: number; order: number; draw: () => void }
@@ -207,6 +209,8 @@ export function render(eng: Engine, st: RenderState): void {
     }
   }
 
+  const bell = st.bell, bellX = bell ? (bell.x + TREE_SIZE / 2) * TILE : 0, bellY = bell ? (bell.y + TREE_SIZE) * TILE - 10 : 0;
+  if (bell) drawBellWaves(ctx, bellX, bellY, bell.waves);
   // ---- 오브젝트 + 캐릭터 (y 정렬) ----
   const items: Drawable[] = [];
   const xmasLights: XmasLight[] = []; // 이번 프레임에 켜져 있는 소나무 전구·별 (밤에 둘레를 밝힌다)
@@ -434,6 +438,14 @@ export function render(eng: Engine, st: RenderState): void {
       ctx.globalAlpha = 1;
     } });
   }
+  if (bell && eng.isTileVisible(bell.x + 0.5, bell.y - 0.5, TILE * 4)) {
+    const behind = hidesMe(st, bell, BELL_ROWS, BELL_HALF_COLS);
+    items.push({ sortY: bell.y + TREE_SIZE - 1 + 0.9, order: 0, draw: () => {
+      if (behind) ctx.globalAlpha = 0.4;
+      drawBell(ctx, bellX, (bell.y + TREE_SIZE) * TILE - 1, bell.since);
+      ctx.globalAlpha = 1;
+    } });
+  }
   for (const f of st.fires ?? []) { if (!eng.isTileVisible(f.x, f.y, TILE)) continue; items.push({ sortY: f.y + 0.9, order: 0, draw: () => drawFire(ctx, f.x * TILE, f.y * TILE, st.now + (f.x * 37 + f.y * 91) * 13) }); }
   // 마피아 시체: 옆으로 누운 아바타 + 🩸 (모두에게 보임)
   for (const b of st.bodies || []) {
@@ -481,6 +493,11 @@ export function render(eng: Engine, st: RenderState): void {
   const candles = cake?.lit && eng.isTileVisible(cake.x + 0.5, cake.y - 0.5, TILE * 7) ? { x: (cake.x + TREE_SIZE / 2) * TILE, y: (cake.y + TREE_SIZE) * TILE } : null; // 생일 케이크의 촛불
   if (st.night && st.night.a > 0.005) { drawNight(eng, map, vis, st.night, st.fires, xmasLights, treeGlow, candles); drawFxGlow(ctx, st.now, eng.cam.x, eng.cam.y, eng.scale * eng.dpr, st.night.lamp); rodGlows.push(...petGlows); drawRodGlow(ctx, eng.cam.x, eng.cam.y, eng.scale * eng.dpr, st.night.lamp); } // 별가루는 밤에 빛난다 (덧칠 뒤에 한 번 더)
   if (st.club) drawClubLights(eng, st.club, st.now);
+  if (bell?.waves.length) { // 종의 파동: 밤에는 덧칠에 묻히므로 어둠 위에 옮게 한 번 더 그린다
+    eng.beginWorld();
+    if (st.night && st.night.lamp > 0) { ctx.save(); ctx.globalAlpha = 0.45 * st.night.lamp; drawBellWaves(ctx, bellX, bellY, bell.waves); ctx.restore(); }
+    drawBellMotes(ctx, bellX, bellY, bell.waves);
+  }
   // 새해 불꽃놀이 (2026-12-07)와 생일 폭죽 (2026-12-28): 낮밤 덧칠 뒤에 월드 좌표로 그린다 (밤에도 제 빛깔로 밝다). 이름표·말풍선보다는 아래
   if (st.fireworks) { eng.beginWorld(); drawFireworks(ctx, st.fireworks.at, st.fireworks.x * TILE, st.fireworks.y * TILE, TILE, st.fireworks.level, st.night?.lamp ?? 0); }
 

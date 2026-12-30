@@ -8,7 +8,7 @@ export type Sfx =
   | 'push' | 'wave' | 'hook' | 'pull' | 'toss' | 'hit' | 'block' | 'bat' | 'snow'
   | 'cast' | 'bite' | 'catch' | 'junk' | 'miss' | 'swing' | 'bug'
   | 'chop' | 'wood' | 'mine' | 'gold' | 'coin' | 'portal' | 'door' | 'ui' | 'on'
-  | 'card' | 'chip' | 'spin' | 'win' | 'lose' | 'horn' | 'alarm' | 'tick' | 'stab' | 'shutter' | 'firework'
+  | 'card' | 'chip' | 'spin' | 'win' | 'lose' | 'horn' | 'alarm' | 'tick' | 'stab' | 'shutter' | 'firework' | 'bell'
   | 'hoof' | 'derbyBell' | 'gate' | 'fanfare' | 'cheer'; // 경마공원: 말발굽 · 기승 종 · 게이트 소리 · 팡파르 · 결승 함성
 // 배경음악이 달라지는 상황. main 은 여러 곡이 돌아가며 나오고 밤에는 밤 곡이 나온다
 export type Scene = 'main' | 'home' | 'mine' | 'winter' | 'race' | 'slots' | 'poker' | 'mafia' | 'club';
@@ -250,6 +250,7 @@ export class Synth {
       case 'ui': T('sine', 880, 880, 0, 0.05, 0.25); break;
       case 'shutter': T('square', 2200, 1100, 0, 0.03, 0.16); T('square', 1500, 700, 0.07, 0.04, 0.16); break; // 사진 찍기: 짧은 찰칵 두 번 (잡음을 쓰지 않는다: 잡음은 시작 표본이 튄다)
       case 'firework': T('sine', 150, 55, 0, 0.22, 0.3); T('triangle', 1500 + 180 * (k % 5), 700, 0.04, 0.14, 0.07); break; // 새해 불꽃: 낮은 쿵 + 짧은 반짝임 (잡음을 쓰지 않는다)
+      case 'bell': T('sine', 98, 98, 0, 3.4, 0.2); T('sine', 99.3, 99.3, 0, 3.4, 0.16); T('sine', 196, 196, 0, 2.4, 0.13); T('sine', 247, 247, 0, 1.6, 0.07); T('triangle', 392, 392, 0, 0.9, 0.05); T('sine', 150, 70, 0, 0.12, 0.2); break; // 광장의 종: 거의 같은 두 낮은 음이 겹쳐 웅웅거린다(맥놀이)
       case 'on': arp([76, 83], 0, 0.1, 0.25, 0.24, 'sine'); break;
       case 'card': Nz(0, 0.05, 0.5, 'highpass', 4000); break;
       case 'chip': T('triangle', 1800, 1500, 0, 0.04, 0.3); T('triangle', 2100, 1700, 0.05, 0.04, 0.24); break;
