@@ -381,7 +381,7 @@ export interface HudHandlers {
   eraseChat: (e: LogEntry) => Promise<boolean>; // 모두의(귓속말은 상대의) 화면에서 지우기. 서버 도우미를 다녀온다
   // 귓속말의 받는 사람과 보내기 전의 확인 (2026-12-30. chat.ts "귓속말의 받는 사람")
   chatCheck: (text: string) => ChatStop | null;       // 보내면 안 되는 글이면 까닭과 고를 것
-  chatChoose: (text: string, to: Partner | null) => void | Promise<void>; // 물음에 답했다: 그 사람에게 또는 모두에게
+  chatChoose: (text: string, to: Partner | null) => ChatStop | null; // 물음에 답했다: 그 사람에게 또는 모두에게. 그사이 보낼 수 없게 됐으면 까닭
   chatTyped: (value: string) => string | null;        // 치는 도중 "/w 닉 " 이 되면 받는 사람으로 옮기고 남은 글을 돌려준다
   chatTo: (to: Partner | null) => void;               // 받는 사람을 정한다 (null 이면 모두에게)
   openMyMenu: (x: number, y: number) => void;
@@ -707,8 +707,9 @@ export class Hud {
   }
   private showStop(s: ChatStop): void {
     const buttons: HTMLElement[] = [], done = (text: string, to: Partner | null) => (): void => {
+      const stop = this.h.chatChoose(text, to);
+      if (stop) { this.showStop(stop); return; } // 친 글은 입력칸에 그대로 둔다 (다시 Enter 를 치면 처음부터 다시 본다)
       this.hideAsk(); this.chatInput.value = '';
-      void this.h.chatChoose(text, to);
       if (!this.mobile) this.chatInput.blur();
     };
     const add = (label: string, cls: string, run: () => void): void => {

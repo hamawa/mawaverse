@@ -370,7 +370,7 @@ test('낚시 대회: 상금·참가상 계산과 순위 순서, 규칙의 숫자
   assert.ok(line.includes('!data.exists() && newData.exists()'), '한 번만 받는다 (지울 수도 없다)');
   // 화면: 상금은 지갑과 받았다는 표시를 쓰기 한 번에, 이름표의 메달은 1~3등
   assert.ok(read('../src/game/wallet.ts').includes('[`${W}/c`]: increment(amount), [`${W}/e`]: increment(amount), [`fish/cprize/${key}/${uid}`]: amount'));
-  assert.ok(read('../src/game/world.ts').includes('const m = this.bday.mark(uid) + this.contest.medal(uid) + this.weekTop.marks(uid);'));
+  assert.ok(read('../src/game/world.ts').includes(" ? '🌱' : '') + this.bday.mark(uid) + this.contest.medal(uid) + this.weekTop.marks(uid);"));
   const mgr = read('../src/game/contest.ts');
   assert.ok(mgr.includes('get(ref(db, `fish/contest/${win.key}/${uid}/c`))'), '마릿수는 받기 직전에 다시 읽는다');
   assert.ok(mgr.includes('if (win.key < CONTEST_PRIZE_FROM || this.claiming.has(win.key)) return;'), '시작 날짜 앞의 대회는 건너뛴다');
@@ -846,7 +846,7 @@ test('글자 자리 판정: 바로 아래 칸에 선 캐릭터, 아래 줄의 �
 test('그리는 쪽이 그 판정을 쓴다: 펫 이름·이름표·자동 표시·안내 글자', () => {
   const src = readFileSync(new URL('../src/game/render.ts', import.meta.url), 'utf8');
   assert.ok(src.includes('if (st.entities.some((e) => standsBelow(p.x, p.y, e.x, e.y))) {'), '펫 아래 칸에 누가 있으면 이름을 펫 위에');
-  assert.ok(src.includes('const fade = e.faint || ents.some((o) => o !== e && standsBelow(e.x, e.y, o.x, o.y)) ? LABEL_FADE : undefined;'), '아래 칸에 누가 있으면 이름표를 비치게 (마피아 구경꾼도: 2026-11-28)');
+  assert.ok(src.includes('const fade = e.loud ? undefined : e.faint || ents.some((o) => o !== e && standsBelow(e.x, e.y, o.x, o.y)) ? LABEL_FADE : undefined;'), '아래 칸에 누가 있으면 이름표를 비치게 (마피아 구경꾼도: 2026-11-28). 방금 누른 사람의 것만 또렷하게 (2026-12-30)');
   assert.equal((src.match(/, fade(, side)?\);/g) || []).length, 3, '벌칙 칭호·칭호·이름 셋 다'); // 이름은 앞뒤 표시(side)를 같이 넘긴다 (2026-11-23)
   assert.ok(src.includes("if (autoBelow(e)) drawLabel(ctx, txt, sx, under + 17,"), '남쪽으로 던진 찌의 자동 표시는 이름표 아래에');
   assert.ok(src.includes('if (me && inRowBelow(me.x, me.y, st.hint.x, st.hint.y)) {') && src.includes('Math.max(tileBottom - 4, stackBottom(me) + 22)'), '아래 줄을 가리키는 안내는 내 이름표 아래로');
@@ -1196,7 +1196,7 @@ test('크리스마스 한정 품목: 열일곱 가지 (2026-12-01 에 셋, 같�
   const shopui = read('../src/game/shopui.ts'), homeui = read('../src/game/homeui.ts');
   // 2026-12-07: 새해 한정이 생겨 철 판정을 두 철이 같이 쓴다 (철인 한정 품목이 맨 앞, 철이 지난 것은 가진 사람에게만 맨 뒤)
   assert.ok(shopui.includes('const inSeason = (id: string): boolean => (isXmasItem(id) ? xmasNow() : isNewYearItem(id) ? newYearNow() : true);'));
-  assert.ok(shopui.includes('return [...now, ...rest, ...items.filter((i) => offSeason(i.id) && h.wallet.owns(i.id))];'));
+  assert.ok(shopui.includes('return [...now, ...rest, ...items.filter((i) => offSeason(i.id) && h.wallet.owns(i.id))].filter((i) => i.id !== FIRST_TITLE_ID || h.wallet.owns(i.id));'));
   // 2026-12-22(v103): 상점에 하위 탭이 생겨 머리핀·날개·손에 드는 것도 꾸미기 목록과 같은 줄(list)을 거친다
   assert.equal((shopui.match(/onShelf\(/g) || []).length, 3, '꾸미기 목록(모자 탭의 하위 탭 포함) · 펫 모자 · 펫 안경');
   assert.ok(shopui.includes("tab === 'hat' ? (sub === 'pin' ? PINS : sub === 'wing' ? WINGS : sub === 'hand' ? HANDS : HATS)") && shopui.includes('for (const item of onShelf(list))'), '모자 탭의 네 하위 탭이 전부 onShelf 를 거친다');

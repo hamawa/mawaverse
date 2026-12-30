@@ -4,6 +4,7 @@ import { snowActive } from './snowpenalty';
 import { PONDS } from './pond';
 import { nickCharOk } from './util';
 import { FISH_TITLE_ID, KING_TITLE_ID, FISH_STAGES, stageName } from './fishtitle';
+import { FIRST_TITLE_ID } from './first';
 import { VOICE_CUTE_ID, VOICE_GAME_ID } from './voice';
 import { MEGA_ID, MEGA_PRICE } from './mega';
 
@@ -481,6 +482,7 @@ export const TITLES: ShopItem[] = [
   { id: 'tt-ach1', kind: 'title', name: '모험가', price: 1000, icon: '🏅', desc: '업적 20개를 달성한 사람만 달 수 있다.' },
   { id: 'tt-ach2', kind: 'title', name: '만능 재주꾼', price: 1000, icon: '🏅', desc: '업적 40개를 달성한 사람만 달 수 있다.' },
   { id: 'tt-ach3', kind: 'title', name: '마와버스 고인물', price: 1000, icon: '🏅', desc: '업적 60개를 달성한 사람만 달 수 있다.' },
+  { id: FIRST_TITLE_ID, kind: 'title', name: '새내기', price: 0, icon: '🌱', desc: '첫걸음을 다 마친 사람이 받는다.' }, // 2026-12-30 (shared/first.ts. 서버 도우미가 보관함에 넣는다: 사고팔 수 없다)
   { id: 'tt-angler', kind: 'title', name: '낚시 중독', price: 50000, icon: '🎣', desc: '물가를 떠나지 않는 사람.' },
   { id: 'tt-bug', kind: 'title', name: '곤충 박사', price: 50000, icon: '🐞', desc: '풀밭의 모든 것을 아는 사람.' },
   { id: 'tt-miner', kind: 'title', name: '황금 손', price: 80000, icon: '⛏', desc: '곡괭이를 놓지 않는 사람.' },
@@ -502,7 +504,7 @@ export const CUSTOM_TITLE_ID = 'tt-custom';
 export const TITLE_NAME_MAX = 8;
 export const TITLE_NAME_FEE: ShopItem = { id: 'ttnamefee', kind: 'use', name: '작명 칭호 글자 바꾸기', price: 50000, icon: '✏', desc: '작명 칭호의 글자를 바꿀 때마다 낸다.' };
 // 사고팔 수 없는 품목 (2026-12-23): 서버 도우미가 보관함에 넣고 뺀다. 상점에 구매·선물·판매 단추가 없고 관리자 가격표에도 없다 (가격표에 값이 있으면 고친 화면이 살 수 있다)
-export const PRIZE_IDS: ReadonlySet<string> = new Set([KING_TITLE_ID]);
+export const PRIZE_IDS: ReadonlySet<string> = new Set([KING_TITLE_ID, FIRST_TITLE_ID]);
 // 칭호와 같이 넘기는 글자: 작명 칭호는 지은 글자, 낚시 칭호는 단계의 이름. 그 밖의 칭호는 null (이름이 품목에 적혀 있다). p 는 접속 표시거나 그 모양의 것
 export function titleWords(p: { tt?: string | null; ttn?: unknown; tl?: unknown } | null | undefined): string | null {
   return p?.tt === CUSTOM_TITLE_ID ? cleanTitleName(p.ttn) || null : p?.tt === FISH_TITLE_ID ? stageName(p.tl) : null;
@@ -633,7 +635,7 @@ export const TITLE_NEEDS: Record<string, { what: 'fish' | 'bug' | 'ach' | 'wood'
 // 상점 칭호 탭의 하위 탭 (2026-12-22, v103): 조건이 있는 것은 달성 칭호('ach'), 아래 목록은 고급 칭호('top'),
 // 나머지(재미 칭호 · 한정 칭호 · 앞으로 더하는 칭호)는 재미 칭호('fun'). 보여 주는 자리만 가른다 (값·착용과 무관)
 export const TOP_TITLES: ReadonlySet<string> = new Set(['tt-angler', 'tt-bug', 'tt-miner', 'tt-rich', 'tt-boss', 'tt-mayor', 'tt-legend', CUSTOM_TITLE_ID]);
-export const titleSub = (id: string): 'fun' | 'ach' | 'top' => (TITLE_NEEDS[id] || id === KING_TITLE_ID ? 'ach' : TOP_TITLES.has(id) ? 'top' : 'fun');
+export const titleSub = (id: string): 'fun' | 'ach' | 'top' => (TITLE_NEEDS[id] || PRIZE_IDS.has(id) ? 'ach' : TOP_TITLES.has(id) ? 'top' : 'fun');
 // 치장템 판매 (2026-11-26, 저장소 주인 요청): 보관함의 치장템을 지금 가격표 값의 SELL_PCT % 에 판다 (wallet.ts sellItem).
 //  - 30% 는 낮게 시작한 값이다(저장소 주인 결정): 샀다 팔면 70% 가 사라져야 치장템이 코인을 쓰게 하는 구실이 남는다. 50% 면 "잠깐 쓰고 반값에 돌려받기"가 된다
 //  - 선물로 받은 것도 판다(저장소 주인 결정). 펫·장비·낚싯대·집 품목은 팔 수 없고, 금덩이가 든 품목도 팔 수 없다(금덩이를 돌려줄 길이 없다)

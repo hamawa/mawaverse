@@ -192,7 +192,7 @@ function tossRig() {
     players: new Map([['o', rp]]),
     playerAt: (x, y) => (x === rp.x && y === rp.y ? rp : null),
     petGuard: () => false, petReflect: () => false, nickOf: () => '상대',
-    toast: () => { calls.toast++; }, note: () => { calls.note++; },
+    toast: () => { calls.toast++; }, note: () => { calls.note++; }, events: { emit() {} },
     wallet: { batsReady: () => 0, darksReady: () => 0 }, batReport() {}, guardBroken: () => false, breakGuard() {}, guardUntil: 0, homeSafe: () => false, duelSafe: () => false, untouchable: (st) => !!st.r,
   };
   const net = { toss: () => { calls.sent++; }, tossMany() {}, stat() {} };

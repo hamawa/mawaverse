@@ -13,7 +13,7 @@ import { prefs, setPrefs, type MinimapAt, type MinimapMode } from './prefs';
 export const MINIMAP_LINGER_MS = 3000; // 멈춘 뒤 이만큼 더 보인다
 const PAINT_MS = 200;                   // 다시 그리는 간격 (걸음마다가 아니라)
 export interface Dot { x: number; y: number }
-export interface MiniView { map: MapData; me: Dot; others: Dot[]; spots: DigSpot[]; dug: Set<number> }
+export interface MiniView { map: MapData; me: Dot; others: Dot[]; spots: DigSpot[]; dug: Set<number>; goal?: Dot | null } // goal: 첫걸음에서 갈 곳 (2026-12-30)
 
 // 지금 보일까 (순수 함수). usable: 광장이고 숨길 까닭이 없다 · movedAt: 마지막으로 걷던 시각
 export function minimapShown(mode: MinimapMode, usable: boolean, now: number, movedAt: number): boolean {
@@ -129,6 +129,7 @@ export class MiniMap {
     }
     const dot = (p: Dot, r: number, fill: string, line: string): void => { c.beginPath(); c.arc((p.x + 0.5) * s, (p.y + 0.5) * s, r, 0, Math.PI * 2); c.fillStyle = fill; c.fill(); c.strokeStyle = line; c.lineWidth = 1; c.stroke(); };
     for (const o of v.others) dot(o, 2.2, '#6fd6ff', 'rgba(0, 30, 60, 0.9)');
+    if (v.goal) { const t = (performance.now() % 1000) / 1000, x = (v.goal.x + 0.5) * s, y = (v.goal.y + 0.5) * s; c.beginPath(); c.arc(x, y, 3 + t * 6, 0, Math.PI * 2); c.strokeStyle = `rgba(255, 216, 77, ${1 - t})`; c.lineWidth = 2; c.stroke(); dot(v.goal, 3, '#ffd84d', '#5b4300'); }
     dot(v.me, 3.4, '#ff4d4d', '#fff'); // 나는 맨 위에
     this.label!.textContent = `보물 ${v.dug.size}/${v.spots.length}`;
   }

@@ -118,6 +118,7 @@ export interface WorldCtx {
   banner(title: string, sub?: string): void; // 화면 가운데 큰 배너 (신화 등급 소식)
   raining(): boolean;                        // 지금 내가 있는 곳에 비가 오나 (바깥 맵만. shared/weather.ts)
   snowing(): boolean;                        // 그 비가 눈인가 (눈 오는 철. 눈 한정 종이 나온다)
+  sprout(): 0 | 1 | 2;                       // 접속 표시에 싣는 🌱 (처음 온 사람. game/first.ts)
   sitting(): boolean;                        // 벤치·의자·소파에 앉아 있나
   heldEmote(): number;                       // 고정해 둔 이모트 (없으면 0. 2026-12-22)
   forceLogout(reason: string, replaced?: boolean): void;

@@ -55,7 +55,7 @@ test('품목: 낚시 칭호는 10만 마리부터 1,000와에 사고, 강태공�
   // 상점: 강태공 카드에는 구매·선물·판매가 없다
   const ui = read('../src/game/shopui.ts'), card = ui.slice(ui.indexOf('const kingCard = '), ui.indexOf('const cosmeticCard = '));
   for (const no of ['buyCosmetic', 'giftBtn', 'sellItem', 'fmtCoins']) assert.ok(!card.includes(no), no);
-  assert.ok(ui.includes('item.id === KING_TITLE_ID ? kingCard(item) : cosmeticCard(item, kind)'));
+  assert.ok(ui.includes('item.id === KING_TITLE_ID ? kingCard(item) : item.id === FIRST_TITLE_ID ? giftCard(item) : cosmeticCard(item, kind)'));
 });
 
 test('모양: 단계의 이름이 뜨고, 이름을 모르면 그리지 않는다', () => {

@@ -17,6 +17,7 @@ import { woodBonus } from '../shared/home';
 import type { WalletMgr } from './wallet';
 import type { SellMgr } from './sell';
 import type { FishTitleMgr } from './fishtitle';
+import { FIRST_TITLE_ID } from '../shared/first';
 import { FISH_STAGES, FISH_TITLE_ID, KING_TITLE_ID, fishStage, stageName, stageText } from '../shared/fishtitle';
 import { SELLS, SELL_KINDS, sellChoices, sellGainText, type SellKind } from '../shared/sell';
 import type { UserProfile, ServerConfig } from '../shared/types';
@@ -200,13 +201,13 @@ export function openShop(h: ShopHost): void {
   const offSeason = (id: string): boolean => isLimited(id) && !inSeason(id); // 철이 지난 한정 품목: 다시 살 수 없고 선물도 못 한다
   const onShelf = (items: ShopItem[]): ShopItem[] => {
     const now = items.filter((i) => isLimited(i.id) && inSeason(i.id)), rest = items.filter((i) => !isLimited(i.id));
-    return [...now, ...rest, ...items.filter((i) => offSeason(i.id) && h.wallet.owns(i.id))];
+    return [...now, ...rest, ...items.filter((i) => offSeason(i.id) && h.wallet.owns(i.id))].filter((i) => i.id !== FIRST_TITLE_ID || h.wallet.owns(i.id)); // 새내기 칭호는 받은 사람에게만 보인다
   };
   let tab: Tab = 'hat';
   let filling: 'fish' | 'bug' | '' = ''; // 1시간까지 채우는 중 (서버 도우미를 다녀오는 동안 또 누르지 않게)
   const tabBtns = new Map<Tab, HTMLButtonElement>();
   for (const t of TABS) {
-    const b = el('button', {}, [el('span', { class: 'tab-ic', text: t.icon + ' ' }), t.label]);
+    const b = el('button', { 'data-tab': t.id }, [el('span', { class: 'tab-ic', text: t.icon + ' ' }), t.label]);
     b.onclick = () => { tab = t.id; render(); };
     tabBtns.set(t.id, b); tabs.append(b);
   }
@@ -314,6 +315,12 @@ export function openShop(h: ShopHost): void {
     btn.onclick = async () => { btn.disabled = true; await h.wallet.equip('title', on ? null : item.id); render(); };
     card.append(el('div', { class: 'row', style: 'gap:4px;justify-content:center' }, [btn]));
     return card;
+  };
+  // 새내기 (2026-12-30): 첫걸음의 보상. 사고팔 수 없고 달고 떼기만 한다
+  const giftCard = (item: ShopItem) => {
+    const on = h.wallet.equipped('title') === item.id, btn = el('button', { class: 'btn small', text: on ? '해제' : '착용' });
+    btn.onclick = async () => { btn.disabled = true; await h.wallet.equip('title', on ? null : item.id); render(); };
+    return el('div', { class: 'shop-card' + (on ? ' eq' : '') }, [titlePreview(item.id), el('div', { class: 'nm', text: item.name }), el('div', { class: 'ds', text: item.desc }), el('div', { class: 'pr', text: on ? '착용 중' : '보유' }), el('div', { class: 'row', style: 'gap:4px;justify-content:center' }, [btn])]);
   };
   const cosmeticCard = (item: ShopItem, kind: CosmeticKind) => {
     const price = priceOf(item, prices);
@@ -508,6 +515,7 @@ export function openShop(h: ShopHost): void {
     const bBtns = el('div', { class: 'row', style: 'gap:6px' });
     for (const n of [5, 20, 50]) {
       const b = el('button', { class: 'btn small' + (n === 5 ? ' primary' : ''), text: `${n}개 ${fmtCoins(bPrice * n)}` });
+      b.dataset.bait = String(n);
       if (h.wallet.balance < bPrice * n) b.disabled = true;
       // 999개 한도(지갑 규칙)를 넘는 구매는 보내지 않고 한도라고 알린다. 전에는 규칙이 거부한 것을 "코인이 모자랍니다"로 알렸다 (2026-11-23 제보)
       b.onclick = async () => {
@@ -867,7 +875,7 @@ export function openShop(h: ShopHost): void {
       const list = tab === 'hat' ? (sub === 'pin' ? PINS : sub === 'wing' ? WINGS : sub === 'hand' ? HANDS : HATS) : tab === 'name' ? NAME_COLORS : tab === 'pet' ? PET_GOODS
         : tab === 'title' ? TITLES.filter((i) => titleSub(i.id) === sub) : tab === 'bubble' ? (sub === 'voice' ? VOICES : BUBBLES) : FX;
       const kind: CosmeticKind = tab === 'hat' || tab === 'bubble' ? (sub as CosmeticKind) : tab;
-      for (const item of onShelf(list)) grid.append(item.id === KING_TITLE_ID ? kingCard(item) : cosmeticCard(item, kind));
+      for (const item of onShelf(list)) grid.append(item.id === KING_TITLE_ID ? kingCard(item) : item.id === FIRST_TITLE_ID ? giftCard(item) : cosmeticCard(item, kind));
       pane.append(grid);
     }
     const at = tab + '/' + sub; // 같은 탭·같은 하위 탭을 다시 그릴 때만 스크롤을 되살린다

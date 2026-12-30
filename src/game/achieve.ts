@@ -2,6 +2,7 @@
 //  - 이미 구독하고 있는 값(지갑·집·텃밭·거래소·보관함)은 2분마다 다시 본다 (서버에 묻지 않는다).
 //  - 도감(낚시·채집 마릿수와 종 수)과 이번 주 두더지 기록은 서버에서 읽어야 한다 (합쳐 3KB 안팎): 하루에 한 번, 그리고 수첩을 열 때 읽는다.
 //  - 새로 달성한 것이 있을 때만 쓴다: users/{uid}/ach/{표시 id} = true (한 번의 update)
+import { isNewcomer } from '../shared/first';
 import { ref, get, update } from 'firebase/database';
 import { db } from '../firebase/app';
 import { serverNow } from '../firebase/db';
@@ -129,7 +130,7 @@ export class AchMgr {
 
   private announce(ids: string[], first: boolean): void {
     const where = '(내 메뉴 → 🏅 업적 수첩)';
-    if (first) this.w.toast(`🏅 업적 수첩이 생겼어요! 지금까지의 기록으로 ${ids.length}개를 이미 달성했습니다. ${where}`);
+    if (first && !isNewcomer(this.w.profile.createdAt)) this.w.toast(`🏅 업적 수첩이 생겼어요! 지금까지의 기록으로 ${ids.length}개를 이미 달성했습니다. ${where}`);
     else if (ids.length > 3) this.w.toast(`🏅 업적 ${ids.length}개 달성! ${where}`);
     else for (const id of ids) this.w.toast(`🏅 업적 달성: ${achLine(id)}`);
     sfx('on');

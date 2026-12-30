@@ -185,7 +185,7 @@ test('규칙: 가진 팩만 쓸 수 있고(프로필·접속 표시), 확성기 
   const line = `"vo": { ".validate": "newData.isString() && root.child('users/' + $uid + '/own/' + newData.val()).val() === true" }`;
   assert.equal(rules.split(line).length - 1, 2);
   assert.ok(read('../tools/gen-rules.cjs').includes('"vo": { ".validate": ${q(ownsStr(pre))} },'));
-  assert.deepEqual(JSON.parse(rules).rules.srv, { pub: { '.read': 'auth != null' } });
+  assert.deepEqual(JSON.parse(rules).rules.srv, { pub: { '.read': 'auth != null' }, u: { $uid: { '.read': 'auth != null && auth.uid == $uid' } } }, '쓰기 규칙이 없다. u 는 그 사람만 읽는다 (2026-12-30 미션·첫걸음)');
 });
 
 // ───────────── 화면 둘 ─────────────

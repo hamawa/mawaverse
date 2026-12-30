@@ -24,8 +24,14 @@ export const CHAT_CLEAR_DEFAULT = 62;
 export type MinimapMode = 'walk' | 'on' | 'off';
 export const MINIMAP_MODES: readonly { id: MinimapMode; name: string }[] = [{ id: 'walk', name: '걸을 때만' }, { id: 'on', name: '계속' }, { id: 'off', name: '끄기' }];
 export interface MinimapAt { x: number; y: number }
-export interface Prefs { bright: number; chatColor: string; chatClear: number; stealth: boolean; voice: boolean; mega: boolean; minimap: MinimapMode; minimapAt: MinimapAt | null }
-export const DEFAULT_PREFS: Readonly<Prefs> = { bright: BRIGHT_MAX, chatColor: CHAT_COLORS[0].id, chatClear: CHAT_CLEAR_DEFAULT, stealth: false, voice: true, mega: true, minimap: 'walk', minimapAt: null };
+// names: 이름표 (2026-12-30. 이름 · 칭호 · 벌칙 칭호 · 찌 위의 "자동 ★n" · 펫 이름). all 항상 · auto 사람이 겹친 곳에서만 줄인다(shared/overlap.ts) · tap 누를 때만(한 번 더 누르면 메뉴) · off 끄기
+export type NamesMode = 'all' | 'auto' | 'tap' | 'off';
+export const NAMES_MODES: readonly { id: NamesMode; name: string; note: string }[] = [
+  { id: 'all', name: '항상', note: '모두 보여요.' }, { id: 'auto', name: '자동', note: '겹친 곳만 줄여요.' },
+  { id: 'tap', name: '누를 때만', note: '또 누르면 메뉴예요.' }, { id: 'off', name: '끄기', note: '모두 숨겨요.' },
+];
+export interface Prefs { bright: number; chatColor: string; chatClear: number; stealth: boolean; voice: boolean; mega: boolean; minimap: MinimapMode; minimapAt: MinimapAt | null; names: NamesMode }
+export const DEFAULT_PREFS: Readonly<Prefs> = { bright: BRIGHT_MAX, chatColor: CHAT_COLORS[0].id, chatClear: CHAT_CLEAR_DEFAULT, stealth: false, voice: true, mega: true, minimap: 'walk', minimapAt: null, names: 'all' };
 
 const clamp = (v: unknown, lo: number, hi: number, d: number): number => (typeof v === 'number' && Number.isFinite(v) ? Math.max(lo, Math.min(hi, Math.round(v))) : d);
 const spot = (v: unknown): MinimapAt | null => {
@@ -45,6 +51,7 @@ export function parsePrefs(raw: string | null | undefined): Prefs {
     mega: v.mega !== false,
     minimap: MINIMAP_MODES.some((m) => m.id === v.minimap) ? (v.minimap as MinimapMode) : DEFAULT_PREFS.minimap,
     minimapAt: spot(v.minimapAt),
+    names: NAMES_MODES.some((m) => m.id === v.names) ? (v.names as NamesMode) : DEFAULT_PREFS.names,
   };
 }
 // 화면에 입힐 값 (CSS): 밝기 막의 진하기 · 채팅창 바탕의 빛깔과 진하기

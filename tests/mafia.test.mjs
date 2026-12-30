@@ -246,7 +246,7 @@ test('화면: 살아 있는 사람 수를 보여 주지 않고, 참가자는 �
   assert.ok(world.includes('faint: watching && !this.mafia.isParticipant(rp.uid)'));
   const render = read('../src/game/render.ts');
   assert.ok(render.includes('if (e.faint) ctx.globalAlpha = FAINT_ALPHA;'));
-  assert.ok(render.includes('const fade = e.faint || ents.some('));
+  assert.ok(render.includes('const fade = e.loud ? undefined : e.faint || ents.some('));
 });
 
 test('회의: 투표 마감 10초 전에는 초읽기가 드러난다 (붉은 글자·깜빡임·삑 소리. 아래의 단추는 밀리지 않는다)', () => {
@@ -381,7 +381,7 @@ test('직업 공개: 화면과 규칙', () => {
   assert.ok(ui.includes("(this.h.mafia.knowsMafia(uid) ? ' 🔪' : '')") && !ui.includes('isMate('), '회의 카드의 🔪 는 내 화면이 아는 마피아 전부');
   assert.ok(world.includes("nickPost: (this.mafia.knowsMafia(rp.uid) ? ' 🔪' : '')"));
   assert.ok(world.includes("this.events.on('mafiaRole'"));
-  assert.ok(chat.includes('if (this.ghostMute(toUid)) {'));
+  assert.ok(chat.includes('if (this.ghostMute(to.uid)) return { stop:'));
   const rules = JSON.parse(read('../database.rules.json')).rules.mafia.roles;
   assert.equal(rules['.read'], "auth != null && (root.child('mafia/game/host').val() == auth.uid || root.child('mafia/game/players/' + auth.uid + '/alive').val() === false)", '방장과 죽은 참가자만 전체 역할을 읽는다');
   assert.ok(rules.$uid['.read'].includes("root.child('mafia/roles/' + auth.uid).val() == 'm'"));

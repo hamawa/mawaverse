@@ -84,7 +84,11 @@ import { TASK_FOOTPRINT, FOG_RADIUS, MAFIA_VIEW } from '../shared/mafia';
 import { dirVec, frontTiles, seatPullTiles } from './area';
 import { openRoulette, watchRouletteFeed } from './rouletteui';
 import { MissionMgr } from './mission';
+import { FirstMgr } from './first';
+import { FirstCard, openFirstEnd } from './firstui';
 import { openMissions } from './missionui';
+import { openGuide } from './guideui';
+import { askInChat, type GuideCtx } from '../shared/guide';
 import { WinterPlay } from './winterplay';
 import { SnowPenaltyMgr } from './snowpenalty';
 import { snowActive } from '../shared/snowpenalty';
@@ -115,9 +119,10 @@ import { petTrait, petClock, dropCrumbs, PET_ALARM, type Crumb } from '../shared
 import { petSeen, seenCheer } from '../shared/petseen';
 import { HomePets, ownedPets, type RoamPet } from './homepets';
 import { startWakeLock } from './wakelock';
-import { openHelp, toggleHelp } from './helpui';
+import { openHelp, setHelpLinks, toggleHelp } from './helpui';
 import { openSettings } from './settingsui';
-import { applyPrefs, prefs, setPrefs, stealthOn } from './prefs';
+import { applyPrefs, prefs, setPrefs, stealthOn, type NamesMode } from './prefs';
+import { CrowdLabels } from '../shared/overlap';
 import { StealthPanel } from './stealth';
 import type { WorldCtx, WorldEvents, RemotePlayer, LocalPlayer } from './state';
 
@@ -165,6 +170,7 @@ async function loadSavedMap(id: string): Promise<MapData> {
 
 const FX_PREVIEW_MS = 12000;  // 이펙트 미리보기 시간
 const SIT_STEP_MS = 140;      // 앉으러 가구 칸에 오르고 내려서는 걸음의 길이
+const LABEL_SHOW_MS = 5000;   // 누른 사람의 이름표가 보이는 시간 (이름표 설정이 "누를 때만"·"자동"일 때)
 const PLAQUE_SHOW_MS = 3000;  // 집 벽의 박제를 눌렀을 때 이름·크기가 보이는 시간
 const CLUB_BPM = 126;        // 클럽의 바닥·춤추는 펫이 맞추는 박자 (곡은 124~128 이라 거의 맞는다)
 const EMOTE_HOLD_MS = 500;   // 숫자 키를 이만큼 누르고 있으면 그 이모트가 고정된다 (2026-12-22)
@@ -194,6 +200,8 @@ export class World implements WorldCtx {
   wallet = new WalletMgr(this);
   contest = new ContestMgr(this);
   weekTop = new WeekTopMgr(this); // 지난 주 랭킹 1위 표시 (2026-11-21)
+  first = new FirstMgr(this);     // 첫걸음 (2026-12-30. shared/first.ts)
+  private firstCard: FirstCard | null = null;
   missions = new MissionMgr(this); // 일일 · 주간 미션 (2026-12-30. shared/mission.ts)
   ach = new AchMgr(this);         // 업적 수첩 (2026-12-07. shared/achieve.ts)
   fishTitle = new FishTitleMgr(this); // 낚시 칭호 7단계 · 강태공 (2026-12-23. shared/fishtitle.ts)
@@ -341,6 +349,7 @@ export class World implements WorldCtx {
     this.resetWinter();
 
     this.wallet.fixSlots(); // 모자 칸에 들어가 있던 풍선·머리핀·날개를 제 칸으로 (접속 표시를 올리기 전에)
+    await this.first.load(); // 처음 온 사람이면 접속 표시에 🌱 를 같이 싣는다
     await this.net.join(spawn.x, spawn.y, dir);
     this.joinedAt = serverNow();
     this.online = true;
@@ -388,7 +397,7 @@ export class World implements WorldCtx {
     this.minimap = new MiniMap(this.hud.mobile, () => this.miniView(), (x, y, how) => {
       if (how === 'menu') { this.onContext(x, y); return; }
       const uid = this.playerAtScreen(x, y);
-      if (uid) this.openPlayerMenu(uid, x, y);
+      if (uid) this.poke(uid, x, y);
     });
     this.wallet.listen(() => this.stockMini?.sync());
     this.mafia.listen(() => this.stockMini?.sync());
@@ -410,13 +419,15 @@ export class World implements WorldCtx {
     this.bgTimer = window.setInterval(() => { if (this.stopped) return; if (this.framesStalled()) this.mine.tick(performance.now()); void this.pondTick(); }, 1000);
     document.addEventListener('click', this.onUiClick, true);
     // 소리가 생겼다는 안내는 이 기기에서 한 번만 (처음에는 꺼져 있다)
-    try { if (!soundOn() && !localStorage.getItem('mv-sound-seen')) { localStorage.setItem('mv-sound-seen', '1'); window.setTimeout(() => { if (!this.stopped) this.toast('🔊 소리가 생겼어요! 화면 위 🔇 버튼을 누르면 배경음악과 효과음이 켜집니다.'); }, 6000); } } catch { /* ignore */ }
+    try { if (!soundOn() && !this.first.newcomer && !localStorage.getItem('mv-sound-seen')) { localStorage.setItem('mv-sound-seen', '1'); window.setTimeout(() => { if (!this.stopped) this.toast('🔊 소리가 생겼어요! 화면 위 🔇 버튼을 누르면 배경음악과 효과음이 켜집니다.'); }, 6000); } } catch { /* ignore */ }
     // 그날 첫 접속이면 2초 뒤 룰렛 창. 지갑이 한 번 읽힌 뒤에 판단한다
-    const offW = this.wallet.listen(() => { if (!this.wallet.loaded) return; offW(); if (!this.wallet.rouletteDoneToday()) window.setTimeout(() => { if (!this.stopped && !stealthOn()) this.openRoulette(); }, 2000); }); // 몰컴 모드에서는 저절로 띄우지 않는다 (화면 가운데에 룰렛이 뜬다. 내 메뉴에서는 열 수 있다)
+    const offW = this.wallet.listen(() => { if (!this.wallet.loaded) return; offW(); if (!this.wallet.rouletteDoneToday()) window.setTimeout(() => { if (!this.stopped && !stealthOn() && !this.first.busy) this.openRoulette(); }, 2000); }); // 몰컴 모드에서는 저절로 띄우지 않는다 (화면 가운데에 룰렛이 뜬다. 내 메뉴에서는 열 수 있다)
     this.rouletteUnsub = watchRouletteFeed(this);
     this.contest.start();
     this.weekTop.start();
     this.ach.start();
+    this.first.start();
+    this.firstCard = new FirstCard(this.first, () => this.quietNow() || stealthOn());
     this.missions.start();
     const pill = (): void => { const { daily } = this.missions.rows(); this.hud.setMission(daily.filter((r) => r.done).length, daily.length, this.missions.state().spins); };
     this.missions.listen(pill); pill();
@@ -445,10 +456,13 @@ export class World implements WorldCtx {
     this.chat.ghostMute = (toUid) => this.mafia.ghostMuted(toUid); // 유령은 게임 중에 살아 있는 참가자에게 귓속말을 못 보낸다
     this.chat.roomChat = (text, logKey) => (this.me.roomId === DRAW_ROOM && this.draw.active ? this.draw.chatUpdate(text, logKey) : null); // 그림방 안의 채팅은 방 채팅(정답 입력)으로
     this.chat.roomChatFailed = () => this.draw.chatFailed();
+    this.chat.guide = (t) => this.answer(t);
+    setHelpLinks({ faq: () => this.openGuide(), first: () => { this.input.releaseAll(); this.first.open(); } });
     // 리스너 등록 전에 들어온 초기 상태 반영
     this.hud.setOnline(this.players.size + 1);
     this.hud.setAnnouncement(this.config.announcement?.text || null, this.config.announcement?.ts || 0);
-    this.chat.systemMessage(`${this.profile.nick} 님, MawaVerse에 오신 것을 환영합니다! Enter 로 채팅, F 로 상호작용, 물가에서 F 로 낚시, 풀밭 벌레 옆에서 F 로 채집, E 로 밀치기, R 로 끌기, T 로 앞사람에게 말랑이 던지기, 우클릭(모바일은 캐릭터 터치)으로 메뉴, 도움말 버튼이나 Space 로 도움말.`);
+    if (this.first.newcomer) this.chat.systemMessage(`🌱 ${this.profile.nick} 님, 어서 오세요! 위쪽 카드에 적힌 대로 해 보면 저절로 다음으로 넘어가요. 궁금한 것은 ❔ 버튼에서 찾아보세요.`); // 처음 온 사람에게는 짧게 (조작키를 한꺼번에 늘어놓지 않는다)
+    else this.chat.systemMessage(`${this.profile.nick} 님, MawaVerse에 오신 것을 환영합니다! Enter 로 채팅, F 로 상호작용, 물가에서 F 로 낚시, 풀밭 벌레 옆에서 F 로 채집, E 로 밀치기, R 로 끌기, T 로 앞사람에게 말랑이 던지기, 우클릭(모바일은 캐릭터 터치)으로 메뉴, 도움말 버튼이나 Space 로 도움말.`);
     this.checkPatchNote(false);
     this.engine.start((dt, now) => this.tick(dt, now));
     // 평일 근무시간 차단(관리자 설정으로 켰을 때): 차단이 시작되기 5분 전(08:55, 쉬는 시간이 끝나기 5분 전)에 안내하고 그 시각에 내보낸다 (관리자 제외). 그 5분 사이에 들어온 사람도 바로 안내를 본다
@@ -461,6 +475,7 @@ export class World implements WorldCtx {
 
   // 새 패치 노트 알림 (2026-11-12): 게시판에 패치 노트가 올라오면 config/patchNote 에 그 글의 id·제목이 적힌다. 이 브라우저에서 아직 알리지 않은 글이면 채팅창에 한 줄.
   // live: 접속해 있는 동안 올라왔다 (새 버전이 막 배포됐을 테니 새로고침도 안내한다). 글 id(push 키)는 시간순이라 크기 비교로 새 글을 가린다
+  private greeted = new Set<string>(); // 첫인사를 알린 사람
   private patchSeen: string | null = null;
   private checkPatchNote(live: boolean): void {
     const pn = this.config.patchNote;
@@ -493,6 +508,12 @@ export class World implements WorldCtx {
 
   private wireEvents(canvas: HTMLCanvasElement): void {
     this.events.on('log', (e) => this.hud.appendLog(e));
+    // 처음 온 사람의 첫 채팅: 받은 화면마다 한 줄 (따로 보내는 것이 없다: 접속 표시의 nb 가 1 이면 아직 인사 전이다. 2026-12-30)
+    this.events.on('log', (e) => {
+      if (e.channel !== 'near' || e.self || !e.uid || this.greeted.has(e.uid) || this.players.get(e.uid)?.st.nb !== 1) return;
+      this.greeted.add(e.uid);
+      this.chat.systemMessage(`🌱 ${e.from} 님의 첫인사예요. 반갑게 맞아 주세요!`);
+    });
     this.events.on('erase', (e) => this.onErased(e));
     // 탭이 뒤로 가는 순간 걷던 중이었으면 화면 갱신이 멈춰 걸음이 안 끝난다: 잠시 뒤 마무리
     document.addEventListener('visibilitychange', () => { if (!this.stopped && document.visibilityState !== 'visible') this.missions.save(true); });
@@ -550,11 +571,18 @@ export class World implements WorldCtx {
       const t = tap; tap = null;
       if (performance.now() - t.t > 300) return;
       const uid = this.playerAtScreen(t.x, t.y);
-      if (uid) this.openPlayerMenu(uid, t.x, t.y);
+      if (uid) this.poke(uid, t.x, t.y);
+      else if (this.namesMode() === 'tap' && this.onMe(t.x, t.y)) this.showLabel(this.uid); // 내 이름표도 눌러서 본다
       else this.photoClick(t.x, t.y); // 집 벽의 사진을 톡 치면 크게 본다 (박제면 이름·크기를 잠깐 띄운다)
     });
     // 집 벽의 사진을 누르면 크게 본다 (2026-11-20 사용자 요청. 터치는 위의 톡 치기가 처리한다)
-    canvas.addEventListener('click', (e) => { if ((e as PointerEvent).pointerType !== 'touch') this.photoClick(e.clientX, e.clientY); });
+    canvas.addEventListener('click', (e) => {
+      if ((e as PointerEvent).pointerType === 'touch') return;
+      const uid = this.namesMode() === 'tap' ? this.playerAtScreen(e.clientX, e.clientY) ?? (this.onMe(e.clientX, e.clientY) ? this.uid : null) : null; // "누를 때만": 왼쪽 단추로도 누른다
+      if (uid) this.poke(uid, e.clientX, e.clientY); else this.photoClick(e.clientX, e.clientY);
+    });
+    canvas.addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse') this.mouse = { x: e.clientX, y: e.clientY }; });
+    canvas.addEventListener('pointerleave', () => { this.mouse = null; });
     canvas.addEventListener('pointercancel', () => { tap = null; });
     // 탭 종료 시에는 아무것도 하지 않는다: 서버에 예약된 onDisconnect 가 presence 를 지운다.
     // (여기서 leave() 를 부르면 취소 요청만 전달되고 삭제는 유실되어 유령 캐릭터가 남는다)
@@ -627,7 +655,7 @@ export class World implements WorldCtx {
     else this.engine.follow(me.dispX * TILE + TILE / 2, me.dispY * TILE + TILE / 2, this.map.w, this.map.h);
     this.snowfight.sync(this.snowGate()); // 장갑을 빼거나 겨울의 수상한 낚시터를 벗어나면 뭉친 눈이 사라진다
     this.updateHint();
-    render(this.engine, { map: this.map, entities: this.entities(now), rooms: this.rooms, now, serverNow: serverNow(), hint: this.shownHint(), bugs: this.bugs.views(), tosses: this.toss.views(now), bodies: this.bodyViews(), marks: this.taskMarks(), snow: this.winter.views(now), objAt: this.objShown, plaques: this.homePlaques(), crops: this.farm.views(serverNow()), xmasTree: this.christmas.view(), cake: this.bday.view(), roamers: this.roamers(), night: this.nightTint(), rain: this.rainView(), treeLook: this.treeTint, xmas: this.xmasOn, snowCover: this.snowCover, club: this.clubView(), derby: this.derbyView(), fog: this.fogView(), fires: this.fireViews(), alerts: this.fireAlerts(), fireworks: this.fireworksView() });
+    render(this.engine, { map: this.map, entities: this.entities(now), rooms: this.rooms, now, serverNow: serverNow(), hint: this.shownHint(), bugs: this.bugs.views(), tosses: this.toss.views(now), bodies: this.bodyViews(), marks: this.taskMarks(), snow: this.winter.views(now), objAt: this.objShown, plaques: this.homePlaques(), crops: this.farm.views(serverNow()), xmasTree: this.christmas.view(), cake: this.bday.view(), roamers: this.roamers(), night: this.nightTint(), rain: this.rainView(), treeLook: this.treeTint, xmas: this.xmasOn, snowCover: this.snowCover, club: this.clubView(), derby: this.derbyView(), fog: this.fogView(), fires: this.fireViews(), alerts: this.fireAlerts(), guide: this.guideView(), noPetNames: this.namesMode() === 'off' || this.namesMode() === 'tap', fireworks: this.fireworksView() });
     this.derbyPoll(serverNow()); // 경마 쇼 자막·소리 (공원에 있을 때만)
     this.newYearTick(now);       // 새해 초읽기·인사·불꽃 소리 (그날에만 일이 있다)
     if (now - this.sceneAt > 1000) { this.sceneAt = now; setScene(this.sceneNow(), isNight(kstMinuteOfDay(serverNow())), xmasSeason(serverNow())); this.weatherTick(); } // 배경음악: 지금 상황에 맞는 곡 (1초에 한 번 본다)
@@ -719,7 +747,30 @@ export class World implements WorldCtx {
       if (loose && e.sit && !e.pet) { const id = e.uid === this.uid ? this.myPet() : this.players.get(e.uid)?.st.pt; if (id) e.pet = { id, x: e.x, y: e.y, moving: false, moveT: 0, hopAt: -1e9, dir: e.dir, scale: 1 }; }
       if (e.pet) { e.pet.look = this.petLook(e, now); if (e.sit) e.pet.look.perch = true; }
     }
+    this.quietLabels(list, now);
     return list;
+  }
+  // ---- 이름표 줄이기 (2026-12-30. 설정의 "이름표": prefs.ts names, 겹쳤는지는 shared/overlap.ts) ----
+  private crowd = new CrowdLabels();
+  private labelOn: { uid: string; until: number } | null = null; // 방금 누른 사람: 잠깐 이름표를 전부 보인다
+  private mouse: { x: number; y: number } | null = null;         // PC 의 마우스 자리 ("자동"에서 마우스를 올린 사람)
+  // 마피아 게임을 하는 동안에는 설정과 상관없이 전부 보인다: 이름을 못 보면 누가 누구인지 모른다
+  private namesMode(): NamesMode { return this.mafia.game?.st === 'play' && this.mafia.isParticipant(this.uid) ? 'all' : prefs().names; }
+  private labelShown(uid: string, now = performance.now()): boolean { return this.labelOn?.uid === uid && now < this.labelOn.until; }
+  private showLabel(uid: string): void { this.labelOn = { uid, until: performance.now() + LABEL_SHOW_MS }; }
+  private quietLabels(list: Entity[], now: number): void {
+    const mode = this.namesMode();
+    if (mode === 'all') return;
+    if (mode !== 'auto') { for (const e of list) if (mode === 'tap' && this.labelShown(e.uid, now)) e.loud = true; else e.quiet = 2; return; }
+    const level = this.crowd.update(list, now), over = this.mouse && this.playerAtScreen(this.mouse.x, this.mouse.y);
+    for (const e of list) { const q = level(e.uid); if (q && (e.uid === over || this.labelShown(e.uid, now))) e.loud = true; else if (q) e.quiet = e.isMe ? 1 : q; } // 내 이름은 남긴다
+  }
+  // 캐릭터를 눌렀다 (폰은 톡 치기, PC 는 오른쪽 단추. "누를 때만"에서는 왼쪽 단추도). "누를 때만"이면 먼저 이름표를 보이고, 보이는 동안 또 누르면 메뉴
+  private poke(uid: string, x: number, y: number): void {
+    const wait = this.namesMode() === 'tap' && !this.labelShown(uid);
+    this.showLabel(uid);
+    if (wait) return;
+    if (uid === this.uid) this.openMyMenu(x, y); else this.openPlayerMenu(uid, x, y);
   }
   // 내가 데리고 다니는 펫 (가진 것일 때만)
   private myPet(): string | null { const pt = this.profile.eq?.pt; return pt && this.profile.own?.[pt] ? pt : null; }
@@ -816,7 +867,30 @@ export class World implements WorldCtx {
   snowPenaltyActive(): boolean { return snowActive(this.snowBrokenAt, serverNow()); }
   guardBroken(): boolean { return serverNow() < this.guardUntil || this.snowPenaltyActive(); }
   // 이름표 앞의 표시: 낚시 대회 우승 🏆 · 지난 주 랭킹 1위 🎣🐛🧸 (2026-11-21. 여럿이면 붙여 쓰고 한 칸 띈다)
-  private nickMarks(uid: string): string { const m = this.bday.mark(uid) + this.contest.medal(uid) + this.weekTop.marks(uid); return m ? `${m} ` : ''; } // 오늘 생일 🎂 + 대회 1~3등 🏆 · 🥈 · 🥉 + 주간 1위
+  sprout(): 0 | 1 | 2 { return this.first.sprout(); }
+  quietNow(): boolean { return this.tvBlocked(); } // 마피아 게임에 낀 동안에는 첫걸음을 숨긴다
+  // 첫걸음의 화살표 (2026-12-30). 화면 밖이면 가장자리에 그리는데, 위쪽 카드와 아래쪽 채팅·버튼에 가리지 않게 여백을 넘긴다
+  private guideView(): import('./render').RenderState['guide'] {
+    const g = this.first.goal;
+    return g && !this.photoHide ? { ...g, pad: this.hud.mobile ? { t: 175, r: 84, b: g.x < this.me.x ? 345 : 235, l: 30 } : { t: 170, r: 40, b: 60, l: 40 } } : null; // 폰의 왼쪽 아래에는 조이스틱이 있다
+  }
+  fReady(): boolean { return !!this.canvasHint()?.text; } // 지금 F 를 누르면 되는 것이 있나
+  // 자주 묻는 질문 (2026-12-30. shared/guide.ts)
+  private guideCtx(): GuideCtx { return { prices: this.config.prices, contest: this.contest.cfg(), touch: this.hud.mobile }; }
+  openGuide(q = ''): void { this.input.releaseAll(); openGuide({ ctx: this.guideCtx(), say: (t) => this.hud.focusChat(t) }, q); }
+  // 채팅에 "?각성" 처럼 쳤다: 답을 나에게만 보여 준다. 그림방에서는 정답을 치는 칸이라 하지 않는다
+  private answer(text: string): boolean {
+    const c = this.guideCtx(), found = this.me.roomId === DRAW_ROOM ? null : askInChat(text, c);
+    if (!found) return false;
+    this.chat.systemMessage(`❔ ${found[0].q} ${found[0].a(c)}${found.length > 1 ? ` 비슷한 질문이 ${Math.min(9, found.length - 1)}개 더 있어요(❔ 버튼).` : ''} 이 답은 나에게만 보여요.`);
+    return true;
+  }
+  // 첫걸음을 다 했다. 처음 온 사람은 창을 닫으면 오늘의 룰렛이 뜬다 (하는 동안에는 띄우지 않았다)
+  firstEnd(gift: boolean): void {
+    this.input.releaseAll();
+    openFirstEnd(gift, () => this.openGuide(), () => { if (gift && !this.wallet.rouletteDoneToday()) window.setTimeout(() => { if (!this.stopped && !stealthOn()) this.openRoulette(); }, 600); });
+  }
+  private nickMarks(uid: string): string { const m = ((uid === this.uid ? this.sprout() : this.players.get(uid)?.st.nb) ? '🌱' : '') + this.bday.mark(uid) + this.contest.medal(uid) + this.weekTop.marks(uid); return m ? `${m} ` : ''; } // 오늘 생일 🎂 + 대회 1~3등 🏆 · 🥈 · 🥉 + 주간 1위
   breakGuard(byNick: string, dark = false): void {
     if (this.home.useShield(byNick, dark)) return; // 겨울잠으로 쌓은 든든함: 빠따 한 번을 막는다 (방어가 안 깨지니 갑옷·펫이 그대로 막는다. 상대 빠따는 소모됐다)
     this.guardUntil = serverNow() + GUARD_BREAK_MS;
@@ -2126,8 +2200,12 @@ export class World implements WorldCtx {
     const rect = this.engine.canvas.getBoundingClientRect();
     const [tx, ty] = this.engine.screenToTile(cx - rect.left, cy - rect.top);
     const rp = this.playerAt(tx, ty);
-    if (rp) this.openPlayerMenu(rp.uid, cx, cy);
-    else if (tx === Math.round(this.me.dispX) && ty === Math.round(this.me.dispY)) this.openMyMenu(cx, cy);
+    if (rp) this.poke(rp.uid, cx, cy);
+    else if (this.onMe(cx, cy)) this.poke(this.uid, cx, cy);
+  }
+  private onMe(cx: number, cy: number): boolean {
+    const rect = this.engine.canvas.getBoundingClientRect(), [tx, ty] = this.engine.screenToTile(cx - rect.left, cy - rect.top);
+    return tx === Math.round(this.me.dispX) && ty === Math.round(this.me.dispY);
   }
   // 화면 좌표 아래에 있는 다른 캐릭터 (모바일 톡 치기 메뉴)
   private playerAtScreen(cx: number, cy: number): string | null {
@@ -2189,7 +2267,7 @@ export class World implements WorldCtx {
   private miniView(): MiniView | null {
     if (this.mapId !== MAIN_MAP_ID || this.me.roomId || this.tvBlocked() || stealthOn()) return null;
     const others = [...this.players.values()].filter((rp) => rp.uid !== this.uid && this.onMyMap(rp.st) && !this.inMafia(rp.uid)).map((rp) => ({ x: rp.x, y: rp.y }));
-    return { map: this.mainMap, me: { x: this.me.dispX, y: this.me.dispY }, others, spots: this.dig.spots, dug: this.dig.dug };
+    return { map: this.mainMap, me: { x: this.me.dispX, y: this.me.dispY }, others, spots: this.dig.spots, dug: this.dig.dug, goal: this.first.goal };
   }
   // M 키: 계속 보기를 켜고 끈다. 지금 안 보이는 곳이면 까닭을 알린다
   private toggleMinimap(): void {
@@ -2529,7 +2607,7 @@ export class World implements WorldCtx {
     clearInterval(this.hoursTimer); this.hoursUnsub?.(); this.hoursUnsub = null;
     this.derbyLeave();
     this.engine.stop();
-    this.missions.stop(); this.ach.stop(); this.fishTitle.stop(); this.mega.stop(); this.bday.stop(); hushVoices(); this.phone.stop(); this.chat.stop(); this.roomMgr.stop(); this.fishing.stop(); this.home.stop(); this.farm.stop(); this.christmas?.stop(); this.trees.stop(); this.campfire?.stop(); this.snowmen?.stop(); this.wallet.stop(); this.give.stop(); this.stock.stop(); this.dj.stop(); this.offWindows?.(); this.offWindows = null; this.djPanel?.close(); this.board?.dispose(); this.usePanel?.close(); this.minimap?.dispose(); this.stockMini?.dispose(); this.contest.stop(); this.weekTop.stop(); this.snowPenalty.stop(); this.bugs.stop(); this.dig.stop(); this.duel.stop(); this.slotPanel.hide(); this.pokerPanel.hide(); this.drawPanel.hide(); this.mafia.stop(); this.mafiaHud.clear(); this.rouletteUnsub?.();
+    this.first.stop(); this.firstCard?.dispose(); this.firstCard = null; this.missions.stop(); this.ach.stop(); this.fishTitle.stop(); this.mega.stop(); this.bday.stop(); hushVoices(); this.phone.stop(); this.chat.stop(); this.roomMgr.stop(); this.fishing.stop(); this.home.stop(); this.farm.stop(); this.christmas?.stop(); this.trees.stop(); this.campfire?.stop(); this.snowmen?.stop(); this.wallet.stop(); this.give.stop(); this.stock.stop(); this.dj.stop(); this.offWindows?.(); this.offWindows = null; this.djPanel?.close(); this.board?.dispose(); this.usePanel?.close(); this.minimap?.dispose(); this.stockMini?.dispose(); this.contest.stop(); this.weekTop.stop(); this.snowPenalty.stop(); this.bugs.stop(); this.dig.stop(); this.duel.stop(); this.slotPanel.hide(); this.pokerPanel.hide(); this.drawPanel.hide(); this.mafia.stop(); this.mafiaHud.clear(); this.rouletteUnsub?.();
     if (this.me.roomId && !replaced) await this.roomMgr.leave(this.me.roomId).catch(() => {});
     await this.net.leave(replaced);
     document.body.classList.remove('mobile');

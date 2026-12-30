@@ -113,7 +113,7 @@ export class Net {
 
   private currentState(): PlayerState {
     const w = this.w;
-    return { n: w.profile.nick, a: w.profile.avatar, x: w.me.x, y: w.me.y, d: w.me.dir, s: w.sessionId, e: w.heldEmote() ? { t: w.heldEmote(), at: serverNow(), h: 1 } : null, r: w.me.roomId, j: serverNow(), ...cosmetics(w.profile, (id) => w.wallet.petXp(id)), ...(w.wallet.shownStars > 0 ? { rs: w.wallet.shownStars } : {}), z: this.afk ? true : null, v: CLIENT_VERSION, ...this.mapField(), ...this.guardField(), ...this.snowField(), ...this.duelField(), ...this.cardField(), ...(this.tv ? { yt: this.tv } : {}), ...(this.tw ? { tw: this.tw } : {}), ...w.homeMarks(), ...(w.sitting() ? { si: true } : {}) };
+    return { n: w.profile.nick, a: w.profile.avatar, x: w.me.x, y: w.me.y, d: w.me.dir, s: w.sessionId, e: w.heldEmote() ? { t: w.heldEmote(), at: serverNow(), h: 1 } : null, r: w.me.roomId, j: serverNow(), ...cosmetics(w.profile, (id) => w.wallet.petXp(id)), ...(w.wallet.shownStars > 0 ? { rs: w.wallet.shownStars } : {}), z: this.afk ? true : null, v: CLIENT_VERSION, ...this.mapField(), ...this.guardField(), ...this.snowField(), ...this.duelField(), ...this.cardField(), ...this.sproutField(), ...(this.tv ? { yt: this.tv } : {}), ...(this.tw ? { tw: this.tw } : {}), ...w.homeMarks(), ...(w.sitting() ? { si: true } : {}) };
   }
 
   // 월드 입장: 현재 접속자 스냅샷을 읽고 빈 타일을 잡은 뒤 presence 등록
@@ -123,7 +123,7 @@ export class Net {
     this.markAway();
     if (!this.snowAt) this.snowAt = w.profile.snowBrokenAt || 0; // 입장 직전에 읽은 프로필의 저장 시각 (구독이 아직 안 왔어도 규칙이 요구하는 sn 을 싣는다)
     const st: PlayerState = {
-      n: w.profile.nick, a: w.profile.avatar, x: spawnX, y: spawnY, d: dir, s: w.sessionId, e: null, r: null, j: serverNow(), ...cosmetics(w.profile, (id) => w.wallet.petXp(id)), v: CLIENT_VERSION, ...this.mapField(), ...this.guardField(), ...this.snowField(), ...this.duelField(), ...this.cardField(),
+      n: w.profile.nick, a: w.profile.avatar, x: spawnX, y: spawnY, d: dir, s: w.sessionId, e: null, r: null, j: serverNow(), ...cosmetics(w.profile, (id) => w.wallet.petXp(id)), v: CLIENT_VERSION, ...this.mapField(), ...this.guardField(), ...this.snowField(), ...this.duelField(), ...this.cardField(), ...this.sproutField(),
       ...(this.afk ? { z: true } : {}),
       ...(w.sitting() ? { si: true } : {}), // 앉아 있던 사람은 앉은 채로 들어온다 (world.start 가 마지막 자리의 의자에 앉혀 둔다)
     };
@@ -520,6 +520,15 @@ export class Net {
   // 프로필 카드 (2026-12-14, v90. shared/card.ts): 고른 배경·테두리·표정·대표 뱃지와 업적 달성 수를 접속 표시의 cd 한 줄에 싣는다 (전부 기본이면 싣지 않는다).
   // 표시용이라 규칙이 보지 않는다. 접속 표시를 통째로 쓰는 곳(입장·재등록)이 같이 싣고, 달라졌을 때만 그 칸을 고쳐 보낸다
   private cardSent = '';
+  // 🌱 처음 온 사람 (2026-12-30. shared/first.ts): 첫인사를 했거나 첫걸음을 끝냈을 때만 그 칸을 고쳐 보낸다
+  private sproutSent = 0;
+  private sproutField(): { nb?: number } { const nb = this.w.sprout(); this.sproutSent = nb; return nb ? { nb } : {}; }
+  syncSprout(): void {
+    const nb = this.w.sprout();
+    if (!this.joined || nb === this.sproutSent) return;
+    this.sproutSent = nb;
+    set(ref(db, `players/${this.w.uid}/nb`), nb || null).catch(() => {});
+  }
   private cardField(): { cd?: string } { const cd = this.w.cardNow(); this.cardSent = cd; return cd ? { cd } : {}; }
   syncCard(): void {
     const cd = this.w.cardNow();

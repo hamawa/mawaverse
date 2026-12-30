@@ -44,8 +44,8 @@ function tsFiles(dir) {
 
 test('화폐 이름: 화면에 보이는 글에 옛 이름이 남아 있지 않다 (주석은 그대로 둔다)', () => {
   const root = fileURLToPath(new URL('../src', import.meta.url)).replace(/\\/g, '/');
-  // 그대로 두는 두 곳: 거래소 종목의 이름(화폐가 아니라 종목 이름이다) · 금액 입력에서 옛 이름을 봐주는 식
-  const keep = (rel, code) => (rel.endsWith('shared/stock.ts') && code.includes('두더지코인')) || (rel.endsWith('shared/give.ts') && code.includes('(와|코인)$'));
+  // 그대로 두는 세 곳: 거래소 종목의 이름(화폐가 아니라 종목 이름이다) · 금액 입력에서 옛 이름을 봐주는 식 · 자주 묻는 질문의 찾는 말(화면에 나오지 않는다. 옛 이름으로도 찾게)
+  const keep = (rel, code) => (rel.endsWith('shared/stock.ts') && code.includes('두더지코인')) || (rel.endsWith('shared/give.ts') && code.includes('(와|코인)$')) || (rel.endsWith('shared/guide.ts') && !code.replace(/ key: '[^']*'/, '').includes(OLD));
   const left = [];
   for (const p of tsFiles(root)) {
     let block = false;
@@ -98,7 +98,7 @@ test('상점 하위 탭: 모자·칭호·채팅·펫·용품·장비만 나누�
   const by = { fun: [], ach: [], top: [] };
   for (const t of S.TITLES) by[S.titleSub(t.id)].push(t.id);
   assert.equal(by.fun.length + by.ach.length + by.top.length, S.TITLES.length);
-  assert.deepEqual(by.ach.sort(), [...Object.keys(S.TITLE_NEEDS), 'tt-fisher'].sort(), '조건이 있는 칭호와 강태공(누적 1등만)');
+  assert.deepEqual(by.ach.sort(), [...Object.keys(S.TITLE_NEEDS), 'tt-fisher', 'tt-first'].sort(), '조건이 있는 칭호와 사고팔 수 없는 둘: 강태공(누적 1등만) · 새내기(첫걸음)');
   assert.equal(by.top.length, S.TOP_TITLES.size, '고급 칭호의 id 가 전부 실제 칭호다');
   assert.ok(by.top.includes(S.CUSTOM_TITLE_ID), '작명 칭호는 고급 칭호');
   assert.ok(by.fun.includes('tt-xmas') && by.fun.includes('tt-newyear'), '한정 칭호는 재미 칭호 탭의 맨 앞(철에만)');

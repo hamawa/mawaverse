@@ -901,6 +901,7 @@ body.tv-typing #dj-panel .dj-note, body.tv-typing #dj-panel .tv-who { display: n
 .set-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 3px 0; min-height: 32px; }
 body.mobile .set-row { padding: 2px 0; min-height: 30px; } /* 폰(402×714)에서 스크롤 없이 들어가게 줄 사이를 조금 좁힌다 (2026-12-23: 목소리 줄 둘이 늘었다) */
 body.mobile .settings .set-sec { margin-bottom: 5px; }
+.modal:has(> .settings) { max-height: min(96vh, 100%); padding: 12px 18px; } /* 줄이 많다 (2026-12-30 이름표 줄까지): 폰 402×714 와 PC 800px 높이에서 스크롤 없이 들어가게 */
 .set-label { flex: 1; min-width: 0; font-size: 13px; }
 .set-label .muted { font-size: 11px; margin-top: 1px; line-height: 1.3; }
 .set-slider { display: flex; align-items: center; gap: 6px; flex: 0 0 170px; }
@@ -1021,3 +1022,63 @@ body.mobile .shop .auto-fill { flex: 1 0 100%; }
 .bday .bd-write input, .bday .bd-pick select { flex: 1; min-width: 0; background: #0d1510; color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 9px 10px; outline: none; font-size: 16px; }
 .bday .bd-write input:focus, .bday .bd-pick select:focus { border-color: var(--accent2); }
 .bday .bd-write .btn, .bday .bd-pick .btn { flex: none; }
+
+/* 첫걸음 (2026-12-30. game/firstui.ts): 위쪽 가운데의 할 일 카드. 하던 일을 막지 않는다. --first 는 카드의 높이 */
+#first-card { display: none; }
+#first-card.on { display: block; position: absolute; top: 48px; left: 8px; right: 8px; margin: 0 auto; max-width: 430px; z-index: 26; pointer-events: auto; background: rgba(12, 24, 17, 0.92); border: 1px solid #5fd3a0; border-radius: 12px; padding: 8px 12px 10px; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35); }
+#first-card.cheer { border-color: #ffd84d; }
+#first-card.fold { background: none; border: none; box-shadow: none; padding: 0; margin: 0; right: auto; }
+#first-card.fold .pill { color: #9fe8c4; cursor: pointer; font-family: inherit; }
+#first-card .t { font-size: 12px; color: #9fe8c4; display: flex; align-items: center; gap: 4px; }
+#first-card .t b { color: #ffd84d; }
+#first-card .t .r { margin-left: auto; display: flex; gap: 12px; }
+#first-card .lk { background: none; border: none; color: #b9c8bf; font: inherit; font-size: 12px; padding: 4px 0; margin: -4px 0; cursor: pointer; }
+#first-card .lk:hover { color: #fff; }
+#first-card .m { font-size: 15px; font-weight: bold; margin: 3px 0 2px; }
+#first-card.cheer .m { color: #ffd84d; }
+#first-card .d { font-size: 12.5px; color: #d6e4db; line-height: 1.45; word-break: keep-all; }
+#first-card .p { display: flex; gap: 4px; margin-top: 7px; }
+#first-card .p i { flex: 1; height: 5px; border-radius: 3px; background: rgba(255, 255, 255, 0.18); }
+#first-card .p i.on { background: #5fd3a0; }
+#first-card .p i.now { background: #ffd84d; }
+/* 카드가 있는 동안 위쪽에 뜨는 것들은 그 아래로 */
+body.first-on #announce, body.first-on #big-banner.top { top: calc(48px + var(--first)); }
+body.first-on:not(.mobile) #toasts { max-width: calc(50vw - 235px); min-width: 210px; }
+body.mobile.first-on #toasts { top: calc(48px + var(--first)); }
+body.mobile.first-on #minimap { top: calc(48px + var(--first)); }
+body.mobile.first-on #stock-mini, body.mobile.first-on #use-panel, body.mobile.first-on #contest-board { top: calc(48px + var(--first)); }
+body.stealth #first-card, body.mobile.tv-typing #first-card, body.mobile.draw-typing #first-card { display: none; }
+/* 지금 누르면 되는 것 */
+@keyframes first-glow { 50% { box-shadow: 0 0 0 3px #ffd84d, 0 0 0 9px rgba(255, 216, 77, 0.3); } }
+body[data-first="walk"] #joy, body[data-first="f"] #mbtns button[title="상호작용"], body[data-first="buy"] .pill.coin, body[data-first="chat"] #chat-input, body[data-first="chat"] #chat-show,
+body[data-first="buy"] .shop-tabs button[data-tab="fish"]:not(.active), body[data-first="buy"] [data-bait="5"]:not(:disabled) { box-shadow: 0 0 0 3px #ffd84d, 0 0 0 6px rgba(255, 216, 77, 0.35); animation: first-glow 1.1s ease-in-out infinite; }
+/* 다 했을 때의 창 */
+.first-end { display: flex; flex-direction: column; gap: 7px; }
+.first-end .big { font-size: 38px; text-align: center; line-height: 1.1; }
+.first-end .rw { display: flex; justify-content: center; gap: 8px; margin: 2px 0 4px; }
+.first-end .rw span { background: rgba(0, 0, 0, 0.28); border: 1px solid rgba(255, 216, 77, 0.5); border-radius: 10px; padding: 7px 11px; font-size: 13px; color: #ffe9a8; }
+.first-end .nx { background: rgba(0, 0, 0, 0.22); border: 1px solid var(--border); border-radius: 10px; padding: 8px 11px; }
+.first-end .nx b { display: block; font-size: 13.5px; color: #9fe8c4; }
+.first-end .nx small { font-size: 12px; color: var(--muted); line-height: 1.4; word-break: keep-all; }
+
+/* 궁금해요 (2026-12-30. game/guideui.ts) */
+.faq { display: flex; flex-direction: column; gap: 8px; min-height: 0; }
+.modal.faq-box { display: flex; flex-direction: column; }
+.faq > input { width: 100%; box-sizing: border-box; background: #0d1510; color: #fff; border: 1px solid #5fd3a0; border-radius: 10px; padding: 10px 12px; font-size: 16px; font-family: inherit; }
+.faq .cats { display: flex; flex-wrap: wrap; gap: 5px; }
+.faq .cats button { background: none; border: 1px solid rgba(255, 255, 255, 0.18); border-radius: 999px; padding: 4px 10px; font: inherit; font-size: 12px; color: #c3d0c7; cursor: pointer; }
+.faq .cats button.on { border-color: #5fd3a0; color: #9fe8c4; background: rgba(95, 211, 160, 0.14); }
+.faq .list { display: flex; flex-direction: column; gap: 6px; overflow-y: auto; height: min(380px, calc(100vh - 330px)); min-height: 150px; }
+.faq .q { flex: none; border: 1px solid var(--border); border-radius: 10px; background: #0d1510; padding: 0 11px; }
+.faq .q.on { border-color: #5fd3a0; padding-bottom: 10px; }
+.faq .q .hd { display: flex; align-items: center; gap: 8px; width: 100%; background: none; border: none; color: #fff; font: inherit; font-size: 13.5px; text-align: left; padding: 9px 0; cursor: pointer; }
+.faq .q .hd span { flex: 1; word-break: keep-all; }
+.faq .q .hd i { font-style: normal; color: #8fa398; }
+.faq .q p { margin: 0 0 8px; font-size: 13px; line-height: 1.55; color: #d6e4db; word-break: keep-all; }
+.faq .q .btn { margin: 0; }
+.faq mark { background: #ffd84d; color: #2b2200; border-radius: 3px; padding: 0 1px; }
+.faq .none { padding: 26px 10px; text-align: center; line-height: 1.6; }
+.faq .foot { font-size: 11.5px; text-align: center; }
+.kb-links { display: flex; gap: 8px; margin-bottom: 10px; }
+.kb-links .btn { margin: 0; }
+

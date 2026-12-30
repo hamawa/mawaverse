@@ -11,15 +11,16 @@
 import type { Deed } from './mission';
 
 export type StepId = 'walk' | 'fish' | 'buy' | 'bug' | 'chat' | 'dig' | 'trip';
-export interface Step { id: StepId; deed: Deed | null; goal: number; title: string; pc: string; touch: string } // deed 가 없으면(걷기) 자리로 안다. pc · touch: 어떻게 하는지 (키보드 · 폰)
+// deed 가 없으면(걷기) 자리로 안다. name: 짧은 이름 (끝냈다는 알림) · pc · touch: 어떻게 하는지 (키보드 · 폰)
+export interface Step { id: StepId; deed: Deed | null; goal: number; name: string; title: string; pc: string; touch: string }
 export const STEPS: readonly Step[] = [
-  { id: 'walk', deed: null, goal: 1, title: '물가까지 걸어가 보세요', pc: '방향키나 WASD 로 걸어요. 노란 화살표를 따라가세요.', touch: '왼쪽 아래 조이스틱을 기울이면 걸어요. 노란 화살표를 따라가세요.' },
-  { id: 'fish', deed: 'fish', goal: 3, title: '물고기를 낚아 보세요', pc: '물을 보고 F → 찌가 ! 하고 흔들리면 바로 다시 F', touch: '물을 보고 F 버튼 → 찌가 ! 하고 흔들리면 바로 다시 F' },
-  { id: 'buy', deed: 'buy', goal: 1, title: '상점에서 미끼를 사 보세요', pc: '왼쪽 위 💰 를 누르고 용품 탭에서 미끼를 사요. 미끼를 달면 희귀 등급 이상만 나와요.', touch: '왼쪽 위 💰 를 누르고 용품 탭에서 미끼를 사요. 미끼를 달면 희귀 등급 이상만 나와요.' },
-  { id: 'bug', deed: 'bug', goal: 1, title: '벌레를 잡아 보세요', pc: '풀밭에 나타난 벌레 옆으로 걸어가서 F', touch: '풀밭에 나타난 벌레 옆으로 걸어가서 F 버튼' },
-  { id: 'chat', deed: 'chat', goal: 1, title: '첫인사를 해 보세요', pc: 'Enter 를 누르고 인사를 적은 뒤 다시 Enter. 접속한 모두에게 보여요.', touch: '맨 아래 채팅칸을 누르고 인사를 적어 보내세요. 접속한 모두에게 보여요.' },
-  { id: 'dig', deed: 'dig', goal: 1, title: '보물을 하나 파 보세요', pc: '화살표 둘레를 걷다가 "F 땅 파기"가 나오면 F. 보물 자리는 날마다 다섯 곳이에요.', touch: '화살표 둘레를 걷다가 "F 땅 파기"가 나오면 F 버튼. 보물 자리는 날마다 다섯 곳이에요.' },
-  { id: 'trip', deed: 'travel', goal: 1, title: '포탈을 타 보세요', pc: '포탈 옆에서 F 를 누르고 갈 곳을 고르세요.', touch: '포탈 옆에서 F 버튼을 누르고 갈 곳을 고르세요.' },
+  { id: 'walk', deed: null, goal: 1, name: '물가까지 걷기', title: '물가까지 걸어가 보세요', pc: '방향키나 WASD 로 걸어요. 노란 화살표를 따라가세요.', touch: '왼쪽 아래 조이스틱을 기울이면 걸어요. 노란 화살표를 따라가세요.' },
+  { id: 'fish', deed: 'fish', goal: 3, name: '물고기 3마리 낚기', title: '물고기를 낚아 보세요', pc: '물을 보고 F → 찌가 ! 하고 흔들리면 바로 다시 F', touch: '물을 보고 F 버튼 → 찌가 ! 하고 흔들리면 바로 다시 F' },
+  { id: 'buy', deed: 'buy', goal: 1, name: '미끼 사기', title: '상점에서 미끼를 사 보세요', pc: '왼쪽 위 💰 를 누르고 용품 탭에서 미끼를 사요. 미끼를 달면 희귀 등급 이상만 나와요.', touch: '왼쪽 위 💰 를 누르고 용품 탭에서 미끼를 사요. 미끼를 달면 희귀 등급 이상만 나와요.' },
+  { id: 'bug', deed: 'bug', goal: 1, name: '벌레 잡기', title: '벌레를 잡아 보세요', pc: '풀밭에 나타난 벌레 옆으로 걸어가서 F. 뛰어가면 도망가요.', touch: '풀밭에 나타난 벌레 옆으로 걸어가서 F 버튼. 뛰어가면 도망가요.' },
+  { id: 'chat', deed: 'chat', goal: 1, name: '첫인사', title: '첫인사를 해 보세요', pc: 'Enter 를 누르고 인사를 적은 뒤 다시 Enter. 접속한 모두에게 보여요.', touch: '맨 아래 채팅칸을 누르고 인사를 적어 보내세요. 접속한 모두에게 보여요.' },
+  { id: 'dig', deed: 'dig', goal: 1, name: '보물 파기', title: '보물을 하나 파 보세요', pc: '화살표가 가리키는 곳에서 "F 땅 파기"가 나오면 F. 보물 자리는 날마다 다섯 곳이에요.', touch: '화살표가 가리키는 곳에서 "F 땅 파기"가 나오면 F 버튼. 보물 자리는 날마다 다섯 곳이에요.' },
+  { id: 'trip', deed: 'travel', goal: 1, name: '포탈 타기', title: '포탈을 타 보세요', pc: '포탈 옆에서 F 를 누르고 갈 곳을 고르세요.', touch: '포탈 옆에서 F 버튼을 누르고 갈 곳을 고르세요.' },
 ];
 export const STEP_GIFT = 1000, FINISH_GIFT = 10000;
 export const FIRST_TITLE_ID = 'tt-first'; // 새내기 (shop.ts TITLES. 사고팔 수 없다: PRIZE_IDS)

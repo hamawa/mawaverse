@@ -18,3 +18,37 @@ export function inRowBelow(mx: number, my: number, tx: number, ty: number): bool
   const dy = ty - my;
   return dy > 0.5 && dy < 1.5 && Math.abs(tx - mx) < 1.5;
 }
+
+// ---- 이름표 줄이기 (2026-12-30, v119, 저장소 주인 요청: "사람들이 겹쳐 있으면 자동 낚시 표시·닉네임·칭호 때문에 캐릭터도 안 보이고 지저분하다"). 고르는 것은 설정의 "이름표" (prefs.ts names) ----
+// "자동"의 판정: 옆 칸(대각선 포함)에 붙어 선 사람들을 한 무리로 보고, 무리의 크기로 줄이는 정도를 정한다. 한산한 곳(둘까지)에서는 전부 보인다.
+//  1 = 이름만 (자동 낚시 표시 · 칭호 · 벌칙 칭호 · 펫 이름을 숨긴다) · 2 = 이름도 숨긴다 (나와 내가 고른 사람은 남긴다: world.ts)
+export type Quiet = 0 | 1 | 2;
+export const CROWD_SOME = 3, CROWD_MANY = 4;
+const TOUCH = 1.3; // 이만큼 안이면 붙어 선 것 (걷는 중에는 좌표가 소수다)
+export function crowdLevels(list: readonly { uid: string; x: number; y: number }[]): Map<string, Quiet> {
+  const out = new Map<string, Quiet>();
+  for (const p of list) {
+    if (out.has(p.uid)) continue;
+    const group = [p], seen = new Set([p.uid]);
+    for (let i = 0; i < group.length; i++) for (const q of list) if (!seen.has(q.uid) && Math.abs(q.x - group[i].x) <= TOUCH && Math.abs(q.y - group[i].y) <= TOUCH) { seen.add(q.uid); group.push(q); }
+    const lv: Quiet = group.length >= CROWD_MANY ? 2 : group.length >= CROWD_SOME ? 1 : 0;
+    for (const q of group) out.set(q.uid, lv);
+  }
+  return out;
+}
+// 누가 옆을 지나갈 때마다 이름표가 깜빡이지 않게, 달라진 것이 CROWD_HOLD_MS 넘게 이어질 때만 바꾼다
+export const CROWD_HOLD_MS = 500;
+export class CrowdLabels {
+  private at = new Map<string, { lv: Quiet; want: Quiet; since: number }>();
+  update(list: readonly { uid: string; x: number; y: number }[], now: number): (uid: string) => Quiet {
+    const next = crowdLevels(list);
+    for (const uid of [...this.at.keys()]) if (!next.has(uid)) this.at.delete(uid);
+    for (const [uid, want] of next) {
+      const c = this.at.get(uid);
+      if (!c) { this.at.set(uid, { lv: want, want, since: now }); continue; }
+      if (c.want !== want) { c.want = want; c.since = now; }
+      if (c.lv !== c.want && now - c.since >= CROWD_HOLD_MS) c.lv = c.want;
+    }
+    return (uid) => this.at.get(uid)?.lv ?? 0;
+  }
+}

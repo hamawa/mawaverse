@@ -166,10 +166,17 @@ export class Chat {
     const r = this.read(raw);
     if ('drop' in r) return;
     if ('stop' in r) { this.w.toast(r.stop.say, true); return; }
+    if (!r.to && this.guide(r.text)) { this.lastSent = Date.now(); this.lastText = r.text; return; } // "?각성": 답을 나에게만 보여 주고 보내지 않는다
     await this.post(r.text, r.to);
   }
   // 물음에 답했다 (ChatStop): 그 사람에게(to) 또는 모두에게(null)
-  async choose(text: string, to: Partner | null): Promise<void> { await this.post(text, to); }
+  // 묻는 사이에 그 사람이 나갔을 수 있다: 그러면 보내지 않고 까닭을 돌려준다 (입력칸은 친 글을 지우지 않는다)
+  choose(text: string, to: Partner | null): ChatStop | null {
+    const r = to ? this.aim(to, text) : null;
+    if (r && 'stop' in r) return r.stop;
+    void this.post(text, to);
+    return null;
+  }
 
   private async post(text: string, to: Partner | null): Promise<void> {
     const w = this.w, now = Date.now(), channel: 'near' | 'w' = to ? 'w' : 'near';
@@ -223,6 +230,8 @@ export class Chat {
     }
   }
 
+  // "?낱말" 로 물었나 (world 가 잇는다. 2026-12-30, shared/guide.ts askInChat): 답을 보여 줬으면 true
+  guide: (text: string) => boolean = () => false;
   // 마피아 유령 채팅: 유령일 때만 구독한다 (world 가 켜고 끈다)
   isGhost: () => boolean = () => false;
   ghostMute: (toUid: string) => boolean = () => false; // 유령이 그 사람에게 귓속말을 보낼 수 없나 (world 가 잇는다: MafiaMgr.ghostMuted)

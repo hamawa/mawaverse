@@ -46,7 +46,7 @@ test('화면 설정: 이상한 값은 처음 값으로 돌리고 범위를 넘�
   assert.equal(parsePrefs('{"chatClear":180}').chatClear, 100);
   assert.equal(parsePrefs('{"stealth":1}').stealth, false, '참(true)일 때만 켠다');
   const p = parsePrefs('{"bright":70,"chatColor":"navy","chatClear":100,"stealth":true}');
-  assert.deepEqual(p, { bright: 70, chatColor: 'navy', chatClear: 100, stealth: true, voice: true, mega: true, minimap: 'walk', minimapAt: null });
+  assert.deepEqual(p, { bright: 70, chatColor: 'navy', chatClear: 100, stealth: true, voice: true, mega: true, minimap: 'walk', minimapAt: null, names: 'all' });
   // 채팅 목소리와 확성기 소리: 끈 것만 기억한다 (전에 저장해 둔 설정에는 이 칸이 없다: 켜진 것으로 본다)
   assert.deepEqual([parsePrefs('{"voice":false}').voice, parsePrefs('{"voice":false}').mega, parsePrefs('{"mega":false}').mega, parsePrefs('{"voice":0}').voice], [false, true, false, true]);
   assert.deepEqual(prefStyle(p), { dim: 0.3, chatRgb: '12, 20, 46', chatAlpha: 0 });

@@ -233,7 +233,7 @@ function rig(level) {
       pickLevel: level, gold: 0,
       mine(n) { writes.push({ n, at: t }); if (rigState.hold) return new Promise((r) => pending.push(r)); return Promise.resolve(rigState.ok); },
     },
-    notes: [], note(m) { this.notes.push(m); }, catchNote() {}, toast() {},
+    notes: [], note(m) { this.notes.push(m); }, catchNote() {}, toast() {}, events: { emit() {} },
   };
   const marks = [];
   const mgr = new MineMgr(w, { setMining: (on) => marks.push(on), stat() {} });

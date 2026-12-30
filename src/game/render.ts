@@ -62,6 +62,8 @@ export interface Entity {
   nameColor: string | null;
   fx: string | null;
   title?: string | null;       // 칭호 품목 id (닉네임 바로 위에 뜬다)
+  loud?: boolean;              // 방금 누르거나 마우스를 올린 사람 (이름표를 줄여 보는 동안): 이름표를 맨 위에 또렷하게 그린다
+  quiet?: 0 | 1 | 2;           // 이름표를 줄인다 (2026-12-30, 설정의 "이름표"): 1 이름만 · 2 아무것도. 자동 낚시 표시·칭호·벌칙 칭호·펫 이름은 1 부터 숨긴다
   titleText?: string | null;   // 작명 칭호의 글자 (2026-11-27. 작명 칭호일 때만. 다듬은 글자)
   bubbleSkin?: string | null;  // 말풍선 꾸미기 품목 id (일반 채팅 말풍선에만. bubbles.ts)
   sit?: boolean;               // 앉아 있다: 다리를 가리고 조금 내려 그린다 (x, y 는 앉은 가구의 칸)
@@ -106,6 +108,8 @@ export interface RenderState {
   bodies?: BodyView[]; // 마피아 시체
   marks?: { spots: TaskMark[]; mine: boolean } | null; // 마피아 미션 자리
   fires?: { x: number; y: number }[];                  // 불 (모닥불·마피아 사보타지. 타일 좌표). 밤에는 둘레가 밝다
+  noPetNames?: boolean; // 집 안을 돌아다니는 펫의 이름도 숨긴다 (이름표를 끄거나 누를 때만 볼 때)
+  guide?: { x: number; y: number; label: string; pad: { t: number; r: number; b: number; l: number } } | null; // 첫걸음의 화살표 (2026-12-30): 화면 안이면 그 칸 위에서 까딱이고, 밖이면 가장자리에. pad: 카드·버튼에 가리지 않을 여백
   alerts?: { x: number; y: number; label: string }[];  // 급한 자리 (마피아의 불): 화면 밖이면 가장자리 화살표, 안이면 그 위에 이름
   fog?: { x: number; y: number; r: number } | null;    // 마피아 안개: 내 캐릭터(타일 좌표) 둘레 r 칸만 보인다
   snow?: SnowView[];  // 겨울의 수상한 낚시터의 눈덩이·눈사람
@@ -509,7 +513,7 @@ export function render(eng: Engine, st: RenderState): void {
   // 펫 이름 (2026-11-20): 펫 바로 아래에 작게 (같은 날 사용자 요청으로 머리 위 → 아래. 맵과 함께 커지지 않게 화면 좌표에서). 타고 있을 때는 그리지 않는다.
   // 주인 머리 위에 올라앉은 펫은 아래가 주인 얼굴이라 펫 위에 그린다.
   // 펫 바로 아래 칸에 누가 서 있을 때도 위에 그린다 (같은 날 밤 사용자 제보: 펫이 주인의 북쪽에 있으면 이름이 주인 얼굴을 덮었다. shared/overlap.ts)
-  for (const p of [...st.entities.map((e) => e.pet), ...(st.roamers ?? [])]) {
+  for (const p of [...st.entities.map((e) => (e.quiet ? null : e.pet)), ...(st.noPetNames ? [] : st.roamers ?? [])]) {
     if (!p || !p.look?.name) continue;
     if (p.drawX !== undefined && p.drawTop !== undefined) { const [nx, ny] = eng.worldToScreen(p.drawX, p.drawTop - (p.look.hat ? Math.round(4 * p.scale) : 0)); drawLabel(ctx, p.look.name, nx, ny - 2, '#fff7d6', 'rgba(0,0,0,0.45)', 9); continue; }
     if (st.entities.some((e) => standsBelow(p.x, p.y, e.x, e.y))) {
@@ -523,6 +527,12 @@ export function render(eng: Engine, st: RenderState): void {
   for (const a of st.alerts ?? []) {
     if (!eng.isTileVisible(a.x, a.y, -TILE / 2)) drawEdgeArrow(eng, (a.x + 0.5) * TILE, (a.y + 0.5) * TILE, a.label, st.now);
     else { const [ax, ay] = eng.worldToScreen((a.x + 0.5) * TILE, a.y * TILE); drawLabel(ctx, a.label, ax, ay - 4 * s, '#ffd9b0', 'rgba(70, 14, 0, 0.75)', 12, '#ff7a3c'); }
+  }
+  // 첫걸음: 갈 곳 (2026-12-30)
+  if (st.guide) {
+    const g = st.guide, [gx, gy] = eng.worldToScreen((g.x + 0.5) * TILE, g.y * TILE);
+    if (gx > 8 && gx < eng.w - 8 && gy > g.pad.t - 30 && gy < eng.h - 60) drawDownArrow(ctx, gx, gy - 6 + Math.sin(st.now / 180) * 4);
+    else drawEdgeArrow(eng, (g.x + 0.5) * TILE, (g.y + 0.5) * TILE, g.label, st.now, g.pad);
   }
   // 집 벽의 박제 이름: 액자 바로 아래 (2026-11-18 사용자 요청. 전에는 맵과 함께 확대돼 글자가 컸다). 옆 칸에 붙어 걸린 것은 한 줄 내려 겹치지 않게.
   // 그 액자를 눌렀을 때만 잠깐 그린다 (show. 2026-11-20 사용자 요청: 늘 떠 있으면 벽 아래에 선 캐릭터를 가린다)
@@ -540,9 +550,10 @@ export function render(eng: Engine, st: RenderState): void {
     }
   }
   // 이름표 묶음(벌칙 칭호·칭호·이름)의 아래 끝 (화면 y). 아래 줄을 가리키는 안내 글자가 여기서부터 내려간다
-  const autoBelow = (e: Entity): boolean => !!e.fishing && (!!e.fishing.auto || !!e.fishing.stars || awLevel(e.fishing) > 0) && standsBelow(e.x, e.y, e.fishing.x, e.fishing.y); // 남쪽으로 던진 찌의 "자동 ★n" 은 이름표 아래에 붙는다
+  const autoBelow = (e: Entity): boolean => !e.quiet && !!e.fishing && (!!e.fishing.auto || !!e.fishing.stars || awLevel(e.fishing) > 0) && standsBelow(e.x, e.y, e.fishing.x, e.fishing.y); // 남쪽으로 던진 찌의 "자동 ★n" 은 이름표 아래에 붙는다
   const stackBottom = (e: Entity): number => {
     const [, feet] = eng.worldToScreen(0, e.y * TILE + TILE + (posByUid.get(e.uid)?.feet ?? 0));
+    if (e.quiet) return feet + (e.quiet === 2 ? 2 : 20);
     return feet + 2 + 18 + (snowActive(e.snowBrokenAt, st.serverNow) ? 17 : 0) + (titleStyle(e.title, e.titleText) ? 16 : 0) + (autoBelow(e) ? 17 : 0);
   };
   // 힌트
@@ -566,7 +577,7 @@ export function render(eng: Engine, st: RenderState): void {
     drawLabel(ctx, t.text, tx, ty + 2 + 18, t.color.fg, t.color.bg, 12, t.color.edge);
   }
   // 이름표/말풍선/이모트 (y 순서대로, 아래 있는 캐릭터가 위에 그려짐)
-  const ents = [...st.entities].sort((a, b) => a.y - b.y);
+  const ents = [...st.entities].sort((a, b) => +!!a.loud - +!!b.loud || a.y - b.y);
   for (const e of ents) {
     const pos = posByUid.get(e.uid) || { sink: 0, feet: 0, above: 0 };
     // 이름표는 발 아래(물속이면 수면 아래). 점프해도 그림자처럼 제자리. 파티 이름은 그 아래
@@ -576,15 +587,15 @@ export function render(eng: Engine, st: RenderState): void {
     const name = e.nick;
     let under = syFeet + 2 + 18; // drawLabel 은 라벨의 아래쪽 y 를 받는다 (높이 = 글자 크기 + 6)
     // 바로 아래 칸에 누가 서 있으면 내 이름표 묶음이 그 사람 머리를 덮는다: 비치게 그린다 (2026-11-20 사용자 제보. shared/overlap.ts)
-    const fade = e.faint || ents.some((o) => o !== e && standsBelow(e.x, e.y, o.x, o.y)) ? LABEL_FADE : undefined; // 구경꾼(faint)의 이름표도 비치게
+    const fade = e.loud ? undefined : e.faint || ents.some((o) => o !== e && standsBelow(e.x, e.y, o.x, o.y)) ? LABEL_FADE : undefined; // 구경꾼(faint)의 이름표도 비치게
     // 벌칙 칭호(눈사람 부수기 등. 글은 저지른 때의 철을 따른다: shared/pond.ts): 닉네임 바로 위에 딱 붙인다 (2026-11-18 사용자 요청. 전에는 머리 위였다). 칭호가 이름표 자리에 오고 이름표는 그만큼 내려간다 (캐릭터를 가리지 않게)
-    if (snowActive(e.snowBrokenAt, st.serverNow)) { drawLabel(ctx, prankAt(e.snowBrokenAt!).title, sx, under - 1, '#ffffff', 'rgba(185, 28, 28, 0.92)', 11, '#fecaca', fade); under += 17; }
+    if (!e.quiet && snowActive(e.snowBrokenAt, st.serverNow)) { drawLabel(ctx, prankAt(e.snowBrokenAt!).title, sx, under - 1, '#ffffff', 'rgba(185, 28, 28, 0.92)', 11, '#fecaca', fade); under += 17; }
     // 칭호 (상점): 닉네임 바로 위. 눈사람 칭호가 있으면 그 아래
-    const ts = titleStyle(e.title, e.titleText);
+    const ts = e.quiet ? null : titleStyle(e.title, e.titleText);
     if (ts) { drawLabel(ctx, ts.text, sx, under - 1, ts.color, ts.bg, 10, ts.border, fade); under += 16; }
     // 이름표 효과(산 빛깔·흐르는 빛깔)는 닉네임에만 입힌다: 앞뒤의 표시는 기본 빛깔 그대로 (2026-11-23 건의)
     const side = e.nickPre || e.nickPost ? { pre: e.nickPre || '', post: e.nickPost || '', color: e.isMe ? '#ffe9a8' : '#ffffff' } : undefined;
-    drawLabel(ctx, name, sx, under, nameColor, ns?.bg ?? 'rgba(0,0,0,0.55)', 12, ns?.border, fade, side);
+    if (e.quiet !== 2) drawLabel(ctx, name, sx, under, nameColor, ns?.bg ?? 'rgba(0,0,0,0.55)', 12, ns?.border, fade, side);
     // 머리 위: 😵 · 입질 · 이모트 · 말풍선. 물속이면 가라앉은 만큼 내려가고, 모자가 프레임 위로 솟았으면 그만큼 올라간다
     const [, syTop] = eng.worldToScreen(e.x * TILE + TILE / 2, e.y * TILE + TILE - FRAME_H + pos.sink - pos.above);
     let top = syTop - 4;
@@ -599,7 +610,7 @@ export function render(eng: Engine, st: RenderState): void {
     // 입질! (본인 화면에만)
     if (e.fishing?.bite) { const bounce = Math.abs(Math.sin(st.now / 110)) * 6 * s; drawLabel(ctx, '!', sx, top - 2 - bounce, '#ffd84d', 'rgba(0,0,0,0.7)', 18); }
     // 자동 회수 버프 중이면 찌 위에 표시 (남들도 본다: 밀러 갈 재미). 강화한 명품 낚싯대는 ★n (2026-11-10)
-    if (e.fishing && (e.fishing.auto || e.fishing.stars || awLevel(e.fishing) > 0)) {
+    if (!e.quiet && e.fishing && (e.fishing.auto || e.fishing.stars || awLevel(e.fishing) > 0)) {
       const [bx, by] = eng.worldToScreen(e.fishing.x * TILE + TILE / 2, e.fishing.y * TILE);
       const aw = awLevel(e.fishing), lead = `${e.fishing.auto ? '자동' : ''}${e.fishing.auto && e.fishing.stars ? ' ' : ''}${e.fishing.stars ? `★${e.fishing.stars}` : ''}`;
       const txt = aw ? `${lead}${lead ? ' · ' : ''}각성 ${aw}` : lead; // 각성한 킹 낚싯대 (2026-12-14): "★30 · 각성 3". 막 각성해 ★0 이면 "각성 3" 만
@@ -1009,15 +1020,21 @@ function drawRod(ctx: CanvasRenderingContext2D, e: Entity, fv: FishingView, now:
   if (king) drawCrown(ctx, tx, ty + 1, 0.8, now, aw);
 }
 
+// 바로 아래를 가리키는 화살표. (x, y) 는 뾰족한 끝
+function drawDownArrow(ctx: CanvasRenderingContext2D, x: number, y: number): void {
+  ctx.beginPath();
+  ctx.moveTo(x, y); ctx.lineTo(x - 13, y - 15); ctx.lineTo(x - 5, y - 15); ctx.lineTo(x - 5, y - 30); ctx.lineTo(x + 5, y - 30); ctx.lineTo(x + 5, y - 15); ctx.lineTo(x + 13, y - 15); ctx.closePath();
+  ctx.fillStyle = '#ffd84d'; ctx.strokeStyle = 'rgba(60, 40, 0, 0.9)'; ctx.lineWidth = 2; ctx.lineJoin = 'round';
+  ctx.stroke(); ctx.fill();
+}
 // 화면 밖 목표(월드 px)를 가리키는 가장자리 화살표 + 이름표. 화면 중심에서 목표로 향하는 선이 화면 테두리(여백 안쪽)와 만나는 점에 그린다
-function drawEdgeArrow(eng: Engine, wx: number, wy: number, label: string, now: number): void {
+function drawEdgeArrow(eng: Engine, wx: number, wy: number, label: string, now: number, pad = { t: 26, r: 26, b: 26, l: 26 }): void {
   const { ctx } = eng;
   const [tx, ty] = eng.worldToScreen(wx, wy);
   const cx = eng.w / 2, cy = eng.h / 2;
   const dx = tx - cx, dy = ty - cy;
   if (!dx && !dy) return;
-  const mx = 26, my = 26; // 테두리 여백
-  const hw = eng.w / 2 - mx, hh = eng.h / 2 - my;
+  const hw = eng.w / 2 - (dx < 0 ? pad.l : pad.r), hh = eng.h / 2 - (dy < 0 ? pad.t : pad.b); // 테두리 여백
   const k = Math.min(hw / Math.abs(dx || 1e-6), hh / Math.abs(dy || 1e-6)); // 테두리까지의 비율
   const ax = cx + dx * k, ay = cy + dy * k;
   const ang = Math.atan2(dy, dx);

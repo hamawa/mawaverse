@@ -31,6 +31,17 @@ export const KEY_HELP: { g: KeyGroup; keys: string; text: string }[] = [
   { g: 'view', keys: 'Y · M · Tab · Space', text: '유튜브 화면 · 미니맵 계속 보기 (광장) · 낚시 대회 점수판 (대회가 아닐 때는 미끼·빠따·날라차기 설정) · 이 도움말' },
 ];
 
+// 도움말에서 이어지는 것 (2026-12-30. world 가 잇는다): 질문 찾기 · 첫걸음 연습
+let links: { faq: () => void; first: () => void } | null = null;
+export function setHelpLinks(l: typeof links): void { links = l; }
+function linkBtns(close: () => void): HTMLElement[] {
+  if (!links) return [];
+  const l = links, faq = el('button', { class: 'btn small primary', text: '🔍 궁금한 것 찾아보기' }), first = el('button', { class: 'btn small', text: '🌱 첫걸음 해 보기' });
+  faq.onclick = (e) => { e.stopPropagation(); close(); l.faq(); };
+  first.onclick = (e) => { e.stopPropagation(); close(); l.first(); };
+  return [faq, first];
+}
+
 let help: { close: () => void } | null = null;
 function openPcHelp(): void {
   if (help) return;
@@ -51,7 +62,7 @@ function openPcHelp(): void {
   list.append(el('span', { class: 'kb-chip g-chat', text: '내 글 클릭' }), el('span', { text: '채팅창에서 내가 보낸 글 지우기 (모두의 화면에서 사라져요)' }));
   const more = el('button', { class: 'btn small', text: '자세히 보기 (낚시·채집 방법 · 이모트 목록)' });
   more.onclick = () => { help?.close(); openKeyGuide(); };
-  body.append(board, list, el('div', { class: 'kb-more' }, [more]));
+  body.append(el('div', { class: 'kb-links' }, linkBtns(() => help?.close())), board, list, el('div', { class: 'kb-more' }, [more]));
   const m = modal('도움말', body, [], true, () => { help = null; });
   withCloseX(m);
   help = m;
@@ -68,9 +79,10 @@ export interface CoachTarget {
   dy?: number;     // 그때 위아래로 비키는 양
 }
 export const COACH_TARGETS: CoachTarget[] = [
-  { sel: '#topbar .top-right button:nth-child(3)', text: '내 메뉴', sides: ['below'] },
-  { sel: '#topbar .top-right button:nth-child(2)', text: '도움말', sides: ['below'] },
-  { sel: '#topbar .top-right button:nth-child(1)', text: '소리 켜기 · 끄기', sides: ['below'] },
+  { sel: '#topbar .top-right button:nth-last-child(1)', text: '내 메뉴', sides: ['below'] },
+  { sel: '#topbar .top-right button:nth-last-child(2)', text: '도움말', sides: ['below'] },
+  { sel: '#topbar .top-right button:nth-last-child(3)', text: '소리 켜기 · 끄기', sides: ['below'] },
+  { sel: '#topbar .top-right button.mission', text: '오늘의 미션', sides: ['below'] },
   { sel: '#topbar .top-left .pill:not(.coin)', text: '접속자 목록', sides: ['right', 'below'] },
   { sel: '#topbar .pill.coin', text: '가진 와 · 누르면 상점', sides: ['below', 'right'] },
   { sel: '#mbtns button.score', text: '낚시 대회 점수판', sides: ['left'] },
@@ -150,7 +162,7 @@ function openCoach(): void {
   // 안내 글(왼쪽 위)을 먼저 놓고, 버튼 설명은 그것과 다른 버튼을 비켜 놓는다
   const more = el('button', { class: 'btn small', text: '자세히 보기' });
   more.onclick = (e) => { e.stopPropagation(); closeCoach(); openKeyGuide(); };
-  const mid = el('div', { class: 'coach-mid' }, [el('div', { text: '버튼마다 하는 일이에요' }), el('div', { class: 'muted', text: '화면을 누르면 닫혀요' }), more]);
+  const mid = el('div', { class: 'coach-mid' }, [el('div', { text: '버튼마다 하는 일이에요' }), el('div', { class: 'muted', text: '화면을 누르면 닫혀요' }), ...linkBtns(closeCoach), more]);
   root.append(mid);
   const mr = mid.getBoundingClientRect();
   const blocked: Box[] = [...holes, { left: mr.left, top: mr.top, right: mr.right, bottom: mr.bottom }];

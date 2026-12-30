@@ -156,10 +156,12 @@ test('보통 글은 묻지 않는다', () => {
 });
 
 test('/w 의 실수: 이름을 조금 틀리면 그 사람이냐고 묻고, 없는 사람·빈 이름·나 자신·모르는 명령이면 보내지 않는다', async () => {
-  const { chat, come } = setup();
+  const { chat, come, go } = setup();
   const s = chat.check('/w 상데 안녕'); assert.deepEqual([s.to.uid, s.to.nick, s.to.text, s.all], ['u2', '상대', '안녕', undefined]);
   await chat.choose(s.to.text, s.to); later();
   assert.deepEqual(bodies(whisperWrites()), ['안녕']);
+  come('u7', '구름'); const late = chat.check('/w 구룸 잘 가'); assert.equal(late.to.uid, 'u7'); go('u7');
+  assert.ok(chat.choose(late.to.text, late.to).say.includes('나가서 보내지 않았어요'), '묻는 사이에 나갔다'); later(); assert.equal(whisperWrites().length, 1); assert.deepEqual(publicWrites(), []);
   chat.setPartner(null);
   for (const t of ['/w 아무개 안녕', '/w', '/w 나 안녕', '/x 안녕', '/r 안녕']) { const q = chat.check(t); assert.ok(q && !q.to && q.all === undefined, t); await chat.send(t); }
   come('u3', '상디'); assert.equal(chat.check('/w 상데 안녕').to, undefined, '비슷한 이름이 둘이면 고르지 않는다');
