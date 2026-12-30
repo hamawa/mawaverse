@@ -314,7 +314,7 @@ export class Net {
           if (st.e.t === BELL_EMOTE && w.onMyMap(st)) w.bellHeard(uid, st.x, st.y);
         }
         if (st.f && (!prev.f || prev.f.x !== st.f.x || prev.f.y !== st.f.y)) rp.fishAt = now; // 찌 던지는 동작 재생용
-        if (st.toss && (!prev.toss || st.toss.t !== prev.toss.t) && serverNow() - st.toss.t < 5000 && w.onMyMap(st)) w.events.emit('toss', uid, st.toss); // 말랑이가 날아간다 (내 맵에서만)
+        if (st.toss && (!prev.toss || st.toss.t !== prev.toss.t) && serverNow() - st.toss.t < 5000 && w.onMyMap(st) && !w.ghostHidden(st.toss.f)) w.events.emit('toss', uid, st.toss); // 말랑이가 날아간다 (내 맵에서만. 안 보이는 유령이 던진 것은 빼고)
         rp.st = st;
       }
       w.events.emit('players');

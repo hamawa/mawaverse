@@ -2373,6 +2373,7 @@ export class World implements WorldCtx {
   }
   // 내 메뉴 → 모닥불 피우기 (2026-11-20): 키트를 가진 사람이 바깥에서 자기 앞 칸에. 나무가 든다
   private async lightCampfire(): Promise<void> {
+    if (this.mafia.isGhost(this.uid)) { this.toast('👻 유령은 게임이 끝날 때까지 모닥불을 피울 수 없어요.', true); return; } // 유령은 안 보여도 불은 산 사람에게 보인다: 자리로 마피아를 알려 줄 수 있다 (2026-12-30)
     const wood = this.home.wood;
     const r = await this.campfire.light(wood, this.outdoors());
     const msg: Record<string, string> = { ok: '🔥 모닥불을 피웠어요. 10분 동안 타요.', noitem: '모닥불 키트가 있어야 해요. (상점 → 장비)', nowood: `나무가 ${CAMPFIRE_WOOD}개 있어야 해요. (지금 ${wood}개. 나무를 보고 F 로 캘 수 있어요)`, indoor: '모닥불은 바깥에서만 피울 수 있어요.', blocked: '바로 앞 칸이 비어 있어야 해요. (물·벽·사람·다른 불이 없는 칸)', have: '내 모닥불이 이미 타고 있어요.', fail: '피우지 못했습니다.' };

@@ -333,6 +333,43 @@ test('마피아 게임 중의 날라차기: 회의 중에는 못 차고, 유령�
   assert.deepEqual(spot(b), [10, 3]);
 });
 
+// 유령은 산 사람에게 안 보이는데, 유령끼리 던진 말랑이가 날아가는 그림과 유령이 피운 모닥불은 보여서 그 자리로 마피아를 알려 줄 수 있었다 (2026-12-30 저장소 주인 결정)
+test('마피아: 유령끼리 던진 말랑이는 유령에게만 보인다', async () => {
+  // a 가 두 칸 앞의 b 에게 던진다. 저마다의 화면에 날아가는 말랑이의 수: [던진 a, 맞는 b, 보고 있는 v]. plays 가 false 면 v 는 참가하지 않은 구경꾼이다
+  const flying = async (dead, plays = true) => {
+    reset(); DB.ordered = true;
+    const m = mainField(), a = await enter('a', m, 3, 3, 2), b = await enter('b', m, 5, 3), v = await enter('v', m, 4, 6), all = [a, b, v];
+    for (const w of all) w.events.on('toss', (to, msg) => { if (to === w.uid) w.toss.onHitMe(msg); else w.toss.onRemote(to, msg); }); // world.start 가 잇는 것과 같다
+    await mafiaOn(all, { a: 'c', b: 'c', c: 'm', d: 'c', ...(plays ? { v: 'c' } : {}) }, { dead });
+    a.throwToss(); await settle(30);
+    assert.ok(DB.writes.some((f) => f['players/b/toss']?.f === 'a'), '말랑이는 실제로 나갔다');
+    return all.map((w) => w.toss.views(performance.now()).length);
+  };
+  assert.deepEqual(await flying(['a', 'b']), [1, 1, 0], '유령끼리 → 산 참가자');
+  assert.deepEqual(await flying(['a', 'b'], false), [1, 1, 0], '유령끼리 → 구경꾼');
+  assert.deepEqual(await flying(['a', 'b', 'v']), [1, 1, 1], '유령끼리 → 유령');
+  assert.deepEqual(await flying(['v']), [1, 1, 1], '산 사람끼리 → 유령');
+  assert.deepEqual(await flying([]), [1, 1, 1], '산 사람끼리 → 산 참가자');
+  assert.deepEqual(await flying([], false), [1, 1, 1], '산 사람끼리 → 구경꾼');
+});
+
+test('마피아: 유령은 게임이 끝날 때까지 모닥불을 못 피운다. 산 참가자와 구경꾼은 피운다', async () => {
+  const { CampfireMgr } = await import('../src/game/campfire.ts');
+  // 내 메뉴의 "모닥불 피우기"를 눌렀을 때: [맵에 생긴 불, 남은 나무, 안내]
+  const light = async (dead, plays = true) => {
+    reset();
+    const m = mainField(), a = await enter('a', m, 3, 3, 2, { own: { campfire: true } });
+    await globalThis.__rtdb.update({ path: '' }, { 'homes/a': { t: 1, w: 100 } });
+    a.home.data = { t: 1, w: 100 }; a.campfire = new CampfireMgr(a); a.campfire.watch('main');
+    await mafiaOn([a], { c: 'm', d: 'c', e: 'c', ...(plays ? { a: 'c' } : {}) }, { dead });
+    await a.lightCampfire(); await settle();
+    return [Object.keys(DB.data.fires?.main || {}).join(), DB.data.homes.a.w, a.said.join()];
+  };
+  assert.deepEqual(await light(['a']), ['', 100, '👻 유령은 게임이 끝날 때까지 모닥불을 피울 수 없어요.'], '유령: 나무도 그대로');
+  assert.deepEqual(await light([]), ['4_3', 70, '🔥 모닥불을 피웠어요. 10분 동안 타요.'], '산 참가자');
+  assert.deepEqual(await light([], false), ['4_3', 70, '🔥 모닥불을 피웠어요. 10분 동안 타요.'], '구경꾼');
+});
+
 test('이모트 고정(PC): 숫자 키를 0.5초 넘게 누르면 고정되고 손을 떼도 이어진다. 같은 숫자를 한 번 더 누르면 풀린다', async () => {
   reset();
   const m = field([[5, 3, O.CHAIR]]);
