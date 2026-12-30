@@ -43,6 +43,9 @@ MawaVerse 는 서버 코드 없이 브라우저와 Firebase 만으로 돕니다.
 | `src/king.ts` | 강태공: 밤 12시(한국 시각)가 지나면 하루에 한 번 모두의 도감을 세서 낚시 누적 1등의 보관함에 칭호를 넣고 전 사람의 것을 내린다. 1등은 `fish/king` 에 적는다. 설계는 `src/shared/fishtitle.ts` |
 | `src/auto.ts` | 자동 낚시·자동 채집을 1시간까지 채우기: `autoFill`. 모자란 분만큼만 값을 받는다. 계산은 `src/shared/shop.ts` 의 `autoFill…` |
 | `src/bday.ts` | 생일 파티: 등록 `bdaySet`(한 번만), 공개 켜고 끄기 `bdayShow`(언제든), 축하 글 `bdayWish`·`bdayDrop`, 촛불 끄기와 선물 `bdayBlow`, 밤 12시가 지나면 하루에 한 번 파티 열기 `openBirthdays`(놓쳤으면 본인의 화면이 `bdayOpen`). 설계는 `src/shared/birthday.ts` |
+| `src/mission.ts` | 일일·주간 미션의 보상 `missionDone`, 모아 둔 룰렛 돌리기 `bonusSpin`. 몇 개를 했는지는 화면이 세고, 여기서는 오늘의 미션인지·아직 안 받았는지·얼마인지를 본다. 받은 기록은 `srv/u/{uid}/mi`. 목록과 설계는 `src/shared/mission.ts` |
+| `src/first.ts` | 첫걸음(처음 온 사람 안내)의 보상 `firstStep`. 받은 기록은 `srv/u/{uid}/st`. 설계는 `src/shared/first.ts` |
+| `src/tidy.ts` | 밤 12시가 지나면 하루에 한 번, 없어진 사람의 서버 전용 기록(`srv/u/{uid}`)을 치운다(화면은 이 자리를 지울 수 없다) |
 | `src/mega.ts` | 확성기: `megaShout`. 값을 빼고 방송 자리 `srv/pub/mega` 를 고친다. 설계와 대사 목록은 `src/shared/mega.ts` |
 | `src/coins.ts` | 코인을 빼고(조건부 쓰기) 주는(더하기) 공용 조각 |
 | `src/cache.ts` | 자주 안 바뀌는 설정값을 60초 기억하기 |
@@ -50,7 +53,7 @@ MawaVerse 는 서버 코드 없이 브라우저와 Firebase 만으로 돕니다.
 | `src/idtoken.ts` | Firebase 로그인 증명서 확인 |
 | `src/google.ts` | 서비스 계정 열쇠로 구글 액세스 토큰 받기 |
 | `src/rtdb.ts` | Realtime Database 읽기·쓰기(REST). 조건부 쓰기 `cas()` |
-| `src/cron.ts` | 5분마다 도는 일: 가입 신청 알림, 화면이 끝내지 못한 내기·포커 판의 뒤처리, 밤 12시의 강태공 정하기, 돌았다는 표시 |
+| `src/cron.ts` | 5분마다 도는 일: 가입 신청 알림, 화면이 끝내지 못한 내기·포커 판의 뒤처리, 밤 12시의 강태공 정하기·생일 파티 열기·없어진 사람의 기록 치우기, 돌았다는 표시 |
 | `src/signup.ts` | 가입 신청 알림의 판단 (`tools/signup-notify.mjs` 도 같은 파일을 쓴다) |
 | `src/env.ts`, `src/wire.ts` | 설정 읽기, 바깥과 닿는 부분 |
 | `wrangler.jsonc` | Cloudflare 설정 (이름, 예약 실행, 도는 곳) |
@@ -70,6 +73,8 @@ MawaVerse 는 서버 코드 없이 브라우저와 Firebase 만으로 돕니다.
 | `derbyBuy` · `derbyDraw` · `derbySettle` | 마권 사기 `{ n: 경주, lines: [{ t, s1, s2, a }] }` · 마감이 지난 경주의 결과 뽑기 · 결승이 지난 경주의 내 마권 환급 |
 | `chatDelete` | 채팅 지우기 `{ k: 글의 열쇠 }`. 내가 보낸 글과 귓속말, 관리자는 모두에게 보이는 남의 글도. 글을 없애고 "지웠다는 표시"를 같은 목록에 남긴다 |
 | `megaShout` | 확성기로 외치기 `{ l: 대사 번호, v: 목소리 번호 }`(0부터). 한 사람 10분에 한 번. 돌려주는 값 `{ at: 방송한 서버 시각 }` |
+| `missionDone` · `bonusSpin` | 미션 하나를 끝냈다 `{ id: 미션, d: 화면이 본 날짜 번호 }` → `{ ids: 이번에 끝난 것들 }`(같이 끝난 주간 미션 포함) · 모아 둔 룰렛 한 번 `{}` → `{ i: 멈출 칸, v: 받은 와 }` |
+| `firstStep` | 첫걸음의 한 가지를 끝냈다 `{ s: 단계 }` → `{ c: 받은 와, fin: 다 끝냈나 }`. 처음 온 사람만, 한 번씩 |
 
 서버 도우미만 쓰는 색인(규칙에 없는 경로): `ops/duel/open`·`done`, `ops/poker/open`·`done`. 예약 실행이 이것을 보고 둘 다 나가 버린 내기·포커 판을 끝내고, 끝난 지 하루 지난 것을 지운다.
 
@@ -85,9 +90,9 @@ MawaVerse 는 서버 코드 없이 브라우저와 Firebase 만으로 돕니다.
 - **기록에 사람을 남기지 않는다.** uid·닉네임·주소·열쇠를 `console.log` 로 찍지 않는다. 오류는 우리가 만든 글만 찍는다(`wire.ts safeMessage`).
 - **옛 화면이 깨지지 않게.** 서버 도우미가 화면보다 먼저 배포된다. 열려 있던 옛 화면이 부르는 액션은 그대로 돌아야 한다. 액션의 뜻을 바꿔야 하면 새 이름으로 만든다.
 
-### 서버 전용 경로 (첫 콘텐츠를 만들 때 넣는다)
+### 서버 전용 경로
 
-새 콘텐츠의 데이터를 화면이 읽으려면 읽기 규칙이 하나는 있어야 합니다. 콘텐츠마다 규칙을 만들지 않게, 한 번만 이렇게 넣습니다(어림으로 1KB. 아직 넣지 않았습니다).
+새 콘텐츠의 데이터를 화면이 읽으려면 읽기 규칙이 하나는 있어야 합니다. 콘텐츠마다 규칙을 만들지 않게, 두 자리를 한 번만 넣어 두었습니다(합쳐 1KB. `srv/pub` 은 2026-12-23, `srv/u` 는 2026-12-30).
 
 - `srv/pub/...` 승인된 사람 누구나 읽는다. 쓰기 규칙 없음(서버 도우미만 쓴다)
 - `srv/u/{uid}/...` 그 사람만 읽는다. 쓰기 규칙 없음
