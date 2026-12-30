@@ -25,7 +25,7 @@ import { FISH_STAGES } from './fishtitle';
 import { PICK_MAX } from './mine';
 
 /** 이 버전까지의 바뀐 점을 글에 반영했다 */
-export const GUIDE_REVIEWED = 120;
+export const GUIDE_REVIEWED = 121;
 
 export type GuideCat = 'new' | 'fish' | 'coin' | 'up' | 'pet' | 'home' | 'play' | 'etc';
 export const GUIDE_CATS: readonly { id: GuideCat; name: string }[] = [
@@ -116,6 +116,7 @@ export const GUIDE: readonly GuideEntry[] = [
   { id: 'duel', cat: 'play', q: '내기는 어떻게 해요?', key: '주사위 대결 낚시 내기 신청 거절', a: (c) => `${pick(c)} 주사위 대결이나 낚시 내기를 신청해요. 낚시 내기는 5분 동안 더 큰 물고기를 낚은 쪽이 이겨요. 신청을 받기 싫으면 내 메뉴 → 설정에서 끄세요.` },
   { id: 'club', cat: 'play', q: '노래는 어떻게 틀어요?', key: '유튜브 음악 클럽 디제이 dj 마와폰 영상', a: (c) => `클럽의 DJ 기계 옆에서 ${F(c)} 를 누르고 유튜브 링크를 넣어요. 클럽은 포탈 정원에서 가요. 마와폰(${won(c, MAWAPHONE_ID)})이 있으면 어디서나 보고 예약할 수 있어요.` },
   { id: 'bday', cat: 'play', q: '생일 파티는 어떻게 열려요?', key: '케이크 촛불 축하 등록', a: () => `내 메뉴에서 생일을 등록하면 그날 광장에 케이크가 놓여요. 다 같이 축하 글을 남기고, 촛불을 끄면 ${n(BDAY_GIFT)}와를 받아요. 생일은 한 번 정하면 바꿀 수 없어요.` },
+  { id: 'bell', cat: 'play', q: '광장의 종은 뭐예요?', key: '종 타종 종각 제야 파동 치기', a: (c) => `분수 옆에 있는 종이에요. 옆에서 ${F(c)} 를 누르면 언제든 칠 수 있고, 광장에 있는 모두에게 파동이 보여요. 소리는 게임 소리를 켠 사람에게만 들려요.` },
   // ── 화면·소리 ──
   { id: 'names', cat: 'etc', q: '이름표가 겹쳐서 화면이 복잡해요', key: '닉네임 칭호 숨기기 가리기 끄기 지저분 이름 안보이게', a: () => '내 메뉴 → 설정 → 이름표에서 고르세요. "자동"은 사람이 겹친 곳에서만 줄여 주고, "누를 때만"은 누른 사람의 것만 보여 줘요.' },
   { id: 'sound', cat: 'etc', q: '소리가 안 나요', key: '음악 효과음 볼륨 음소거 배경음악 노래', a: (c) => `위쪽 🔇 를 누르면 켜져요. 처음에는 꺼져 있어요. 크기는 내 메뉴 → 설정에서 따로 맞춰요.${c.touch ? ' 아이폰은 무음 스위치도 확인해 주세요.' : ''}` },

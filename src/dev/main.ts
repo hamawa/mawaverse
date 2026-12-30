@@ -8,6 +8,8 @@ import { MAIN_MAP_ID, GARDEN_MAP_ID, GOLD_MINE_MAP_ID, WINTER_MAP_ID, CLUB_MAP_I
 import { destView, MAP_INFO } from '../game/portal';
 import { derbyFrame, derbyCaption, derbySoundEvents, derbyHoofActive, mockDerbyField, mockDerbyResult, derbyDistanceFor, drawDerbyMini, DERBY_CYCLE_MS, DERBY_HOOF_INTERVAL_MS } from '../game/derbyshow';
 import { sfx } from '../game/audio';
+import { dayTint } from '../shared/daylight';
+import { bellSpot, inBell, nearBell, WAVE_MS, WAVE_MAX, BELL_EMOTE, type BellView } from '../game/bell';
 import { WinterPlay } from '../game/winterplay';
 import { snowActive } from '../shared/snowpenalty';
 import { SnowfightState, snowGateAt, snowfightAction, planSnowThrow, snowStillThere, SNOW_PACK_HINT, SNOW_THROW_HINT } from '../game/snowfight';
@@ -111,7 +113,16 @@ if (mode === 'gallery') {
   let winter = new WinterPlay(map, winterBlocked);
   const resetWinter = () => { winter = new WinterPlay(map, winterBlocked); winter.setMen([...POND_PRANKS], 0); }; // 늘 서 있는 눈사람 셋 (게임에서는 부서지면 한 시간 뒤에 다시 선다)
   resetWinter();
-  const canStep = (nx: number, ny: number) => isWalkable(map, nx, ny) && !occupied(nx, ny) && !winter.stepBlocked(to.x, to.y, nx, ny, winterBlocked);
+  const canStep = (nx: number, ny: number) => isWalkable(map, nx, ny) && !occupied(nx, ny) && !inBell(map, currentMapId, nx, ny) && !winter.stepBlocked(to.x, to.y, nx, ny, winterBlocked);
+  const previewNight = new URLSearchParams(location.search).has('night') ? dayTint(23 * 60) : null; // ?night: 밤의 모습
+  let bellHits: number[] = [];
+  const bellView = (now: number): BellView | null => { const s = bellSpot(map, currentMapId); return s && { ...s, since: now - (bellHits.at(-1) ?? -1e9), waves: bellHits.map((t) => now - t).filter((t) => t < WAVE_MS) }; };
+  const ringBell = (): boolean => {
+    if (!nearBell(map, currentMapId, to.x, to.y)) return false;
+    const now = performance.now();
+    bellHits = [...bellHits, now].slice(-WAVE_MAX); me.pose = poseForEmote(BELL_EMOTE); me.poseAt = now; me.emoteId = BELL_EMOTE; sfx('bell');
+    return true;
+  };
   // 건드리면 벌칙인 것 미리보기 (겨울은 눈사람, 다른 철은 금도끼·수박·허수아비): 게임과 같이 F 두 번(확인 → 저지르기). 서버가 없어서 벌칙은 이 페이지의 시계(Date.now)로 흉내만 낸다 (모의, 저장·전파 없음)
   let smash: { mx: number; my: number; px: number; py: number; dir: number } | null = null;
   let mockBrokenAt = 0;
@@ -181,6 +192,7 @@ if (mode === 'gallery') {
   input.onAction = (a) => {
     if (typeof a === 'object' && 'emote' in a) { me.pose = poseForEmote(a.emote); me.poseAt = performance.now(); me.emoteId = a.emote; if (a.emote === 10) { const t = others.find((o) => Math.round(o.x) === to.x + (me.dir === 2 ? 1 : me.dir === 1 ? -1 : 0) && Math.round(o.y) === to.y + (me.dir === 0 ? 1 : me.dir === 3 ? -1 : 0)); if (t) { t.pushAt = performance.now(); t.pushDir = me.dir; t.x += me.dir === 2 ? 1 : me.dir === 1 ? -1 : 0; t.y += me.dir === 0 ? 1 : me.dir === 3 ? -1 : 0; } } }
     else if (a === 'interact') {
+      if (!input.interactRepeat && ringBell()) return;
       const nearPortal = portalNear(map, to.x, to.y);
       if (nearPortal) {
         // 행선지가 하나면 바로, 둘 이상이면 게임과 같은 선택 창
@@ -314,6 +326,6 @@ if (mode === 'gallery') {
     }
     const loc = labelAt(map, to.x, to.y) || MAP_INFO[currentMapId]?.name || '광장';
     locBadge.textContent = `📍 위치: ${loc} (${map.name})`;
-    render(eng, { map, entities: [me, ...(currentMapId === MAIN_MAP_ID ? others : currentMapId === WINTER_MAP_ID ? dummies : [])], rooms, now, serverNow: Date.now(), hint, bugs: [], tosses: flights, snow: winter.views(now), objAt, treeLook: map.pond === 'spring' ? 'bloom' : map.pond === 'autumn' ? 'autumn' : null, rain: map.pond === 'winter' ? { level: 0.5, snow: true } : null, derby: derbyView });
+    render(eng, { map, entities: [me, ...(currentMapId === MAIN_MAP_ID ? others : currentMapId === WINTER_MAP_ID ? dummies : [])], rooms, now, serverNow: Date.now(), hint, bugs: [], tosses: flights, snow: winter.views(now), objAt, treeLook: map.pond === 'spring' ? 'bloom' : map.pond === 'autumn' ? 'autumn' : null, rain: map.pond === 'winter' ? { level: 0.5, snow: true } : null, derby: derbyView, bell: bellView(now), night: previewNight });
   });
 }

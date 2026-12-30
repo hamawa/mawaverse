@@ -5,6 +5,7 @@ import { serverNow } from '../firebase/db';
 import { isHomeMapId } from '../shared/maps';
 import { CAMPFIRE_ID, CAMPFIRE_MS, CAMPFIRE_WOOD, fireBurning, fireKey, fireXY, type FireRec } from '../shared/campfire';
 import { isWalkable, isWater, type MapData } from './map';
+import { inBell } from './bell';
 import type { Dir } from '../shared/types';
 
 export type LightResult = 'ok' | 'noitem' | 'nowood' | 'indoor' | 'blocked' | 'have' | 'fail';
@@ -66,7 +67,7 @@ export class CampfireMgr {
     if (this.mine(now)) return 'have';
     if (wood < CAMPFIRE_WOOD) return 'nowood';
     const d = AHEAD[h.me.dir] || AHEAD[0], x = h.me.x + d[0], y = h.me.y + d[1], key = fireKey(x, y);
-    if (h.me.moving || !isWalkable(h.map, x, y) || isWater(h.map, x, y) || h.occupied(x, y) || fireBurning(this.fires.get(key), now)) return 'blocked';
+    if (h.me.moving || !isWalkable(h.map, x, y) || isWater(h.map, x, y) || h.occupied(x, y) || inBell(h.map, h.mapId, x, y) || fireBurning(this.fires.get(key), now)) return 'blocked';
     // 불은 길을 막는다: 시작 자리와 방의 문·나오는 칸에는 못 피운다 (사람이 갇히거나 들어오자마자 막힌다)
     const at = (p?: { x: number; y: number } | null) => !!p && p.x === x && p.y === y;
     if (at(h.map.spawn) || h.map.zones.some((z) => at(z.door) || at(z.exit))) return 'blocked';
