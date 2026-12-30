@@ -743,9 +743,10 @@ body.mobile #use-panel .up-head .btn { min-width: 34px; padding: 6px 8px; }
 #use-panel .up-cnt { flex: none; color: #cfe9dc; font-size: 12px; font-variant-numeric: tabular-nums; }
 #use-panel .up-foot { margin-top: 4px; padding-top: 4px; border-top: 1px solid rgba(255, 255, 255, 0.15); color: #cfd8d2; font-size: 11px; text-align: center; }
 /* 거래소 시세 창 (마와폰. 2026-11-30 건의): 점수판과 같은 비치는 판. 누르면 거래소가 열린다. PC 는 제목 줄을 끌어 옮긴다 */
-/* 광장의 미니맵 (minimap.ts, 2026-12-29). 누르는 것은 그대로 통과한다. PC 는 오른쪽 아래, 폰은 오른쪽 위(버튼 열의 왼쪽) */
-#minimap { position: absolute; right: 12px; bottom: 12px; padding: 4px; background: rgba(6, 12, 8, 0.5); border: 1px solid rgba(255, 255, 255, 0.25); border-radius: 8px; pointer-events: none; opacity: 0; visibility: hidden; transition: opacity 0.25s, visibility 0.25s; }
+/* 광장의 미니맵 (minimap.ts, 2026-12-29). 끌어서 옮긴다 (2026-12-30. 옮긴 자리는 요소에 직접 적는다). 처음 자리: PC 는 오른쪽 아래, 폰은 오른쪽 위(버튼 열의 왼쪽) */
+#minimap { position: absolute; right: 12px; bottom: 12px; padding: 4px; background: rgba(6, 12, 8, 0.5); border: 1px solid rgba(255, 255, 255, 0.25); border-radius: 8px; cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; opacity: 0; visibility: hidden; transition: opacity 0.25s, visibility 0.25s; }
 #minimap.on { opacity: 0.88; visibility: visible; }
+#minimap.dragging { opacity: 1; cursor: grabbing; border-color: #ffe9a8; }
 #minimap canvas { display: block; border-radius: 4px; }
 #minimap .mm-label { margin-top: 3px; color: #ffe9a8; font-size: 11px; line-height: 1.2; text-align: right; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.9); }
 body.mobile #minimap { right: 74px; bottom: auto; top: 84px; }

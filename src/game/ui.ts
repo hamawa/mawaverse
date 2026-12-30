@@ -173,7 +173,7 @@ export function openKeyGuide(): void {
         <b>T · G</b><span>말랑이 던지기: 앞 3칸 안의 사람에게(말랑이 보따리가 있으면 앞 4×4칸 모두). 맞으면 1초 비틀, 0.4초 안에 옆으로 피하면 빗나감. 푹신 갑옷은 안 맞음</span>
         <b>Y</b><span>유튜브 화면 켜기 · 끄기. 클럽 안에서, 마와폰이 있으면 어디서나 (모바일은 📺 버튼). 영상 위의 📱 단추에서 다 같이 보기 · 따로 보기 · 다른 사람 영상을 고른다</span>
         <b>Tab</b><span>낚시 대회 점수판. 누르는 동안 보이고, 판의 📌 로 고정하면 누를 때마다 켜고 끈다 (모바일은 🏁 버튼). 대회 중이 아닐 때는 미끼·빠따·날라차기 설정 판을 켜고 끈다 (PC)</span>
-        <b>M</b><span>광장의 미니맵을 계속 켜 두기 · 끄기. 평소에는 걸을 때만 보인다 (모바일은 내 메뉴 → 설정). 빨간 점은 나, 하늘색 점은 다른 사람, 보라색은 포탈, 노란 원은 오늘의 보물 구역</span>
+        <b>M</b><span>광장의 미니맵을 계속 켜 두기 · 끄기. 평소에는 걸을 때만 보인다 (모바일은 내 메뉴 → 설정). 끌어서 옮길 수 있다. 빨간 점은 나, 하늘색 점은 다른 사람, 보라색은 포탈, 노란 원은 오늘의 보물 구역</span>
         <b>우클릭</b><span>메뉴 (모바일은 캐릭터를 톡 치기)</span>
         <b>💤</b><span>이름 옆에 뜨면 창을 다른 데 두고 자리를 비운 사람. 밀치기·말랑이는 그대로 통한다</span>
         <b>Alt+2</b><span>귓속말 열기</span>
@@ -480,7 +480,9 @@ export class Hud {
     const toggle = el('button', { id: 'chat-toggle', class: 'btn small', text: '?' });
     toggle.onclick = () => h.help();
     const hide = el('button', { id: 'chat-hide', class: 'btn small', text: '▾', title: '채팅창 숨기기' });
-    hide.onclick = () => this.setChatHidden(true);
+    let typing = false; // 글을 치던 중에 잘못 눌렀나
+    hide.addEventListener('pointerdown', () => { typing = this.isChatFocused(); });
+    hide.onclick = () => void this.askHideChat(typing);
     row.append(this.chatInput, hide, toggle);
     this.chatBox.append(logWrap, row);
     this.chatShow = el('button', { id: 'chat-show', class: 'btn small', title: '채팅창 보기' });
@@ -676,6 +678,13 @@ export class Hud {
 
   // 채팅창 숨기기/보이기 (폰과 PC 모두: 2026-12-21). 숨긴 동안 온 메시지 수는 💬 버튼의 배지로
   chatHidden(): boolean { return this.chatBox.classList.contains('hidden'); }
+  // 숨기기 전에 한 번 묻는다 (2026-12-30, 저장소 주인 요청: 입력칸 바로 옆이라 실수로 누르는 일이 잦다). 다시 펴는 것은 묻지 않는다.
+  // Enter 로는 숨기지 않는다: 잘못 누른 줄 모르고 채팅을 열려고 Enter 를 치면 그대로 숨겨진다. 그만두면 치던 자리로 돌아간다 (치던 글은 그대로 있다)
+  private async askHideChat(typing: boolean): Promise<void> {
+    this.chatInput.blur();
+    const ok = await confirmModal(`채팅창을 숨길까요? 💬 버튼${this.mobile ? '을 누르면' : '이나 Enter 를 누르면'} 다시 볼 수 있어요.`, '숨기기', false);
+    if (ok) this.setChatHidden(true); else if (typing) this.chatInput.focus();
+  }
   setChatHidden(on: boolean): void {
     this.chatBox.classList.toggle('hidden', on);
     this.chatShow.classList.toggle('on', on);

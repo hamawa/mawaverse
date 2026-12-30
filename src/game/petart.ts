@@ -1,6 +1,6 @@
 // 펫 특성의 그림 (2026-12-29. 언제 하는지는 shared/pettrait.ts). 펫 그림과 같은 크기의 칸으로 찍는다.
 // 자리는 전부 펫 그림의 칸이다: 왼쪽 위가 (0, 0), 보통 펫은 12 × 10칸. 왼쪽을 볼 때는 좌우를 뒤집어 찍는다
-import { CRUMB_LIFE_MS, DIG_CYCLE_MS, type Crumb } from '../shared/pettrait';
+import { CRUMB_LIFE_MS, DIG_CYCLE_MS, FIREFLY_MS, fireflyGlow, type Crumb } from '../shared/pettrait';
 
 export interface PetBox { x: number; y: number; k: number; ky: number; cols: number; rows: number; flip: boolean } // (x, y) 그림의 왼쪽 위 (px) · k 한 칸의 크기
 type Ctx = CanvasRenderingContext2D;
@@ -35,7 +35,7 @@ export function wingsUp(rows: Rows, wing: string): string[] {
   rows.forEach((r, y) => [...r].forEach((c, x) => { if (c === wing && y > 0 && g[y - 1][x] === '.') g[y - 1][x] = wing; }));
   return g.map((r) => r.join(''));
 }
-export const WING_KEY: Pal = { petbee: 'w', petbat: 'd' };
+export const WING_KEY: Pal = { petbee: 'w', petbat: 'd', petfirefly: 'w' };
 // 가시를 세우고 몸을 만 고슴도치 (빛깔 글자는 펫 그림과 같다)
 export const HEDGEHOG_BALL: Rows = [
   '..d..dd..d..',
@@ -114,6 +114,23 @@ function ink(ctx: Ctx, b: PetBox, t: number): void {
   }
 }
 
+// ---- 반딧불이: 꽁무니의 불이 켜졌다 꺼졌다 한다. 밤에는 둘레를 밝히고, 주인이 가만히 있으면(t) 작은 불빛 친구들이 모여들어 저마다 깜빡인다 ----
+const FRIENDS = 6;
+function lantern(ctx: Ctx, b: PetBox, now: number, t: number | undefined): void {
+  const p = fireflyGlow(now);
+  faded(ctx, 0.72 * (1 - p), () => { cell(ctx, b, 3, 7, 6, 2, '#5b5226'); cell(ctx, b, 4, 9, 4, 1, '#5b5226'); }); // 꺼질 때는 어둡게 덮는다
+  glow(b, 6, 9, 9 + 5 * p, '206, 255, 92', 0.1 + 0.45 * p);
+  if (t === undefined) return;
+  for (let i = 0; i < FRIENDS; i++) {
+    const q = fireflyGlow(now + (i * FIREFLY_MS) / FRIENDS + i * 137) * Math.min(1, Math.max(0, (t - i * 450) / 700)); // 하나씩 차례로 나타난다
+    if (q <= 0.04) continue;
+    const a = now / 3100 + (i * Math.PI * 2) / FRIENDS + 0.4 * Math.sin(now / 1700 + i * 1.9); // 둘레를 고르게 돌되 저마다 조금씩 흔들린다
+    const col = b.cols / 2 + Math.cos(a) * (12 + (i % 3) * 2.5), row = 3 + Math.sin(a) * (6 + (i % 2) * 2) + Math.sin(now / 900 + i * 2.3);
+    faded(ctx, q, () => { cell(ctx, b, col - 0.5, row - 0.5, 1, 1, '#f4ffb0'); });
+    glow(b, col, row, 3.4, '222, 255, 130', 0.95 * q);
+  }
+}
+
 // ---- 두더지의 흙더미: 어두운 구멍과 그 앞의 흙. 파고 들어가거나 튀어나올 때 흙이 튄다. back: 몸보다 먼저 그리는 구멍 ----
 const SOIL = ['#d3a270', '#b07c4c', '#7c5230'];
 export function drawMound(ctx: Ctx, cx: number, ground: number, k: number, t: number, back: boolean): void {
@@ -153,6 +170,7 @@ export function petFront(ctx: Ctx, id: string, b: PetBox, now: number, act: numb
     // 안테나 불: 평소에는 느리게, 삐빅 하는 동안에는 빨리 깜빡인다
     if (Math.floor(now / (act === undefined ? 900 : 130)) % 2) { cell(ctx, b, 6, 0, 1, 1, '#ff4d42'); glow(b, 6.5, 0.5, 6, '255, 90, 70', 0.55); }
   } else if (id === 'petghost') glow(b, 6, 5, 13, '190, 205, 255', 0.2);
+  else if (id === 'petfirefly') lantern(ctx, b, now, act);
   if (act === undefined) return;
   if (id === 'petfox') foxfire(ctx, b, now, act, true);
   else if (id === 'petdragon') flame(ctx, b, now, act);

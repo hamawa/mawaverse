@@ -12,6 +12,7 @@
 //   node tools/admin-cli.mjs list-users
 //   node tools/admin-cli.mjs patch-note <제목> <본문 파일> [작성자 아이디]   (게시판 '패치 노트' 글 + 접속자 알림. 작성자를 안 적으면 관리자가 한 명일 때 그 계정)
 //   node tools/admin-cli.mjs min-version [버전]   (접속 중인 옛 화면을 새로고침시킨다. 안 적으면 코드의 CLIENT_VERSION. 배포가 끝난 뒤에. 마피아·그림 퀴즈 판이 도는 중이면 올리지 않고 멈춘다)
+//   node tools/admin-cli.mjs add-price <품목 id>   (새 품목을 코드에 적힌 값으로 가격표에 넣는다. 없으면 살 수 없다. 이미 있는 값은 그대로 둔다)
 //   node tools/admin-cli.mjs deploy-rules-check   (규칙 파일 JSON 검사)
 
 import { readFileSync, existsSync } from 'node:fs';
@@ -40,7 +41,7 @@ const databaseURL = process.env.DATABASE_URL || env.VITE_FIREBASE_DATABASE_URL;
 const saPath = process.env.SERVICE_ACCOUNT || resolve(rootDir, 'serviceAccount.json');
 
 function usage() {
-  console.log(readFileSync(new URL(import.meta.url)).toString().split('\n').slice(1, 16).map((l) => l.replace(/^\/\/ ?/, '')).join('\n'));
+  console.log(readFileSync(new URL(import.meta.url)).toString().split('\n').slice(1, 17).map((l) => l.replace(/^\/\/ ?/, '')).join('\n'));
 }
 
 // 클라이언트(src/firebase/auth.ts)와 동일한 파생 규칙
@@ -152,6 +153,18 @@ async function main() {
       if (busy.length) throw new Error(`${busy.join(' · ')} 판이 진행 중이라 올리지 않았습니다. 끝난 뒤에 다시 돌려 주세요.`);
       await db.ref('config/minVersion').set(want);
       console.log(`최소 버전을 올렸습니다: ${now} → ${want}`);
+      break;
+    }
+    // 가격표(config/prices)에 없는 품목은 규칙이 구매를 거부한다. 이미 있는 값은 관리자 설정에서 바꾼 것일 수 있어 건드리지 않는다
+    case 'add-price': {
+      const id = args[0] || '';
+      if (!/^[\w-]{2,30}$/.test(id)) throw new Error('사용법: add-price <품목 id>');
+      const price = Number(new RegExp(`\\{ id: '${id}',[^\\n]*? price: (\\d+),`).exec(readFileSync(resolve(rootDir, 'src/shared/shop.ts'), 'utf8'))?.[1]);
+      if (!(price > 0)) throw new Error(`상점 목록에서 값을 찾지 못했습니다: ${id}`);
+      const at = db.ref(`config/prices/${id}`), now = (await at.get()).val();
+      if (now !== null) { console.log(`${id}: 이미 ${now} 입니다. 바꾸지 않았습니다.`); break; }
+      await at.set(price);
+      console.log(`가격표에 넣었습니다: ${id} = ${price}`);
       break;
     }
     case 'list-users': {

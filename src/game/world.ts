@@ -369,7 +369,11 @@ export class World implements WorldCtx {
     this.mafia.listen(() => this.syncTv());  // 마피아 게임이 시작됐다 (참가 중에는 못 본다)
     // 거래소 시세 창 (2026-11-30): 마와폰이 있고 켜 두었으면 뜬다. 마피아 게임에 낀 동안에는 유튜브 화면처럼 숨긴다
     this.stockMini = new StockMini({ stock: this.stock, mobile: this.hud.mobile, owns: () => this.wallet.owns(MAWAPHONE_ID), usable: () => !this.stopped && this.wallet.owns(MAWAPHONE_ID) && !this.tvBlocked(), open: () => this.openStock() });
-    this.minimap = new MiniMap(this.hud.mobile, () => this.miniView());
+    this.minimap = new MiniMap(this.hud.mobile, () => this.miniView(), (x, y, how) => {
+      if (how === 'menu') { this.onContext(x, y); return; }
+      const uid = this.playerAtScreen(x, y);
+      if (uid) this.openPlayerMenu(uid, x, y);
+    });
     this.wallet.listen(() => this.stockMini?.sync());
     this.mafia.listen(() => this.stockMini?.sync());
     this.stockMini.sync();

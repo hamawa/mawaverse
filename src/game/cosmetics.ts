@@ -759,6 +759,19 @@ const PET_ART: Record<string, PetArt> = {
     '.bbllllllbb.',
     '...oo..oo...',
   ] },
+  // 반딧불이 (2026-12-30, 저장소 주인 요청): 남색 두건과 몸, 크림빛 얼굴, 붉은 목덜미(진짜 애반딧불이의 앞가슴 빛깔), 불이 든 꽁무니. 꽁무니를 남색으로 감싸 풀밭·눈밭에서도 불빛이 도드라진다. 깜빡이는 것은 petart.ts lantern
+  petfirefly: { pal: { b: '#40385c', r: '#ee6352', f: '#ffe9c9', k: '#17141f', w: '#bcdcf7', p: '#ff9aa8', g: '#ecdf3a', y: '#fffdc0' }, rows: [
+    '..b......b..',
+    '...b....b...',
+    '..bbbbbbbb..',
+    '.bbffffffbb.',
+    'wbfkffffkfbw',
+    'wwfpffffpfww',
+    'wwrrrrrrrrww',
+    '.wbggggggbw.',
+    '..bgyyyygb..',
+    '...bggggb...',
+  ] },
   petginger: { pal: { b: '#cd8021', w: '#ffffff', p: '#ffaec9' }, eyes: { row: 2, x0: 2, x1: 6 }, rows: [
     '..bbbbb..',
     '.bbbbbbb.',

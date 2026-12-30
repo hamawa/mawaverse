@@ -46,7 +46,7 @@ test('화면 설정: 이상한 값은 처음 값으로 돌리고 범위를 넘�
   assert.equal(parsePrefs('{"chatClear":180}').chatClear, 100);
   assert.equal(parsePrefs('{"stealth":1}').stealth, false, '참(true)일 때만 켠다');
   const p = parsePrefs('{"bright":70,"chatColor":"navy","chatClear":100,"stealth":true}');
-  assert.deepEqual(p, { bright: 70, chatColor: 'navy', chatClear: 100, stealth: true, voice: true, mega: true, minimap: 'walk' });
+  assert.deepEqual(p, { bright: 70, chatColor: 'navy', chatClear: 100, stealth: true, voice: true, mega: true, minimap: 'walk', minimapAt: null });
   // 채팅 목소리와 확성기 소리: 끈 것만 기억한다 (전에 저장해 둔 설정에는 이 칸이 없다: 켜진 것으로 본다)
   assert.deepEqual([parsePrefs('{"voice":false}').voice, parsePrefs('{"voice":false}').mega, parsePrefs('{"mega":false}').mega, parsePrefs('{"voice":0}').voice], [false, true, false, true]);
   assert.deepEqual(prefStyle(p), { dim: 0.3, chatRgb: '12, 20, 46', chatAlpha: 0 });
@@ -149,6 +149,46 @@ test('채팅창 숨기기: PC 에서도 된다 (폰처럼 기억한다). 몰컴 
   assert.ok(css.includes('body.stealth #chat.hidden { display: flex;'));
   assert.ok(css.includes('body.stealth #chat.hidden #chat-log-wrap, body.stealth #chat.hidden #chat-input-row { display: none; }'));
   assert.ok(ui.includes('if (!this.mobile && this.chatHidden()) this.setChatHidden(false);'), 'PC 에서 숨긴 채 Enter 를 치면 다시 편다');
+});
+
+test('채팅창 숨기기: 한 번 묻는다. 그만두면 그대로이고 치던 중이었으면 입력칸으로 돌아간다. 펴는 것은 묻지 않는다', async () => {
+  const { Hud, modalOpen, enterTaken, closeOverlays } = await import('../src/game/ui.ts');
+  const keep = { document: globalThis.document, localStorage: globalThis.localStorage }, keys = new Set(), store = {};
+  globalThis.localStorage = { getItem: (k) => store[k] ?? null, setItem: (k, v) => { store[k] = String(v); } };
+  const mk = (tag) => ({
+    tag, tagName: tag.toUpperCase(), kids: [], dataset: {}, parent: null, onclick: null,
+    append(...c) { for (const k of c) { if (typeof k === 'object') k.parent = this; this.kids.push(k); } },
+    remove() { if (this.parent) this.parent.kids = this.parent.kids.filter((k) => k !== this); this.parent = null; },
+    setAttribute() {}, addEventListener() {}, contains: () => false,
+  });
+  const body = mk('body');
+  globalThis.document = { createElement: mk, body, activeElement: null, getElementById: () => null, addEventListener: (t, f) => keys.add(f), removeEventListener: (t, f) => keys.delete(f) };
+  const find = (n, label) => { for (const k of n.kids ?? []) { if (k.tag === 'button' && k.textContent === label) return k; const d = find(k, label); if (d) return d; } return null; };
+  const texts = (n) => (typeof n === 'string' ? n : (n.textContent ?? '') + (n.kids ?? []).map(texts).join(''));
+  const flags = (on) => { const c = new Set(on); return { contains: (x) => c.has(x), toggle: (x, v) => (v ? c.add(x) : c.delete(x)) }; };
+  const wait = () => new Promise((r) => setTimeout(r, 0));
+  try {
+    for (const mobile of [false, true]) {
+      const hud = Object.create(Hud.prototype), input = { value: '치던 글', focus() { document.activeElement = input; }, blur() { document.activeElement = null; } };
+      Object.assign(hud, { mobile, chatInput: input, chatBox: { classList: flags() }, chatShow: { classList: flags(), querySelector: () => null }, chatLog: { scrollHeight: 0, scrollTop: 0 }, chatNew: { classList: { remove() {} } } });
+      const ask = async (typing) => { if (typing) input.focus(); void hud.askHideChat(typing); await wait(); assert.ok(modalOpen() && !hud.chatHidden(), '묻는 동안에는 아직 보인다'); };
+      await ask(true);
+      assert.ok(texts(body).includes('채팅창을 숨길까요?') && texts(body).includes(mobile ? '버튼을 누르면 다시' : 'Enter 를 누르면 다시'), texts(body));
+      assert.equal(document.activeElement, null, '폰의 키보드를 내린다');
+      assert.equal(enterTaken(), false, 'Enter 로는 숨겨지지 않는다 (잘못 누른 줄 모르고 채팅을 열려는 Enter)');
+      find(body, '취소').onclick(); await wait();
+      assert.ok(!hud.chatHidden() && !modalOpen()); assert.equal(document.activeElement, input); assert.equal(input.value, '치던 글');
+      input.blur(); await ask(false); find(body, '취소').onclick(); await wait();
+      assert.equal(document.activeElement, null, '치던 중이 아니었으면 채팅을 열지 않는다 (걷는 키가 채팅에 들어간다)');
+      await ask(false); find(body, '숨기기').onclick(); await wait();
+      assert.ok(hud.chatHidden() && !modalOpen()); assert.equal(store['mv-chat-hidden'], '1');
+      hud.setChatHidden(false); assert.ok(!hud.chatHidden() && !modalOpen(), '펴는 것은 바로 된다');
+    }
+    assert.equal(keys.size, 0);
+  } finally { closeOverlays(); Object.assign(globalThis, keep); }
+  const ui = read('../src/game/ui.ts');
+  assert.ok(ui.includes('hide.onclick = () => void this.askHideChat(typing);'));
+  assert.equal((ui.match(/setChatHidden\(true\)/g) || []).length, 2, '숨기는 곳은 둘뿐이다: 물은 뒤 · 다시 들어왔을 때 (숨겨 둔 것)');
 });
 
 test('도움말(PC): 키보드 그림의 줄 너비가 같고, 쓰는 키마다 설명이 있다', async () => {

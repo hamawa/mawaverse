@@ -127,6 +127,7 @@ export const PET_GOODS: ShopItem[] = [
   { id: 'petfrog', kind: 'pet', name: '개구리', price: 5000, icon: '🐸', desc: PET_DESC },
   { id: 'petsheep', kind: 'pet', name: '양', price: 5000, icon: '🐑', desc: PET_DESC },
   { id: 'petowl', kind: 'pet', name: '부엉이', price: 5000, icon: '🦉', desc: PET_DESC },
+  { id: 'petfirefly', kind: 'pet', name: '반딧불이', price: 5000, icon: '💡', desc: PET_DESC + ' 밤이면 꽁무니에 불이 켜져요.' }, // 2026-12-30 저장소 주인 요청 (반딧불이 이모지는 없다)
   { id: 'petginger', kind: 'pet', name: '진저브레드', price: 20000, icon: '🍪', desc: PET_DESC + ' 크리스마스 한정.' }, // 2026-12-01 (XMAS_IDS. 저장소 주인이 직접 그린 그림. 지갑 px·규칙 생성기 PET_IDS)
 ];
 // 펫 꾸미기 (2026-11-20 건의): 펫 모자(착용 칸 ph)·펫 안경(pg). 데리고 다니는 펫이 쓴다. 그림은 cosmetics.ts drawPetHat·drawPet

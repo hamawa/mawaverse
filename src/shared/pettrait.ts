@@ -1,5 +1,5 @@
 // 펫의 특성: 언제 무엇을 하는가 (그리는 것은 game/cosmetics.ts drawPet 과 game/petart.ts).
-// 처음 여덟 마리는 2026-11-20 부터 있었고, 나머지 열여섯 마리는 2026-12-29 에 넣었다 (저장소 주인 요청: "나중에 나온 펫들은 특성이 없다. 조금 겹쳐도 된다").
+// 처음 여덟 마리는 2026-11-20 부터 있었고, 나머지 열여섯 마리는 2026-12-29 에 넣었다 (저장소 주인 요청: "나중에 나온 펫들은 특성이 없다. 조금 겹쳐도 된다"). 반딧불이는 2026-12-30.
 // 보는 재미뿐이다. 종류별 능력 차이는 밸런스 때문에 2026-11-10 에 없앴고 되살리지 않는다: 여기서 걸음·채집·방어를 바꾸지 말 것.
 // 서버로 가는 것이 없다: 화면마다 이미 아는 것(멈춰 있는가 · 맞았는가 · 밤인가 · 비가 오는가)으로 스스로 정한다.
 // 두 가지로 나뉜다:
@@ -69,6 +69,8 @@ export function petTrait(id: string, m: PetMood): PetAct {
       const t = m.rain ? turn(4500, 1800) : turn(12000, 1200);
       return t >= 0 ? { act: t, say: m.rain ? '개굴개굴' : '개굴' } : {};
     }
+    // ---- 2026-12-30 ----
+    case 'petfirefly': return m.night ? since(PET_QUIET_MS) : {};                         // 밤에 주인이 가만히 있으면 작은 불빛 친구들이 모여든다
   }
   return {};
 }
@@ -91,9 +93,17 @@ export function petMotion(id: string, now: number, moving: boolean, moveT: numbe
     case 'petpenguin': if (moving) { o.hop = 1; o.lean = Math.sin(moveT * Math.PI) * (step % 2 ? 0.34 : -0.34); } break; // 뒤뚱뒤뚱
     case 'petghost': o.hop = 0; o.lift = 3 + 2 * Math.sin(now / 700); o.alpha = 0.7 + 0.3 * Math.cos(now / 900); break;  // 둥둥 떠서 흐려졌다 또렷해졌다
     case 'petbee': o.hop = 0; o.dx = 4 * Math.sin(now / 420); o.lift = 4 + 2 * Math.sin(now / 210); o.up = Math.floor(now / 70) % 2 === 1; break; // 8자로 붕붕
+    case 'petfirefly': o.hop = 0; o.dx = 3.5 * Math.sin(now / 1100); o.lift = 4 + 2 * Math.sin(now / 640); o.up = Math.floor(now / 80) % 2 === 1; break; // 느릿느릿 떠다닌다
     case 'petbat': o.hop = 0; o.lift = 3 + 1.5 * Math.sin(now / 280); o.up = Math.floor(now / 150) % 2 === 1; break;     // 파닥파닥
   }
   return o;
+}
+
+// 반딧불이의 불: 확 켜졌다가 천천히 꺼진다 (0 꺼짐 ~ 1 가장 밝음). 시각 0(상점 · 프로필 카드의 멈춘 그림)은 가장 밝을 때다
+export const FIREFLY_MS = 2600, FIREFLY_ON_MS = 260, FIREFLY_FADE_MS = 1700;
+export function fireflyGlow(now: number): number {
+  const t = (((now + FIREFLY_ON_MS) % FIREFLY_MS) + FIREFLY_MS) % FIREFLY_MS;
+  return t < FIREFLY_ON_MS ? t / FIREFLY_ON_MS : Math.max(0, 1 - (t - FIREFLY_ON_MS) / FIREFLY_FADE_MS);
 }
 
 // 두더지가 땅속으로 들어간 깊이 (펫 그림의 칸). 0.5초에 파고 들어가 머리만 내밀고, 5.2초마다 쏙 들어갔다가 다시 올라온다 (두더지 잡기의 두더지처럼)

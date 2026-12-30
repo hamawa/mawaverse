@@ -16,7 +16,7 @@ const calm = { idle: 0, hit: NEVER, block: NEVER, cheer: NEVER, moving: false, p
 const mood = (o = {}) => ({ ...calm, ...o });
 const act = (id, o) => { const r = T.petTrait(id, mood(o)); return Object.fromEntries(Object.entries(r).filter(([, v]) => v !== undefined && v !== false)); };
 const plain = { hop: 2, dx: 0, lift: 0, lean: 0, alpha: 1, up: false };
-const LATER = ['petmole', 'pethedgehog', 'petpenguin', 'petraccoon', 'petbat', 'petrobot', 'petghost', 'petdragon', 'petpanda', 'petfox', 'petoctopus', 'petbee', 'petfrog', 'petsheep', 'petowl', 'petginger'];
+const LATER = ['petmole', 'pethedgehog', 'petpenguin', 'petraccoon', 'petbat', 'petrobot', 'petghost', 'petdragon', 'petpanda', 'petfox', 'petoctopus', 'petbee', 'petfrog', 'petsheep', 'petowl', 'petginger', 'petfirefly'];
 const ELSEWHERE = ['petslime', 'petparrot', 'petginger']; // 빛깔(slimeCanvas) · 따라 말하기(parrotEcho) · 과자 부스러기(dropCrumbs)
 
 test('모든 펫에 특성이 있다 (펫을 더하면 특성도 하나 넣는다)', () => {
@@ -41,7 +41,7 @@ test('처음 여덟 마리의 특성은 그대로다', () => {
   for (const id of ['petdog', 'petcat', 'petchick', 'petslime', 'petturtle', 'pethamster', 'petparrot']) assert.deepEqual(T.petMotion(id, 999, true, 0.3, 1), plain, id);
 });
 
-test('나머지 열여섯 마리: 때가 되면 하고, 아니면 안 한다', () => {
+test('나머지: 때가 되면 하고, 아니면 안 한다', () => {
   for (const id of LATER) assert.deepEqual(act(id, {}), {}, `${id}: 아무 일도 없으면 가만히 있다`);
   // 주인이 4초 넘게 멈춰 있을 때
   for (const id of ['petmole', 'petpanda', 'petfox']) assert.deepEqual([act(id, { idle: 3999 }), act(id, { idle: 4600 })], [{}, { act: 600 }], id);
@@ -55,6 +55,8 @@ test('나머지 열여섯 마리: 때가 되면 하고, 아니면 안 한다', (
   assert.deepEqual(act('petturtle', { block: 100 }), {});
   // 내가 낚았을 때 (남이 낚은 것은 전송되지 않는다: cheer 가 아주 큰 값)
   assert.deepEqual([act('petraccoon', { cheer: 100 }), act('petraccoon', { cheer: 900 }), act('petraccoon', { cheer: 3200 })], [{ act: 100 }, { act: 900, say: '냠냠' }, {}]);
+  // 반딧불이는 밤에만 불빛 친구들을 부른다 (앉은 주인의 머리 위에서도)
+  assert.deepEqual([act('petfirefly', { idle: 9000 }), act('petfirefly', { idle: 3999, night: true }), act('petfirefly', { idle: 4600, night: true }), act('petfirefly', { idle: 4600, night: true, perch: true })], [{}, {}, { act: 600 }, { act: 600 }]);
   // 낮의 부엉이는 졸고, 밤의 부엉이는 눈을 빛내며 자지 않는다
   assert.deepEqual([act('petowl', { idle: 9000 }), act('petowl', { idle: 9000, night: true }), act('petowl', { night: true, clock: 13000 })], [{ sleep: true }, { awake: true }, { awake: true, say: '부엉' }]);
   // 가끔
@@ -70,8 +72,8 @@ test('앉은 주인의 머리 위에서는 땅을 파거나 거꾸로 매달리�
   assert.deepEqual(act('petbat', { idle: 60000, perch: true }), { sleep: true });
 });
 
-test('종류만으로 정해지는 몸짓: 유령·꿀벌·박쥐는 떠 있고, 펭귄은 걸을 때만 번갈아 기울고, 개구리는 토끼만큼 뛴다. 멈춘 그림(시각 0)은 또렷하다', () => {
-  for (const id of ['petghost', 'petbee', 'petbat']) for (let t = 0; t < 9000; t += 37) {
+test('종류만으로 정해지는 몸짓: 유령·꿀벌·박쥐·반딧불이는 떠 있고, 펭귄은 걸을 때만 번갈아 기울고, 개구리는 토끼만큼 뛴다. 멈춘 그림(시각 0)은 또렷하다', () => {
+  for (const id of ['petghost', 'petbee', 'petbat', 'petfirefly']) for (let t = 0; t < 9000; t += 37) {
     const m = T.petMotion(id, t, false, 0, 0);
     assert.ok(m.lift > 0 && m.lift <= 6 && Math.abs(m.dx) <= 4 && m.alpha >= 0.4 && m.alpha <= 1, `${id} ${t} ${JSON.stringify(m)}`);
   }
@@ -82,6 +84,22 @@ test('종류만으로 정해지는 몸짓: 유령·꿀벌·박쥐는 떠 있고,
   assert.ok(l * r < 0 && Math.abs(l) > 0.3, '한 칸마다 반대쪽으로 기운다');
   assert.equal(T.petMotion('petfrog', 0, true, 0.5, 0).hop, T.petMotion('petrabbit', 0, true, 0.5, 0).hop);
   for (const id of S.PET_IDS) { const m = T.petMotion(id, 0, false, 0, 0); assert.deepEqual([m.alpha, m.dx, m.lean, m.up], [1, 0, 0, false], `${id}: 상점·프로필 카드의 멈춘 그림`); }
+});
+
+test('반딧불이의 불: 확 켜졌다가 천천히 꺼지고 잠깐 어둡다. 멈춘 그림은 가장 밝고, 밤의 빛도 같이 깜빡인다', () => {
+  const v = Array.from({ length: T.FIREFLY_MS }, (_, i) => T.fireflyGlow(i));
+  assert.equal(T.fireflyGlow(0), 1, '상점 · 프로필 카드의 멈춘 그림');
+  assert.ok(v.every((x) => x >= 0 && x <= 1));
+  assert.ok(v.filter((x) => x === 0).length > 400, '잠깐 완전히 꺼져 있다');
+  assert.equal(T.fireflyGlow(1234), T.fireflyGlow(1234 + T.FIREFLY_MS * 7));
+  const bright = (t, look) => { A.petGlows.length = 0; draw('petfirefly', t, look); return A.petGlows.map((g) => g.a); };
+  const [on] = bright(T.FIREFLY_MS * 3), [off] = bright(T.FIREFLY_MS * 3 + 2000);
+  assert.ok(on > off * 3 && off > 0, `${on} / ${off}`);
+  // 친구들은 하나씩 나타나고, 저마다 다른 때에 깜빡인다
+  assert.equal(bright(5000, { act: 0 }).length, 1);
+  const most = Math.max(...Array.from({ length: 60 }, (_, i) => bright(9000 + i * 90, { act: 9000 }).length));
+  assert.ok(most >= 4 && most <= 7, `꽁무니 + 친구들: ${most}`);
+  assert.ok(bright(9000, { act: 9000 }).every(Number.isFinite));
 });
 
 test('두더지: 머리를 내밀고 있다가 쏙 들어갔다 다시 나온다. 진저브레드: 걸을 때만 부스러기를 흘리고 곧 없어진다', () => {
@@ -132,7 +150,7 @@ test('그리기: 모든 펫 · 특성 · 방향 · 크기 · 꾸미기에서 붓
 
 test('그리기: 특성이 눈에 보인다. 처음 여덟 마리의 보통 모습은 전과 같은 자리·크기다', () => {
   const diff = (id, look, o, base = null, bo = o) => assert.notEqual(JSON.stringify(draw(id, 1300, look, o).ops), JSON.stringify(draw(id, 1300, base, bo).ops), `${id}: 보통 모습과 같다`);
-  for (const id of ['petmole', 'pethedgehog', 'petraccoon', 'petbat', 'petrobot', 'petdragon', 'petpanda', 'petfox', 'petoctopus', 'petfrog']) diff(id, { act: 700 });
+  for (const id of ['petmole', 'pethedgehog', 'petraccoon', 'petbat', 'petrobot', 'petdragon', 'petpanda', 'petfox', 'petoctopus', 'petfrog', 'petfirefly']) diff(id, { act: 700 });
   diff('petowl', { awake: true }); diff('petowl', { sleep: true });
   diff('petpenguin', null, { moving: true, moveT: 0.5 }, null, { moving: false });
   diff('petginger', { crumbs: [{ x: 0, y: 0, at: 1000 }] });

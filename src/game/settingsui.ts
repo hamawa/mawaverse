@@ -50,15 +50,24 @@ export function openSettings(h: SettingsHost): void {
   screen.append(row('낮밤 효과', toggle(() => !h.dayOff(), (on) => { h.setDayOff(!on); }), '끄면 언제나 낮처럼 보이고 비·눈도 그리지 않아요.'));
   // 미니맵 (2026-12-29): 셋 중 하나
   const mini = el('div', { class: 'set-swatches' });
-  const paintMini = (): void => { for (const b of Array.from(mini.children) as HTMLElement[]) b.classList.toggle('primary', b.dataset.id === prefs().minimap); };
+  const miniRow = row(h.mobile ? '미니맵' : '미니맵 (M)', mini, '끌어서 옮길 수 있어요.');
+  const back = el('button', { class: 'btn small', text: '제자리로', title: '끌어 옮긴 미니맵을 처음 자리로' });
+  // 옮겼으면 설명 대신 "제자리로" 단추를 보인다 (폰에서 둘 다 두면 설명이 두 줄로 접혀 창이 넘친다)
+  const paintMini = (): void => {
+    for (const b of Array.from(mini.children) as HTMLElement[]) b.classList.toggle('primary', b.dataset.id === prefs().minimap);
+    const moved = !!prefs().minimapAt;
+    back.style.display = moved ? '' : 'none'; miniRow.querySelector<HTMLElement>('.muted')!.style.display = moved ? 'none' : '';
+  };
   for (const m of MINIMAP_MODES) {
     const b = el('button', { class: 'btn small', text: m.name });
     b.dataset.id = m.id;
     b.onclick = () => { setPrefs({ minimap: m.id }); paintMini(); };
     mini.append(b);
   }
+  back.onclick = () => { setPrefs({ minimapAt: null }); paintMini(); };
+  mini.append(back);
   paintMini();
-  screen.append(row(h.mobile ? '미니맵' : '미니맵 (M)', mini));
+  screen.append(miniRow);
   if (wakeLockSupported()) {
     screen.append(row('화면 꺼짐 방지', toggle(() => wakeLockOn(), async (on) => {
       const ok = await setWakeLock(on);
