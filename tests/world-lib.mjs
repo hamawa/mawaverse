@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 // ---- 메모리 데이터베이스 ----
-export const DB = { data: {}, writes: [], reads: [], deny: new Set(), subs: new Set(), seq: 0 }; // reads: 한 번 읽기(get)로 받은 경로 · deny: 읽기를 거부할 경로
+export const DB = { data: {}, writes: [], reads: [], deny: new Set(), subs: new Set(), seq: 0, ordered: false }; // reads: 한 번 읽기(get)로 받은 경로 · deny: 읽기를 거부할 경로
 const parts = (p) => String(p || '').split('/').filter(Boolean);
 const at = (root, p) => parts(p).reduce((v, k) => (v && typeof v === 'object' ? v[k] : undefined), root) ?? null;
 const clean = (v) => { // null 인 칸과 빈 묶음은 없는 것이다
@@ -38,7 +38,11 @@ const fire = (before) => {
     if (s.kind === 'removed') for (const k of Object.keys(ka)) if (!(k in kb)) s.cb(snap(`${s.path}/${k}`, ka[k]));
   }
 };
-const write = async (fields) => {
+// DB.ordered: 진짜 서버처럼 쓰기마다 모두에게 소식을 다 돌린 뒤에 다음 쓰기를 받는다 (2026-12-30). 끄면(기본) 소식을 받다가 낸 쓰기가 그 자리에서 먼저 돌아서,
+// 뒤에 있는 구독은 지나간 순간(밀치기가 적혔다 지워진 것 등)을 못 본다. 남의 화면이 그 순간을 봐야 하는 시험에서 켠다
+let turn = Promise.resolve();
+const write = (fields) => { if (!DB.ordered) return apply(fields); const p = turn.then(() => apply(fields)); turn = p.catch(() => {}); return p; };
+const apply = async (fields) => {
   for (const [p, v] of Object.entries(fields)) { const m = /^occ\/(.+)$/.exec(p); if (m && v !== null && at(DB.data, p) !== null && at(DB.data, p) !== v) throw new Error('PERMISSION_DENIED'); }
   DB.writes.push(fields);
   const before = structuredClone(DB.data);
@@ -107,7 +111,7 @@ export function field(seats = [], w = 14, h = 9) {
   for (const [x, y, o, d] of seats) { m.objects[y * w + x] = o; if (d) (m.dirs ||= {})[y * w + x] = d; }
   return m;
 }
-export function reset() { DB.data = {}; DB.writes.length = 0; DB.reads.length = 0; DB.deny.clear(); DB.subs.clear(); store.clear(); }
+export function reset() { DB.ordered = false; DB.data = {}; DB.writes.length = 0; DB.reads.length = 0; DB.deny.clear(); DB.subs.clear(); store.clear(); }
 // 한 사람이 (x, y) 에 dir 을 보고 들어온다. 화면 갱신은 없다: 걸음은 "뒤쪽 탭"의 길로 바로 끝난다 (world.finishMove)
 export async function enter(uid, map, x, y, dir = 0, { own = {}, eq = {}, wallet = {}, sit = false, more = {} } = {}) { // more: 프로필의 그 밖의 칸
   const w = new World(null, uid, { nick: uid, avatar: 'm01', id: uid, own, eq, ...more }, false);

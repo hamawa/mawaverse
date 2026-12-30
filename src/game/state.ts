@@ -6,6 +6,7 @@ import type { WalletMgr } from './wallet';
 import type { Dir, PlayerState, UserProfile, ServerConfig, RoomState, Channel } from '../shared/types';
 import type { MapData } from './map';
 import type { Bubble } from './render';
+import type { PetSeen } from '../shared/petseen';
 import type { Pose } from './sprites';
 import type { Engine } from './engine';
 import type { Input } from './input';
@@ -27,6 +28,7 @@ export interface RemotePlayer {
   pushAt: number; pushDir: Dir;
   hitAt: number;                    // 말랑이에 맞은 시각
   blockAt: number;                  // 갑옷으로 막은 시각 (🛡 표시)
+  pet?: PetSeen;                    // 그 사람의 펫이 반응할 일 (shared/petseen.ts)
 }
 
 export interface LocalPlayer {
@@ -89,6 +91,7 @@ export interface WorldCtx {
   mapId: string;                         // 지금 있는 맵의 논리 id (shared/maps.ts). MapData.id 와 다르다: 기본 맵은 'main'
   mainMap: MapData;                      // 기본 맵 (마피아 미션 자리·보물 지도처럼 기본 맵에만 있는 것)
   onMyMap(st: { m?: string | null }): boolean; // 그 presence 가 나와 같은 맵에 있나
+  petBlocked(uids: unknown, now: number): void; // 이 사람들이 방금 방어로 막았다: 그 펫이 반응한다 (shared/petseen.ts)
   readonly switching: boolean;           // 포탈로 맵을 옮기는 중 (목적지 읽기 ~ 쓰기 완료). 이동·낚시·행동·채팅을 멈춘다
   config: ServerConfig;
   players: Map<string, RemotePlayer>;

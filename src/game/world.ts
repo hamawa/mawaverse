@@ -109,7 +109,8 @@ import { ACH_TOTAL } from '../shared/achieve';
 import { weatherLevel } from '../shared/weather';
 import { snowSeason, treeLook, xmasSeason, xmasEvent, arborDay, type TreeLook } from '../shared/season';
 import { dayTint, isNight, kstMinuteOfDay, type DayTint } from '../shared/daylight';
-import { petTrait, petClock, dropCrumbs, type Crumb } from '../shared/pettrait';
+import { petTrait, petClock, dropCrumbs, PET_ALARM, type Crumb } from '../shared/pettrait';
+import { petSeen, seenCheer } from '../shared/petseen';
 import { HomePets, ownedPets, type RoamPet } from './homepets';
 import { startWakeLock } from './wakelock';
 import { openHelp, toggleHelp } from './helpui';
@@ -266,13 +267,25 @@ export class World implements WorldCtx {
   catchNote(kind: 'fish' | 'bug' | 'etc', text: string): void { catchNote(text); this.catchLog.add(kind, text); }
   fishCaught(size: number): void { this.duel.onCatch(size); this.home.onCatch(); this.petCheerAt = performance.now(); }
   fishBooked(): void { this.ach.onFish(); this.fishTitle.onFish(); }
-  // 펫 꾸미기·특성 (2026-11-20, cosmetics.ts PetLook. 언제 무엇을 하는지는 shared/pettrait.ts). 특성은 보는 재미뿐이고 서버로 가는 것이 없다: 남의 펫은 이 화면에서 알 수 있는 것(멈춰 있음·맞음)에만 반응하고,
-  // 낚았을 때의 반응(강아지 멍!·햄스터 볼 빵빵·너구리 냠냠)은 내 펫만 내 화면에서 한다 (남이 낚은 것은 전송되지 않는다)
+  // 펫 꾸미기·특성 (2026-11-20, cosmetics.ts PetLook. 언제 무엇을 하는지는 shared/pettrait.ts). 특성은 보는 재미뿐이다.
+  // 남의 펫도 주인이 밀리거나 막거나 낚으면 반응한다 (2026-12-30. 전에는 그 주인의 화면에서만 했다. 무엇을 보고 아는지는 shared/petseen.ts)
   private petIdle = new Map<string, number>();
   private petCrumbs = new Map<string, Crumb[]>(); // 진저브레드가 떨어뜨린 과자 부스러기 (사람마다)
   private petCheerAt = -1e9;
+  private petBlockAt = -1e9; // 내가 방어로 막은 것을 미는 쪽이 알려 온 시각 (bk)
+  // 방어 중인 사람을 빠따 없이 밀거나 끌었다: 🛡 는 내 화면에만, 막을 때 반응하는 펫은 모두에게 (net.showBlock)
+  private blocked(list: readonly RemotePlayer[], now: number): void {
+    for (const rp of list) rp.blockAt = now;
+    this.net.showBlock(list.filter((rp) => rp.st.pt && PET_ALARM.includes(rp.st.pt)).map((rp) => rp.uid));
+  }
+  petBlocked(uids: unknown, now: number): void {
+    for (const uid of typeof uids === 'string' ? uids.split(',') : []) {
+      const rp = this.players.get(uid);
+      if (uid === this.uid) this.petBlockAt = now; else if (rp && this.onMyMap(rp.st)) (rp.pet ??= petSeen()).blockAt = now;
+    }
+  }
   private petLook(e: Entity, now: number): import('./cosmetics').PetLook {
-    const p = e.pet!, mine = e.uid === this.uid, st = mine ? null : this.players.get(e.uid)?.st;
+    const p = e.pet!, mine = e.uid === this.uid, rp = mine ? null : this.players.get(e.uid), st = rp?.st, seen = rp?.pet, server = serverNow();
     const eq = this.profile.eq, own = this.profile.own || {};
     const look: import('./cosmetics').PetLook = {
       hat: mine ? (eq?.ph && own[eq.ph] ? eq.ph : null) : st?.ph ?? null,
@@ -280,12 +293,12 @@ export class World implements WorldCtx {
       name: (mine ? cleanPetName(eq?.pns?.[p.id]) : cleanPetName(st?.pn)) || null,
     };
     if (e.moving || !this.petIdle.has(e.uid)) this.petIdle.set(e.uid, now);
-    const cheer = mine ? now - this.petCheerAt : 1e9;
+    const cheer = mine ? now - this.petCheerAt : seen ? seenCheer(seen, e.uid, st?.f, now, server, rp!.fishAt) : 1e9;
     Object.assign(look, petTrait(p.id, {
-      idle: now - (this.petIdle.get(e.uid) ?? now), hit: Math.min(now - e.hitAt, now - e.pushAt), block: now - e.blockAt, cheer, moving: e.moving, perch: !!e.sit, clock: petClock(e.uid, now),
-      night: isNight(kstMinuteOfDay(serverNow())), rain: this.raining() && !this.snowing(),
+      idle: now - (this.petIdle.get(e.uid) ?? now), hit: Math.min(now - e.hitAt, now - (e.pushAt < 0 ? -1e9 : e.pushAt), now - (seen?.hitAt ?? -1e9)), block: Math.min(now - e.blockAt, now - (mine ? this.petBlockAt : seen?.blockAt ?? -1e9)), cheer, moving: e.moving, perch: !!e.sit, clock: petClock(e.uid, server),
+      night: isNight(kstMinuteOfDay(server)), rain: this.raining() && !this.snowing(),
     }));
-    if (p.id === 'petdog' && cheer >= 0 && cheer < 350) p.hopAt = this.petCheerAt; // 주인이 낚으면 폴짝
+    if (p.id === 'petdog' && cheer >= 0 && cheer < 350) p.hopAt = now - cheer; // 주인이 낚으면 폴짝
     if (p.id === 'petginger') { const c = dropCrumbs(this.petCrumbs.get(e.uid) ?? [], p.x, p.y, p.moving, now); this.petCrumbs.set(e.uid, c); look.crumbs = c; }
     return look;
   }
@@ -1905,7 +1918,7 @@ export class World implements WorldCtx {
     if (front && this.kickBarred(this.uid, front.uid)) { this.toast('🕵 마피아 게임 중인 사람은 찰 수 없습니다.', true); return; }
     const guarded = !!front && !front.st.r && guardedOf(front.st, 'push', serverNow());
     const bat: BatKind = guarded ? this.wallet.nextBat() : 0; // 어둠의 빠따가 있으면 그것부터 (2)
-    if (front && guarded && !bat) { front.blockAt = now; this.toast(`🛡 ${front.st.n} 은(는) 방어 중이라 날라차기가 통하지 않습니다. (상점의 빠따로 깰 수 있어요)`, true); return; }
+    if (front && guarded && !bat) { this.blocked([front], now); this.toast(`🛡 ${front.st.n} 은(는) 방어 중이라 날라차기가 통하지 않습니다. (상점의 빠따로 깰 수 있어요)`, true); return; }
     this.kicking = true;
     const gen = this.mapGen;
     try {
@@ -1997,7 +2010,8 @@ export class World implements WorldCtx {
         if (!all.length) { this.toast('앞 4칸 안에 아무도 없습니다. 상대 쪽을 바라보고 쓰세요.', true); return; }
         // 방어 중인 사람에게는 빠따가 있으면 한 개씩 써서 깨고 민다. 빠따가 모자라면 그 사람은 막힌다 (🛡 만)
         const plan = assignBats(all.map((rp) => guardedOf(rp.st, 'push', serverNow())), this.wallet.batsReady(), this.wallet.darksReady());
-        const targets = all.filter((rp, i) => { if (plan[i].blocked) { rp.blockAt = now; return false; } return true; }).map((rp) => ({ rp, bat: plan[all.indexOf(rp)].kind }));
+        this.blocked(all.filter((_, i) => plan[i].blocked), now);
+        const targets = all.filter((_, i) => !plan[i].blocked).map((rp) => ({ rp, bat: plan[all.indexOf(rp)].kind }));
         if (!targets.length) { this.toast('🛡 모두 방어 중이라 밀리지 않습니다. (상점의 빠따로 깰 수 있어요)', true); return; }
         me.lastPushAt = now;
         this.batReport(this.net.pushMany(targets.map((t) => ({ uid: t.rp.uid, bat: t.bat })), dx, dy), targets.map((t) => ({ rp: t.rp, kind: t.bat })));
@@ -2011,7 +2025,7 @@ export class World implements WorldCtx {
         // 다만 빠따가 있으면 하나 써서 방어를 깨고 민다 (2026-11-11)
         const guarded = guardedOf(target.st, 'push', serverNow());
         const bat = guarded ? this.wallet.nextBat() : 0; // 어둠의 빠따가 있으면 그것부터 (2)
-        if (guarded && !bat) { target.blockAt = now; this.toast(`🛡 ${target.st.n} 은(는) ${target.st.pa ? '철벽 갑옷을 입고 있어' : '펫이 지켜 줘서'} 밀리지 않습니다. (상점의 빠따로 깰 수 있어요)`, true); return; }
+        if (guarded && !bat) { this.blocked([target], now); this.toast(`🛡 ${target.st.n} 은(는) ${target.st.pa ? '철벽 갑옷을 입고 있어' : '펫이 지켜 줘서'} 밀리지 않습니다. (상점의 빠따로 깰 수 있어요)`, true); return; }
         me.lastPushAt = now;
         this.batReport(this.net.push(target.uid, dx, dy, bat), [{ rp: target, kind: bat }]);
       }
@@ -2058,7 +2072,7 @@ export class World implements WorldCtx {
       if (this.untouchable(front.st)) { this.toast('🎣 낚시 내기 중인 사람은 건드릴 수 없습니다.', true); return false; }
       const guarded = guardedOf(front.st, 'push', serverNow());
       const bat = guarded ? this.wallet.nextBat() : 0; // 빠따가 있으면 하나 써서 방어를 깨고 끈다 (어둠의 빠따가 먼저)
-      if (guarded && !bat) { front.blockAt = now; this.toast(`🛡 ${front.st.n} 은(는) ${front.st.pa ? '철벽 갑옷을 입고 있어' : '펫이 지켜 줘서'} 끌리지 않습니다. (상점의 빠따로 깰 수 있어요)`, true); return false; }
+      if (guarded && !bat) { this.blocked([front], now); this.toast(`🛡 ${front.st.n} 은(는) ${front.st.pa ? '철벽 갑옷을 입고 있어' : '펫이 지켜 줘서'} 끌리지 않습니다. (상점의 빠따로 깰 수 있어요)`, true); return false; }
       // 물러설 자리: 뒤 → 옆(두 방향). 방 안팎을 넘나들지는 않는다
       const back: [number, number][] = dx !== 0 ? [[me.x - dx, me.y], [me.x, me.y - 1], [me.x, me.y + 1]] : [[me.x, me.y - dy], [me.x - 1, me.y], [me.x + 1, me.y]];
       const spot = back.find(([x, y]) => this.canStep(x, y) && roomAt(this.map, x, y) === myRoom);
@@ -2074,7 +2088,7 @@ export class World implements WorldCtx {
     const beside = chair ? seatPullTiles(fx, fy, dx, dy).map(([x, y]) => this.playerAt(x, y)).filter((rp): rp is RemotePlayer => !!rp && !rp.st.si && !this.untouchable(rp.st)) : [];
     if (beside.length) {
       const rp = beside.find((p) => this.wallet.nextBat() > 0 || !guardedOf(p.st, 'push', serverNow()));
-      if (!rp) { for (const p of beside) p.blockAt = now; this.toast('🛡 방어 중이라 끌리지 않습니다. (상점의 빠따로 깰 수 있어요)', true); return false; }
+      if (!rp) { this.blocked(beside, now); this.toast('🛡 방어 중이라 끌리지 않습니다. (상점의 빠따로 깰 수 있어요)', true); return false; }
       const bat = guardedOf(rp.st, 'push', serverNow()) ? this.wallet.nextBat() : 0;
       me.lastPushAt = now;
       this.batReport(this.net.pull(rp.uid, fx, fy, false, bat), [{ rp, kind: bat }]);
@@ -2088,7 +2102,7 @@ export class World implements WorldCtx {
     // 방어 중인 사람은 빠따가 있을 때만 후보에 든다 (걸리면 빠따 하나를 써서 깨고 끌어온다)
     const hasBat = this.wallet.nextBat() > 0;
     const targets = all.filter((rp) => hasBat || !guardedOf(rp.st, 'push', serverNow()));
-    if (!targets.length) { for (const rp of all) rp.blockAt = now; this.toast('🛡 모두 방어 중이라 끌리지 않습니다. (상점의 빠따로 깰 수 있어요)', true); return false; }
+    if (!targets.length) { this.blocked(all, now); this.toast('🛡 모두 방어 중이라 끌리지 않습니다. (상점의 빠따로 깰 수 있어요)', true); return false; }
     const target = targets[Math.floor(Math.random() * targets.length)];
     const hookBat = guardedOf(target.st, 'push', serverNow()) ? this.wallet.nextBat() : 0;
     me.lastPushAt = now;

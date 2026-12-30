@@ -1,7 +1,7 @@
 // 펫의 특성: 언제 무엇을 하는가 (그리는 것은 game/cosmetics.ts drawPet 과 game/petart.ts).
 // 처음 여덟 마리는 2026-11-20 부터 있었고, 나머지 열여섯 마리는 2026-12-29 에 넣었다 (저장소 주인 요청: "나중에 나온 펫들은 특성이 없다. 조금 겹쳐도 된다"). 반딧불이는 2026-12-30.
 // 보는 재미뿐이다. 종류별 능력 차이는 밸런스 때문에 2026-11-10 에 없앴고 되살리지 않는다: 여기서 걸음·채집·방어를 바꾸지 말 것.
-// 서버로 가는 것이 없다: 화면마다 이미 아는 것(멈춰 있는가 · 맞았는가 · 밤인가 · 비가 오는가)으로 스스로 정한다.
+// 화면마다 이미 아는 것(멈춰 있는가 · 맞았는가 · 밤인가 · 비가 오는가)으로 스스로 정한다. 남의 주인에게 일어난 일을 아는 법은 petseen.ts (2026-12-30: 그전에는 밀치기·끌기·낚시에 대한 반응이 주인에게만 보였다)
 // 두 가지로 나뉜다:
 //  ① petTrait: 주인에게 일어난 일이나 때에 따라 하는 것. 데리고 다니는 펫만 한다 (world.petLook)
 //  ② petMotion: 종류만으로 정해지는 몸짓. 집 안을 돌아다니는 펫 · 밭을 맡은 펫 · 클럽의 펫도 한다
@@ -12,10 +12,10 @@ export interface PetMood {
   idle: number;    // 주인이 멈춰 있은 시간 (ms)
   hit: number;     // 주인이 맞거나 밀린 뒤 흐른 시간 (ms. 없으면 아주 큰 값)
   block: number;   // 갑옷이나 펫이 막은 뒤 흐른 시간 (ms)
-  cheer: number;   // 주인이 낚은 뒤 흐른 시간 (ms). 남이 낚은 것은 전송되지 않아서 내 펫만 안다
+  cheer: number;   // 주인이 낚은 뒤 흐른 시간 (ms). 남이 낚은 것은 전송되지 않아서 어림한다 (petseen.ts seenCheer)
   moving: boolean; // 주인이 걷는 중
   perch: boolean;  // 앉은 주인의 머리 위에 올라앉아 있다
-  clock: number;   // 가끔 하는 짓의 시계 (petClock: 사람마다 어긋난다)
+  clock: number;   // 가끔 하는 짓의 시계 (petClock: 사람마다 어긋난다. 서버 시각이라 모든 화면에서 같은 때에 한다)
   night: boolean;
   rain: boolean;   // 비 (눈은 아니다)
 }
@@ -24,6 +24,8 @@ export interface PetAct { act?: number; say?: string; sleep?: boolean; hide?: bo
 
 export const PET_QUIET_MS = 4000; // 주인이 이만큼 멈춰 있으면 저마다의 짓을 시작한다
 export const PET_HURT_MS = 2500;  // 주인이 맞았을 때의 반응이 이어지는 시간
+
+export const PET_ALARM: readonly string[] = ['pethedgehog', 'petoctopus']; // 막았을 때도 반응하는 펫 (petTrait 의 alarm)
 
 // 사람마다 다른 시계: 여럿이 같은 펫을 데리고 있어도 한꺼번에 울지 않게
 export function petClock(uid: string, now: number): number {

@@ -15,6 +15,8 @@ import type { WorldCtx, RemotePlayer } from './state';
 import { MAIN_MAP_ID, occupancyKey, playerMapId } from '../shared/maps';
 import { lastPosOf, mapSwitchUpdate } from './portal';
 import { snowActive } from '../shared/snowpenalty';
+import { petSeen, seePlayer, BLOW_FRESH_MS } from '../shared/petseen';
+import { PET_HURT_MS } from '../shared/pettrait';
 import { batGuardField, ANON, type BatKind, cleanPetName, CUSTOM_TITLE_ID, cleanTitleName } from '../shared/shop';
 import { FISH_TITLE_ID, shownStage } from '../shared/fishtitle';
 import { toneIndex } from '../shared/voice';
@@ -278,11 +280,11 @@ export class Net {
       let rp = w.players.get(uid);
       const now = performance.now();
       if (!rp) {
-        rp = { uid, st, x: st.x, y: st.y, fromX: st.x, fromY: st.y, toX: st.x, toY: st.y, prevX: st.x, prevY: st.y, moveStart: 0, moveDur: STEP_MS, lastMoveAt: 0, fishAt: 0, pose: 'none', poseAt: 0, emoteId: 0, bubble: null, pushAt: -1, pushDir: 0, hitAt: -1e9, blockAt: -1e9 };
+        rp = { uid, st, x: st.x, y: st.y, fromX: st.x, fromY: st.y, toX: st.x, toY: st.y, prevX: st.x, prevY: st.y, moveStart: 0, moveDur: STEP_MS, lastMoveAt: 0, fishAt: 0, pose: 'none', poseAt: 0, emoteId: 0, bubble: null, pushAt: -1, pushDir: 0, hitAt: -1e9, blockAt: -1e9, pet: petSeen() };
         if (st.e?.h) { rp.pose = poseForEmote(st.e.t); rp.poseAt = now; rp.emoteId = st.e.t; } // 내가 들어오기 전부터 이어지고 있던 이모트
         w.players.set(uid, rp);
       } else {
-        const prev = rp.st;
+        const prev = rp.st, from: [number, number] = [rp.toX, rp.toY];
         // 남의 하트비트는 서버가 방금 찍은 시각이다: 내 서버 시각 어림이 어긋났는지 견줘 본다 (shared/clock.ts. 기기 시계가 튀는 PC 에서 방어 깨짐 표시가 안 뜨던 일)
         if (typeof st.hb === 'number' && st.hb > (prev.hb || 0)) syncServerTime(st.hb);
         if (playerMapId(prev) !== playerMapId(st)) {
@@ -303,6 +305,8 @@ export class Net {
           rp.lastMoveAt = now;
           rp.toX = st.x; rp.toY = st.y;
         }
+        if (playerMapId(prev) === playerMapId(st)) seePlayer(rp.pet ??= petSeen(), prev, st, from, { now, server: serverNow(), fishAt: rp.fishAt, slide: rp.moveStart === now ? rp.moveDur : 0 }); // 그 사람의 펫이 반응할 일 (밀림 · 막음 · 낚음)
+        if (st.bk && st.bk.t !== prev.bk?.t && serverNow() - st.bk.t < BLOW_FRESH_MS && w.onMyMap(st)) w.petBlocked(st.bk.u, now);
         if (st.e && (!prev.e || st.e.at !== prev.e.at) && (st.e.h || serverNow() - st.e.at < 4000)) { // h: 이어지는 이모트는 오래전에 시작한 것이라도 보인다
           rp.pose = poseForEmote(st.e.t); rp.poseAt = now; rp.emoteId = st.e.t;
           const snd = EMOTE_SFX[st.e.t]; if (snd && w.onMyMap(st)) sfxAt(snd, Math.abs(st.x - w.me.x) + Math.abs(st.y - w.me.y)); // 가까이서 난 남의 동작은 작게 들린다
@@ -673,6 +677,15 @@ export class Net {
   // 날라차기 한 번: 포인트·발동 표식·(맞춘 사람과 충격파 대상들의) 이벤트가 쓰기 하나로 간다 (shared/flyingkick.ts kickUpdate). bat: 방어 중인 사람을 찰 때 같이 쓰는 빠따 (지갑의 빠따도 같은 쓰기에서 준다). 거부되면(포인트 부족 등) false
   kick(target: { uid: string; dx: number; dy: number }, wave: string[] = [], bat: BatKind = 0): Promise<boolean> {
     return sent(update(ref(db), { ...kickUpdate(this.w.uid, target, serverTimestamp(), increment, wave, bat), ...this.batCost([{ uid: target.uid, kind: bat }], '날라차기') }));
+  }
+  // 방어 중인 사람을 빠따 없이 밀거나 끌었다: 그 사람에게는 보내지 않고 그만두므로(world.blocked) 원래 나만 안다. 막을 때 반응하는 펫을 데리고 있으면
+  // 내 접속 표시에 한 줄 적어 모두의 화면에서 그 펫이 반응하게 한다 (2026-12-30). 연달아 눌러도 반응이 이어지는 동안에는 한 번만 보낸다
+  private blockShownAt = -1e9;
+  showBlock(uids: string[]): void {
+    const now = performance.now();
+    if (!uids.length || now - this.blockShownAt < PET_HURT_MS) return;
+    this.blockShownAt = now;
+    set(ref(db, `players/${this.w.uid}/bk`), { u: uids.join(','), t: serverTimestamp() }).catch(() => {});
   }
   pushReflect(targetUid: string, dx: number, dy: number): void {
     set(ref(db, `players/${targetUid}/push`), { f: this.w.uid, dx, dy, t: serverTimestamp(), r: true }).catch(() => {});
