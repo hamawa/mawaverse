@@ -22,10 +22,17 @@ export function watchRouletteFeed(w: WorldCtx): () => void {
   });
 }
 
+// 미션으로 모아 둔 룰렛 (2026-12-30, shared/mission.ts): 결과를 서버 도우미가 뽑고 그 자리에서 와를 준다. 화면은 그 칸에 멈추게 돌리기만 한다
+export interface BonusSpin {
+  left(): number;                                                   // 남은 횟수
+  roll(): Promise<{ i: number; v: number } | string>;               // 돌린다. 안 되면 까닭
+  hold(on: boolean): void;                                          // 멈추기 전에 위쪽의 와가 먼저 바뀌어 보이지 않게 붙잡는다
+}
 // 하루 한 번 룰렛 창. 돌리기를 누르면 3.5초 돌고 멈춘 칸의 코인을 지갑에 넣는다 (하루 한 번은 지갑 규칙과 WalletMgr.claimRoulette 이 지킨다)
-export function openRoulette(h: RouletteHost): void {
+export function openRoulette(h: RouletteHost, bonus?: BonusSpin): void {
   const body = el('div', { class: 'roulette' });
-  const m = modal('🎰 오늘의 룰렛', body, [], false);
+  let spinning = false;
+  const m = modal(bonus ? '🎰 룰렛 한 번 더' : '🎰 오늘의 룰렛', body, [], false, () => bonus?.hold(false));
   m.root.querySelector('.actions')?.remove();
   withCloseX(m);
   const size = 260, cx = size / 2, cy = size / 2, r = size / 2 - 6;
@@ -55,17 +62,24 @@ export function openRoulette(h: RouletteHost): void {
   const btn = el('button', { class: 'btn primary', style: 'display:block;margin:0 auto', text: '돌리기' });
   const result = el('div', { class: 'roulette-result' });
   body.append(cv, info, btn, result);
-  if (h.wallet.rouletteDoneToday()) {
+  const again = (): void => { const n = bonus!.left(); btn.disabled = n <= 0; btn.textContent = n > 0 ? '돌리기' : '다 돌렸어요'; info.textContent = n > 0 ? `미션으로 받은 룰렛이 ${n}번 남았어요.` : '미션을 끝내면 또 돌릴 수 있어요.'; };
+  if (bonus) again();
+  else if (h.wallet.rouletteDoneToday()) {
     btn.disabled = true; btn.textContent = '오늘은 돌렸어요';
     const t = new Date(); t.setHours(24, 0, 0, 0);
     info.textContent = `내일 다시 돌릴 수 있어요 (${Math.ceil((t.getTime() - Date.now()) / 3600000)}시간 뒤 자정)`;
   }
-  let spinning = false;
-  btn.onclick = () => {
-    if (spinning || h.wallet.rouletteDoneToday()) return;
-    spinning = true; btn.disabled = true; btn.textContent = '돌아가는 중…';
+  btn.onclick = async () => {
+    if (spinning || (bonus ? bonus.left() <= 0 : h.wallet.rouletteDoneToday())) return;
+    spinning = true; btn.disabled = true; btn.textContent = '돌아가는 중…'; result.textContent = '';
+    let idx: number;
+    if (bonus) {
+      bonus.hold(true);
+      const r = await bonus.roll();
+      if (typeof r === 'string') { bonus.hold(false); spinning = false; again(); result.textContent = r; return; }
+      idx = r.i;
+    } else idx = rollRoulette();
     sfx('spin');
-    const idx = rollRoulette();
     const prize = ROULETTE[idx].v;
     // 포인터(위쪽) 아래에 idx 칸의 가운데가 오도록. 5바퀴 반 돌고 멈춘다
     const target = Math.PI * 2 * 5 - (idx * seg + seg / 2);
@@ -78,13 +92,13 @@ export function openRoulette(h: RouletteHost): void {
     };
     const land = async () => {
       draw(target, idx);
-      const ok = await h.wallet.claimRoulette(prize);
-      if (!ok) { result.textContent = '오늘은 이미 돌렸어요. 내일 다시!'; btn.textContent = '오늘은 돌렸어요'; return; }
+      if (bonus) bonus.hold(false); // 와는 이미 들어와 있다
+      else if (!(await h.wallet.claimRoulette(prize))) { result.textContent = '오늘은 이미 돌렸어요. 내일 다시!'; btn.textContent = '오늘은 돌렸어요'; return; }
       result.textContent = `🎉 ${fmtCoins(prize)} 당첨!`;
       sfx('win', { k: prize >= ROULETTE_ANNOUNCE ? 2 : 0 });
-      btn.textContent = '내일 또 만나요';
+      if (bonus) { spinning = false; again(); } else btn.textContent = '내일 또 만나요';
       h.toast(`🎰 룰렛 ${prize.toLocaleString('ko-KR')}와 당첨!`);
-      h.log(`🎰 오늘의 룰렛: ${prize.toLocaleString('ko-KR')}와 (지갑 ${fmtCoins(h.wallet.balance)})`);
+      h.log(`🎰 ${bonus ? '룰렛 한 번 더' : '오늘의 룰렛'}: ${prize.toLocaleString('ko-KR')}와 (지갑 ${fmtCoins(h.wallet.balance)})`);
       h.stat('roulette');
       if (prize >= ROULETTE_ANNOUNCE) {
         const feed: RouletteFeed = { u: h.uid, n: h.nick, v: prize, ts: serverTimestamp() as unknown as number };

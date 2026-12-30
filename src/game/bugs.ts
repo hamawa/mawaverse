@@ -162,6 +162,7 @@ export class BugHunt {
       } catch (e) { forgetOwn(bookPath); throw e; }
       rememberOwn(bookPath, { ...book, f: b?.f || serverNow() });
       if (pts > 0) void w.wallet.earn(pts);
+      if (!f.junk) w.events.emit('did', 'bug', 1); // 미션 · 첫걸음 (2026-12-30)
       if (!b) { const t = f.junk ? `${f.icon} 꽝 컬렉션에 추가: ${f.name}` : `${f.icon} 곤충 도감에 새로 등록: ${f.name}`; w.toast(t); w.catchLog.add('bug', t); }
       if (size > 0 && size > (this.bestSeen.get(f.id) ?? -1)) {
         runTransaction(ref(db, `bug/best/${f.id}`), (cur: BestEntry | null) => (!cur || size > cur.s ? { u: w.uid, n: w.profile.nick, s: size, at: serverNow() } : undefined), { applyLocally: false })

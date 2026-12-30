@@ -824,7 +824,8 @@
       }
     },
     "srv": {
-      "pub": { ".read": "auth != null" }
+      "pub": { ".read": "auth != null" },
+      "u": { "$uid": { ".read": "auth != null && auth.uid == $uid" } }
     },
     "stats": {
       ".read": "auth != null && root.child('admins/' + auth.uid).val() === true",

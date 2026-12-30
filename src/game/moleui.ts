@@ -11,7 +11,7 @@ export const MOLE_GAME_MS = 30000;
 export const MOLE_DAILY_COIN_GAMES = 3; // 하루에 코인을 주는 판 수
 export const MOLE_MAX_SCORE = 150;
 
-export interface MoleHost { uid: string; nick: string; wallet: WalletMgr; input: Input; toast(msg: string, err?: boolean): void; stat(key: string): void }
+export interface MoleHost { uid: string; nick: string; wallet: WalletMgr; input: Input; toast(msg: string, err?: boolean): void; stat(key: string): void; played?(): void } // played: 한 판이 저장됐다
 export interface MoleWeekEntry { n: string; s: number; g: number; at: number } // arcade/mole/week/{wk}/{uid}: 닉, 최고 점수, 판 수, 마지막
 
 type Kind = 'normal' | 'gold' | 'bomb';
@@ -129,7 +129,7 @@ export function openMole(h: MoleHost): void {
         [dPath]: { g: (de?.g || 0) + 1 },
       });
       if (coins > 0) void h.wallet.earn(coins);
-      h.stat('mole');
+      h.stat('mole'); h.played?.();
     } catch (e) { console.warn('mole save failed', e); h.toast('기록 저장에 실패했습니다.', true); }
     void loadRank();
   };

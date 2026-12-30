@@ -118,6 +118,7 @@ export class DigMgr {
       if (s.box) { const feed: DigFeed = { u: w.uid, n: w.profile.nick, ts: serverTimestamp() as unknown as number }; await set(push(ref(db, 'dig/feed')), feed); w.toast('💎 오늘의 보물 상자를 찾았습니다!'); }
       if (this.dug.size >= this.spots.length) w.toast('오늘 자리를 다 팠어요! 내일 새 지도가 나옵니다.');
       this.net.stat('dig');
+      w.events.emit('did', 'dig', 1); // 미션 · 첫걸음 (2026-12-30)
     } catch (e) { console.warn('dig save failed', e); w.toast('기록 저장에 실패했습니다.', true); }
     finally { this.saving = false; }
   }

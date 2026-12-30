@@ -392,6 +392,7 @@ export interface HudHandlers {
   emoteFree: () => boolean;           // 고정 풀기 (고정돼 있었으면 true)
   interact: () => void;
   openShop: () => void;
+  openMissions: () => void;            // 미션 창 (위쪽 📋. 2026-12-30)
   toss: () => void;
   tv: () => void;                     // 유튜브 화면 켜고 끄기 (폰의 📺 버튼. PC 는 Y 키)
   batCycle: () => void;               // 쓸 빠따 바꾸기 (폰의 빠따 버튼을 짧게. PC 는 B 키)
@@ -419,6 +420,7 @@ export class Hud {
   private unread = 0;
   onlinePill: HTMLElement;
   coinPill: HTMLElement;
+  private missionPill!: HTMLElement;
   announce: HTMLElement;
   hintPill: HTMLElement;
   private soundBtn!: HTMLButtonElement;
@@ -459,7 +461,10 @@ export class Hud {
     this.onlinePill.onclick = () => this.showOnlineList();
     this.coinPill = el('div', { class: 'pill coin', text: '💰 0', title: '상점 열기' });
     this.coinPill.onclick = () => h.openShop();
-    const left = el('div', { class: 'top-left' }, [this.onlinePill, this.coinPill]);
+    // 미션 (2026-12-30): PC 는 코인 옆의 알약, 폰은 오른쪽 버튼 줄의 아이콘 (왼쪽에 셋을 두면 둘째 줄로 밀려 알림에 가려진다)
+    this.missionPill = this.mobile ? el('button', { class: 'btn small mission', title: '오늘의 미션', text: '📋' }, [el('span', { class: 'n' })]) : el('div', { class: 'pill mission', title: '오늘의 미션', text: '📋 ' }, [el('span', { class: 'n' })]);
+    this.missionPill.onclick = () => h.openMissions();
+    const left = el('div', { class: 'top-left' }, [this.onlinePill, this.coinPill, ...(this.mobile ? [] : [this.missionPill])]);
     const helpBtn = el('button', { class: 'btn small', text: this.mobile ? '❔' : '❔ 도움말' });
     helpBtn.onclick = () => h.help();
     const menuBtn = el('button', { class: 'btn small', text: this.mobile ? '☰' : '☰ 내 메뉴' });
@@ -468,7 +473,7 @@ export class Hud {
     this.soundBtn = el('button', { class: 'btn small', title: '소리 켜기·끄기', 'data-quiet': '1' }) as HTMLButtonElement;
     this.setSound(h.soundOn);
     this.soundBtn.onclick = () => this.setSound(h.sound());
-    const right = el('div', { class: 'top-right' }, [this.soundBtn, helpBtn, menuBtn]);
+    const right = el('div', { class: 'top-right' }, [...(this.mobile ? [this.missionPill] : []), this.soundBtn, helpBtn, menuBtn]);
     top.append(left, right);
     this.root.append(top);
     this.announce = el('div', { id: 'announce', style: 'display:none' });
@@ -810,6 +815,11 @@ export class Hud {
   // 상단 코인 알약: 잔액 (+ 자동 회수 남은 시간)
   setCoins(text: string): void { this.coinPill.textContent = text; }
 
+  // 미션 (2026-12-30): 오늘 끝낸 수. 돌릴 룰렛이 있으면 🎰 를 달고 빛난다
+  setMission(done: number, total: number, spins: number): void {
+    (this.missionPill.querySelector('.n') as HTMLElement).textContent = `${done}/${total}${spins > 0 && !this.mobile ? ' 🎰' : ''}`;
+    this.missionPill.classList.toggle('all', done >= total); this.missionPill.classList.toggle('spin', spins > 0);
+  }
   setOnline(n: number): void { this.onlinePill.innerHTML = `<span class="app">${APP_NAME} · </span>접속 <b>${n}</b>명`; }
 
   setSound(on: boolean): void { this.soundBtn.textContent = on ? '🔊' : '🔇'; this.soundBtn.classList.toggle('off', !on); }

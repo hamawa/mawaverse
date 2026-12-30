@@ -14,7 +14,7 @@ export type Parsed =
 
 // 한글 자판인 채로 치면 w 는 ㅈ(Shift 를 누르면 ㅉ), r 은 ㄱ(ㄲ) 이다
 const COMMAND = /^\/\s*(all|w|ㅈ|ㅉ|r|ㄱ|ㄲ)(?![a-z])\s*([\s\S]*)$/i;
-// 빗금 자리에 다른 글쇠를 쳤거나 아무것도 안 쳤다: "w 닉네임 안녕" ".w 하마와 안녕"
+// 빗금 자리에 다른 글쇠를 쳤거나 아무것도 안 쳤다: "w 닉네임 안녕" ".w 닉네임 안녕"
 const NO_SLASH = /^[^\sA-Za-z0-9\u3131-\uD7A3/]{0,2}\s*(w|ㅈ|ㅉ)\s+(\S+)(?:\s+([\s\S]*))?$/i;
 
 export function parseChat(raw: string, known: (word: string) => boolean = () => false): Parsed {

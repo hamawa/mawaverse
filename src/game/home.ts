@@ -193,7 +193,7 @@ export class HomeMgr {
     let ok = await this.writeWood(n, mark);
     // 통신이 밀려 앞 쓰기와 간격이 좁게 도착하면 규칙이 거부한다: 한 번만 조금 뒤에 다시
     if (!ok && this.chop === c) { await new Promise((r) => setTimeout(r, 700)); if (this.chop === c) ok = await this.writeWood(n, mark); }
-    if (ok) { sfx('wood'); c.done++; c.left--; c.gained += n; w.catchNote('etc', `🌳 나무 +${n} (${c.done}/${CHOP_SWINGS}번째 · 보유 ${fmtWood(this.wood)})`); }
+    if (ok) { w.events.emit('did', 'wood', n); sfx('wood'); c.done++; c.left--; c.gained += n; w.catchNote('etc', `🌳 나무 +${n} (${c.done}/${CHOP_SWINGS}번째 · 보유 ${fmtWood(this.wood)})`); }
     else w.toast(mark ? '나무를 받지 못했습니다. 다른 사람이 먼저 벤 나무일 수 있어요.' : '나무를 받지 못했습니다. 잠시 후 다시 캐 보세요.', true);
     if (this.chop !== c) return;
     if (!ok || c.left <= 0) {

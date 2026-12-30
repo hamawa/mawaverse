@@ -1,5 +1,6 @@
 import type { TossMsg } from '../shared/types';
 import type { AchFlag } from '../shared/achieve';
+import type { Deed } from '../shared/mission';
 import type { ContestMgr } from './contest';
 import type { CatchLog } from './catchlog';
 import type { WalletMgr } from './wallet';
@@ -77,6 +78,7 @@ export type WorldEvents = {
   ghost: [boolean];                 // 마피아: 내가 유령이 됐다/풀렸다 (유령 채팅 구독 전환)
   mafiaLobby: [{ nick: string }];   // 마피아 모집이 열렸다 (화면 가운데 알림)
   mafiaSab: [{ kind: number; mafia: boolean }]; // 마피아 사보타지가 걸렸다 (1 안개 · 2 불)
+  did: [Deed, number];              // 무엇을 몇 개 했다 (저장된 뒤에. 2026-12-30): 미션과 첫걸음이 센다 (game/mission.ts · game/first.ts)
   ach: [AchFlag];                   // 그 순간에만 알 수 있는 업적이 일어났다 (마피아 승리·그림 퀴즈 1등·경마 적중. game/achieve.ts 가 받아 적는다)
   mafiaRole: [{ mafia: boolean; mates: string[] }]; // 마피아 게임이 시작됐다: 내 직업 (마피아면 동료의 닉네임도. 화면 가운데 알림)
 };

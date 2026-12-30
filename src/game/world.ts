@@ -83,6 +83,8 @@ import { SnowfightState, snowGateAt, snowfightAction, SNOW_PACK_HINT, SNOW_THROW
 import { TASK_FOOTPRINT, FOG_RADIUS, MAFIA_VIEW } from '../shared/mafia';
 import { dirVec, frontTiles, seatPullTiles } from './area';
 import { openRoulette, watchRouletteFeed } from './rouletteui';
+import { MissionMgr } from './mission';
+import { openMissions } from './missionui';
 import { WinterPlay } from './winterplay';
 import { SnowPenaltyMgr } from './snowpenalty';
 import { snowActive } from '../shared/snowpenalty';
@@ -192,6 +194,7 @@ export class World implements WorldCtx {
   wallet = new WalletMgr(this);
   contest = new ContestMgr(this);
   weekTop = new WeekTopMgr(this); // 지난 주 랭킹 1위 표시 (2026-11-21)
+  missions = new MissionMgr(this); // 일일 · 주간 미션 (2026-12-30. shared/mission.ts)
   ach = new AchMgr(this);         // 업적 수첩 (2026-12-07. shared/achieve.ts)
   fishTitle = new FishTitleMgr(this); // 낚시 칭호 7단계 · 강태공 (2026-12-23. shared/fishtitle.ts)
   sell = new SellMgr(this);       // 캔 것 팔기 (2026-12-14. shared/sell.ts)
@@ -357,7 +360,7 @@ export class World implements WorldCtx {
       emoteHold: (id) => this.pinEmote(id),
       emoteFree: () => this.freeEmote(),
       interact: () => this.input.trigger('interact'),
-      openShop: () => this.openShop(),
+      openShop: () => this.openShop(), openMissions: () => this.openMissions(),
       toss: () => this.throwToss(),
       sound: () => this.toggleSound(),
       help: () => openHelp(this.hud.mobile),
@@ -414,6 +417,9 @@ export class World implements WorldCtx {
     this.contest.start();
     this.weekTop.start();
     this.ach.start();
+    this.missions.start();
+    const pill = (): void => { const { daily } = this.missions.rows(); this.hud.setMission(daily.filter((r) => r.done).length, daily.length, this.missions.state().spins); };
+    this.missions.listen(pill); pill();
     this.fishTitle.start();
     this.mega.start();
     this.bday.start();
@@ -489,6 +495,7 @@ export class World implements WorldCtx {
     this.events.on('log', (e) => this.hud.appendLog(e));
     this.events.on('erase', (e) => this.onErased(e));
     // 탭이 뒤로 가는 순간 걷던 중이었으면 화면 갱신이 멈춰 걸음이 안 끝난다: 잠시 뒤 마무리
+    document.addEventListener('visibilitychange', () => { if (!this.stopped && document.visibilityState !== 'visible') this.missions.save(true); });
     document.addEventListener('visibilitychange', () => { if (!this.stopped && document.visibilityState !== 'visible') window.setTimeout(() => this.settleIfStalled(), 400); });
     this.events.on('players', () => { const n = this.players.size + 1; this.hud.setOnline(n); this.net.recordPeak(n); this.chat.seePlayers(); });
     this.chat.onPartner = () => this.hud.setWhisper(this.chat.whom()); // 귓속말의 받는 사람 (입력칸 앞의 칩)
@@ -1494,6 +1501,7 @@ export class World implements WorldCtx {
         if (me.moving || me.locked) { this.toast('멈춘 뒤에 다시 시도하세요.', true); return; }
         if (await this.net.changeMap(target, t.x, t.y, me.dir)) {
           if (this.stopped) return;
+          if (!isHomeMapId(target) && !isHomeMapId(this.mapId)) this.events.emit('did', 'travel', 1); // 미션 · 첫걸음 (2026-12-30): 포탈만. 집에 드나드는 것은 세지 않는다
           this.enterMap(target, map, t.x, t.y);
           this.toast(`🌀 ${dest.label || MAP_INFO[target]?.name || map.name || '다른 곳'}(으)로 이동했습니다.`);
           return;
@@ -1809,7 +1817,7 @@ export class World implements WorldCtx {
     }
     else if (ch.kind === 'prank') this.smashStep(ch);
     else if (ch.kind === 'snowfight') this.snowfightF();
-    else if (ch.kind === 'arcade') { this.input.releaseAll(); openMole({ uid: this.uid, nick: this.profile.nick, wallet: this.wallet, input: this.input, toast: (m, e) => this.toast(m, e), stat: (k) => this.net.stat(k) }); }
+    else if (ch.kind === 'arcade') { this.input.releaseAll(); openMole({ uid: this.uid, nick: this.profile.nick, wallet: this.wallet, input: this.input, toast: (m, e) => this.toast(m, e), stat: (k) => this.net.stat(k), played: () => this.events.emit('did', 'mole', 1) }); }
     else if (ch.kind === 'sign') { this.input.releaseAll(); this.openFishBook(); }
     else if (ch.kind === 'link') this.openGameLink();
     else if (ch.kind === 'photo') this.openPhoto();
@@ -2249,6 +2257,7 @@ export class World implements WorldCtx {
       photoFlash();
       sfx('shutter');
       this.events.emit('ach', 'photoShot'); // 업적 수첩: 찰칵 (2026-12-14)
+      this.events.emit('did', 'photo', 1);
       await showPhoto(shot, at);
     } catch { this.toast('사진을 찍지 못했습니다.', true); } finally { this.photoHide = false; this.photoBusy = false; }
   }
@@ -2302,10 +2311,12 @@ export class World implements WorldCtx {
     this.events.emit('log', { channel: 'notice', from: '', text, ts: g.at });
   }
   openFishBook(): void { openFishBook({ uid: this.uid, nick: this.profile.nick, contest: this.contest, catchLog: this.catchLog }); }
-  openRoulette(): void {
+  openRoulette(bonus = false): void { // bonus: 미션으로 모아 둔 룰렛 (2026-12-30)
     this.input.releaseAll();
-    openRoulette({ uid: this.uid, nick: this.profile.nick, wallet: this.wallet, toast: (m, e) => this.toast(m, e), log: (t) => this.chat.systemMessage(t), stat: (k) => this.net.stat(k) });
+    openRoulette({ uid: this.uid, nick: this.profile.nick, wallet: this.wallet, toast: (m, e) => this.toast(m, e), log: (t) => this.chat.systemMessage(t), stat: (k) => this.net.stat(k) },
+      bonus ? { left: () => this.missions.state().spins, roll: () => this.missions.spin(), hold: (on) => this.holdCoins(on) } : undefined);
   }
+  openMissions(): void { this.input.releaseAll(); openMissions({ missions: this.missions, spin: () => this.openRoulette(true) }); }
   // ---- 유튜브 화면 켜고 끄기 (2026-11-24, 사용자 요청): Y 키 · 폰의 📺 버튼 · 창의 닫기 단추 ----
   // 클럽 안에서는 누구나, 밖에서는 마와폰을 가진 사람만 본다. 켜 둔 동안에는 노래가 나오면 창이 뜨고, 끄면 다시 켤 때까지 뜨지 않는다
   private tvUsable(): boolean { return this.mapId === CLUB_MAP_ID || this.wallet.owns(MAWAPHONE_ID); }
@@ -2518,7 +2529,7 @@ export class World implements WorldCtx {
     clearInterval(this.hoursTimer); this.hoursUnsub?.(); this.hoursUnsub = null;
     this.derbyLeave();
     this.engine.stop();
-    this.ach.stop(); this.fishTitle.stop(); this.mega.stop(); this.bday.stop(); hushVoices(); this.phone.stop(); this.chat.stop(); this.roomMgr.stop(); this.fishing.stop(); this.home.stop(); this.farm.stop(); this.christmas?.stop(); this.trees.stop(); this.campfire?.stop(); this.snowmen?.stop(); this.wallet.stop(); this.give.stop(); this.stock.stop(); this.dj.stop(); this.offWindows?.(); this.offWindows = null; this.djPanel?.close(); this.board?.dispose(); this.usePanel?.close(); this.minimap?.dispose(); this.stockMini?.dispose(); this.contest.stop(); this.weekTop.stop(); this.snowPenalty.stop(); this.bugs.stop(); this.dig.stop(); this.duel.stop(); this.slotPanel.hide(); this.pokerPanel.hide(); this.drawPanel.hide(); this.mafia.stop(); this.mafiaHud.clear(); this.rouletteUnsub?.();
+    this.missions.stop(); this.ach.stop(); this.fishTitle.stop(); this.mega.stop(); this.bday.stop(); hushVoices(); this.phone.stop(); this.chat.stop(); this.roomMgr.stop(); this.fishing.stop(); this.home.stop(); this.farm.stop(); this.christmas?.stop(); this.trees.stop(); this.campfire?.stop(); this.snowmen?.stop(); this.wallet.stop(); this.give.stop(); this.stock.stop(); this.dj.stop(); this.offWindows?.(); this.offWindows = null; this.djPanel?.close(); this.board?.dispose(); this.usePanel?.close(); this.minimap?.dispose(); this.stockMini?.dispose(); this.contest.stop(); this.weekTop.stop(); this.snowPenalty.stop(); this.bugs.stop(); this.dig.stop(); this.duel.stop(); this.slotPanel.hide(); this.pokerPanel.hide(); this.drawPanel.hide(); this.mafia.stop(); this.mafiaHud.clear(); this.rouletteUnsub?.();
     if (this.me.roomId && !replaced) await this.roomMgr.leave(this.me.roomId).catch(() => {});
     await this.net.leave(replaced);
     document.body.classList.remove('mobile');

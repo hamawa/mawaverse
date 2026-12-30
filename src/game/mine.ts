@@ -106,6 +106,7 @@ export class MineMgr {
     if (!ok && this.batch === b) { await new Promise((r) => setTimeout(r, 700)); if (this.batch === b) ok = await w.wallet.mine(n); }
     if (ok) {
       sfx('gold'); b.done++; b.gained += n;
+      w.events.emit('did', 'gold', n); // 미션 (2026-12-30)
       w.catchNote('etc', `⛏ 금덩이 +${n} (${b.done}/${b.total}번째 · 보유 ${fmtGold(w.wallet.gold)})`); this.net.stat('mine');
     } else w.toast('금덩이를 받지 못했습니다. 잠시 후 다시 캐 보세요.', true);
     if (this.batch !== b) return;

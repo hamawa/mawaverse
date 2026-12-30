@@ -3,7 +3,8 @@
 //   2) 화면이 마무리하지 못한 일의 뒤처리: 끝나지 않은 1:1 내기 (duel.ts sweepDuels) · 멈춘 포커 판 (poker.ts sweepPoker)
 //   3) 밤 12시가 지나면 하루에 한 번: 낚시 누적 1등에게 강태공 칭호 (king.ts crownKing). 그 밖의 시각에는 아무것도 읽지 않는다
 //   4) 밤 12시가 지나면 하루에 한 번: 오늘이 생일인 사람의 파티 열기 (bday.ts openBirthdays)
-//   5) 돌았다는 표시를 ops/worker/cron 에 적는다 (언제 · 걸린 시간 · 결과). 예약 실행이 살아 있는지 여기서 본다.
+//   5) 밤 12시가 지나면 하루에 한 번: 탈퇴한 사람의 서버 전용 기록 치우기 (tidy.ts tidyGone)
+//   6) 돌았다는 표시를 ops/worker/cron 에 적는다 (언제 · 걸린 시간 · 결과). 예약 실행이 살아 있는지 여기서 본다.
 // 기록(콘솔)에는 건수와 우리가 만든 오류 글만 찍는다.
 import { openBirthdays } from './bday';
 import { sweepDuels } from './duel';
@@ -13,6 +14,7 @@ import { sweepPoker } from './poker';
 import type { Conf, Env, Fetcher } from './env';
 import { SERVER_TIME } from './rtdb';
 import { run } from './signup';
+import { tidyGone } from './tidy';
 import { dbOf, safeMessage } from './wire';
 import type { Deps } from './wire';
 
@@ -66,7 +68,7 @@ export async function cron(env: Env, deps: Deps): Promise<CronResult> {
   }
   // 뒤처리는 가입 알림이 실패해도 한다 (서로 무관한 일이다)
   let sweep: CronResult['sweep'] = 'ok';
-  for (const work of [sweepDuels, sweepPoker, crownKing, openBirthdays]) {
+  for (const work of [sweepDuels, sweepPoker, crownKing, openBirthdays, tidyGone]) {
     try {
       await work(db, deps.now);
     } catch (e) {

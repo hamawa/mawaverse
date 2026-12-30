@@ -2464,3 +2464,132 @@ test('생일: 화면이 받은 값의 모양이 이상하면 뺀다', () => {
   const p = { uid: 'e', n: '나', d: 10, c: 0, b: 0, w: [] };
   assert.deepEqual([9, 10, 11, 16, 17].map((d) => [BD.partyOn(p, d), BD.partyKept(p, d)]), [[false, false], [true, true], [false, true], [false, true], [false, false]]);
 });
+
+// ───────────── 일일 · 주간 미션 (worker/src/mission.ts) · 첫걸음 (worker/src/first.ts) · 치우기 (worker/src/tidy.ts) ─────────────
+const MI = await import('../src/shared/mission.ts');
+const FS = await import('../src/shared/first.ts');
+const RL = await import('../src/shared/roulette.ts');
+const { ITEM_CAP } = await import('../worker/src/mission.ts');
+const { tidyGone, TIDY_MARK } = await import('../worker/src/tidy.ts');
+const WED20 = at('2026-12-30T20:00:00'), MDAY = MI.missionDay(WED20), MIDS = MI.dailyOf(MDAY).map((m) => m.id);
+const misWorld = (over = {}, now = WED20) => {
+  const W = world({ approved: { u1: true, u2: true }, users: { u1: { nick: '하나', createdAt: now - 1000 }, u2: { nick: '둘', createdAt: 5 } }, wallet: { u2: { c: 100, e: 100, b: 'rod2' } }, ...over });
+  W.serverNow = now;
+  return W;
+};
+const mi = (W, uid = 'u2') => W.get(MI.missionPath(uid));
+
+test('미션 보상: 오늘의 미션만 한 번씩 받는다. 셋을 다 하면 룰렛 한 번이 같이 쌓인다', async () => {
+  fresh();
+  const W = misWorld(), D = MI.dailyOf(MDAY);
+  await quiet(async () => {
+    const other = MI.DAILY_POOL.flat().find((m) => !MIDS.includes(m.id)).id;
+    for (const id of [other, 'wdaily', 'nope', '', null, 5, 'x'.repeat(99)]) assert.deepEqual(await act(W, 'missionDone', { id, d: MDAY }), { ok: false, code: 'bad' }, String(id));
+    assert.equal(mi(W), null);
+    assert.deepEqual(await act(W, 'missionDone', { id: MIDS[0], d: MDAY }), { ok: true, ids: [MIDS[0]] });
+    assert.deepEqual([W.get('wallet/u2/bait'), W.get('wallet/u2/c')], [D[0].gift.bait, 100]);
+    assert.deepEqual(await act(W, 'missionDone', { id: MIDS[0], d: MDAY }), { ok: false, code: 'done' });
+    assert.deepEqual(await act(W, 'missionDone', { id: MIDS[1], d: MDAY }), { ok: true, ids: [MIDS[1]] });
+    assert.equal(W.get('wallet/u2/bt'), D[1].gift.bat);
+    assert.deepEqual(await act(W, 'missionDone', { id: MIDS[2], d: MDAY }), { ok: true, ids: [MIDS[2], 'all'] });
+    assert.deepEqual([W.get('wallet/u2/c'), W.get('wallet/u2/e'), mi(W).sp, mi(W).n], [100 + D[2].gift.c, 100 + D[2].gift.c, 1, 3]);
+  });
+});
+
+test('미션 보상: 한꺼번에 여러 번 와도 한 번만 나가고, 지갑이 없던 사람도 와 칸이 있는 지갑이 생긴다', async () => {
+  fresh();
+  const W = misWorld();
+  await quiet(async () => {
+    const rs = await Promise.all([0, 0, 0, 1].map((i) => act(W, 'missionDone', { id: MIDS[i], d: MDAY }, 'u1')));
+    assert.equal(rs.filter((r) => r.ok).length, 2, JSON.stringify(rs));
+    assert.deepEqual(W.get('wallet/u1'), { c: 0, e: 0, bait: 10, bt: 1 });
+    assert.deepEqual(mi(W, 'u1').dd.split(',').sort(), MIDS.slice(0, 2).sort());
+  });
+});
+
+test('미션 보상: 미끼·빠따는 999개를 넘지 않고, 주는 쓰기가 실패하면 받은 기록을 되돌려 다시 받을 수 있다', async () => {
+  fresh();
+  const W = misWorld({ wallet: { u2: { c: 1, e: 1, bait: ITEM_CAP - 3, bt: ITEM_CAP } } });
+  await quiet(async () => {
+    for (const id of MIDS.slice(0, 2)) assert.equal((await act(W, 'missionDone', { id, d: MDAY })).ok, true);
+    assert.deepEqual([W.get('wallet/u2/bait'), W.get('wallet/u2/bt')], [ITEM_CAP, ITEM_CAP]);
+    W.patchFails = 1; // 와를 주는 쓰기 한 번이 실패한다
+    assert.equal((await act(W, 'missionDone', { id: MIDS[2], d: MDAY })).ok, false);
+    assert.deepEqual([W.get('wallet/u2/c'), mi(W).dd, mi(W).n, mi(W).sp ?? 0], [1, MIDS.slice(0, 2).join(','), 2, 0]);
+    assert.deepEqual(await act(W, 'missionDone', { id: MIDS[2], d: MDAY }), { ok: true, ids: [MIDS[2], 'all'] });
+    assert.deepEqual([W.get('wallet/u2/c'), mi(W).sp], [1001, 1]);
+  });
+});
+
+test('미션 보상: 밤 12시가 지나면 새 미션이다. 직전에 끝낸 것은 5분까지 어제 것으로 받는다', async () => {
+  fresh();
+  const NIGHT = at('2026-12-31T00:03:00'), LATE = at('2026-12-31T00:06:00'), W = misWorld();
+  await quiet(() => act(W, 'missionDone', { id: MIDS[0], d: MDAY }));
+  W.serverNow = NIGHT;
+  await quiet(async () => {
+    assert.deepEqual(await act(W, 'missionDone', { id: MIDS[1], d: MDAY }), { ok: true, ids: [MIDS[1]] }, '어제 것');
+    const T = MI.dailyOf(MDAY + 1);
+    assert.deepEqual(await act(W, 'missionDone', { id: T[0].id, d: MDAY + 1 }), { ok: true, ids: [T[0].id] });
+    assert.deepEqual([mi(W).d, mi(W).dd, mi(W).n], [MDAY + 1, T[0].id, 3], '같은 주라 끝낸 수는 이어진다');
+    assert.equal((await act(W, 'missionDone', { id: MIDS[2], d: MDAY })).ok, false, '새 날의 기록이 적힌 뒤에는 어제 것을 받지 않는다');
+  });
+  const L = misWorld({}, LATE);
+  await quiet(async () => { const y = MIDS.find((id) => !MI.dailyOf(MDAY + 1).some((m) => m.id === id)); assert.deepEqual(await act(L, 'missionDone', { id: y, d: MDAY }), { ok: false, code: 'bad' }); });
+});
+
+test('주간 미션: 일일 미션 열둘째를 끝내면 같이 끝나고, 월요일에는 새로 시작한다. 남은 룰렛은 그대로다', async () => {
+  fresh();
+  const wk = MI.missionWeek(MDAY), W = misWorld({ srv: { u: { u2: { mi: { d: MDAY - 1, dd: 'dfish', w: wk, n: 11, sp: 2 } } } } });
+  await quiet(async () => {
+    assert.deepEqual(await act(W, 'missionDone', { id: MIDS[0], d: MDAY }), { ok: true, ids: [MIDS[0], 'wdaily'] });
+    assert.deepEqual([mi(W).wd, mi(W).sp, mi(W).n], ['wdaily', 5, 12]);
+    const w = MI.weeklyOf(wk)[1];
+    assert.deepEqual(await act(W, 'missionDone', { id: w.id, d: MDAY }), { ok: true, ids: [w.id] }); assert.equal(W.get('wallet/u2/bt'), 5);
+  });
+  const MON = at('2027-01-04T09:30:00'), d = MI.missionDay(MON);
+  W.serverNow = MON;
+  await quiet(async () => {
+    assert.equal(MI.missionWeek(d), wk + 1);
+    assert.equal((await act(W, 'missionDone', { id: MI.dailyOf(d)[0].id, d })).ok, true);
+    assert.deepEqual([mi(W).wd ?? null, mi(W).sp, mi(W).n], [null, 5, 1]);
+  });
+});
+
+test('룰렛 한 번 더: 남은 만큼만 돌리고, 결과는 룰렛의 칸이다. 못 주면 표를 돌려준다', async () => {
+  fresh();
+  const W = misWorld({ srv: { u: { u2: { mi: { sp: 3 } } } } });
+  await quiet(async () => {
+    const rs = await Promise.all([1, 2, 3, 4, 5].map(() => act(W, 'bonusSpin')));
+    const ok = rs.filter((r) => r.ok); assert.equal(ok.length, 3, JSON.stringify(rs));
+    for (const r of ok) assert.equal(RL.ROULETTE[r.i].v, r.v);
+    const sum = ok.reduce((a, r) => a + r.v, 0);
+    assert.deepEqual([W.get('wallet/u2/c'), W.get('wallet/u2/e'), mi(W)?.sp ?? 0], [100 + sum, 100 + sum, 0]);
+    assert.deepEqual(rs.find((r) => !r.ok), { ok: false, code: 'none' });
+    W.root.srv = { u: { u2: { mi: { sp: 1 } } } }; W.patchFails = 1;
+    assert.equal((await act(W, 'bonusSpin')).ok, false); assert.deepEqual([W.get('wallet/u2/c'), mi(W).sp], [100 + sum, 1]);
+  });
+});
+
+test('첫걸음 보상: 처음 온 사람만, 한 가지에 한 번. 일곱째에 끝난 보상과 칭호가 같이 온다', async () => {
+  fresh();
+  const W = misWorld(), S = FS.STEPS.map((s) => s.id);
+  await quiet(async () => {
+    assert.deepEqual(await act(W, 'firstStep', { s: 'walk' }), { ok: false, code: 'old' }, '전부터 있던 사람');
+    for (const s of ['nope', null, 7]) assert.deepEqual(await act(W, 'firstStep', { s }, 'u1'), { ok: false, code: 'bad' });
+    const two = await Promise.all([1, 2].map(() => act(W, 'firstStep', { s: 'bug' }, 'u1'))); // 어느 것부터 해도 된다
+    assert.deepEqual(two.map((r) => r.ok).sort(), [false, true]); assert.equal(W.get('wallet/u1/c'), 1000);
+    W.patchFails = 1; assert.equal((await act(W, 'firstStep', { s: 'walk' }, 'u1')).ok, false); assert.deepEqual(FS.stepsDone(W.get(FS.firstPath('u1'))), ['bug']);
+    for (const s of S.filter((x) => x !== 'bug')) assert.deepEqual(await act(W, 'firstStep', { s }, 'u1'), s === 'trip' ? { ok: true, c: 11000, fin: true } : { ok: true, c: 1000, fin: false });
+    assert.deepEqual([W.get('wallet/u1/c'), W.get('wallet/u1/e'), W.get(`users/u1/own/${FS.FIRST_TITLE_ID}`)], [17000, 17000, true]);
+    for (const s of S) assert.deepEqual(await act(W, 'firstStep', { s }, 'u1'), { ok: false, code: 'done' });
+  });
+});
+
+test('밤 12시의 치우기: 탈퇴한 사람의 받은 기록만 지우고, 하루에 한 번만 본다. 사람 목록이 비어 오면 지우지 않는다', async () => {
+  const NIGHT = at('2026-12-31T00:03:00'), W = misWorld({ srv: { u: { u1: { st: { s: 'walk' } }, gone: { mi: { sp: 1 } } }, pub: { mega: 1 } } }, NIGHT), run = (t) => tidyGone(dbFor(W), () => t);
+  assert.equal(await run(at('2026-12-31T01:00:00')), -1); assert.ok(W.get('srv/u/gone'));
+  assert.equal(await run(NIGHT), 1);
+  assert.deepEqual([W.get('srv/u/gone'), W.get('srv/u/u1'), W.get('srv/pub/mega'), W.get(TIDY_MARK)], [null, { st: { s: 'walk' } }, 1, MI.missionDay(NIGHT)]);
+  assert.equal(await run(NIGHT + 60000), -1);
+  W.root.users = null; assert.equal(await run(NIGHT + 86400000), 0); assert.ok(W.get('srv/u/u1'));
+});

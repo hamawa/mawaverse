@@ -6,7 +6,9 @@ import { bdayBlow, bdayDrop, bdayOpen, bdaySet, bdayShow, bdayWish } from './bda
 import { SERVER_TIME } from './rtdb';
 import { chatDelete } from './chat';
 import { duelAnswer, duelEnd, duelFish, duelOpen } from './duel';
+import { firstStep } from './first';
 import { megaShout } from './mega';
+import { bonusSpin, missionDone } from './mission';
 import { derbyBuy, derbyDraw, derbySettle } from './derby';
 import { pokerAct, pokerJoin, pokerOpen } from './poker';
 import { slotPlay } from './slots';
@@ -87,4 +89,9 @@ export const ACTIONS: Record<string, Action> = {
   bdayWish,
   bdayBlow,
   bdayDrop,
+  // 일일 · 주간 미션: 끝낸 미션의 보상 · 모아 둔 룰렛 돌리기. 설명은 mission.ts
+  missionDone,
+  bonusSpin,
+  // 첫걸음(튜토리얼)의 보상. 설명은 first.ts
+  firstStep,
 };

@@ -24,6 +24,7 @@ export interface UserProfile {
   eq?: Equip | null;                // 착용 중인 꾸미기
   gifts?: Record<string, true>;    // 선물로 받은 품목 (보낸 사람이 own 과 함께 적는다)
   gift?: GiftMark | null;          // 마지막으로 받은 선물 (알림용)
+  mis?: unknown;                   // 미션에서 오늘 · 이번 주에 센 것 (2026-12-30. shared/mission.ts progressOf)
   ach?: Record<string, boolean>;   // 업적 수첩의 달성 표시 (2026-12-07. 표시 id → true. shared/achieve.ts)
   card?: CardPick | null;          // 프로필 카드에 고른 것 (2026-12-14. 배경·테두리·표정·대표 업적. shared/card.ts)
   sold?: SoldMark | null;          // 캔 것 팔기의 오늘 판 수 (2026-12-14. d 한국 날짜의 0시 · g 금덩이 · w 나무. shared/sell.ts)

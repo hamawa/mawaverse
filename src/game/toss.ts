@@ -83,6 +83,7 @@ export class TossMgr {
     const shots: Shot[] = targets.map((t, i) => ({ uid: t.uid, m: { f: w.uid, fx: me.x, fy: me.y, tx: Math.round(t.x), ty: Math.round(t.y), ...(plan[i].bat ? { b: plan[i].kind } : {}) } }));
     for (const s of shots) this.flying.push({ fx: s.m.fx, fy: s.m.fy, tx: s.m.tx, ty: s.m.ty, start: now });
     // 빠따 결과는 말랑이가 닿은 뒤에 상대의 반응을 보고 알린다 (world.batReport)
+    w.events.emit('did', 'toss', 1); // 미션 (2026-12-30): 던진 횟수. 막히거나 피해도 센다
     w.batReport(shots.length === 1 ? this.net.toss(shots[0].uid, shots[0].m) : this.net.tossMany(shots), targets.map((t, i) => ({ rp: t, kind: plan[i].kind })), TOSS_FLY_MS);
     this.land(() => {
       let hits = 0, blocked = 0;

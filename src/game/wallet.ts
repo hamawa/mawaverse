@@ -248,7 +248,7 @@ export class WalletMgr {
   // 자동 버프를 더 살 수 있는 최대 시간(ms): 남은 시간을 뺀 것
   autoRoom(kind: 'fish' | 'bug'): number { return Math.max(0, AUTO_MAX_MS - Math.max(0, (this.wallet[kind === 'fish' ? 'ar' : 'ab'] || 0) - serverNow())); }
   buyBait(price: number, n = 1): Promise<boolean> {
-    return this.spend('bait', price * n, (c) => ({ ...c, bait: (c.bait || 0) + n }));
+    return this.spend('bait', price * n, (c) => ({ ...c, bait: (c.bait || 0) + n })).then((ok) => { if (ok) this.w.events.emit('did', 'buy', 1); return ok; });
   }
   // 미끼 하나 소모. 없으면 false
   takeBait(): Promise<boolean> {

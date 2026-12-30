@@ -183,6 +183,7 @@ export class Chat {
     const base = { u: w.uid, n: w.profile.nick, ts: serverTimestamp() };
     const logKey = push(ref(db, 'logs/chat')).key!; // 일반 채팅·귓속말은 글도 이 열쇠로 적는다: 지울 때 서버 도우미가 기록으로 누가 누구에게 쓴 글인지 안다
     const upd: Record<string, unknown> = {};
+    let told = false; // 모두에게 보이는 글인가
 
     // 그림방 안: 일반 채팅은 방 채팅(= 정답 입력)으로 간다. 방 사람에게만 보인다 (draw.ts chatUpdate. 글이면 못 보내는 까닭이다)
     const room = channel === 'near' ? this.roomChat(text, logKey) : null;
@@ -199,6 +200,7 @@ export class Chat {
       upd[`chat/public/${logKey}`] = { ...base, t: text, c: channel, x: w.me.x, y: w.me.y, ...(w.mapId === MAIN_MAP_ID ? {} : { m: w.mapId }) }; // m: 규칙이 내 presence 의 맵과 대조 (없으면 기본 맵)
       upd[`logs/chat/${logKey}`] = { ...base, c: channel, t: text };
       upd[`users/${w.uid}/lastMsg`] = serverTimestamp();
+      told = true;
       // 내 말풍선은 즉시 표시
       w.setBubble(w.uid, { text, kind: channel, at: performance.now(), id: logKey });
       w.speak(w.uid, text);
@@ -213,6 +215,7 @@ export class Chat {
     this.setPartner(to); // 귓속말을 보냈으면 그 사람에게 이어 가고, 모두에게 보냈으면 풀린다
     try {
       await update(ref(db), upd);
+      if (told) w.events.emit('did', 'chat', 1); // 미션 · 첫걸음 (2026-12-30): 모두에게 보이는 채팅만
     } catch (e) {
       console.warn('chat send failed', e);
       if (room) this.roomChatFailed();

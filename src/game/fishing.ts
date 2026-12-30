@@ -253,6 +253,7 @@ export class Fishing {
       try { await update(ref(db), upd); } catch (e) { forgetOwn(bookPath); throw e; } // 기억해 둔 값이 서버와 어긋났을 수 있다: 다음엔 다시 읽는다
       rememberOwn(bookPath, { ...book, f: b?.f || serverNow() });
       w.fishBooked();
+      if (!f.junk) { w.events.emit('did', 'fish', 1); if (f.rarity >= 1) w.events.emit('did', 'rare', 1); } // 미션 · 첫걸음 (2026-12-30)
       // 재료를 얻으면 방금 낚은 한 줄 소식 끝에 덧붙이고 내 기록에 남긴다 (토스트는 띄우지 않는다: 자동 낚시에 하루 300번꼴로 뜬다)
       void dropChristmasMaterial(w.uid, !!f.junk).then((m) => { if (m) { w.note(`${caughtNote} · ${dropTag(m)}`); w.catchLog.add('fish', dropText(m)); } });
       if (counted) w.contest.noteCatch(pts); // 점수판을 보고 있으면 내 줄이 바로 오른다
