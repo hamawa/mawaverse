@@ -4,6 +4,7 @@ import { APP_NAME, EMOTES } from '../shared/config';
 import type { Dir } from '../shared/types';
 import { PRESETS, getThumb, GROUP_NAMES, type Preset } from './sprites';
 import type { LogEntry } from './state';
+import type { ChatStop, Partner } from './chat';
 import type { BatBtn } from '../shared/shop';
 import { eraseLabel, erasedText } from '../shared/erase';
 import { PressCue, pinLearned, eraseHint, eraseLearned, LONG_PRESS_MS, PIN_TIP, PICK_TIP, DRAWER_FOOT } from './pressui';
@@ -85,6 +86,8 @@ export function banner(title: string, sub = '', ms = 4500): void {
 // 2026-11-18: 화면 아래 가운데에서 옮겼다 (사용자 요청. 남이 낚은 소식이 뜨던 자리에 내 것이 뜬다. 아래쪽 F 안내도 가리지 않는다)
 let noteEl: HTMLElement | null = null;
 let noteTimer = 0;
+const ASK_ENTER_MS = 400;  // 채팅의 물음이 뜨고 이만큼 지나야 Enter 를 대답으로 친다 (한글 조합 중의 Enter 는 두 번 올 때가 있다)
+const ASK_FLASH_MS = 2500;
 const NOTE_MS = 2500;
 export function catchNote(text: string): void {
   const root = toastHome();
@@ -176,9 +179,8 @@ export function openKeyGuide(): void {
         <b>M</b><span>광장의 미니맵을 계속 켜 두기 · 끄기. 평소에는 걸을 때만 보인다 (모바일은 내 메뉴 → 설정). 끌어서 옮길 수 있다. 빨간 점은 나, 하늘색 점은 다른 사람, 보라색은 포탈, 노란 원은 오늘의 보물 구역</span>
         <b>우클릭</b><span>메뉴 (모바일은 캐릭터를 톡 치기)</span>
         <b>💤</b><span>이름 옆에 뜨면 창을 다른 데 두고 자리를 비운 사람. 밀치기·말랑이는 그대로 통한다</span>
-        <b>Alt+2</b><span>귓속말 열기</span>
-        <b>/w 닉네임 메시지</b><span>귓속말</span>
-        <b>/r 메시지</b><span>마지막 귓속말에 답장</span>
+        <b>귓속말</b><span>채팅창의 이름이나 캐릭터 메뉴에서 고른다. 입력칸 앞에 받는 사람이 보이는 동안 그 사람에게만 가고, ✕ 를 누르면 모두에게로 돌아온다</span>
+        <b>/w 닉네임 글 · /r 글</b><span>쳐서 보내는 귓속말 · 마지막 귓속말에 답장 (Alt+2 귓속말, Alt+1 모두에게)</span>
         <b>내 글 누르기</b><span>채팅창에서 내가 보낸 글을 지운다. 모두의 화면에서 사라진다 (귓속말은 상대의 화면에서)</span>
         <b>🐾</b><span>펫은 레벨마다 걷기가 2.5% 빨라지고, Lv5 부터 달려도 벌레가 안 도망가며, Lv8 부터 밀치기·말랑이·끌기를 막고 80% 로 되받아친다</span>
         <b>1 ~ 9</b><span>이모트. 꾹 누르면 고정된다 (같은 숫자를 다시 누르거나 움직이면 풀린다)</span>
@@ -377,7 +379,11 @@ export interface HudHandlers {
   sendChat: (text: string) => void | Promise<void>;
   canErase: (e: LogEntry) => boolean;           // 채팅창의 이 줄을 지울 수 있는가 (내 글·내 귓속말. 관리자는 모두에게 보이는 글)
   eraseChat: (e: LogEntry) => Promise<boolean>; // 모두의(귓속말은 상대의) 화면에서 지우기. 서버 도우미를 다녀온다
-  chatPrefill?: () => string | null; // 채팅창을 열 때 빈 입력창에 미리 넣을 글 (귓속말을 이어 갈 때 "/w 닉 ")
+  // 귓속말의 받는 사람과 보내기 전의 확인 (2026-12-30. chat.ts "귓속말의 받는 사람")
+  chatCheck: (text: string) => ChatStop | null;       // 보내면 안 되는 글이면 까닭과 고를 것
+  chatChoose: (text: string, to: Partner | null) => void | Promise<void>; // 물음에 답했다: 그 사람에게 또는 모두에게
+  chatTyped: (value: string) => string | null;        // 치는 도중 "/w 닉 " 이 되면 받는 사람으로 옮기고 남은 글을 돌려준다
+  chatTo: (to: Partner | null) => void;               // 받는 사람을 정한다 (null 이면 모두에게)
   openMyMenu: (x: number, y: number) => void;
   openPlayerMenu: (uid: string, x: number, y: number) => void;
   onlineList: () => { uid: string; nick: string; where: string }[]; // where: 그 사람이 있는 맵 이름 (접속자 목록에 보인다)
@@ -407,6 +413,8 @@ export class Hud {
   private chatNewCount = 0;
   private chatNewId = '';      // 그 알림에 보이는 글의 열쇠 (그 글이 지워지면 알림의 글도 바꾼다)
   chatInput: HTMLInputElement;
+  private chatTo!: HTMLElement;   // 귓속말의 받는 사람 (입력칸 앞. 없으면 숨는다)
+  private chatAsk!: HTMLElement;  // 보내지 않은 까닭 · 물음 (입력칸 바로 위 한 줄)
   chatShow: HTMLElement;       // 채팅을 숨겼을 때 좌측 하단에 남는 💬 (모바일)
   private unread = 0;
   onlinePill: HTMLElement;
@@ -477,14 +485,16 @@ export class Hud {
     const logWrap = el('div', { id: 'chat-log-wrap' }, [this.chatLog, this.chatNew]);
     this.chatInput = el('input', { id: 'chat-input', type: 'text', placeholder: 'Enter 를 눌러 채팅 입력', maxlength: '120', autocomplete: 'off' });
     const row = el('div', { id: 'chat-input-row' });
+    this.chatTo = el('div', { id: 'chat-to' });
+    this.chatAsk = el('div', { id: 'chat-ask' });
     const toggle = el('button', { id: 'chat-toggle', class: 'btn small', text: '?' });
     toggle.onclick = () => h.help();
     const hide = el('button', { id: 'chat-hide', class: 'btn small', text: '▾', title: '채팅창 숨기기' });
     let typing = false; // 글을 치던 중에 잘못 눌렀나
     hide.addEventListener('pointerdown', () => { typing = this.isChatFocused(); });
     hide.onclick = () => void this.askHideChat(typing);
-    row.append(this.chatInput, hide, toggle);
-    this.chatBox.append(logWrap, row);
+    row.append(this.chatTo, this.chatInput, hide, toggle);
+    this.chatBox.append(logWrap, this.chatAsk, row);
     this.chatShow = el('button', { id: 'chat-show', class: 'btn small', title: '채팅창 보기' });
     this.chatShow.append(document.createTextNode('💬'), el('span', { class: 'badge' }));
     this.chatShow.onclick = () => this.setChatHidden(false);
@@ -493,23 +503,24 @@ export class Hud {
     try { hidden = localStorage.getItem('mv-chat-hidden') === '1'; } catch { /* ignore */ }
     if (hidden) this.setChatHidden(true); // 폰만 기억하던 것을 PC 도 (2026-12-21 밤: PC 에서도 숨길 수 있다)
     this.root.append(this.chatBox);
-    this.chatInput.addEventListener('focus', () => {
-      h.input.enabled = false; h.input.releaseAll();
-      this.applyPrefill();
-    });
+    this.chatInput.addEventListener('focus', () => { h.input.enabled = false; h.input.releaseAll(); });
     this.chatInput.addEventListener('blur', () => { h.input.enabled = true; });
+    this.chatInput.addEventListener('input', (e) => {
+      this.hideAsk(); // 글을 고쳤으면 앞의 물음은 지난 이야기다
+      const rest = (e as InputEvent).isComposing ? null : h.chatTyped(this.chatInput.value); // 한글을 조합하는 중에는 입력칸을 건드리지 않는다
+      if (rest !== null) this.chatInput.value = rest;
+    });
     this.chatInput.addEventListener('keydown', (e) => {
       e.stopPropagation();
       if (e.key === 'Enter') {
-        const v = this.chatInput.value;
+        const pick = this.askPick;
+        if (pick) { if (!e.repeat && performance.now() - this.askAt > ASK_ENTER_MS) pick(); return; } // 귓속말로 보낼지 묻는 중: Enter 는 귓속말 쪽이다 (모두에게는 눌러서만)
+        const v = this.chatInput.value, stop = v.trim() ? h.chatCheck(v) : null;
+        if (stop) { this.showStop(stop); return; } // 보내지 않았다: 글도 커서도 그대로 둔다
         this.chatInput.value = '';
-        const auto = this.autoPrefix.trim();
-        this.autoPrefix = '';
-        // 미리 넣어 둔 귓속말 명령만 있으면 빈 입력으로 친다 ("사용법" 안내가 뜨지 않게)
-        const sent = v.trim() && v.trim() !== auto ? h.sendChat(v) : undefined;
-        if (!this.mobile) this.chatInput.blur();
-        else void Promise.resolve(sent).then(() => { if (this.isChatFocused()) this.applyPrefill(); }); // 모바일은 입력창이 열린 채라, 보낸 뒤에 바로 다시 넣어 준다
-      } else if (e.key === 'Escape') { this.chatInput.blur(); }
+        if (v.trim()) void h.sendChat(v);
+        if (!this.mobile) this.chatInput.blur(); // 모바일은 입력창이 열린 채로 이어서 친다
+      } else if (e.key === 'Escape') { this.hideAsk(); this.chatInput.blur(); }
     });
 
     // 모바일 컨트롤
@@ -660,19 +671,52 @@ export class Hud {
     this.chatInput.setSelectionRange(len, len);
   }
   blurChat(): void {
-    // 단축키로 넣은 프리픽스만 남아 있으면 비운다 (다음 메시지가 엉뚱한 채널로 가지 않도록)
-    if (/^\/(all|w|r)\s*$/.test(this.chatInput.value) || (this.autoPrefix && this.chatInput.value === this.autoPrefix)) this.chatInput.value = '';
-    this.autoPrefix = '';
+    if (/^\/(all|w|r)\s*$/.test(this.chatInput.value)) this.chatInput.value = ''; // 단축키로 넣은 명령만 남아 있으면 비운다
+    this.hideAsk();
     this.chatInput.blur();
   }
-  private autoPrefix = ''; // 이번에 자동으로 넣은 귓속말 명령 ("/w 닉 "). 그것만 남은 채 닫거나 보내면 비운다
-  // 귓속말을 보낸 뒤 채팅창을 다시 열면 그 상대에게 보내는 명령을 미리 넣는다 (2026-11-12). 이미 뭔가 적혀 있으면 건드리지 않는다
-  private applyPrefill(): void {
-    if (this.chatInput.value) return;
-    const pre = this.h.chatPrefill?.();
-    if (!pre) return;
-    this.chatInput.value = pre; this.autoPrefix = pre;
-    window.setTimeout(() => { if (this.chatInput.value === pre) this.chatInput.setSelectionRange(pre.length, pre.length); }, 0); // 톡 쳐서 연 경우 커서가 누른 자리로 가므로 끝으로 옮긴다
+  // ---- 귓속말의 받는 사람과 물음 (2026-12-30) ----
+  // 입력칸 앞에 받는 사람을 늘 보여 준다. ✕ 만 눌러서 푼다: 이름까지 누를 수 있게 하면 폰에서 입력칸을 누르려다 풀려서, 귓속말이 모두에게 갈 수 있다
+  setWhisper(v: { nick: string; here: boolean } | null): void {
+    const row = this.chatTo.parentElement!;
+    row.classList.toggle('whisper', !!v); row.classList.toggle('gone', !!v && !v.here);
+    this.chatInput.placeholder = v ? (v.here ? `${v.nick} 님에게만 보여요` : '상대가 나갔어요') : 'Enter 를 눌러 채팅 입력';
+    if (!v) { this.chatTo.replaceChildren(); return; }
+    const x = el('button', { type: 'button', class: 'x', text: '✕', title: '모두에게 보이는 채팅으로' });
+    x.addEventListener('pointerdown', (e) => e.preventDefault()); // 글을 치던 중이면 입력칸(폰은 키보드)을 닫지 않는다
+    x.onclick = () => { this.h.chatTo(null); this.flashAsk('이제 모두에게 보이는 채팅이에요.'); };
+    const nm = el('span', { class: 'nm', text: v.here ? `🔒 ${v.nick}` : `${v.nick} (나감)` });
+    nm.onclick = () => this.chatInput.focus();
+    this.chatTo.replaceChildren(nm, x);
+  }
+  // 이 사람에게 귓속말: 이름을 누르거나 메뉴에서 골랐다
+  whisper(to: Partner): void { this.h.chatTo(to); this.focusChat(); }
+  private askPick: (() => void) | null = null; // 묻는 중에 Enter 를 치면 할 일
+  private askAt = 0;
+  private askTimer = 0;
+  hideAsk(): void { clearTimeout(this.askTimer); this.askPick = null; this.chatAsk.replaceChildren(); this.chatAsk.classList.remove('on'); }
+  private flashAsk(text: string): void {
+    this.hideAsk();
+    this.chatAsk.append(el('span', { text })); this.chatAsk.classList.add('on');
+    this.askTimer = window.setTimeout(() => this.hideAsk(), ASK_FLASH_MS);
+  }
+  private showStop(s: ChatStop): void {
+    const buttons: HTMLElement[] = [], done = (text: string, to: Partner | null) => (): void => {
+      this.hideAsk(); this.chatInput.value = '';
+      void this.h.chatChoose(text, to);
+      if (!this.mobile) this.chatInput.blur();
+    };
+    const add = (label: string, cls: string, run: () => void): void => {
+      const b = el('button', { type: 'button', class: `btn small ${cls}`, text: label });
+      b.addEventListener('pointerdown', (e) => e.preventDefault());
+      b.onclick = run; buttons.push(b);
+    };
+    this.hideAsk();
+    if (s.to) { this.askPick = done(s.to.text, s.to); add('귓속말', 'primary', this.askPick); }
+    if (s.all !== undefined) add('모두에게', '', done(s.all, null));
+    this.askAt = performance.now();
+    this.chatAsk.append(el('span', { text: s.say }), ...buttons); this.chatAsk.classList.add('on');
+    if (!this.isChatFocused()) this.focusChat();
   }
   isChatFocused(): boolean { return document.activeElement === this.chatInput; }
 
@@ -727,7 +771,7 @@ export class Hud {
       else if (e.channel === 'w') prefix = e.self ? `[→ ${e.to}] ` : '[귓속말] ';
       d.append(document.createTextNode(prefix));
       const n = el('span', { class: 'n', text: e.from });
-      if (!e.self) n.onclick = (ev) => { ev.stopPropagation(); this.focusChat(`/w ${e.from} `); };
+      if (!e.self && e.uid) n.onclick = (ev) => { ev.stopPropagation(); this.whisper({ uid: e.uid!, nick: e.from }); };
       d.append(n, el('span', { class: 'x', text: ': ' + e.text }));
       preview = `${prefix}${e.from}: ${e.text}`;
       if (e.id && e.uid) { d.dataset.id = e.id; d.dataset.uid = e.uid; }

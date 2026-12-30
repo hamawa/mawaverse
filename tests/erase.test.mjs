@@ -61,8 +61,8 @@ async function join(uid, map, x, admin = false) {
   if (admin) { w.isAdmin = true; ADMINS.add(uid); }
   w.isTileVisible = () => true;
   const hud = Object.create(Hud.prototype);
-  Object.assign(hud, { chatLog: new Node('div'), chatNew: new Node('div'), chatBox: new Node('div'), chatNewCount: 0, chatNewId: '', unread: 0, prefill: null, focusChat(v) { this.prefill = v; },
-    h: { canErase: (e) => w.chat.canErase(e), eraseChat: (e) => { globalThis.__server = asServer(uid); return w.chat.erase(e); } } });
+  Object.assign(hud, { chatLog: new Node('div'), chatNew: new Node('div'), chatBox: new Node('div'), chatNewCount: 0, chatNewId: '', unread: 0, focusChat() {},
+    h: { chatTo: (to) => w.chat.setPartner(to), canErase: (e) => w.chat.canErase(e), eraseChat: (e) => { globalThis.__server = asServer(uid); return w.chat.erase(e); } } });
   w.hud = hud;
   w.mafiaHud = Object.assign(Object.create(MafiaHud.prototype), { bubbles: new Map(), meet: null });
   w.events.on('log', (e) => hud.appendLog(e));
@@ -117,7 +117,7 @@ test('남의 글: 보통 사람은 누를 수 없고, 요청을 만들어 보내
   const line = b.line('안녕');
   assert.ok(!line.cls.has('can') && a.line('안녕').cls.has('can'));
   click(line); assert.equal(menu(), null);
-  click(line, line.querySelector('.n')); assert.equal(b.hud.prefill, '/w a ');
+  click(line, line.querySelector('.n')); assert.deepEqual(b.chat.whom(), { nick: 'a', here: true });
   const r = await asServer('b')('chatDelete', { k: keyOf('안녕') }); await settle();
   assert.deepEqual(r, { ok: false, code: 'notmine' });
   for (const w of all) assert.deepEqual(w.shown(), ['a: 안녕']);
@@ -127,7 +127,7 @@ test('관리자: 남의 글을 눌러 지우면 모두에게 "관리자가 삭�
   const { a, b, boss, all } = await room();
   await say(a, '나쁜 말');
   const line = boss.line('나쁜 말');
-  click(line, line.querySelector('.n')); assert.equal(menu(), null, '이름은 관리자에게도 귓속말'); assert.equal(boss.hud.prefill, '/w a ');
+  click(line, line.querySelector('.n')); assert.equal(menu(), null, '이름은 관리자에게도 귓속말'); assert.deepEqual(boss.chat.whom(), { nick: 'a', here: true }); boss.chat.setPartner(null);
   line.oncontextmenu({ clientX: 1, clientY: 1, preventDefault() {}, target: line }); // PC 의 오른쪽 단추
   assert.ok(menu().textContent.includes('모두의 화면에서 지우기 (관리자)'));
   const k = keyOf('나쁜 말');

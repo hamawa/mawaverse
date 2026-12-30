@@ -347,7 +347,7 @@ export class World implements WorldCtx {
 
     this.hud = new Hud(this.root, {
       sendChat: (t) => this.chat.send(t),
-      chatPrefill: () => this.chat.stickyPrefix(),
+      chatCheck: (t) => this.chat.check(t), chatChoose: (t, to) => this.chat.choose(t, to), chatTyped: (v) => this.chat.typed(v), chatTo: (to) => this.chat.setPartner(to),
       canErase: (e) => this.chat.canErase(e),
       eraseChat: (e) => this.chat.erase(e),
       openMyMenu: (x, y) => this.openMyMenu(x, y),
@@ -490,7 +490,9 @@ export class World implements WorldCtx {
     this.events.on('erase', (e) => this.onErased(e));
     // 탭이 뒤로 가는 순간 걷던 중이었으면 화면 갱신이 멈춰 걸음이 안 끝난다: 잠시 뒤 마무리
     document.addEventListener('visibilitychange', () => { if (!this.stopped && document.visibilityState !== 'visible') window.setTimeout(() => this.settleIfStalled(), 400); });
-    this.events.on('players', () => { const n = this.players.size + 1; this.hud.setOnline(n); this.net.recordPeak(n); });
+    this.events.on('players', () => { const n = this.players.size + 1; this.hud.setOnline(n); this.net.recordPeak(n); this.chat.seePlayers(); });
+    this.chat.onPartner = () => this.hud.setWhisper(this.chat.whom()); // 귓속말의 받는 사람 (입력칸 앞의 칩)
+    this.chat.onPartner();
     this.events.on('config', (c) => this.hud.setAnnouncement(c.announcement?.text || null, c.announcement?.ts || 0));
     this.events.on('config', () => this.checkPatchNote(true));
     this.events.on('profile', () => { this.checkGiftMark(); this.petRide.sync(); });
@@ -523,7 +525,7 @@ export class World implements WorldCtx {
       if (a === 'minimap') { this.toggleMinimap(); return; }
       if (typeof a === 'object' && 'board' in a) { this.tabKey(a.board); return; }
       if (a === 'help') { toggleHelp(this.hud.mobile); return; }
-      if (typeof a === 'object' && 'chatPrefix' in a) { this.hud.focusChat(a.chatPrefix); return; }
+      if (typeof a === 'object' && 'chatPrefix' in a) { if (a.chatPrefix) this.hud.focusChat(a.chatPrefix); else { this.chat.setPartner(null); this.hud.focusChat(); } return; }
       if (typeof a === 'object' && 'emoteUp' in a) { if (!a.emoteUp || a.emoteUp === this.keyEmote) this.emoteKeyUp(); return; }
       if (typeof a === 'object' && 'emote' in a) { if (a.emote <= 9) this.emoteKey(a.emote); else this.userEmote(a.emote); }
     };
@@ -2127,7 +2129,7 @@ export class World implements WorldCtx {
   }
   openPlayerMenu(uid: string, x: number, y: number): void {
     const nick = this.nickOf(uid);
-    const items: MenuItem[] = [{ label: '💬 귓속말', onClick: () => this.hud.focusChat(`/w ${nick} `) }];
+    const items: MenuItem[] = [{ label: '💬 귓속말', onClick: () => this.hud.whisper({ uid, nick }) }];
     items.push({ label: '🎲 주사위 대결 신청', onClick: () => this.duel.openChallenge(uid, 'dice') });
     items.push({ label: '🎣 낚시 내기 신청', onClick: () => this.duel.openChallenge(uid, 'fish') });
     items.push({ label: '💰 와 주기', onClick: () => { void this.giveFlow(uid); } });

@@ -266,6 +266,20 @@ body.in-draw #chat-log .msg.near, body.in-draw #chat-log .msg.sys, body.in-draw 
 #chat-input { flex: 1; background: rgba(6, 12, 8, 0.5); color: #ffffff; border: 1px solid rgba(255, 255, 255, 0.18); border-radius: 10px; padding: 9px 12px; font-size: 14px; outline: none; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.8); }
 #chat-input::placeholder { color: #c3d0c7; }
 #chat-input:focus { border-color: var(--accent2); background: rgba(10, 18, 13, 0.85); }
+/* 귓속말의 받는 사람 (2026-12-30): 입력칸 앞의 보라색 칩. 상대가 나가면 붉게. 그 위 한 줄은 보내지 않은 까닭 · 물음 */
+#chat-input { min-width: 0; }
+#chat-to { display: none; flex: none; align-items: stretch; max-width: 46%; background: #7b4bb3; color: #fff; border-radius: 10px; font-size: 13px; font-weight: bold; overflow: hidden; }
+.whisper #chat-to { display: flex; }
+#chat-to .nm { align-self: center; padding: 8px 0 8px 9px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: text; }
+#chat-to .x { flex: none; width: 30px; border: 0; background: none; color: rgba(255, 255, 255, 0.8); font-size: 13px; cursor: pointer; }
+#chat-to .x:hover { color: #fff; }
+.whisper #chat-input, .whisper #chat-input:focus { border-color: #b58be6; box-shadow: 0 0 0 1px #b58be6; }
+.whisper.gone #chat-to { background: #7a2b2b; }
+.whisper.gone #chat-input, .whisper.gone #chat-input:focus { border-color: #ff6b6b; box-shadow: 0 0 0 1px #ff6b6b; }
+#chat-ask { display: none; align-items: center; gap: 6px; margin-bottom: 4px; background: rgba(30, 18, 46, 0.94); border: 1px solid #b58be6; border-radius: 10px; padding: 7px 10px; font-size: 12.5px; line-height: 1.35; color: #fff; }
+#chat-ask.on { display: flex; }
+#chat-ask span { flex: 1; min-width: 0; word-break: keep-all; overflow-wrap: anywhere; }
+#chat-ask .btn { flex: none; margin: 0; }
 #chat.collapsed #chat-log { display: none; }
 #chat-toggle { display: none; }
 /* 모바일: 채팅 숨기기(▾)와 좌측 하단 💬 (안 읽은 수 배지) */

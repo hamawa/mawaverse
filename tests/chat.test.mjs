@@ -7,8 +7,8 @@ import { registerHooks, stripTypeScriptTypes } from 'node:module';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
-// Firebase 대신 기록만 하는 가짜. 쓰기는 FB.updates 에 쌓인다. 닉네임 찾기는 실제처럼 한 박자 늦게 답한다
-const FB = (globalThis.__fbChat = { updates: [], nicks: { 상대: 'u2', 나: 'me' }, n: 0, subs: {}, removed: [], server: null });
+// Firebase 대신 기록만 하는 가짜. 쓰기는 FB.updates 에 쌓인다
+const FB = (globalThis.__fbChat = { updates: [], n: 0, subs: {}, removed: [], server: null });
 globalThis.window = globalThis;
 const stub = (src) => ({ url: `data:text/javascript,${encodeURIComponent(src)}`, shortCircuit: true });
 const STUBS = {
@@ -25,8 +25,6 @@ const STUBS = {
   '../firebase/app': 'export const db = {};',
   '../firebase/db': 'export const serverNow = () => 1_800_000_000_000; export const onNewChild = (path, _since, _n, cb) => { globalThis.__fbChat.subs[path] = cb; return () => {}; };',
   '../firebase/server': 'export const SERVER_URL = "https://api.test"; export const callServer = (a, b) => globalThis.__fbChat.server(a, b);',
-  '../firebase/auth': `
-    export const uidByNick = async (nick) => { await new Promise((r) => setTimeout(r, 20)); return globalThis.__fbChat.nicks[nick] ?? null; };`,
 };
 registerHooks({
   resolve(spec, ctx, next) {
@@ -55,18 +53,23 @@ function setup() {
   const toasts = [], events = [], bubbles = [], said = []; // said: 목소리로 읽은 글
   const w = {
     uid: 'me', isAdmin: false, profile: { nick: '나' }, me: { x: 3, y: 4 }, mapId: 'main', switching: false,
-    players: new Map([['u2', {}]]), nickOf: () => '상대',
+    players: new Map(), nickOf: (uid) => w.players.get(uid)?.st.n ?? '???',
     toast: (m) => toasts.push(m), setBubble: (uid, b) => bubbles.push([uid, b]), speak: (uid, t) => said.push([uid, t]), events: { emit: (k, e) => events.push([k, e]) }, onMyMap: () => true, isTileVisible: () => true,
   };
-  return { chat: new Chat(w), toasts, w, events, bubbles, said };
+  const come = (uid, n) => w.players.set(uid, { uid, st: { n } }), go = (uid) => w.players.delete(uid); // 들어온다 · 나간다
+  come('u2', '상대');
+  store.clear();
+  return { chat: new Chat(w), toasts, w, events, bubbles, said, come, go };
 }
+const store = new Map(); // 이 탭의 저장소 (새로고침해도 남는다)
+globalThis.sessionStorage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, String(v)), removeItem: (k) => store.delete(k) };
 const paths = () => FB.updates.flatMap((u) => Object.keys(u));
 const publicWrites = () => paths().filter((p) => p.startsWith('chat/public/'));
 const whisperWrites = () => paths().filter((p) => p.startsWith('chat/whisper/'));
 
 test('귓속말과 같은 순간에 끝 글자만 또 오면 공개 채팅으로 나가지 않는다', async () => {
   const { chat, toasts } = setup();
-  const first = chat.send('/w 상대 안녕'); // 닉네임을 찾느라 기다리는 중
+  const first = chat.send('/w 상대 안녕');
   await chat.send('녕'); // 조합 중이던 끝 글자로 입력창의 Enter 처리가 한 번 더 돈 경우
   await first;
   assert.equal(whisperWrites().length, 1, '귓속말은 한 번 나간다');
@@ -76,7 +79,7 @@ test('귓속말과 같은 순간에 끝 글자만 또 오면 공개 채팅으로
   assert.equal(sent.t, '안녕');
 });
 
-test('귓속말 답을 기다리는 사이에 온 다른 글은 간격 제한에 걸린다', async () => {
+test('귓속말을 보내자마자 온 다른 글은 간격 제한에 걸린다', async () => {
   const { chat, toasts } = setup();
   const first = chat.send('/w 상대 안녕');
   await chat.send('뭐해');
@@ -105,12 +108,96 @@ test('간격이 지난 뒤에는 같은 글자도 그대로 보낸다', async ()
   assert.deepEqual(toasts, []);
 });
 
-test('귓속말을 보낸 뒤에는 그 상대에게 이어 보내는 명령을 미리 넣어 준다 (끝 글자가 끼어들어도)', async () => {
+// ── 귓속말의 받는 사람 (2026-12-30, v119). 귓속말이 모두에게 새는 길이 없는지 본다 ──
+const later = () => { T += 60_000; };
+const bodies = (list) => FB.updates.flatMap((u) => Object.entries(u)).filter(([k]) => list.includes(k)).map(([, v]) => v.t);
+
+test('귓속말을 보내면 받는 사람이 정해지고, 이어 치는 글은 그 사람에게만 간다. 상대가 나가면 아무에게도 안 가고, 돌아오면 다시 간다', async () => {
+  const { chat, go, come } = setup(), drawn = [];
+  chat.onPartner = () => drawn.push(chat.whom());
+  await chat.send('/w 상대 안녕'); later();
+  assert.deepEqual(chat.whom(), { nick: '상대', here: true });
+  await chat.send('이따 봐요'); later();
+  assert.deepEqual(bodies(whisperWrites()), ['안녕', '이따 봐요']);
+  go('u2'); chat.seePlayers();
+  assert.deepEqual(chat.whom(), { nick: '상대', here: false });
+  const stop = chat.check('낚시 갈까요');
+  assert.match(stop.say, /나가서 보내지 않았어요/); assert.equal(stop.to ?? stop.all, undefined, '모두에게 보내는 단추도 없다');
+  await chat.send('낚시 갈까요'); later();
+  assert.equal(whisperWrites().length, 2); assert.deepEqual(publicWrites(), [], '모두에게 새지 않는다');
+  come('u2', '상대'); chat.seePlayers(); await chat.send('낚시 갈까요'); later();
+  assert.deepEqual(bodies(whisperWrites()), ['안녕', '이따 봐요', '낚시 갈까요']);
+  assert.deepEqual(drawn, [{ nick: '상대', here: true }, { nick: '상대', here: false }, { nick: '상대', here: true }], '달라졌을 때만 다시 그린다');
+  // 풀어야 모두에게 간다
+  chat.setPartner(null); await chat.send('다들 안녕'); later();
+  assert.deepEqual(bodies(publicWrites()), ['다들 안녕']); assert.equal(chat.whom(), null);
+});
+
+test('빗금을 빼먹었거나 한글 자판으로 친 귓속말은 모두에게 나가지 않는다', async () => {
+  const { chat, go } = setup();
+  chat.seePlayers();
+  for (const t of ['w 상대 여기 있어요', 'W 상대 여기 있어요', 'ㅈ 상대 여기 있어요', '.w 상대 여기 있어요', '\\w 상대 여기 있어요', '₩ㅈ 상대 여기 있어요']) {
+    const s = chat.check(t);
+    assert.deepEqual([s?.to?.uid, s?.to?.text, s?.all], ['u2', '여기 있어요', t], t);
+    await chat.send(t);
+  }
+  // 이름까지 틀렸거나 방금 나간 사람이어도 묻는다
+  for (const t of ['w 상데 여기 있어요', 'ㅈ 상데 여기 있어요']) assert.equal(chat.check(t).to.uid, 'u2', t);
+  go('u2');
+  for (const t of ['w 상대 여기 있어요', 'ㅈ 상대 여기 있어요', 'w 아무개 여기 있어요']) { const s = chat.check(t); assert.deepEqual([!!s, s.to, s.all], [true, undefined, t], t); await chat.send(t); }
+  assert.deepEqual(FB.updates, [], '아무것도 나가지 않았다');
+  // 한글 자판의 /ㅈ 은 /w 다
+  const ok = setup(); await ok.chat.send('/ㅈ 상대 안녕'); assert.equal(whisperWrites().length, 1);
+});
+
+test('보통 글은 묻지 않는다', () => {
   const { chat } = setup();
-  const first = chat.send('/w 상대 안녕');
-  await chat.send('녕');
-  await first;
-  assert.equal(chat.stickyPrefix(), '/w 상대 ');
+  for (const t of ['안녕하세요', 'ㅈ 됐다 ㅋㅋ', 'ㅈㅈ', 'ww', 'w', 'wow 대박', '상대 안녕', '3 w 5', '와 상대 대박', '? 뭐지', '하마와 상대']) assert.equal(chat.check(t), null, t);
+});
+
+test('/w 의 실수: 이름을 조금 틀리면 그 사람이냐고 묻고, 없는 사람·빈 이름·나 자신·모르는 명령이면 보내지 않는다', async () => {
+  const { chat, come } = setup();
+  const s = chat.check('/w 상데 안녕'); assert.deepEqual([s.to.uid, s.to.nick, s.to.text, s.all], ['u2', '상대', '안녕', undefined]);
+  await chat.choose(s.to.text, s.to); later();
+  assert.deepEqual(bodies(whisperWrites()), ['안녕']);
+  chat.setPartner(null);
+  for (const t of ['/w 아무개 안녕', '/w', '/w 나 안녕', '/x 안녕', '/r 안녕']) { const q = chat.check(t); assert.ok(q && !q.to && q.all === undefined, t); await chat.send(t); }
+  come('u3', '상디'); assert.equal(chat.check('/w 상데 안녕').to, undefined, '비슷한 이름이 둘이면 고르지 않는다');
+  assert.equal(whisperWrites().length, 1); assert.deepEqual(publicWrites(), []);
+});
+
+test('치는 도중 "/w 닉 " 이 되면 받는 사람으로 옮긴다. 접속하지 않은 이름이나 빈칸을 치기 전에는 건드리지 않는다', () => {
+  const { chat } = setup();
+  for (const t of ['/w 상대', '/w 아무개 ', '/w ', 'w 상대 ', '안녕', '/r ']) { assert.equal(chat.typed(t), null, t); assert.equal(chat.whom(), null); }
+  assert.equal(chat.typed('/w 상대 '), ''); assert.equal(chat.whom().nick, '상대');
+  chat.setPartner(null);
+  assert.equal(chat.typed('/ㅈ 상대 안녕'), '안녕'); assert.equal(chat.whom().nick, '상대');
+});
+
+test('새로고침해도 귓속말하던 상대가 이어진다. 10분이 지났거나 풀었으면 모두에게다', async () => {
+  const real = globalThis.setTimeout; globalThis.setTimeout = (f, ms) => { const t = real(f, ms); t.unref?.(); return t; };
+  try {
+    const { chat, w } = setup();
+    await chat.send('/w 상대 안녕');
+    const again = () => { const c = new Chat(w); c.start(); c.stop(); return c.whom(); };
+    assert.deepEqual(again(), { nick: '상대', here: true });
+    w.players.delete('u2'); assert.deepEqual(again(), { nick: '상대', here: false }, '상대도 같이 새로고침되는 중이면 나간 사람으로 보인다');
+    T += 11 * 60_000; assert.equal(again(), null);
+    chat.setPartner({ uid: 'u2', nick: '상대' }); assert.ok(again()); chat.setPartner(null); assert.equal(again(), null);
+  } finally { globalThis.setTimeout = real; }
+});
+
+test('받은 귓속말로는 받는 사람이 바뀌지 않는다. /r 로 답하면 정해지고, /all 은 모두에게 보내며 푼다', async () => {
+  const { chat } = setup();
+  const real = globalThis.setTimeout; globalThis.setTimeout = (f, ms) => { const t = real(f, ms); t.unref?.(); return t; };
+  try { chat.start(); } finally { globalThis.setTimeout = real; }
+  FB.subs['chat/whisper/me']({ key: 'w1', ref: { path: '' }, val: () => ({ f: 'u2', fn: '상대', t: '속닥', x: 1, y: 1, ts: 7 }) });
+  assert.equal(chat.whom(), null);
+  await chat.send('/r 응'); later();
+  assert.deepEqual([bodies(whisperWrites()), chat.whom().nick], [['응'], '상대']);
+  await chat.send('/all 다들 안녕'); later();
+  assert.deepEqual([bodies(publicWrites()), chat.whom()], [['다들 안녕'], null]);
+  chat.stop();
 });
 
 test('마피아 유령은 게임 중에 살아 있는 참가자에게 귓속말을 보낼 수 없다 (2026-11-30)', async () => {

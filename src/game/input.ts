@@ -9,9 +9,9 @@ const CODE_DIR: Record<string, Dir> = { ArrowDown: 0, ArrowLeft: 1, ArrowRight: 
 const KEY_EMOTE: Record<string, number> = { '1': 1, '2': 2, '3': 3, '4': 4, '5': 5, '6': 6, '7': 7, '8': 8, '9': 9 }; // 0 은 옛 밀치기 키였다: 2026-12-21 에 없앴다 (저장소 주인 요청. 밀치기는 E)
 // 밀치기 E · 끌기 R · 말랑이 T (2026-11-12. 그 전엔 0 · R · G 라 손이 흩어졌다). e.code 기준이라 한/영 입력 상태와 무관하다. G 도 말랑이 키다 (옛 키. 2026-12-21 부터 도움말에도 적는다)
 const CODE_ACT: Record<string, Action> = { KeyE: { emote: 10 }, KeyR: { emote: 14 }, KeyT: 'toss', KeyG: 'toss', KeyY: 'tv', KeyB: 'bat', KeyM: 'minimap' }; // M: 미니맵 계속 보기 (2026-12-29). Y: 유튜브 화면 (2026-11-24). B: 쓸 빠따 바꾸기 (2026-12-22)
-// Alt+2 → 채팅 입력창에 귓속말 프리픽스(/w)를 채워서 연다. (전체 채팅 채널은 없어져 Alt+1 을, 파티가 없어져 Alt+3 을 뺐다)
+// Alt+2 → 채팅 입력창에 귓속말 프리픽스(/w)를 채워서 연다. Alt+1 → 귓속말을 그만두고 모두에게 보이는 채팅을 연다 (2026-12-30). (파티가 없어져 Alt+3 은 뺐다)
 // Ctrl+1/2/3 은 Chrome/Edge 가 "N번째 탭으로 이동"으로 예약해 페이지에 전달하지 않지만, 전달되는 브라우저에서는 같이 동작한다.
-const CODE_PREFIX: Record<string, string> = { Digit2: '/w ' };
+const CODE_PREFIX: Record<string, string> = { Digit1: '', Digit2: '/w ' };
 
 export class Input {
   private held: Dir[] = [];
