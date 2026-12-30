@@ -128,6 +128,7 @@ export interface WorldCtx {
   playerAt(x: number, y: number): RemotePlayer | null;
   occupied(x: number, y: number): boolean;
   passThrough(uid: string): boolean;     // 마피아 유령과 산 사람은 서로 지나칠 수 있다
+  ghostHidden(uid: string): boolean;     // 나에게 안 보이는 유령인가 (유령은 유령에게만 보인다): 그 사람의 동작 소리도 내지 않는다
   nickOf(uid: string): string;
   setBubble(uid: string, bubble: Bubble): void;
   speak(uid: string, text: string): void;   // 채팅 목소리: 그 사람이 목소리 팩을 쓰면 글의 길이만큼 소리가 난다 (2026-12-23. shared/voice.ts)

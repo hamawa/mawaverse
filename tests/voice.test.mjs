@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, existsSync, readdirSync } from 'node:fs';
-import { DB, enter, field, pres, reset, settle } from './world-lib.mjs';
+import { DB, enter, field, pres, reset, settle, sleep } from './world-lib.mjs';
 
 const V = await import('../src/shared/voice.ts');
 const M = await import('../src/shared/mega.ts');
@@ -349,4 +349,32 @@ test('들어보기: 게임 소리를 꺼 두었어도 들리고, 끝나면 소�
     const first = HEARD[0].src; await voice.tryMega(5, 1); assert.ok(first.stopped, '다른 것을 누르면 앞의 것을 끊는다');
     voice.stopTry();
   } finally { window.setTimeout = old; audio.setSoundOn(true); }
+});
+
+// ───────────── 남의 동작 소리 ─────────────
+// 유령은 산 사람에게 안 보이는데 잠자리채를 휘두르거나 나무를 캐는 소리는 들려서, 소리로 신호를 보낼 수 있었다 (2026-12-30 저장소 주인 결정)
+test('마피아: 유령이 낸 동작 소리는 유령에게만 들린다. 안 그려지는 사람의 소리는 나지 않는다', async () => {
+  audio.setSoundOn(true); await settle();
+  const real = audio.Synth.prototype.sfx, out = [];
+  audio.Synth.prototype.sfx = (name) => { out.push(name); };
+  // b 가 한 동작 다섯이 uid 의 화면에서 어떤 소리로 나는가. y 는 참가하지 않은 구경꾼이다
+  const hears = async (uid, dead) => {
+    reset();
+    const m = Object.assign(field(), { id: 'main' }), b = await enter('b', m, 3, 3), v = await enter(uid, m, 6, 5);
+    const players = Object.fromEntries(['a', 'b', 'c', 'd', 'g'].map((u, j) => [u, { n: u, a: 'm01', alive: !dead.includes(u), j: j + 1 }]));
+    await globalThis.__rtdb.update({ path: '' }, { 'mafia/game': { st: 'play', host: 'a', at: Date.now() - 60_000, players } });
+    b.mafia.start(); v.mafia.start(); await settle();
+    await sleep(65); out.length = 0; // 같은 소리는 0.06초에 한 번만 난다
+    for (const id of [10, 11, 12, 13, 14]) { b.net.emote(id); await settle(); await sleep(3); }
+    assert.equal(v.entities(performance.now()).some((e) => e.uid === 'b'), out.length > 0, `${uid}: 보이는 사람의 소리만 들린다`);
+    return out.join(' ');
+  };
+  const all = 'push swing toss chop pull';
+  try {
+    assert.equal(await hears('a', ['b']), '', '유령 → 산 참가자');
+    assert.equal(await hears('y', ['b']), '', '유령 → 구경꾼');
+    assert.equal(await hears('g', ['b', 'g']), all, '유령끼리');
+    assert.equal(await hears('g', ['g']), all, '산 사람 → 유령');
+    assert.equal(await hears('a', []), all, '산 사람끼리');
+  } finally { audio.Synth.prototype.sfx = real; }
 });

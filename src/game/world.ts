@@ -798,6 +798,7 @@ export class World implements WorldCtx {
     return null;
   }
   passThrough(uid: string): boolean { return this.mafia.passThrough(uid); }
+  ghostHidden(uid: string): boolean { return this.mafia.isGhost(uid) && !this.mafia.isGhost(this.uid); } // entities() 가 그리지 않는 유령과 같은 조건
   // pushed: 밀치기·끌기로 움직이는 걸음. 밀려서는 방(카지노)에 들어가지 않는다: 들어가면 자리에 고정되고 모바일은 화면이 덮여, 문 앞에서 밀어 넣는 장난이 된다
   canStep(nx: number, ny: number, pushed = false): boolean {
     if (this.me.locked || this.switching) return false;

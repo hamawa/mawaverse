@@ -310,7 +310,7 @@ export class Net {
         if (st.bk && st.bk.t !== prev.bk?.t && serverNow() - st.bk.t < BLOW_FRESH_MS && w.onMyMap(st)) w.petBlocked(st.bk.u, now);
         if (st.e && (!prev.e || st.e.at !== prev.e.at) && (st.e.h || serverNow() - st.e.at < 4000)) { // h: 이어지는 이모트는 오래전에 시작한 것이라도 보인다
           rp.pose = poseForEmote(st.e.t); rp.poseAt = now; rp.emoteId = st.e.t;
-          const snd = EMOTE_SFX[st.e.t]; if (snd && w.onMyMap(st)) sfxAt(snd, Math.abs(st.x - w.me.x) + Math.abs(st.y - w.me.y)); // 가까이서 난 남의 동작은 작게 들린다
+          const snd = EMOTE_SFX[st.e.t]; if (snd && w.onMyMap(st) && !w.ghostHidden(uid)) sfxAt(snd, Math.abs(st.x - w.me.x) + Math.abs(st.y - w.me.y)); // 가까이서 난 남의 동작은 작게 들린다. 안 보이는 유령의 것은 빼고 (소리로 신호를 보낼 수 있다. 2026-12-30)
           if (st.e.t === BELL_EMOTE && w.onMyMap(st)) w.bellHeard(uid, st.x, st.y);
         }
         if (st.f && (!prev.f || prev.f.x !== st.f.x || prev.f.y !== st.f.y)) rp.fishAt = now; // 찌 던지는 동작 재생용
