@@ -1,4 +1,4 @@
-// 사물 캐릭터 10종과 막대 인간 (2026-12-31, x107~x117. src/game/sprites/objects). 실행: node --test tests/sprites-objects.test.mjs
+// 사물 캐릭터 10종과 막대 인간·변신 로봇 (2026-12-31, x107~x118. src/game/sprites/objects). 실행: node --test tests/sprites-objects.test.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { registerHooks, stripTypeScriptTypes } from 'node:module';
@@ -24,7 +24,7 @@ registerHooks({
 const { PRESETS, getSprite, clearSpriteCache, FRAME_W, FRAME_H, WALK_FIRST } = await import('../src/game/sprites/index.ts');
 const { drawCustom } = await import('../src/game/sprites/custom.ts');
 
-const EXPECTED = [['tv', '브라운관 TV'], ['keycap', '키보드 키'], ['trafficlight', '신호등'], ['toaster', '토스터'], ['tubeman', '바람인형'], ['raincloud', '먹구름'], ['flowerpot', '화분'], ['clawmachine', '인형뽑기 기계'], ['ufo', 'UFO'], ['snowglobe', '스노볼'], ['stickman', '막대 인간']];
+const EXPECTED = [['tv', '브라운관 TV'], ['keycap', '키보드 키'], ['trafficlight', '신호등'], ['toaster', '토스터'], ['tubeman', '바람인형'], ['raincloud', '먹구름'], ['flowerpot', '화분'], ['clawmachine', '인형뽑기 기계'], ['ufo', 'UFO'], ['snowglobe', '스노볼'], ['stickman', '막대 인간'], ['racerbot', '변신 로봇']];
 const EMOTES = ['wave', 'jump', 'laugh', 'cry', 'sleep', 'yawn', 'angry', 'heart', 'dance'];
 const sig = (b) => b.data.map((c) => c || '.').join(',');
 
@@ -40,7 +40,7 @@ async function withCanvas(run) {
   try { return await run(); } finally { clearSpriteCache(); if (prev === undefined) delete globalThis.document; else globalThis.document = prev; }
 }
 
-test('사물 캐릭터: 맨 뒤에 x107~x117 로 붙는다', () => {
+test('사물 캐릭터: 맨 뒤에 x107~x118 로 붙는다', () => {
   assert.deepEqual(PRESETS.slice(206).map((p) => [p.id, p.group, p.name, p.params]), EXPECTED.map(([id, name], i) => [`x${107 + i}`, 'x', name, { kind: 'custom', id }]));
 });
 
@@ -90,6 +90,18 @@ test('월드는 걷거나 미끄러지듯 추는 동안 사물 캐릭터를 서 
   assert.deepEqual(show({}), ['0/0']);
   assert.deepEqual([0, 0.3, 0.6, 0.8, 1].map((moveT) => show({ moving: true, moveT })), [['0/2'], ['0/1'], ['0/2'], ['0/3'], ['0/2']]); // 1 은 한 칸을 다 간 순간
   assert.deepEqual([show({ dance: 4 }, 3500), show({ dance: 7 }, 3900)], [['1/2'], ['2/2']], '문워크와 셔플의 첫 장');
+
+  // 변신 로봇(x118): 남의 걸음은 칸 사이에 틈이 있다. 그 틈에 로봇이 비치지 않고, 멈추면 접힌 그림을 거쳐 로봇이 된다
+  const look = (now, o = {}) => {
+    show({ avatar: 'x118', ...o }, now);
+    const pics = { 로봇: [[0]], 접힘: [[0, 'morph']], 자동차: [[1], [2], [3]], 인사: [[0, 'wave']] };
+    return Object.keys(pics).filter((k) => pics[k].some(([f, pose]) => drawn.includes(getSprite('x118', 0, f, pose)))).join();
+  };
+  const step = (moveT) => ({ moving: true, moveT });
+  assert.deepEqual([look(10000), look(10010, step(0)), look(10150, step(0.9)), look(10250), look(10300, step(0.1)), look(10440, step(1))], ['로봇', '접힘', '자동차', '자동차', '자동차', '자동차']);
+  assert.deepEqual([look(10600), look(10700), look(10800)], ['자동차', '접힘', '로봇']);
+  look(20000, step(0)); look(20150, step(0.9));
+  assert.equal(look(20170, { pose: 'wave', poseAt: 20160, emoteId: 1 }), '인사', '멈춘 직후의 이모트는 기다리지 않는다');
 }));
 
 test('프로필 카드: 모자와 이름표는 이모트마다 다른 사물 캐릭터의 키를 따른다', () => withCanvas(async () => {

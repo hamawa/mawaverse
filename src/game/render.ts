@@ -11,6 +11,7 @@ import { goldNugget, drawGoldSparks } from './goldart';
 import { KICK_EMOTE, KICK_FLAME_MS, kickFlames, kickLean } from '../shared/flyingkick';
 import { derbyItems, derbyNameTags, type DerbyFrame } from './derbyshow';
 import { getSprite, FRAME_W, FRAME_H, WALK_FIRST, type Pose } from './sprites';
+import { canMorph, morphStage } from './morph';
 import type { FishingView } from './fishing';
 import type { TreeView } from './christmas';
 import { drawBigTree, BIG_TREE_ROWS, BIG_TREE_HALF_COLS } from './xmastree';
@@ -294,6 +295,10 @@ export function render(eng: Engine, st: RenderState): void {
     let ddir = e.dir;
     const pt = e.hold ? ((st.now - e.poseAt) % EMOTE_MS) / EMOTE_MS : (st.now - e.poseAt) / EMOTE_MS;
     if (pose !== 'none' && pt > 1) pose = 'none';
+    if (canMorph(e.avatar) && !e.dance && !e.sit) {
+      const stage = morphStage(e.uid, e.moving, st.now, pose === 'none' ? undefined : e.poseAt);
+      if (stage === 'morph') { frame = 0; pose = 'morph'; } else if (stage === 'drive' && !e.moving) frame = WALK_FIRST;
+    }
     let ox = 0;
     if (e.dance) {
       // 클럽의 춤 (2026-11-18): 이모트 번호마다 다른 춤. 그림은 있는 포즈를 돌려 쓰고 움직임(좌우·위아래·방향)으로 구분한다

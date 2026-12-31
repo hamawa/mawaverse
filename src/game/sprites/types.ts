@@ -1,4 +1,5 @@
 export type Pose = 'none' | 'wave' | 'sleep' | 'cry' | 'angry' | 'laugh' | 'yawn' | 'jump' | 'heart' | 'dance' | 'push'
+  | 'morph' // 변신하는 중간 그림 (변신 로봇만. game/morph.ts)
   // 프로필 카드의 포즈 (2026-12-14, v92. game/cardpose.ts): 사람 캐릭터는 팔·다리를 포즈마다 새로 그린다 (human.ts). 그 밖의 캐릭터는 표정만 쓴다 (faceOf)
   | 'pwave' | 'pcheer' | 'pv' | 'pheart' | 'pdance' | 'psit' | 'pjump' | 'phips' | 'pcry' | 'pyawn' | 'plaugh' | 'pback' | 'pfish' | 'prun' | 'psleep';
 // 카드 포즈의 표정 (눈·입). 이모트의 포즈는 그대로 돌려준다
@@ -36,7 +37,7 @@ export interface CreatureParams {
 // 시트로 받은 캐릭터 (sprites/sheets.ts. 그림을 글자로 옮겨 둔 것)
 export type SheetId = 'raccoon' | 'shark' | 'sunfish' | 'snowman' | 'nugget';
 // 사물 캐릭터 (sprites/objects)
-export type ObjectId = 'tv' | 'keycap' | 'trafficlight' | 'toaster' | 'tubeman' | 'raincloud' | 'flowerpot' | 'clawmachine' | 'ufo' | 'snowglobe' | 'stickman';
+export type ObjectId = 'tv' | 'keycap' | 'trafficlight' | 'toaster' | 'tubeman' | 'raincloud' | 'flowerpot' | 'clawmachine' | 'ufo' | 'snowglobe' | 'stickman' | 'racerbot';
 export type CustomId = 'armor' | 'diver' | 'post' | 'fox' | 'keeper' | 'croc' | SheetId | ObjectId;
 
 export interface CustomParams {
