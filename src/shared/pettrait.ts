@@ -18,6 +18,7 @@ export interface PetMood {
   clock: number;   // 가끔 하는 짓의 시계 (petClock: 사람마다 어긋난다. 서버 시각이라 모든 화면에서 같은 때에 한다)
   night: boolean;
   rain: boolean;   // 비 (눈은 아니다)
+  snow: boolean;   // 눈이 내리는 중
 }
 // act: 특성이 시작된 뒤 흐른 시간 (ms). 하고 있지 않으면 없다. 무엇을 하는지는 펫의 종류로 안다
 export interface PetAct { act?: number; say?: string; sleep?: boolean; hide?: boolean; puff?: boolean; awake?: boolean } // awake: 밤의 부엉이
@@ -25,7 +26,7 @@ export interface PetAct { act?: number; say?: string; sleep?: boolean; hide?: bo
 export const PET_QUIET_MS = 4000; // 주인이 이만큼 멈춰 있으면 저마다의 짓을 시작한다
 export const PET_HURT_MS = 2500;  // 주인이 맞았을 때의 반응이 이어지는 시간
 
-export const PET_ALARM: readonly string[] = ['pethedgehog', 'petoctopus']; // 막았을 때도 반응하는 펫 (petTrait 의 alarm)
+export const PET_ALARM: readonly string[] = ['pethedgehog', 'petoctopus', 'petbone']; // 막았을 때도 반응하는 펫 (petTrait 의 alarm)
 
 // 사람마다 다른 시계: 여럿이 같은 펫을 데리고 있어도 한꺼번에 울지 않게
 export function petClock(uid: string, now: number): number {
@@ -73,6 +74,10 @@ export function petTrait(id: string, m: PetMood): PetAct {
     }
     // ---- 2026-12-30 ----
     case 'petfirefly': return m.night ? since(PET_QUIET_MS) : {};                         // 밤에 주인이 가만히 있으면 작은 불빛 친구들이 모여든다
+    // ---- 2026-12-31 ----
+    case 'petbone': return alarm.act !== undefined ? { act: alarm.act, say: alarm.act >= 300 && alarm.act < 2000 ? '와르르' : undefined } : {}; // 맞거나 막으면 와르르 무너졌다가 다시 일어선다
+    case 'petpig': return m.cheer >= 0 && m.cheer < 1600 ? { act: m.cheer, say: m.cheer >= 700 ? '짤랑' : undefined } : {};                   // 주인이 낚으면 머리에 동전이 떨어지고 짤랑
+    case 'petmushroom': return (m.rain || m.snow) && !m.perch && !m.moving ? since(1500) : {}; // 비나 눈이 올 때 가만히 있으면 작은 버섯 셋이 돋아난다 (머리 위에서는 안 돋는다)
   }
   return {};
 }
@@ -86,6 +91,8 @@ export interface PetMotion {
   lean: number;    // 기울기 (머리 쪽이 옆으로 밀리는 비율)
   alpha: number;   // 또렷함
   up: boolean;     // 날개를 든 그림
+  sx?: number;     // 가로 늘이기 (두부)
+  sy?: number;     // 세로 늘이기 (두부)
 }
 // step: 지금 걷는 칸의 번호 (한 칸마다 번갈아 기울게). now 0 은 멈춘 그림(상점 · 프로필 카드)이다: 또렷하고 비키지 않은 모습이 나온다
 export function petMotion(id: string, now: number, moving: boolean, moveT: number, step: number): PetMotion {
@@ -97,6 +104,9 @@ export function petMotion(id: string, now: number, moving: boolean, moveT: numbe
     case 'petbee': o.hop = 0; o.dx = 4 * Math.sin(now / 420); o.lift = 4 + 2 * Math.sin(now / 210); o.up = Math.floor(now / 70) % 2 === 1; break; // 8자로 붕붕
     case 'petfirefly': o.hop = 0; o.dx = 3.5 * Math.sin(now / 1100); o.lift = 4 + 2 * Math.sin(now / 640); o.up = Math.floor(now / 80) % 2 === 1; break; // 느릿느릿 떠다닌다
     case 'petbat': o.hop = 0; o.lift = 3 + 1.5 * Math.sin(now / 280); o.up = Math.floor(now / 150) % 2 === 1; break;     // 파닥파닥
+    case 'petsnow': o.hop = 0; break;                                                      // 뛰지 않고 땅을 굴러간다
+    case 'petdice': o.hop = 4; break;                                                      // 튀면서 굴러간다 (어느 쪽으로 도는지는 diceRoll)
+    case 'pettofu': o.hop = 0; if (moving) { const s = Math.sin(moveT * Math.PI * 2); o.sx = 1 + s * 0.13; o.sy = 1 - s * 0.16; } break; // 걸을 때 말랑말랑 출렁인다
   }
   return o;
 }
@@ -127,4 +137,31 @@ export function dropCrumbs(list: readonly Crumb[], x: number, y: number, moving:
   const out = list.filter((c) => now - c.at < CRUMB_LIFE_MS && now >= c.at);
   if (moving && (!out.length || now - out[out.length - 1].at >= CRUMB_GAP_MS)) out.push({ x, y, at: now });
   return out;
+}
+
+// 눈덩이 크기 변화: 걸으면 20칸에 걸쳐 커지고, 멈추면 30초에 걸쳐 작아진다 (순간이동은 걸음으로 치지 않는다)
+export interface SnowState { g: number; x: number; y: number; at: number; stillMs: number }
+export const SNOW_GROW_TILES = 20, SNOW_MELT_MS = 30000, SNOW_PUDDLE_WAIT_MS = 1000, SNOW_TELEPORT_TILES = 2;
+export function stepSnow(prev: SnowState | undefined, x: number, y: number, moving: boolean, now: number): SnowState {
+  if (!prev) return { g: 0, x, y, at: now, stillMs: 0 };
+  const dist = Math.hypot(x - prev.x, y - prev.y), dt = Math.max(0, now - prev.at);
+  if (dist > SNOW_TELEPORT_TILES) return { g: Math.max(0, prev.g - dt / SNOW_MELT_MS), x, y, at: now, stillMs: 0 }; // 한참 안 보이다가 다른 자리에 나타난 것도 여기로 온다: 그동안 녹았다
+  if (dist > 1e-4 || moving) return { g: Math.min(1, prev.g + dist / SNOW_GROW_TILES), x, y, at: now, stillMs: 0 };
+  return { g: Math.max(0, prev.g - dt / SNOW_MELT_MS), x, y, at: now, stillMs: prev.stillMs + dt };
+}
+
+// 주사위: 멈춘 칸으로 눈이 정해진다 (모든 화면이 같은 눈을 본다. 미리 알 수 있으니 와가 오가는 곳에 쓰지 말 것)
+function mix(n: number): number {
+  let h = Math.imul(n ^ 0x9e3779b9, 0x85ebca6b);
+  h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35);
+  return (h ^ (h >>> 16)) >>> 0;
+}
+export function diceFace(x: number, y: number): number { return 1 + (mix(Math.imul(x, 73856093) ^ Math.imul(y, 19349663)) % 6); }
+// 구르는 동안의 한 장면. axis 0 옆으로 돈다 · 1 앞뒤로 넘어간다 · 2 팽이처럼 돈다. a · b 보이는 면 (멈출 눈과 관계없다) · k 그 바퀴의 몇째 장면
+export interface DiceRoll { axis: 0 | 1 | 2; dir: 1 | -1; a: number; b: number; k: number }
+export const DICE_FRAME_MS = 70, DICE_TURN = 3, DICE_SETTLE_MS = 180; // SETTLE: 걸음 사이의 틈에 눈이 비치지 않게 이만큼 더 굴린다
+export function diceRoll(clock: number): DiceRoll {
+  const f = Math.floor(clock / DICE_FRAME_MS), turn = Math.floor(f / DICE_TURN), k = f - turn * DICE_TURN, r = mix(turn), axis = (((turn % 3) + 3) % 3) as 0 | 1 | 2;
+  const a = axis ? r % 6 : mix(f + 7919) % 6; // 옆으로 돌 때는 면이 통째로 보여서 장면마다 바꾼다
+  return { axis, dir: r & 64 ? 1 : -1, a: a + 1, b: ((a + 1 + ((r >>> 8) % 5)) % 6) + 1, k };
 }

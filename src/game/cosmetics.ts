@@ -3,8 +3,8 @@ import { FRAME_W, FRAME_H } from './sprites';
 import type { Dir } from '../shared/types';
 import { NAME_COLORS, TITLES, TITLE_NEEDS, CUSTOM_TITLE_ID } from '../shared/shop';
 import { FISH_TITLE_ID, KING_TITLE_ID } from '../shared/fishtitle';
-import { petMotion, digDepth, type PetAct, type Crumb } from '../shared/pettrait';
-import { petBehind, petFront, owlEyes, drawMound, drawCrumbs, bambooChew, wingsUp, WING_KEY, HEDGEHOG_BALL, type PetBox } from './petart';
+import { petMotion, digDepth, diceFace, diceRoll, type DiceRoll, type PetAct, type Crumb } from '../shared/pettrait';
+import { petBehind, petFront, owlEyes, drawMound, drawCrumbs, bambooChew, wingsUp, snowMarks, pigCoin, diceRows, diceTip, WING_KEY, HEDGEHOG_BALL, BONE_FALL, type PetBox } from './petart';
 
 // ---- 모자 ----
 // 16px 너비 픽셀 아트. 문자는 팔레트 키, '.' 은 투명. 맨 아랫줄이 머리 꼭대기(첫 불투명 줄)보다 overlap 만큼 아래에 온다
@@ -772,6 +772,80 @@ const PET_ART: Record<string, PetArt> = {
     '..bgyyyygb..',
     '...bggggb...',
   ] },
+  // 눈덩이 · 꼬마 해골 · 두부 · 돼지 저금통 · 버섯 (2026-12-31)
+  petsnow: { pal: { h: '#ffffff', w: '#eef7fd', m: '#cfe3f3', s: '#a3c6e4' }, eyes: { row: 4, x0: 3, x1: 8 }, rows: [
+    '....hhhh....',
+    '..hhhhhhww..',
+    '..hhhhwwww..',
+    '.hhhhwwwwwm.',
+    '.hhhwwwwwwm.',
+    '.hhwwwwwwmm.',
+    '.wwwwwwwmms.',
+    '..wwwwmmms..',
+    '..mmmmmsss..',
+    '....ssss....',
+  ] },
+  petbone: { pal: { w: '#f7f3e6', s: '#c9c0aa', k: '#1d1a22' }, rows: [
+    '...wwwwww...',
+    '..wwwwwwww..',
+    '..wwwwwwww..',
+    '..wkkwwkkw..',
+    '..wkkwwkkw..',
+    '..wwwkkwww..',
+    '...wswwsw...',
+    '.w..swws..w.',
+    '..wwwsswww..',
+    '...ww..ww...',
+  ] },
+  pettofu: { pal: { t: '#ffffff', w: '#fff6e2', s: '#dccfb2', g: '#2f8a2a', p: '#ffa9a9', k: '#2a2018' }, rows: [
+    '............',
+    '....gg.g....',
+    '.tttttttttt.',
+    '.wwwwwwwwws.',
+    '.wwwwwwwwws.',
+    '.wwkwwwwkws.',
+    '.wpwwkkwwps.',
+    '.wwwwwwwwws.',
+    '.wwwwwwwwws.',
+    '.ssssssssss.',
+  ] },
+  petpig: { pal: { p: '#f9afc3', d: '#e58099', n: '#b04a69', s: '#7a2f48', k: '#24121a' }, rows: [
+    '............',
+    '.pp......pp.',
+    '.pdpsssspdp.',
+    '.pppppppppp.',
+    'ppkppppppkpp',
+    'pppddddddppp',
+    'pppdnddndppp',
+    'pppddddddppp',
+    '.pppppppppp.',
+    '..nn....nn..',
+  ] },
+  petmushroom: { pal: { r: '#d8433b', w: '#ffffff', f: '#fbe6c8', p: '#ff9aa8', k: '#231612' }, rows: [
+    '....rrrr....',
+    '..rrwwrrrr..',
+    '.rrrwwrrwwr.',
+    'rwwrrrrrwwrr',
+    'rrrrrrrrrrrr',
+    '..ffffffff..',
+    '..fkffffkf..',
+    '..fpffffpf..',
+    '..ffffffff..',
+    '...ff..ff...',
+  ] },
+  // 주사위: 얼굴 없이 눈금만. 여기의 그림은 5 이고 다른 눈은 petart.ts diceRows 가 만든다
+  petdice: { pal: { t: '#ff8f8a', r: '#e8484c', d: '#a92a34', w: '#ffffff' }, eyes: { row: 4, x0: 3, x1: 8 }, rows: [
+    '.tttttttttd.',
+    '.twwrrrrwwd.',
+    '.twwrrrrwwd.',
+    '.trrrrrrrrd.',
+    '.trrrwwrrrd.',
+    '.trrrwwrrrd.',
+    '.trrrrrrrrd.',
+    '.twwrrrrwwd.',
+    '.twwrrrrwwd.',
+    '.dddddddddd.',
+  ] },
   petginger: { pal: { b: '#cd8021', w: '#ffffff', p: '#ffaec9' }, eyes: { row: 2, x0: 2, x1: 6 }, rows: [
     '..bbbbb..',
     '.bbbbbbb.',
@@ -787,14 +861,24 @@ const PET_ART: Record<string, PetArt> = {
   ] },
 };
 const petCache = new Map<string, HTMLCanvasElement>();
-// pose: 몸의 다른 그림 (2026-12-29, petart.ts). 'up' 날개를 든 꿀벌·박쥐 · 'ball' 몸을 만 고슴도치
-export function petCanvas(id: string, pose?: 'up' | 'ball'): HTMLCanvasElement | null {
+// pose: 몸의 다른 그림 (2026-12-29, petart.ts). 'up' 날개를 든 꿀벌·박쥐 · 'ball' 몸을 만 고슴도치 · 'fall' 무너진 꼬마 해골
+export function petCanvas(id: string, pose?: 'up' | 'ball' | 'fall'): HTMLCanvasElement | null {
   let art = PET_ART[id];
   if (!art) return null;
   const key = pose ? `${id}|${pose}` : id;
+  if (pose && !petCache.has(key)) art = { ...art, rows: pose === 'ball' ? [...HEDGEHOG_BALL] : pose === 'fall' ? [...BONE_FALL] : wingsUp(art.rows, WING_KEY[id]) };
+  return bakePet(key, art);
+}
+// 주사위의 한 면. roll: 구르는 중 (옆으로 도는 것은 drawPet 이 돌린다)
+function diceCanvas(face: number, roll: DiceRoll | null): HTMLCanvasElement {
+  const art = PET_ART.petdice, tip = roll && roll.axis ? roll : null;
+  if (!tip) return petCache.get(`petdice|${face}`) ?? bakePet(`petdice|${face}`, { ...art, rows: diceRows(art.rows, face) });
+  const [a, b] = tip.dir > 0 ? [tip.a, tip.b] : [tip.b, tip.a], cut = tip.dir > 0 ? 3 + tip.k * 2 : 7 - tip.k * 2, key = `petdice|${a}${b}|${tip.axis}|${cut}`;
+  return petCache.get(key) ?? bakePet(key, { ...art, rows: diceTip(diceRows(art.rows, a), diceRows(art.rows, b), cut, tip.axis === 1) });
+}
+function bakePet(key: string, art: PetArt): HTMLCanvasElement {
   let cv = petCache.get(key);
   if (!cv) {
-    if (pose) art = { ...art, rows: pose === 'ball' ? [...HEDGEHOG_BALL] : wingsUp(art.rows, WING_KEY[id]) };
     cv = document.createElement('canvas');
     cv.width = Math.max(...art.rows.map((r) => r.length)); cv.height = art.rows.length; // 보통 12칸. 진저브레드는 9칸 (그림 너비대로라 타일 가운데에 온다)
     const c = cv.getContext('2d')!;
@@ -831,7 +915,7 @@ function petShades(id: string, deep = false): { row: number; x0: number; x1: num
 // 펫 꾸미기·특성 (2026-11-20, 건의 + 사용자 결정. 2026-12-29 에 나머지 열여섯 마리의 특성을 더했다). 이름은 render 가 화면 좌표에 따로 그린다.
 // 특성은 앵무새의 따라 말하기처럼 보는 재미뿐이다 (종류별 능력 차이는 밸런스 때문에 2026-11-10 에 없앴고 되살리지 않는다). 언제 무엇을 하는지는 shared/pettrait.ts, 작은 그림들은 petart.ts
 // sleep·hide·puff·say·act·awake: petTrait 이 정한 것 (world.petLook) · perch: 앉은 주인의 머리 위에 올라앉았다 (그림자 없음) · crumbs: 진저브레드가 떨어뜨린 부스러기
-export interface PetLook extends PetAct { name?: string | null; hat?: string | null; glass?: string | null; perch?: boolean; crumbs?: readonly Crumb[] }
+export interface PetLook extends PetAct { name?: string | null; hat?: string | null; glass?: string | null; perch?: boolean; crumbs?: readonly Crumb[]; snow?: number; dice?: { face: number; roll?: number } } // snow: 눈덩이가 커진 정도 (0~1) · dice: 멈춘 눈과, 구르는 중이면 그 시계
 function hueShift(hex: string, deg: number): string {
   const n = parseInt(hex.slice(1), 16), r = ((n >> 16) & 255) / 255, g = ((n >> 8) & 255) / 255, bl = (n & 255) / 255;
   const mx = Math.max(r, g, bl), mn = Math.min(r, g, bl), l = (mx + mn) / 2, d = mx - mn;
@@ -891,42 +975,57 @@ function drawPetHat(ctx: CanvasRenderingContext2D, hat: string, cx: number, top:
 export function drawPet(ctx: CanvasRenderingContext2D, id: string, x: number, y: number, tile: number, now: number, moving: boolean, moveT: number, hopAt: number, dir: Dir, scale = 1, shades = false, look?: PetLook | null): void {
   const act = look?.act, mo = petMotion(id, now, moving, moveT, Math.floor(x) + Math.floor(y));
   const ball = id === 'pethedgehog' && act !== undefined, hang = id === 'petbat' && act !== undefined; // 몸을 만 고슴도치 · 거꾸로 매달린 박쥐
+  const boneAct = id === 'petbone' && act !== undefined, fall = boneAct && act! >= 300 && act! < 2000;
+  const pigAct = id === 'petpig' && act !== undefined;
   const dig = id === 'petmole' && act !== undefined ? digDepth(act) : 0;                                 // 두더지가 땅속으로 들어간 칸 수
-  const cv = id === 'petslime' ? slimeCanvas(now) : petCanvas(id, ball ? 'ball' : mo.up && !hang ? 'up' : undefined);
+  const die = id === 'petdice', rollAt = die ? look?.dice ? look.dice.roll : moving ? now : undefined : undefined, roll = rollAt === undefined ? null : diceRoll(rollAt);
+  const cv = id === 'petslime' ? slimeCanvas(now) : die ? diceCanvas(roll ? roll.a : look?.dice?.face ?? diceFace(Math.round(x), Math.round(y)), roll) : petCanvas(id, ball ? 'ball' : fall ? 'fall' : mo.up && !hang ? 'up' : undefined);
   if (!cv) return;
-  const hide = !!look?.hide, still = !!look?.sleep || hide || ball || dig > 0 || mo.lift > 0;
+  const hide = !!look?.hide, still = !!look?.sleep || hide || ball || boneAct || pigAct || id === 'pettofu' || id === 'petsnow' || die || (id === 'petmushroom' && act !== undefined) || dig > 0 || mo.lift > 0;
   const hop = now - hopAt;
   let dy = -Math.round(mo.lift);
   if (hop >= 0 && hop < 350) dy -= Math.round(Math.sin((hop / 350) * Math.PI) * 7);
   else if (moving) dy -= Math.round(Math.abs(Math.sin(moveT * Math.PI * 2)) * mo.hop);
   else if (id === 'petpanda' && act !== undefined) dy -= bambooChew(act) ? 1 : 0;
+  else if (pigAct && act! >= 750 && act! < 950) dy += 1;
   else if (!still) dy -= Math.floor(now / 600) % 2;
-  const w = Math.round(cv.width * scale * (look?.puff ? 1.3 : 1)), h = Math.round(cv.height * scale * (hide ? 0.55 : 1)); // 햄스터 볼 빵빵 · 거북이 등껍질 속으로
-  const px = Math.round(x * tile + (tile - w) / 2 + mo.dx) + (ball && act! < 500 ? (Math.floor(act! / 60) % 2) * 2 - 1 : 0); // 몸을 마는 순간 부르르
+  const effScale = id === 'petsnow' && look?.snow !== undefined ? 0.75 * scale + (Math.min(1.5, 1.35 * scale) - 0.75 * scale) * look.snow : scale;
+  const w = Math.round(cv.width * effScale * (look?.puff ? 1.3 : 1)), h = Math.round(cv.height * effScale * (hide ? 0.55 : 1)); // 햄스터 볼 빵빵 · 거북이 등껍질 속으로
+  const shake = (ball && act! < 500) || (boneAct && act! < 300) ? (Math.floor(act! / (boneAct ? 50 : 60)) % 2) * 2 - 1 : 0;
+  const px = Math.round(x * tile + (tile - w) / 2 + mo.dx) + shake; // 몸을 말거나 무너지기 직전에 부르르
   const py = Math.round(y * tile + tile - h - 3 + dy);
-  const box: PetBox = { x: px, y: py, k: w / cv.width, ky: h / cv.height, cols: cv.width, rows: cv.height, flip: dir === 1 };
+  const flip = dir === 1 && id !== 'petsnow' && !die; // 눈덩이와 주사위는 빛과 그늘이 고정이라 뒤집지 않는다
+  const box: PetBox = { x: px, y: py, k: w / cv.width, ky: h / cv.height, cols: cv.width, rows: cv.height, flip };
+  const snowMelt = id === 'petsnow' && act !== undefined && !look?.perch && (look?.snow === undefined || look.snow > 0) ? act : undefined;
   if (look?.crumbs) drawCrumbs(ctx, look.crumbs, tile, now);
-  petBehind(ctx, id, box, now, act);
+  petBehind(ctx, id, box, now, id === 'petsnow' ? snowMelt : act, scale);
   if (dig) drawMound(ctx, px + w / 2, y * tile + tile - 3, box.k, act!, true);
-  // 몸(과 안경·모자)을 통째로 기울이거나 뒤집거나 흐리게 하는 특성
-  const turned = mo.alpha < 1 || mo.lean !== 0 || hang || dig > 0;
+  // 몸(과 안경·모자)을 통째로 기울이거나 늘이거나 뒤집거나 흐리게 하는 특성
+  const sx = mo.sx ?? 1, sy = mo.sy ?? 1;
+  const turned = mo.alpha < 1 || mo.lean !== 0 || sx !== 1 || sy !== 1 || hang || dig > 0;
   if (turned) {
     ctx.save();
     ctx.globalAlpha *= mo.alpha;                                                                          // 유령
     if (mo.lean) { const fx = px + w / 2, fy = py + h; ctx.translate(fx, fy); ctx.transform(1, 0, mo.lean, 1, 0, 0); ctx.translate(-fx, -fy); } // 펭귄: 발은 그대로 두고 머리 쪽이 옆으로
+    if (sx !== 1 || sy !== 1) { const fx = px + w / 2, fy = py + h; ctx.translate(fx, fy); ctx.scale(sx, sy); ctx.translate(-fx, -fy); } // 두부: 발은 그대로 두고 말랑말랑
     if (hang) { ctx.translate(0, py * 2 + h); ctx.scale(1, -1); }                                        // 박쥐
     if (dig) { ctx.beginPath(); ctx.rect(px - 8, py - 24, w + 16, h + 24); ctx.clip(); ctx.translate(0, Math.round(dig * box.ky)); } // 두더지: 땅 위로 나온 데만
   }
   // 옆을 볼 때는 좌우로 뒤집는다 (오른쪽 = 기본)
-  if (dir === 1) { ctx.save(); ctx.translate(px + w, py); ctx.scale(-1, 1); ctx.drawImage(cv, 0, 0, w, h); ctx.restore(); }
-  else ctx.drawImage(cv, px, py, w, h);
-  const g = ball ? null : petShades(id);
+  if (flip) { ctx.save(); ctx.translate(px + w, py); ctx.scale(-1, 1); ctx.drawImage(cv, 0, 0, w, h); ctx.restore(); }
+  else if (roll && !roll.axis) { // 옆으로 도는 주사위: 모서리가 땅에 묻히지 않게 그만큼 들어 올린다. 모자와 안경은 돌지 않는다
+    const a = ((roll.k + 1) * Math.PI) / 8, s = Math.sin(a) * roll.dir, c = Math.cos(a);
+    ctx.save(); ctx.translate(px + w / 2, py + h - (h / 2) * (Math.abs(s) + c)); ctx.transform(c, s, -s, c, 0, 0); ctx.drawImage(cv, -w / 2, -h / 2, w, h); ctx.restore();
+  } else ctx.drawImage(cv, px, py, w, h);
+  if (id === 'petsnow') snowMarks(ctx, box, Math.round((x + y) * 8));
+  if (pigAct) pigCoin(ctx, box, act!);
+  const g = ball || fall ? null : petShades(id);
   const glass = shades ? 'pg_sun' : look?.glass;
   const hat = look?.hat;
   if (id === 'petowl') owlEyes(ctx, box, !!look?.awake, !!look?.sleep, glass === 'pg_sun');
   if (g && !hide && (glass || hat)) {
     const k = w / cv.width, ky = h / cv.height;
-    const e0 = dir === 1 ? cv.width - 1 - g.x1 : g.x0, e1 = dir === 1 ? cv.width - 1 - g.x0 : g.x1; // 뒤집어 그렸으면 눈 자리도 뒤집는다
+    const e0 = flip ? cv.width - 1 - g.x1 : g.x0, e1 = flip ? cv.width - 1 - g.x0 : g.x1; // 뒤집어 그렸으면 눈 자리도 뒤집는다
     if (glass) {
       const gy = py + Math.round((g.row - 0.3) * ky), gh = Math.max(2, Math.round(1.7 * ky)), lw = Math.max(3, Math.round(2.6 * k));
       const lx = px + Math.round((e0 - 0.8) * k), rx = px + Math.round((e1 + 1.8) * k) - lw;
@@ -940,7 +1039,7 @@ export function drawPet(ctx: CanvasRenderingContext2D, id: string, x: number, y:
         ctx.fillStyle = '#4a2f18'; ctx.fillRect(lx + lw, gy, Math.max(0, rx - lx - lw), t);
       } else if (glass === 'pg_rudolph') {
         // 루돌프 코 (크리스마스 한정, 2026-12-01): 두 눈 사이 바로 아래의 빨간 코와 밝은 반짝임. 눈은 그림 아래쪽까지 찾는다 (거북이)
-        const f = petShades(id, true) ?? g, f0 = dir === 1 ? cv.width - 1 - f.x1 : f.x0, f1 = dir === 1 ? cv.width - 1 - f.x0 : f.x1;
+        const f = petShades(id, true) ?? g, f0 = flip ? cv.width - 1 - f.x1 : f.x0, f1 = flip ? cv.width - 1 - f.x0 : f.x1;
         const nw = Math.max(2, Math.round(2.2 * k)), nh = Math.max(2, Math.round(2 * ky));
         const nx = px + Math.round(((f0 + f1 + 1) / 2) * k - nw / 2), ny = py + Math.round((f.row + 1.2) * ky);
         ctx.fillStyle = '#e8231a'; ctx.fillRect(nx, ny, nw, nh);
@@ -951,10 +1050,10 @@ export function drawPet(ctx: CanvasRenderingContext2D, id: string, x: number, y:
         ctx.fillStyle = 'rgba(255,255,255,0.75)'; ctx.fillRect(lx + 1, gy + 1, 1, 1);
       }
     }
-    if (hat) { const cArt = (g.x0 + g.x1) / 2 + 0.5; drawPetHat(ctx, hat, px + (dir === 1 ? cv.width - cArt : cArt) * k, py + petHeadTop(id) * ky, Math.max(1, k)); }
+    if (hat) { const cArt = (g.x0 + g.x1) / 2 + 0.5; drawPetHat(ctx, hat, px + (flip ? cv.width - cArt : cArt) * k, py + petHeadTop(id) * ky, Math.max(1, k)); }
   }
   if (turned) ctx.restore();
-  petFront(ctx, id, box, now, act, !!hat);
+  petFront(ctx, id, box, now, id === 'petsnow' ? snowMelt : act, !!hat);
   if (dig) drawMound(ctx, px + w / 2, y * tile + tile - 3, box.k, act!, false);
   if (look?.sleep) {
     // 졸기: 작은 z 둘이 머리 옆에서 올라간다 (거꾸로 매달린 박쥐는 머리가 아래에 있다)
@@ -965,13 +1064,13 @@ export function drawPet(ctx: CanvasRenderingContext2D, id: string, x: number, y:
   if (look?.say) {
     ctx.save();
     ctx.font = 'bold 7px "Malgun Gothic", "Apple SD Gothic Neo", sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'bottom';
-    const tx = px + w / 2, ty = py - 2 - (hat ? Math.round(4 * scale) : 0);
+    const tx = px + w / 2, ty = py - 2 - (hat ? Math.round(4 * effScale) : 0);
     ctx.lineWidth = 2; ctx.strokeStyle = 'rgba(0,0,0,0.75)'; ctx.strokeText(look.say, tx, ty);
     ctx.fillStyle = '#fff7d6'; ctx.fillText(look.say, tx, ty);
     ctx.restore();
   }
   // 그림자 (땅속의 두더지는 흙더미가 대신한다)
-  if (!look?.perch && !dig) { ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.beginPath(); ctx.ellipse(x * tile + tile / 2, y * tile + tile - 2, 5 * scale, 2 * scale, 0, 0, Math.PI * 2); ctx.fill(); }
+  if (!look?.perch && !dig) { ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.beginPath(); ctx.ellipse(x * tile + tile / 2, y * tile + tile - 2, 5 * effScale, 2 * effScale, 0, 0, Math.PI * 2); ctx.fill(); }
 }
 
 // (탑승: Lv10 펫을 타고 다니던 그림 MOUNT_ART 와 그리는 함수는 2026-12-01 에 지웠다. 저장소 주인 결정: 타는 사람이 없었다)

@@ -116,7 +116,7 @@ import { ACH_TOTAL } from '../shared/achieve';
 import { weatherLevel } from '../shared/weather';
 import { snowSeason, treeLook, xmasSeason, xmasEvent, arborDay, type TreeLook } from '../shared/season';
 import { dayTint, isNight, kstMinuteOfDay, type DayTint } from '../shared/daylight';
-import { petTrait, petClock, dropCrumbs, PET_ALARM, type Crumb } from '../shared/pettrait';
+import { petTrait, petClock, dropCrumbs, stepSnow, SNOW_PUDDLE_WAIT_MS, diceFace, DICE_SETTLE_MS, PET_ALARM, type Crumb, type SnowState } from '../shared/pettrait';
 import { petSeen, seenCheer } from '../shared/petseen';
 import { HomePets, ownedPets, type RoamPet } from './homepets';
 import { startWakeLock } from './wakelock';
@@ -283,6 +283,7 @@ export class World implements WorldCtx {
   // 남의 펫도 주인이 밀리거나 막거나 낚으면 반응한다 (2026-12-30. 전에는 그 주인의 화면에서만 했다. 무엇을 보고 아는지는 shared/petseen.ts)
   private petIdle = new Map<string, number>();
   private petCrumbs = new Map<string, Crumb[]>(); // 진저브레드가 떨어뜨린 과자 부스러기 (사람마다)
+  private petSnow = new Map<string, SnowState>(); // 눈덩이가 굴러 커진 크기·녹는 상태 (사람마다)
   private petCheerAt = -1e9;
   private petBlockAt = -1e9; // 내가 방어로 막은 것을 미는 쪽이 알려 온 시각 (bk)
   // 방어 중인 사람을 빠따 없이 밀거나 끌었다: 🛡 는 내 화면에만, 막을 때 반응하는 펫은 모두에게 (net.showBlock)
@@ -308,10 +309,16 @@ export class World implements WorldCtx {
     const cheer = mine ? now - this.petCheerAt : seen ? seenCheer(seen, e.uid, st?.f, now, server, rp!.fishAt) : 1e9;
     Object.assign(look, petTrait(p.id, {
       idle: now - (this.petIdle.get(e.uid) ?? now), hit: Math.min(now - e.hitAt, now - (e.pushAt < 0 ? -1e9 : e.pushAt), now - (seen?.hitAt ?? -1e9)), block: Math.min(now - e.blockAt, now - (mine ? this.petBlockAt : seen?.blockAt ?? -1e9)), cheer, moving: e.moving, perch: !!e.sit, clock: petClock(e.uid, server),
-      night: isNight(kstMinuteOfDay(server)), rain: this.raining() && !this.snowing(),
+      night: isNight(kstMinuteOfDay(server)), rain: this.raining() && !this.snowing(), snow: this.rainHere() > 0 && this.snowy(),
     }));
     if (p.id === 'petdog' && cheer >= 0 && cheer < 350) p.hopAt = now - cheer; // 주인이 낚으면 폴짝
     if (p.id === 'petginger') { const c = dropCrumbs(this.petCrumbs.get(e.uid) ?? [], p.x, p.y, p.moving, now); this.petCrumbs.set(e.uid, c); look.crumbs = c; }
+    if (p.id === 'petsnow' && !isHomeMapId(this.mapId)) { // 집 안에서는 풀려나 돌아다니는 펫과 같은 크기 (앉을 때마다 크기가 튀지 않게)
+      const s = stepSnow(this.petSnow.get(e.uid), p.x, p.y, e.moving || p.moving, now);
+      this.petSnow.set(e.uid, s); look.snow = s.g;
+      if (s.g > 0 && s.stillMs >= SNOW_PUDDLE_WAIT_MS && !e.sit) look.act = s.stillMs - SNOW_PUDDLE_WAIT_MS;
+    } else this.petSnow.delete(e.uid);
+    if (p.id === 'petdice') look.dice = { face: diceFace(Math.round(e.x), Math.round(e.y)), roll: !e.sit && (p.moving || now - this.petIdle.get(e.uid)! < DICE_SETTLE_MS) ? petClock(e.uid, now) : undefined }; // 눈은 주인이 선 칸으로: 펫의 자리는 방금 들어온 화면에서 다를 수 있다
     return look;
   }
   note(text: string): void { catchNote(text); } // 한 줄 알림만 (기록 없음): 말랑이 결과 등
@@ -1698,7 +1705,7 @@ export class World implements WorldCtx {
     this.waterHoldUntil = 0;
     this.resetWinter(); // 눈덩이는 맵을 나가면 사라지고 들어올 때 새로 놓인다
     this.fishing.cancel(); // 맵을 읽는 사이 자동 낚시가 옛 맵 물에 다시 던졌을 수 있다
-    this.bugs.clear(); this.toss.clear(); this.pets.forget(this.uid); this.petCrumbs.clear(); this.petIdle.delete(this.uid); this.mine.left(); this.home.entered(id); this.farm.entered(id); this.christmas.enterMap(id, map); this.trees.watch(id); this.campfire.watch(id); this.snowmen.watch(id);
+    this.bugs.clear(); this.toss.clear(); this.pets.forget(this.uid); this.petCrumbs.clear(); this.petSnow.clear(); this.petIdle.delete(this.uid); this.mine.left(); this.home.entered(id); this.farm.entered(id); this.christmas.enterMap(id, map); this.trees.watch(id); this.campfire.watch(id); this.snowmen.watch(id);
     for (const rp of this.players.values()) rp.bubble = null;
     // lastHint 는 그대로 둔다: 여기서 비우면 화면의 '이동 중…' 안내와 어긋나, 도착한 칸에 안내가 없을 때 그 문구가 지워지지 않는다. 다음 프레임의 updateHint 가 새 맵 기준으로 맞춘다
     this.events.emit('players');

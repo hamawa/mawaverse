@@ -49,6 +49,19 @@ export const HEDGEHOG_BALL: Rows = [
   'd.dsddsdsd.d',
   '...dddddd...',
 ];
+// 맞아서 무너진 꼬마 해골 (빛깔 글자는 펫 그림과 같다)
+export const BONE_FALL: Rows = [
+  '............',
+  '............',
+  '............',
+  '..wwwwww....',
+  '.wwwwwwww...',
+  '.wkkwwkkw..w',
+  '.wkkwwkkw.ww',
+  '.wwwkkwww.w.',
+  'wwswkwkwsww.',
+  'ww.wwwww.wsw',
+];
 
 // ---- 여우불 ----
 const FOXFIRE: readonly Rows[] = [['.d.', '.b.', 'bwb', 'bwb', '.b.'], ['d..', 'bb.', 'bwb', 'bwb', '.b.']];
@@ -154,10 +167,82 @@ export function drawCrumbs(ctx: Ctx, list: readonly Crumb[], tile: number, now: 
   }
 }
 
+// ---- 눈덩이: 구르는 표면 무늬 · 멈춰 녹는 물웅덩이와 물방울 ----
+const SNOW_MARKS: readonly (readonly [number, number, number, number])[] = [[-3, -1.5, 2, 1], [-2, -2.5, 1, 1], [1.5, -3, 1, 1], [2, 0.5, 2, 1], [-1, 2, 2, 1], [-3, 1.5, 1, 1]];
+export function snowMarks(ctx: Ctx, b: PetBox, turn: number): void {
+  const a = (turn * Math.PI) / 4, cos = Math.cos(a), sin = Math.sin(a);
+  for (const [x, y, w, h] of SNOW_MARKS) {
+    const X = x + w / 2, Y = y + h / 2;
+    cell(ctx, b, 6 + X * cos - Y * sin - w / 2, 5 + X * sin + Y * cos - h / 2, w, h, '#b9d5ec');
+  }
+}
+function snowPuddle(ctx: Ctx, b: PetBox, t: number, scale: number): void {
+  const cx = b.x + (b.cols / 2) * b.k, gy = b.y + b.rows * b.ky, w = (7 + 4 * Math.min(1, t / 2000)) * scale;
+  const R = (x: number, y: number, rw: number, rh: number) => { ctx.fillStyle = '#8fd0f2'; ctx.fillRect(Math.round(cx + x), Math.round(gy + y), Math.max(1, Math.round(rw)), Math.max(1, Math.round(rh))); };
+  R(-w / 2, -0.6 * scale, w, scale);
+  R(-w / 2 + scale, 0.4 * scale, Math.max(1, w - 2 * scale), 0.6 * scale);
+}
+function snowDrips(ctx: Ctx, b: PetBox, t: number): void {
+  for (const [x, o] of [[-1, 0], [1, 0.5]] as const) {
+    const f = (t / 900 + o) % 1;
+    cell(ctx, b, 5.6 + x * 5, 5 + f * 5, 0.8, 1.2, '#5db4e6');
+  }
+}
+
+// ---- 주사위: 눈금만 있는 면과, 두 면이 반씩 걸쳐 보이는 넘어가는 그림 ----
+const PIP_AT = [[2, 1], [8, 1], [2, 4], [5, 4], [8, 4], [2, 7], [8, 7]] as const; // 왼쪽 위 · 오른쪽 위 · 왼쪽 · 가운데 · 오른쪽 · 왼쪽 아래 · 오른쪽 아래
+const PIPS: readonly (readonly number[])[] = [[3], [0, 6], [0, 3, 6], [0, 1, 5, 6], [0, 1, 3, 5, 6], [0, 1, 2, 4, 5, 6]];
+export function diceRows(rows: Rows, face: number): string[] {
+  const g = rows.map((r) => [...r].map((c) => (c === 'w' ? 'r' : c)));
+  for (const i of PIPS[face - 1]) { const [x, y] = PIP_AT[i]; for (const [dx, dy] of [[0, 0], [1, 0], [0, 1], [1, 1]]) g[y + dy][x + dx] = 'w'; }
+  return g.map((r) => r.join(''));
+}
+// 면 a 가 cut 칸 밀려 나가고 b 가 따라 들어온다. down: 위아래로 (아니면 옆으로)
+export function diceTip(a: Rows, b: Rows, cut: number, down: boolean): string[] {
+  if (down) return [...a, ...b].slice(cut, cut + a.length);
+  return a.map((r, y) => `.${(r.slice(1, 11) + b[y].slice(1, 11)).slice(cut, cut + 10)}.`);
+}
+
+// ---- 돼지 저금통: 머리 위 구멍으로 동전이 떨어진다 (모자보다 먼저 그려 모자 뒤로 들어가게) ----
+const COIN_PAL: Pal = { y: '#ffd84d', o: '#c98d12' };
+const COIN_ROWS: Rows = ['.yy.', 'yoyy', 'yyoy', '.yy.'];
+export function pigCoin(ctx: Ctx, b: PetBox, t: number): void {
+  if (t >= 750) return;
+  const q = Math.max(0, t) / 750, top = -8 + 10.5 * q * q;
+  for (let y = 0; y < COIN_ROWS.length; y++) {
+    const ry = top + y, h = Math.min(1, 2.5 - ry);
+    if (h <= 0) continue;
+    for (let x = 0; x < COIN_ROWS[y].length; x++) {
+      const c = COIN_PAL[COIN_ROWS[y][x]];
+      if (c) cell(ctx, b, 4 + x, ry, 1, h, c);
+    }
+  }
+}
+
+// ---- 버섯: 비 오는 날 가만히 있으면 작은 버섯 셋이 차례로 돋아난다 ----
+const MINI_ROWS: Rows = ['.rrr.', 'rwrwr', '.fff.', '.fff.'];
+const MINI_AT: readonly (readonly [number, number, string])[] = [[-6.5, 4.5, '#8d6bd0'], [13, 3, '#e9a92c'], [11.5, 7, '#d8433b']];
+function mushrooms(ctx: Ctx, b: PetBox, t: number): void {
+  MINI_AT.forEach(([col, row, r], i) => {
+    const q = Math.min(1, Math.max(0, (t - i * 450) / 300));
+    if (q <= 0) return;
+    const pal: Pal = { r, w: '#ffffff', f: '#fbe6c8' }, dy = 4 * (1 - q);
+    for (let y = 0; y < MINI_ROWS.length; y++) {
+      const ry = row + dy + y, h = Math.min(1, row + 4 - ry);
+      if (h <= 0) continue;
+      for (let x = 0; x < MINI_ROWS[y].length; x++) {
+        const c = pal[MINI_ROWS[y][x]];
+        if (c) cell(ctx, b, col + x, ry, 1, h, c);
+      }
+    }
+  });
+}
+
 // 몸보다 먼저 그리는 것
-export function petBehind(ctx: Ctx, id: string, b: PetBox, now: number, act: number | undefined): void {
+export function petBehind(ctx: Ctx, id: string, b: PetBox, now: number, act: number | undefined, scale = 1): void {
   if (act === undefined) return;
   if (id === 'petfox') foxfire(ctx, b, now, act, false);
+  else if (id === 'petsnow') snowPuddle(ctx, b, act, scale);
 }
 // 부엉이의 눈: 밤에는 빛나고 졸 때는 감는다. 몸 바로 다음, 안경보다 먼저 그린다 (안경알 위로 올라오지 않게)
 export function owlEyes(ctx: Ctx, b: PetBox, awake: boolean, asleep: boolean, shades: boolean): void {
@@ -178,4 +263,6 @@ export function petFront(ctx: Ctx, id: string, b: PetBox, now: number, act: numb
   else if (id === 'petraccoon') fish(ctx, b, act);
   else if (id === 'petoctopus') ink(ctx, b, act);
   else if (id === 'petfrog') { const r = 1 + Math.abs(Math.sin(act / 190)); cell(ctx, b, 6 - r * 1.6, 6.7, r * 3.2, r * 1.5, '#ffffff'); cell(ctx, b, 6 - r * 1.2, 6.7 + r * 1.5, r * 2.4, 0.7, '#cfe8b0'); } // 턱 밑의 울음주머니
+  else if (id === 'petsnow') snowDrips(ctx, b, act);
+  else if (id === 'petmushroom') mushrooms(ctx, b, act);
 }

@@ -372,7 +372,7 @@ test('펫 목록이 규칙 생성기와 같고, 햄스터 캐릭터는 기존 �
   // 2026-12-10 건의 반영 다섯 마리: 목록 · 값(보통 펫과 같다) · 규칙 원본 · 그림(눈이 가장 어두운 빛깔이고 한 줄에 둘: 안경·모자 자리의 기준)
   const cos = readFileSync(new URL('../src/game/cosmetics.ts', import.meta.url), 'utf8').replace(/\r/g, '');
   const NEW10 = ['petrobot', 'petghost', 'petdragon', 'petpanda', 'petfox', 'petoctopus', 'petbee', 'petfrog', 'petsheep', 'petowl']; // 2026-12-28 저장소 주인 요청
-  for (const id of ['petmole', 'pethedgehog', 'petpenguin', 'petraccoon', 'petbat', ...NEW10, 'petfirefly']) { // 반딧불이는 2026-12-30
+  for (const id of ['petmole', 'pethedgehog', 'petpenguin', 'petraccoon', 'petbat', ...NEW10, 'petfirefly', 'petbone', 'pettofu', 'petpig', 'petmushroom']) { // 반딧불이 12-30, 5종 12-31
     assert.ok(PET_IDS.includes(id) && itemById(id)?.kind === 'pet' && itemById(id).price === 5000, id);
     assert.ok(rules.includes(`px/${id}`), `${id}: 규칙 원본에 없다 (node tools/gen-rules.cjs final)`);
     const from = cos.indexOf(`  ${id}: { pal: {`); assert.ok(from > 0, `${id}: 그림이 없다`);
@@ -388,6 +388,19 @@ test('펫 목록이 규칙 생성기와 같고, 햄스터 캐릭터는 기존 �
     assert.ok(eyeRow >= 1, `${id}: 위쪽 일곱 줄 안에 눈 둘`);
     const xs = [...rows[eyeRow]].map((c, i) => (c === 'k' ? i : -1)).filter((i) => i >= 0);
     assert.ok(xs[xs.length - 1] - xs[0] >= 3, `${id}: 두 눈이 세 칸 넘게 떨어져 있다`);
+  }
+  for (const id of ['petsnow', 'petdice']) { // 얼굴이 없어 안경·모자 자리를 직접 적는다
+    assert.ok(PET_IDS.includes(id) && itemById(id)?.kind === 'pet' && itemById(id).price === 5000, id);
+    assert.ok(rules.includes(`px/${id}`), `${id}: 규칙 원본에 없다 (node tools/gen-rules.cjs final)`);
+    const from = cos.indexOf(`  ${id}: { pal: {`); assert.ok(from > 0, `${id}: 그림이 없다`);
+    const block = cos.slice(from, cos.indexOf('  ] },', from));
+    const head = block.slice(0, block.indexOf('rows:'));
+    assert.match(head, /eyes: \{ row: \d+, x0: \d+, x1: \d+ \}/, `${id}: 눈 자리 직접 지정`);
+    const pal = Object.fromEntries([...head.matchAll(/(\w): '(#[0-9a-f]{6})'/g)].map((m) => [m[1], m[2]]));
+    assert.equal(pal.k, undefined, `${id}: 눈이 없다`);
+    const rows = [...block.slice(block.indexOf('rows:')).matchAll(/'([^']+)'/g)].map((m) => m[1]);
+    assert.equal(rows.length, 10);
+    for (const r of rows) { assert.equal(r.length, 12); for (const ch of r) assert.ok(ch === '.' || pal[ch], `${id}: 빛깔표에 없는 글자 ${ch}`); }
   }
   const { PRESETS, presetById } = await import('../src/game/sprites/presets.ts');
   assert.ok(PRESETS.slice(0, 150).every((p) => p.params.kind !== 'creature' || p.params.species !== 'hamster'), '앞 150종은 그대로');
