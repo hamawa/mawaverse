@@ -11,7 +11,7 @@ import { goldNugget, drawGoldSparks } from './goldart';
 import { KICK_EMOTE, KICK_FLAME_MS, kickFlames, kickLean } from '../shared/flyingkick';
 import { derbyItems, derbyNameTags, type DerbyFrame } from './derbyshow';
 import { getSprite, FRAME_W, FRAME_H, WALK_FIRST, type Pose } from './sprites';
-import { canMorph, morphStage } from './morph';
+import { canMorph, canTurn, forcedForm, morphStage, springTurn } from './morph';
 import type { FishingView } from './fishing';
 import type { TreeView } from './christmas';
 import { drawBigTree, BIG_TREE_ROWS, BIG_TREE_HALF_COLS } from './xmastree';
@@ -299,6 +299,11 @@ export function render(eng: Engine, st: RenderState): void {
       const stage = morphStage(e.uid, e.moving, st.now, pose === 'none' ? undefined : e.poseAt);
       if (stage === 'morph') { frame = 0; pose = 'morph'; } else if (stage === 'drive' && !e.moving) frame = WALK_FIRST;
     }
+    if (canTurn(e.avatar)) {
+      const busy = !!e.dance || !!e.sit; // 춤과 앉기도 이모트처럼 넘던 것을 끝낸다
+      const turn = springTurn(e.uid, e.moving && !busy, st.now, busy ? st.now : pose === 'none' ? undefined : e.poseAt);
+      if (turn) { frame = turn.frame; pose = turn.over ? 'flip' : 'none'; }
+    }
     let ox = 0;
     if (e.dance) {
       // 클럽의 춤 (2026-11-18): 이모트 번호마다 다른 춤. 그림은 있는 포즈를 돌려 쓰고 움직임(좌우·위아래·방향)으로 구분한다
@@ -325,9 +330,11 @@ export function render(eng: Engine, st: RenderState): void {
     if (kickT >= 0) { const [lx, ly] = kickLean(kickT, e.dir); ox += lx; py += ly; } // 날라차기: 앞으로 쏠린 채 달려나간다
     const pushed = st.now - e.pushAt;
     if (pushed >= 0 && pushed < 250) { const k = Math.sin((pushed / 250) * Math.PI) * 3; ox += e.pushDir === 1 ? -k : e.pushDir === 2 ? k : 0; }
-    const spr = getSprite(e.avatar, ddir, pose === 'dance' ? frame : frame, pose);
     // 물에 잠긴 정도. 물가를 오갈 때 0..1 사이를 지나며 서서히 가라앉거나 떠오른다
     const depth = waterDepth(map, e.x, e.y);
+    const form = forcedForm(e.avatar, hitT, depth);
+    if (form) { pose = form; frame = Math.floor(st.now / (form === 'boat' ? 350 : 110)) & 3; }
+    const spr = getSprite(e.avatar, ddir, pose === 'dance' ? frame : frame, pose);
     let sink = 0, visibleH = FRAME_H;
     if (depth > 0) {
       const top = spriteTop(spr);

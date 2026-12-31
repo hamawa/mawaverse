@@ -172,7 +172,7 @@ SEA.forEach(([species, name, [c1, c2, c3]], i) => PRESETS.push({ id: `x${102 + i
 // 사람 그림(human.ts)이라 카드 포즈의 팔·다리도 그대로 쓴다: 납작 머리(18) · 동그란 안경(10) · 두꺼운 눈썹 · 후드티
 PRESETS.push({ id: 'x105', group: 'm', name: '현규', params: { kind: 'human', female: false, skin: '#f0c59a', hair: 18, hairColor: '#2f2c30', eye: '#1c1a1e', top: 2, topColor: '#3b9a72', topColor2: '#ffffff', bottom: 0, bottomColor: '#37476b', shoe: '#f3f3f3', acc: 10, accColor: '#d62a45', brow: '#2a262a', blush: true } });
 PRESETS.push({ id: 'x106', group: 'x', name: '꿀벌', params: { kind: 'creature', species: 'bee', c1: '#ffcf3a', c2: '#dcf0fb', c3: '#4a3020', eye: '#2b2b2b' } });
-// 사물 캐릭터 10종과 막대 인간·변신 로봇 (2026-12-31. 그림은 sprites/objects). 위와 같은 이유로 맨 뒤에 새 id(x107~x118)로 붙인다
+// 사물 캐릭터 10종과 막대 인간·변신 로봇·종이 한 장·무지개 스프링 (2026-12-31. 그림은 sprites/objects). 위와 같은 이유로 맨 뒤에 새 id(x107~x120)로 붙인다
 const OBJECTS: [CustomId, string][] = [
   ['tv', '브라운관 TV'],
   ['keycap', '키보드 키'],
@@ -186,6 +186,8 @@ const OBJECTS: [CustomId, string][] = [
   ['snowglobe', '스노볼'],
   ['stickman', '막대 인간'],
   ['racerbot', '변신 로봇'],
+  ['paper', '종이 한 장'],
+  ['spring', '무지개 스프링'],
 ];
 OBJECTS.forEach(([id, name], i) => PRESETS.push({ id: `x${107 + i}`, group: 'x', name, params: { kind: 'custom', id } }));
 
