@@ -2,22 +2,23 @@ import { drawHuman } from './human';
 import { drawCreature } from './creature';
 import { drawCustom } from './custom';
 import { presetById } from './presets';
-import { OUTLINE, faceOf, type Pose } from './types';
+import { OUTLINE, WALK_FIRST, faceOf, type Pose } from './types';
+import { isObjectId } from './objects';
 import type { Dir } from '../../shared/types';
 import type { PixelBuf } from '../pixel';
 
 export { PRESETS, presetById, DEFAULT_AVATAR, GROUP_NAMES } from './presets';
-export { FRAME_W, FRAME_H } from './types';
+export { FRAME_W, FRAME_H, WALK_FIRST } from './types';
 export type { Pose, Preset } from './types';
 
 const cache = new Map<string, HTMLCanvasElement>();
 
 export function getSprite(presetId: string, dir: Dir, frame: number, pose: Pose = 'none'): HTMLCanvasElement {
-  frame = frame & 3;
+  const preset = presetById(presetId);
+  frame = frame === WALK_FIRST && preset.params.kind === 'custom' && isObjectId(preset.params.id) ? 2 : frame & 3;
   const key = `${presetId}|${dir}|${frame}|${pose}`;
   let cv = cache.get(key);
   if (cv) return cv;
-  const preset = presetById(presetId);
   const drawDir: Dir = dir === 2 ? 1 : dir;
   let buf: PixelBuf;
   if (preset.params.kind === 'custom') {

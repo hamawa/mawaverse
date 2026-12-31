@@ -35,7 +35,9 @@ export interface CreatureParams {
 
 // 시트로 받은 캐릭터 (sprites/sheets.ts. 그림을 글자로 옮겨 둔 것)
 export type SheetId = 'raccoon' | 'shark' | 'sunfish' | 'snowman' | 'nugget';
-export type CustomId = 'armor' | 'diver' | 'post' | 'fox' | 'keeper' | 'croc' | SheetId;
+// 사물 캐릭터 (sprites/objects)
+export type ObjectId = 'tv' | 'keycap' | 'trafficlight' | 'toaster' | 'tubeman' | 'raincloud' | 'flowerpot' | 'clawmachine' | 'ufo' | 'snowglobe';
+export type CustomId = 'armor' | 'diver' | 'post' | 'fox' | 'keeper' | 'croc' | SheetId | ObjectId;
 
 export interface CustomParams {
   kind: 'custom';
@@ -54,3 +56,4 @@ export interface Preset {
 export const FRAME_W = 24;
 export const FRAME_H = 36;
 export const OUTLINE = '#262626';
+export const WALK_FIRST = 4; // 걷는 동안의 첫 장. 보통은 서 있는 그림(0)과 같고, 사물 캐릭터는 걷는 그림(2)이다 (getSprite)

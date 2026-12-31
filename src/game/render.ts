@@ -10,7 +10,7 @@ import { PARROT_ID, parrotEcho, AWAKEN_MAX, AWAKEN_TINTS } from '../shared/shop'
 import { goldNugget, drawGoldSparks } from './goldart';
 import { KICK_EMOTE, KICK_FLAME_MS, kickFlames, kickLean } from '../shared/flyingkick';
 import { derbyItems, derbyNameTags, type DerbyFrame } from './derbyshow';
-import { getSprite, FRAME_W, FRAME_H, type Pose } from './sprites';
+import { getSprite, FRAME_W, FRAME_H, WALK_FIRST, type Pose } from './sprites';
 import type { FishingView } from './fishing';
 import type { TreeView } from './christmas';
 import { drawBigTree, BIG_TREE_ROWS, BIG_TREE_HALF_COLS } from './xmastree';
@@ -155,6 +155,7 @@ function hidesMe(st: RenderState, at: { x: number; y: number }, rows: number, ha
 const SWIM_VISIBLE = 12;
 const SWIM_RAISE = 10;
 const topCache = new WeakMap<HTMLCanvasElement, number>();
+const walkFrame = (k: number): number => (Math.floor(k) & 3) || WALK_FIRST;
 // 스프라이트의 첫 불투명 줄 (캔버스별로 한 번만 계산)
 export function spriteTop(cv: HTMLCanvasElement): number {
   let top = topCache.get(cv);
@@ -284,7 +285,7 @@ export function render(eng: Engine, st: RenderState): void {
   for (const e of st.entities) {
     const px = e.x * TILE + (TILE - FRAME_W) / 2;
     let py = e.y * TILE + TILE - FRAME_H;
-    let frame = e.moving ? Math.floor(e.moveT * 4) & 3 : 0;
+    let frame = e.moving ? walkFrame(e.moveT * 4) : 0;
     if (e.fx && e.moving) spawnFx(e.uid, e.fx, e.x * TILE + TILE / 2, e.y * TILE + TILE - 3, st.now);
     const kickT = e.emoteId === KICK_EMOTE ? st.now - e.poseAt : -1; // 날라차기를 낸 뒤 ms (남들 화면에도 이모트로 전달된다)
     if (kickT >= 0 && kickT < KICK_FLAME_MS) spawnFx(`${e.uid}~kick`, 'fire', e.x * TILE + TILE / 2, e.y * TILE + TILE - 3, st.now); // 발밑 불꽃 알갱이
@@ -301,10 +302,10 @@ export function render(eng: Engine, st: RenderState): void {
         case 1: pose = 'wave'; ox = Math.sin(t / 160) * 3; py += Math.floor(t / 160) % 2; break;                                   // 손 흔들기
         case 2: pose = 'jump'; py -= Math.abs(Math.sin(t / 170)) * 9; ddir = 0; break;                                            // 제자리 뛰기
         case 3: pose = 'dance'; ddir = ([0, 2, 3, 1] as Dir[])[Math.floor(t / 110) % 4]; break;                                   // 빙글빙글
-        case 4: { pose = 'none'; ddir = 1; const k = (t / 700) % 2; ox = (k < 1 ? k : 2 - k) * 10 - 5; frame = Math.floor(t / 110) & 3; break; } // 문워크
+        case 4: { pose = 'none'; ddir = 1; const k = (t / 700) % 2; ox = (k < 1 ? k : 2 - k) * 10 - 5; frame = walkFrame(t / 110); break; } // 문워크
         case 5: pose = 'laugh'; py += Math.abs(Math.sin(t / 85)) * 4; ddir = 0; break;                                            // 머리 흔들기
         case 6: pose = 'dance'; ddir = 0; py -= Math.sin(t / 200) * 3; ox = Math.cos(t / 200) * 2; break;                         // 물결
-        case 7: pose = 'none'; ddir = Math.floor(t / 240) % 2 ? 1 : 2; ox = Math.floor(t / 120) % 2 ? 2 : -2; py -= Math.abs(Math.sin(t / 120)) * 2; frame = Math.floor(t / 120) & 3; break; // 셔플
+        case 7: pose = 'none'; ddir = Math.floor(t / 240) % 2 ? 1 : 2; ox = Math.floor(t / 120) % 2 ? 2 : -2; py -= Math.abs(Math.sin(t / 120)) * 2; frame = walkFrame(t / 120); break; // 셔플
         case 8: pose = 'heart'; py -= Math.abs(Math.sin(t / 230)) * 5; ddir = 0; break;                                           // 하트
         default: pose = 'dance'; ddir = ([0, 1, 0, 2] as Dir[])[Math.floor(t / 220) % 4]; py += Math.floor(t / 110) % 2;          // 9: 기본 춤
       }

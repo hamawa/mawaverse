@@ -9,6 +9,7 @@
 import { PixelBuf } from './pixel';
 import { getSprite, presetById, FRAME_W, FRAME_H, type Pose } from './sprites';
 import { OUTLINE } from './sprites/types';
+import { isObjectId } from './sprites/objects';
 import { drawHat, hatBehind, hatAbove } from './cosmetics';
 import { spriteTop } from './render';
 import type { Dir } from '../shared/types';
@@ -159,7 +160,9 @@ export function drawPosed(ctx: CanvasRenderingContext2D, a: string, wear: readon
   const dir = def.dir ?? 0, frame = def.frame ?? 0, lift = def.lift ?? 0;
   const who: Who = { human, hand: preset.params.kind === 'creature' ? preset.params.c1 : '#f4f1ea' };
   const spr = getSprite(a, dir, frame, human ? def.human : def.other);
-  const top = spriteTop(getSprite(a, dir, 0, 'none')) + (human ? def.drop ?? 0 : 0);
+  // 사물 캐릭터는 이모트마다 몸이 바뀐다: 모자는 그리는 그림의 꼭대기에 놓고, 자는 그림이 따로 있어 눕히지 않는다
+  const obj = preset.params.kind === 'custom' && isObjectId(preset.params.id), lie = def.lie && !obj;
+  const top = obj ? spriteTop(spr) : spriteTop(getSprite(a, dir, 0, 'none')) + (human ? def.drop ?? 0 : 0);
   const layer = (f?: Paint): HTMLCanvasElement | null => { if (!f) return null; const b = new PixelBuf(BW, BH); f(b, who); return b.outline(OUTLINE).toCanvas(); };
   const flat = (cv: HTMLCanvasElement | null): void => {
     if (!cv) return;
@@ -182,11 +185,11 @@ export function drawPosed(ctx: CanvasRenderingContext2D, a: string, wear: readon
     if (body) o.drawImage(body, -PAD, -PAD);
   }
   ctx.save(); ctx.imageSmoothingEnabled = false;
-  if (def.lie) { ctx.translate(cx, feet - LIE_UP * zoom); ctx.rotate(-Math.PI / 2); ctx.scale(zoom, zoom); ctx.drawImage(off, -(PAD + FRAME_W / 2), -(PAD + FRAME_H / 2)); }
+  if (lie) { ctx.translate(cx, feet - LIE_UP * zoom); ctx.rotate(-Math.PI / 2); ctx.scale(zoom, zoom); ctx.drawImage(off, -(PAD + FRAME_W / 2), -(PAD + FRAME_H / 2)); }
   else { ctx.translate(cx, feet - lift * zoom); ctx.rotate(((def.rot ?? 0) * Math.PI) / 180); ctx.scale(zoom * (def.sx ?? 1), zoom * (def.sy ?? 1)); ctx.drawImage(off, -(PAD + FRAME_W / 2), -(PAD + FRAME_H)); }
   ctx.restore();
   flat(layer(def.air));
-  if (def.lie) return feet - (LIE_UP + 9) * zoom;
+  if (lie) return feet - (LIE_UP + 9) * zoom;
   const above = wear.length ? Math.max(0, ...wear.map(hatAbove)) : 0;
   return feet - lift * zoom - (FRAME_H - top + above) * zoom * (def.sy ?? 1);
 }
