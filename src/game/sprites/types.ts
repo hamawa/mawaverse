@@ -36,7 +36,7 @@ export interface CreatureParams {
 // 시트로 받은 캐릭터 (sprites/sheets.ts. 그림을 글자로 옮겨 둔 것)
 export type SheetId = 'raccoon' | 'shark' | 'sunfish' | 'snowman' | 'nugget';
 // 사물 캐릭터 (sprites/objects)
-export type ObjectId = 'tv' | 'keycap' | 'trafficlight' | 'toaster' | 'tubeman' | 'raincloud' | 'flowerpot' | 'clawmachine' | 'ufo' | 'snowglobe';
+export type ObjectId = 'tv' | 'keycap' | 'trafficlight' | 'toaster' | 'tubeman' | 'raincloud' | 'flowerpot' | 'clawmachine' | 'ufo' | 'snowglobe' | 'stickman';
 export type CustomId = 'armor' | 'diver' | 'post' | 'fox' | 'keeper' | 'croc' | SheetId | ObjectId;
 
 export interface CustomParams {

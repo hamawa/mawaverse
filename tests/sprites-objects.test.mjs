@@ -1,4 +1,4 @@
-// 사물 캐릭터 10종 (2026-12-31, x107~x116. src/game/sprites/objects). 실행: node --test tests/sprites-objects.test.mjs
+// 사물 캐릭터 10종과 막대 인간 (2026-12-31, x107~x117. src/game/sprites/objects). 실행: node --test tests/sprites-objects.test.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { registerHooks, stripTypeScriptTypes } from 'node:module';
@@ -24,7 +24,7 @@ registerHooks({
 const { PRESETS, getSprite, clearSpriteCache, FRAME_W, FRAME_H, WALK_FIRST } = await import('../src/game/sprites/index.ts');
 const { drawCustom } = await import('../src/game/sprites/custom.ts');
 
-const EXPECTED = [['tv', '브라운관 TV'], ['keycap', '키보드 키'], ['trafficlight', '신호등'], ['toaster', '토스터'], ['tubeman', '바람인형'], ['raincloud', '먹구름'], ['flowerpot', '화분'], ['clawmachine', '인형뽑기 기계'], ['ufo', 'UFO'], ['snowglobe', '스노볼']];
+const EXPECTED = [['tv', '브라운관 TV'], ['keycap', '키보드 키'], ['trafficlight', '신호등'], ['toaster', '토스터'], ['tubeman', '바람인형'], ['raincloud', '먹구름'], ['flowerpot', '화분'], ['clawmachine', '인형뽑기 기계'], ['ufo', 'UFO'], ['snowglobe', '스노볼'], ['stickman', '막대 인간']];
 const EMOTES = ['wave', 'jump', 'laugh', 'cry', 'sleep', 'yawn', 'angry', 'heart', 'dance'];
 const sig = (b) => b.data.map((c) => c || '.').join(',');
 
@@ -40,8 +40,8 @@ async function withCanvas(run) {
   try { return await run(); } finally { clearSpriteCache(); if (prev === undefined) delete globalThis.document; else globalThis.document = prev; }
 }
 
-test('사물 캐릭터: 맨 뒤에 x107~x116 으로 붙는다', () => {
-  assert.deepEqual(PRESETS.slice(206, 216).map((p) => [p.id, p.group, p.name, p.params]), EXPECTED.map(([id, name], i) => [`x${107 + i}`, 'x', name, { kind: 'custom', id }]));
+test('사물 캐릭터: 맨 뒤에 x107~x117 로 붙는다', () => {
+  assert.deepEqual(PRESETS.slice(206).map((p) => [p.id, p.group, p.name, p.params]), EXPECTED.map(([id, name], i) => [`x${107 + i}`, 'x', name, { kind: 'custom', id }]));
 });
 
 test('사물 캐릭터: 모든 방향·걸음·이모트를 그리고, 이모트마다 그림이 다르다', () => {
@@ -60,7 +60,7 @@ test('사물 캐릭터: 모든 방향·걸음·이모트를 그리고, 이모트
         seen.set(s, pose);
       }
     }
-    assert.notEqual(sig(drawCustom(id, 3, 0, 'none')), sig(drawCustom(id, 0, 0, 'none')), `${name}: 앞과 뒤가 같다`);
+    if (id !== 'stickman') assert.notEqual(sig(drawCustom(id, 3, 0, 'none')), sig(drawCustom(id, 0, 0, 'none')), `${name}: 앞과 뒤가 같다`); // 막대 인간은 얼굴이 없어 앞뒤가 같다
   }
 });
 

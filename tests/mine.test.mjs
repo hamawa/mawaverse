@@ -401,12 +401,12 @@ test('펫 목록이 규칙 생성기와 같고, 햄스터 캐릭터는 기존 �
   // 귤·오렌지 (2026-12-16 건의 반영): 그 뒤에 x100·x101 (그림 시험은 tests/sprites-food.test.mjs)
   // 가오리·두루미·고래 (2026-12-24 저장소 주인 요청): 그 뒤에 x102~x104 (그림 시험은 tests/sprites-food.test.mjs)
   // 현규·꿀벌 (2026-12-29 저장소 주인 요청): 그 뒤에 x105·x106 (그림 시험은 tests/sprites-food.test.mjs). 현규는 남자 탭의 맨 끝이다
-  // 사물 캐릭터 10종 (2026-12-31): 그 뒤에 x107~x116 (그림 시험은 tests/sprites-objects.test.mjs)
-  assert.equal(PRESETS.length, 216);
+  // 사물 캐릭터 10종과 막대 인간 (2026-12-31): 그 뒤에 x107~x117 (그림 시험은 tests/sprites-objects.test.mjs)
+  assert.equal(PRESETS.length, 217);
   assert.deepEqual(PRESETS.slice(204, 206).map((p) => [p.id, p.group, p.params.kind, p.name]), [['x105', 'm', 'human', '현규'], ['x106', 'x', 'creature', '꿀벌']]);
   const tab = (g) => PRESETS.filter((p) => p.group === g); // 외모 고르기의 탭 (ui.ts avatarPicker)
-  assert.deepEqual([tab('m').length, tab('f').length, tab('x').length], [51, 50, 115]);
-  assert.deepEqual([tab('m').at(-1).id, tab('x').at(-1).id], ['x105', 'x116']);
+  assert.deepEqual([tab('m').length, tab('f').length, tab('x').length], [51, 50, 116]);
+  assert.deepEqual([tab('m').at(-1).id, tab('x').at(-1).id], ['x105', 'x117']);
   assert.deepEqual(PRESETS.slice(201, 204).map((p) => [p.id, p.params.species, p.name]), [['x102', 'stingray', '가오리'], ['x103', 'crane', '두루미'], ['x104', 'whale', '고래']]);
   assert.deepEqual(PRESETS.slice(199, 201).map((p) => [p.id, p.params.species, p.name]), [['x100', 'tangerine', '귤'], ['x101', 'orange', '오렌지']]);
   assert.deepEqual(PRESETS.slice(197, 199).map((p) => [p.id, p.params.species, p.name]), [['x98', 'mole', '두더지 갈색'], ['x99', 'mole', '두더지 회색']]);

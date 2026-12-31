@@ -11,6 +11,7 @@ import { drawFlowerPot } from './flowerpot';
 import { drawClawMachine } from './clawmachine';
 import { drawUfo } from './ufo';
 import { drawSnowGlobe } from './snowglobe';
+import { drawStickMan } from './stickman';
 
 // 사물 캐릭터: 걷거나 이모트를 쓰면 표정만이 아니라 몸 전체가 바뀐다.
 // 걸음 0 은 서 있을 때만의 그림이고 걷는 동안은 1·2·3 만 쓴다 (신호등: 멈추면 빨간불, 걸으면 초록불. getSprite 의 WALK_FIRST).
@@ -26,6 +27,7 @@ const DRAW: Record<ObjectId, (dir: ObjectDir, frame: number, pose: Pose) => Pixe
   clawmachine: drawClawMachine,
   ufo: drawUfo,
   snowglobe: drawSnowGlobe,
+  stickman: drawStickMan,
 };
 
 export const isObjectId = (id: string): id is ObjectId => Object.hasOwn(DRAW, id);
